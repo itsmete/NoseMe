@@ -1,0 +1,157 @@
+"""build_tools on an invented nose (a height field, no faces) and on the FLAME mean head: each tool moves its
+core by the slider value, both sides alike, smoothly, without folding the surface."""
+
+import json
+from pathlib import Path
+
+import jsonschema
+import numpy as np
+import pytest
+
+from noseme_ml.export import UVMesh
+from noseme_ml.export.documents import tools_doc
+from noseme_ml.tools import apply_tools
+from noseme_ml.tools.build import CORE_TOOLS, build_tools
+
+SCHEMA = Path(__file__).resolve().parents[2] / "shared" / "contracts" / "tools.schema.json"
+STEP = 1.5  # mm between grid points
+
+
+def nose_field(bend_mm: float = 0.0):
+    """A face seen from the front with a nose on it: z = f(x, y), +Y up, +Z forward. ``bend_mm`` moves the
+    nose's lower half sideways, like a deviated nose. Returns vertices, faces and the named points."""
+    xs, ys = np.arange(-45, 45 + STEP / 2, STEP), np.arange(-55, 45 + STEP / 2, STEP)
+    x, y = np.meshgrid(xs, ys)
+    shift = bend_mm * np.clip((20 - y) / 40, 0, 1)
+    u = x - shift
+    height = np.interp(y, [-34, -20, 20, 40], [0, 22, 8, 0])  # subnasale, tip, nasion, forehead
+    width = np.interp(y, [-34, -20, 20], [12, 11, 9])
+    alae = sum(7 * np.exp(-(((u - s) ** 2 + (y + 27) ** 2) / 40)) for s in (-15, 15))
+    z = 80 - 0.004 * x**2 + height * np.exp(-((u / width) ** 2)) + alae
+    vertices = np.stack([x, y, z], -1).reshape(-1, 3)
+    n, m = len(ys), len(xs)
+    k = np.arange(n * m).reshape(n, m)
+    a, b, c, d = (k[i : n - 1 + i, j : m - 1 + j] for i, j in ((0, 0), (0, 1), (1, 0), (1, 1)))
+    left = np.arange(m - 1) < (m - 1) // 2  # diagonals mirrored across x = 0, so the mesh is symmetric
+    quads = [np.where(left, q, r).ravel() for q, r in ((a, a), (b, b), (c, d), (b, a), (d, d), (c, c))]
+    faces = np.r_[np.stack(quads[:3], 1), np.stack(quads[3:], 1)]  # counter-clockwise seen from +Z
+
+    def at(px, py):
+        return int(np.argmin(np.hypot(vertices[:, 0] - px, vertices[:, 1] - py)))
+
+    def mid(py):
+        return at(bend_mm * np.clip((20 - py) / 40, 0, 1), py)
+
+    anchors = {name: mid(py) for name, py in [("nasion", 20), ("rhinion", -4), ("supratip", -16)]}
+    anchors |= {name: mid(py) for name, py in [("pronasale", -20), ("columella", -27), ("subnasale", -34)]}
+    side = bend_mm * 0.9
+    anchors |= {"alar_left": at(side + 15, -27), "alar_right": at(side - 15, -27)}
+    anchors |= {"alar_crease_left": at(side + 20, -30), "alar_crease_right": at(side - 20, -30)}
+    return vertices, faces, anchors
+
+
+def built(bend_mm: float = 0.0):
+    vertices, faces, anchors = nose_field(bend_mm)
+    mesh = UVMesh(faces=faces, uv=np.zeros((len(vertices), 2)), source=np.arange(len(vertices)))
+    return vertices, faces, anchors, {t["id"]: t for t in build_tools(vertices, faces, mesh, anchors)}
+
+
+def moved_by(tool, base, anchors, value):
+    """What the tool's contract value measures, after minus before."""
+    out = apply_tools(base, [tool], {tool["id"]: value})
+    tip, rh = anchors["pronasale"], anchors["rhinion"]
+    if tool["id"] == "dorsal_hump":
+        return (out[rh] - base[rh]) @ tool["vectors"][tool["indices"].index(rh)]
+    if tool["id"] == "tip_projection":
+        return out[tip, 2] - base[tip, 2]
+    if tool["id"] == "tip_rotation":
+        a, b = base[tip] - tool["pivot"], out[tip] - tool["pivot"]
+        return np.degrees(np.arctan2(b[1], b[2]) - np.arctan2(a[1], a[2]))
+    if tool["id"] == "alar_base_width":
+        left, right = anchors["alar_crease_left"], anchors["alar_crease_right"]
+    else:  # the vertices nearest to the core that take 98 % of half the value, either side, within 12 mm
+        core = tip if tool["id"] == "tip_width" else rh
+        idx, w = np.array(tool["indices"]), np.array(tool["weights"])
+        share = np.array(tool["vectors"])[:, 0]
+        near = np.linalg.norm(base[idx] - base[core], axis=1)
+        full = [np.where(w * side * share > 0.49, near, np.inf) for side in (1, -1)]
+        assert min(f.min() for f in full) < 12
+        left, right = (idx[np.argmin(f)] for f in full)
+    return (out[left, 0] - out[right, 0]) - (base[left, 0] - base[right, 0])
+
+
+def flipped(base, out, faces):
+    def normal(p):
+        return np.cross(p[faces[:, 1]] - p[faces[:, 0]], p[faces[:, 2]] - p[faces[:, 0]])
+
+    return int(((normal(base) * normal(out)).sum(1) <= 0).sum())
+
+
+def test_the_six_core_tools_match_the_contract_schema_and_table():
+    vertices, _, _, tools = built()
+    doc = tools_doc(len(vertices), list(tools.values()))
+    jsonschema.Draft202012Validator(json.loads(SCHEMA.read_text("utf-8"))).validate(doc)
+    assert list(tools) == list(CORE_TOOLS)
+    for tool_id, (tr, _, unit, low, high, _, view) in CORE_TOOLS.items():
+        tool = tools[tool_id]
+        assert (tool["label"]["tr"], tool["unit"], tool["min"], tool["max"]) == (tr, unit, low, high)
+        assert tool["reference_view"] == view and tool["level"] == "core" and max(tool["weights"]) == 1
+
+
+@pytest.mark.parametrize("bend_mm", [0.0, 4.0])
+@pytest.mark.parametrize("tool_id", list(CORE_TOOLS))
+def test_each_tool_moves_its_core_by_the_value_at_both_ends_without_folding(tool_id, bend_mm):
+    vertices, faces, anchors, tools = built(bend_mm)
+    tool = tools[tool_id]
+    for value in (tool["min"], tool["max"]):
+        assert moved_by(tool, vertices, anchors, value) == pytest.approx(value, rel=0.05)
+        assert flipped(vertices, apply_tools(vertices, [tool], {tool_id: value}), faces) == 0
+
+
+@pytest.mark.parametrize("tool_id", list(CORE_TOOLS))
+def test_left_and_right_move_alike_and_the_weights_have_no_step(tool_id):
+    vertices, faces, _, tools = built()
+    tool = tools[tool_id]
+    delta = apply_tools(vertices, [tool], {tool_id: tool["max"]}) - vertices
+    mirror = np.argmin(np.linalg.norm(vertices[:, None, :2] * [-1, 1] - vertices[None, :, :2], axis=2), 1)
+    assert np.abs(delta[mirror] * [-1, 1, 1] - delta).max() < 1e-6
+    weight = np.zeros(len(vertices))
+    weight[tool["indices"]] = tool["weights"]
+    edges = np.r_[faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]
+    length = np.linalg.norm(vertices[edges[:, 0]] - vertices[edges[:, 1]], axis=1)
+    assert (np.abs(weight[edges[:, 0]] - weight[edges[:, 1]]) / length).max() < 0.4  # per mm: no step
+
+
+def test_a_bent_nose_keeps_its_own_midline_still_under_the_width_tools():
+    vertices, _, anchors, tools = built(bend_mm=4.0)
+    for tool_id in ("tip_width", "dorsum_width"):
+        tool = tools[tool_id]
+        out = apply_tools(vertices, [tool], {tool_id: tool["min"]})
+        for name in ("pronasale", "supratip", "rhinion"):
+            assert abs(out[anchors[name], 0] - vertices[anchors[name], 0]) < 0.05
+
+
+@pytest.mark.assets
+def test_on_the_flame_mean_head_the_tools_hit_their_values_and_leave_eyes_and_lips_alone():
+    from noseme_ml.doctor import assets_dir
+
+    if not (assets_dir() / "flame" / "flame2023_Open.pkl").exists():
+        pytest.skip("run scripts/fetch_assets.sh first")
+    from noseme_ml.export import load_uv_mesh
+    from noseme_ml.export.vertices import LANDMARKS
+    from noseme_ml.fit import Fitter
+    from noseme_ml.flame import load_default
+
+    _, masks = load_default("cpu")
+    head, mesh = np.asarray(Fitter.load().mean_head()), load_uv_mesh()
+    base = mesh.split(head)
+    first = mesh.first_copy(len(head))
+    anchors = {name: int(first[i]) for name, (i, _) in LANDMARKS.items()}
+    keep = np.flatnonzero(np.asarray(masks["left_eyeball"] | masks["right_eyeball"] | masks["lips"]))
+    for tool in build_tools(head, mesh.flame_faces, mesh):
+        assert not np.isin(mesh.source[tool["indices"]], keep).any()
+        copies = np.isin(mesh.source, mesh.source[tool["indices"]])
+        assert copies.sum() == len(tool["indices"])  # every seam copy is listed
+        for value in (tool["min"], tool["max"]):
+            assert moved_by(tool, base, anchors, value) == pytest.approx(value, rel=0.05)
+            assert flipped(base, apply_tools(base, [tool], {tool["id"]: value}), mesh.faces) == 0
