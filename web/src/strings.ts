@@ -63,6 +63,7 @@ export const t = {
   undo: "Geri al",
   reset: "Sıfırla",
   moreTools: "Diğer araçlar",
+  views: "Standart görünümler",
   toolsEmpty: "Bu model için burun aracı yok. Modeli yine de döndürüp inceleyebilirsiniz.",
   toolsMismatch: "Burun araçları bu modele uymuyor, bu yüzden kapalı. Modeli yine de döndürüp inceleyebilirsiniz.",
   networkError: "Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.",

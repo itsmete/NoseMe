@@ -70,6 +70,10 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .viewer canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .editor { display: grid; gap: var(--gap); }
 .editor .row { display: flex; gap: 8px; }
+.stage { display: grid; gap: 8px; align-content: start; }
+.views { display: flex; flex-wrap: wrap; gap: 6px; }
+.views button { flex: 1 1 auto; padding: 8px 10px; }
+.views button[aria-pressed="true"] { background: var(--accent); color: #fff; }
 .status.warning { color: var(--warn); }
 .panel { display: grid; gap: var(--gap); align-content: start; }
 .tools { display: grid; gap: 10px; background: var(--card); border-radius: var(--radius); padding: 12px; }
@@ -84,5 +88,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   .editor .viewer { height: min(80vh, 760px); }
 }
 @media (max-width: 899px) { /* the head stays in sight while the sliders scroll under it */
-  .editor .viewer { height: 42vh; position: sticky; top: 0; z-index: 1; box-shadow: 0 4px 10px #0001; }
+  .stage { position: sticky; top: 0; z-index: 1; background: var(--bg); padding-bottom: 6px; }
+  .editor .viewer { height: 42vh; box-shadow: 0 4px 10px #0001; }
+  .views button { padding: 6px 8px; font-size: .85rem; }
 }
