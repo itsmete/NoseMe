@@ -44,6 +44,13 @@ export const api = {
     form.append("file", file, name);
     return request<Capture>("PUT", `/api/v1/captures/${id}/inputs/${slot}`, form);
   },
+  /** One extra photo from any angle (docs/API.md, #265): 201 with the capture; the new extra is last in `extras`. */
+  addExtra(id: string, file: Blob, name: string) {
+    const form = new FormData();
+    form.append("file", file, name);
+    return request<Capture>("POST", `/api/v1/captures/${id}/extras`, form);
+  },
+  removeExtra: (id: string, extraId: string) => request<Capture>("DELETE", `/api/v1/captures/${id}/extras/${extraId}`),
   removeInput: (id: string, slot: Slot) => request<Capture>("DELETE", `/api/v1/captures/${id}/inputs/${slot}`),
   startJob: (id: string) => request<Job>("POST", `/api/v1/captures/${id}/jobs`),
   getJob: (id: string) => request<Job>("GET", `/api/v1/jobs/${id}`),

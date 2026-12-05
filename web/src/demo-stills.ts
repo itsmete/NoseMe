@@ -6,6 +6,9 @@ import { DEMO } from "./home-head";
 import { applyLook } from "./look";
 import { loadHead } from "./viewer";
 
+/** Where the still fades out, as shares of its height: opaque above the first, clear below the second (#242). */
+export const FADE = [0.7, 0.94] as const;
+
 /** One PNG data URL per yaw in degrees (positive shows the person's right cheek), or null when it cannot be made. */
 export async function demoStills(yaws: number[], w = 360, h = 440): Promise<Record<number, string> | null> {
   let renderer: THREE.WebGLRenderer;
@@ -29,11 +32,26 @@ export async function demoStills(yaws: number[], w = 360, h = 440): Promise<Reco
     const camera = new THREE.PerspectiveCamera(20, w / h, 0.01, 10);
     camera.position.set(0, size.y * 0.04, (size.y * 0.62) / Math.tan((10 * Math.PI) / 180));
     camera.lookAt(0, 0, 0);
+    // The neck ends in a cut that shows on turned heads: each still fades out below the chin (#242).
+    const fade = document.createElement("canvas");
+    fade.width = w;
+    fade.height = h;
+    const g = fade.getContext("2d");
+    if (!g) return null;
     const out: Record<number, string> = {};
     for (const y of yaws) {
       pivot.rotation.y = (y * Math.PI) / 180;
       renderer.render(scene, camera);
-      out[y] = renderer.domElement.toDataURL("image/png");
+      g.globalCompositeOperation = "copy";
+      g.drawImage(renderer.domElement, 0, 0);
+      const [from, to] = FADE;
+      const gr = g.createLinearGradient(0, h * from, 0, h * to);
+      gr.addColorStop(0, "#000");
+      gr.addColorStop(1, "rgba(0, 0, 0, 0)");
+      g.globalCompositeOperation = "destination-in";
+      g.fillStyle = gr;
+      g.fillRect(0, 0, w, h);
+      out[y] = fade.toDataURL("image/png");
     }
     free();
     head.scene.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); [o.material].flat().forEach((m) => m.dispose()); } });

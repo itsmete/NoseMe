@@ -42,7 +42,7 @@ export function slotActionKinds(st: { retry?: unknown; failed?: unknown; ask?: u
 /** The line above "Modeli oluştur": what is missing, what to fix, or that it is ready. */
 export function barText(capture: Capture | null): string {
   const missing = REQUIRED_SLOTS.filter((s) => !capture?.inputs[s]).length;
-  if (missing) return t.missing(missing);
+  if (missing) return t.missing(REQUIRED_SLOTS.length - missing, REQUIRED_SLOTS.length);
   return SLOTS.some((s) => hasError(capture!.qc, s)) ? t.fix : t.ready;
 }
 
@@ -115,6 +115,31 @@ export function poseGlyph(yaw: number | null): SVGElement {
     s += `<path class="pose-line" d="M${x} -12 q${-8 * Math.sign(x) * vis(l)} 12 0 24"/>`;
   }
   return svg("-80 -80 160 160", s);
+}
+
+/**
+ * The loading silhouette of #242: a plain head-and-shoulders shape for the angle, shown (breathing, in CSS) until the
+ * demo head's still replaces it. Nose to +x when yaw > 0, as in the stills; null (the video) is the front.
+ */
+export function silhouetteMarkup(yaw: number | null): string {
+  const k = yaw === null ? 0 : Math.sin((yaw * Math.PI) / 180), side = Math.sign(k) || 1, a = Math.abs(k);
+  const hx = -side * 6 * a; // the skull's centre drifts back as it turns
+  const ear = a > 0.98 ? "" : `<ellipse cx="${(-side * 40 * a).toFixed(1)}" cy="-8" rx="${(6 + 2 * a).toFixed(1)}" ry="12"/>`
+    + (a < 0.5 ? `<ellipse cx="${(side * 40 * (1 - a)).toFixed(1)}" cy="-8" rx="6" ry="12"/>` : "");
+  const nx = side * (40 * a + 2);
+  const nose = a < 0.2 ? "" : `<path d="M${(nx - side * 6).toFixed(1)} -16 L${(nx + side * 9 * a).toFixed(1)} 12 L${(nx - side * 4).toFixed(1)} 20 Z"/>`;
+  const chin = a < 0.2 ? "" : `<ellipse cx="${(side * 24 * a).toFixed(1)}" cy="28" rx="11" ry="9"/>`;
+  return `<path d="M-20 26 C-20 50 -26 62 -62 72 L-66 80 L66 80 L62 72 C26 62 20 50 20 26 Z" transform="translate(${(-side * 8 * a).toFixed(1)} 0)"/>`
+    + `<ellipse cx="${hx.toFixed(1)}" cy="-12" rx="${(40 + 6 * a).toFixed(1)}" ry="50"/>${ear}${nose}${chin}`;
+}
+
+/** The silhouette breathes while something loads; `still` when nothing will (a filled slot's photo that cannot be shown). */
+export const silhouetteClass = (still: boolean) => (still ? "sil still" : "sil");
+
+export function poseSilhouette(yaw: number | null, still = false): SVGElement {
+  const el = svg("-80 -80 160 160", silhouetteMarkup(yaw));
+  el.setAttribute("class", silhouetteClass(still));
+  return el;
 }
 
 /** The busy shape: the up arrow while the file goes up, the half disc for any other work (checking, shrinking). */
