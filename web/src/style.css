@@ -347,8 +347,9 @@ main:has(.upload) > :not(.topbar) { max-width: 1320px; } /* three 300 px tiles b
 .slot .meta { flex: 1; display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; padding: 0 var(--s-8); }
 .slot .meta p { margin: 0; }
 .slot .name { display: flex; align-items: center; justify-content: space-between; gap: var(--s-12); min-height: 28px; }
-.slot .name .h3 { margin: 0; white-space: nowrap; }
+.slot .name .h3 { margin: 0; }
 .slot.extra .name { flex-wrap: wrap; row-gap: 2px; } /* an extra tile: a long status goes under its name (#331) */
+.slot.extra .name .h3 { white-space: nowrap; }
 .slot .name .status { flex: none; padding-right: var(--s-4); }
 .status .up { animation: up-nudge 1.2s var(--ease) infinite; }
 @keyframes up-nudge { 0%, 100% { transform: translateY(1px); } 50% { transform: translateY(-1.5px); } }
