@@ -84,7 +84,7 @@ def vertex_normals(flame_vertices: np.ndarray, mesh: UVMesh) -> np.ndarray:
 def encode_png(rgb: np.ndarray) -> bytes:
     """PNG bytes of an (H, W, 3) uint8 image."""
     out = io.BytesIO()
-    PILImage.fromarray(rgb).save(out, format="PNG")
+    PILImage.fromarray(rgb).save(out, format="PNG", compress_level=1)  # 2048 px: 0.15 s, not 0.65 s at 6
     return out.getvalue()
 
 

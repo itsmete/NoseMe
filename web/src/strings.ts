@@ -71,6 +71,7 @@ export const t = {
   doneSinceUpload: (seconds: string) => `İlk fotoğraftan bu yana ${seconds} saniyede hazır.`,
   failedTitle: "Model hazırlanamadı",
   retry: "Fotoğraflara dön",
+  queuedLine: (n: number) => `Sırada bekliyor. Sıranız: ${n}.`,
   tryAgain: "Tekrar dene",
   editorTitle: "Burnunuzu düzenleyin",
   loadingModel: "Model yükleniyor…",
