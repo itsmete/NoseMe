@@ -50,7 +50,7 @@ class RawFit:
     focal_px: np.ndarray  # (V,)
     rotation: np.ndarray  # (V, 3, 3) FLAME frame to camera
     translation: np.ndarray  # (V, 3) mm
-    rmse_px: np.ndarray  # (V,) over the clearly visible landmarks
+    rmse_px: np.ndarray  # (V,) over the visible, non-outline landmarks that are not switched off
     azimuth_deg: np.ndarray  # (V,) where each camera ended up around the head (camera.py convention)
     log_focal: float  # log(focal / starting focal), the same for every view
     cost: float
@@ -83,18 +83,21 @@ def fit_views(
     focal0 = torch.as_tensor([focal_px(v.focal_35mm, *v.image_size) for v in views], dtype=dt, device=dev)
     face = (obs - obs.median(dim=1, keepdim=True).values).norm(dim=-1).median(dim=1).values
     sigma = (cfg.sigma_rel * face)[:, None]  # (V, 1) px
-    static_w = torch.as_tensor(static_weights(landmark_ids, cfg.oval_weight), dtype=dt, device=dev)
+    outline_w = torch.as_tensor(static_weights(landmark_ids, cfg.oval_weight), dtype=dt, device=dev)
+    trust = torch.ones_like(outline_w)
     if landmark_weights is not None:
-        static_w = static_w * torch.as_tensor(landmark_weights, dtype=dt, device=dev)
+        trust = torch.as_tensor(landmark_weights, dtype=dt, device=dev)
+    static_w = outline_w * trust
 
     zeros_s, zeros_e = torch.zeros(n_shape, dtype=dt, device=dev), torch.zeros(n_expr, dtype=dt, device=dev)
     mean_pts, mean_nrm = model.points(zeros_s, zeros_e), model.normals(zeros_s, zeros_e)
     rot0, trans = [], []
     for i, v in enumerate(views):
         guess = initial_pose(
-            mean_pts.cpu().numpy(), mean_nrm.cpu().numpy(), obs[i].cpu().numpy(), static_w.cpu().numpy(),
+            mean_pts.cpu().numpy(), mean_nrm.cpu().numpy(), obs[i].cpu().numpy(), outline_w.cpu().numpy(),
             float(focal0[i]), float(centers[i, 0]), float(centers[i, 1]),
             v.azimuth_deg,
+            v.azimuth_fallback_deg,
         )  # fmt: skip
         if guess is None:
             raise FitError(i, "no camera azimuth explains the landmarks")
@@ -192,9 +195,8 @@ def fit_views(
         err = (px - obs).norm(dim=-1)
         beta, psi, g, om, t = split(x)
         normals = model.normals(beta, psi)
-        clear = (visibility(cam, torch.einsum("vij,nj->vni", rot, normals), *cfg.visibility) > 0.5) & (
-            static_w == 1
-        )
+        facing = visibility(cam, torch.einsum("vij,nj->vni", rot, normals), *cfg.visibility) > 0.5
+        clear = facing & (outline_w == 1) & (trust > 0)  # visible, not on the outline, not switched off
         rmse = torch.sqrt((err**2 * clear).sum(1) / clear.sum(1).clamp_min(1))
         final_cost = float(0.5 * (residual(x, rot, w) ** 2).sum())
         shape = x[ofs[0] : ofs[1]].clone()

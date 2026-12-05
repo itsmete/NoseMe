@@ -14,6 +14,7 @@ import numpy as np
 IRIS_DIAMETER_MM = 11.7
 IRIS_RADIUS_MM = IRIS_DIAMETER_MM / 2
 # MediaPipe iris rings, four points around the pupil in order, so opposite points are (0, 2) and (1, 3).
+MIN_IRIS_PX = 12.0  # a smaller iris is a few pixels of noise away from any size: do not read it
 IRIS_RING = {"right": (469, 470, 471, 472), "left": (474, 475, 476, 477)}
 
 
@@ -52,7 +53,7 @@ def iris_scale(
             continue
         for side, center in eye_centers.items():
             width = iris_diameter_px(points, side)
-            if width < 4.0:  # a blink or a miss
+            if width < MIN_IRIS_PX:  # a blink, a miss, or a face too small in the photo
                 continue
             z_model = (rotation[i] @ (center + np.array([0.0, 0.0, forward])) + translation[i])[2]
             ratios.append(focal_px[i] * IRIS_DIAMETER_MM / width / z_model)
@@ -74,3 +75,14 @@ def iris_weight(iris: IrisScale) -> float:
         return 0.0
     noise = IRIS_SD**2 + iris.spread**2 / iris.n_eyes
     return HEAD_SIZE_SD**2 / (HEAD_SIZE_SD**2 + noise)
+
+
+# An iris factor outside this range is a bad reading, not a big head: it is ignored, not clipped.
+SCALE_LIMITS = (0.85, 1.15)
+
+
+def head_scale(iris: IrisScale) -> float:
+    """Factor to apply to the fitted head: the iris factor, shrunk toward 1 by ``iris_weight``, or 1.0."""
+    if iris.n_eyes == 0 or not SCALE_LIMITS[0] <= iris.factor <= SCALE_LIMITS[1]:
+        return 1.0
+    return float(iris.factor ** iris_weight(iris))
