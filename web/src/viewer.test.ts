@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import type { View } from "./types";
-import { diffFits, viewCamera } from "./viewer";
+import { diffFits, framed, viewCamera } from "./viewer";
 
 const right90: View = {
   id: "right90", label: { tr: "Sağ profil", en: "Right profile" },
@@ -10,10 +10,9 @@ const right90: View = {
 };
 
 describe("viewCamera", () => {
-  it("places the camera on the view's line in meters, 530/470 as far from the target to frame brow to chin (#230)", () => {
-    const [x, y, z] = viewCamera(right90, 20, 1.5).position.toArray();
-    expect(x).toBeCloseTo(0.6 * 530 / 470, 9); // 0.676596 m
-    expect([y, z]).toEqual([0.02, 0]);
+  it("places the camera at the view position in meters (the sheet keeps the views.json cameras)", () => {
+    const cam = viewCamera(right90, 20, 1.5);
+    expect(cam.position.toArray()).toEqual([0.6, 0.02, 0]);
   });
 
   it("looks at the view target", () => {
@@ -35,4 +34,15 @@ describe("viewCamera", () => {
 describe("diffFits", () => {
   it("accepts one move per vertex", () => expect(diffFits(new Float32Array(4), 4)).toBe(true));
   it("refuses moves made for another mesh", () => expect(diffFits(new Float32Array(5), 4)).toBe(false));
+});
+
+describe("framed", () => {
+  it("puts the screen camera where the fov sees the draft's brow-to-chin height, on the views.json line (#230)", () => {
+    // 530 mm · tan 12° / tan 10° = 530 · 0.212557 / 0.176327 = 638.9 mm from the target, along +X here.
+    const p = framed(right90, 20);
+    expect(p.position[0]).toBeCloseTo(0.6389, 4);
+    expect([p.position[1], p.position[2]]).toEqual([0.02, 0]);
+    expect(p.target).toEqual([0, 0.02, 0]);
+  });
+  it("matches the draft itself at its own 24° fov", () => expect(framed(right90, 24).position[0]).toBeCloseTo(0.53, 9));
 });
