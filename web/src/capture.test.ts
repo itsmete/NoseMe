@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Analysis } from "./analysis/analyze";
-import { aimState, allPass, captureChecks, nextShot, SHOTS } from "./capture";
-import { t } from "./strings";
+import { aimState, allPass, captureChecks, guideEnd, nextShot, shotCount, shotList, SHOTS, slotUsesGuide } from "./capture";
+import { slotText, t } from "./strings";
 
 type Extra = Partial<{ faceCount: number; brightness: number; faceFraction: number; facePx: number; centerX: number }>;
 const face = (yaw: number, extra: Extra = {}): Analysis =>
@@ -14,6 +14,23 @@ describe("the three shots", () => {
     expect(nextShot(1)).toBe(2);
     expect(nextShot(2)).toBeNull();
   });
+});
+
+describe("one slot from upload's Çek on a phone (design #336)", () => {
+  it("takes only that slot", () => expect(shotList("right90")).toEqual(["right90"]));
+  it("takes the three required shots without a slot", () => expect(shotList()).toBe(SHOTS));
+  it("ends after its one shot", () => expect(nextShot(0, shotList("left45").length)).toBeNull());
+  it("names the slot at the top instead of counting", () => expect(shotCount("right90", 0)).toBe(slotText.right90.label));
+  it("counts the three shots without a slot", () => expect(shotCount(undefined, 1)).toBe("2 / 3"));
+  it("opens from a slot's Çek on a coarse pointer only", () => expect([slotUsesGuide(true), slotUsesGuide(false)]).toEqual([true, false]));
+  it("uploads the kept shot into its slot on Kullan", () => {
+    const file = new File(["x"], "right90-camera.jpg");
+    expect(guideEnd({ right90: file }, "right90")).toEqual({ kind: "keep", file });
+  });
+  it("shows the refusal when the camera is refused", () => expect(guideEnd({}, "front", t.camDenied)).toEqual({ kind: "notice", text: t.camDenied }));
+  it("goes back to the slot's Çek on Vazgeç", () => expect(guideEnd({}, "front")).toEqual({ kind: "back" }));
+  it("has a guide line for every photo slot", () =>
+    expect(["front", "right45", "left45", "right90", "left90"].every((s) => t.capGuides[s])).toBe(true));
 });
 
 describe("captureChecks", () => {
