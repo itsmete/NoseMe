@@ -604,3 +604,20 @@ main > .capture { position: fixed; inset: 0; z-index: 10; max-width: none; overf
 .camera-hold .hold { inset: 0; width: 100%; height: 100%; }
 .camera-flash { position: fixed; inset: 0; background: var(--panel); opacity: 0; pointer-events: none; }
 .camera-flash.go { animation: capture-flash .38s var(--ease); }
+
+/* Confirm sheet (components.css .scrim/.sheet, drafts/states.html?s=confirm): a <dialog> filling the screen is the scrim. */
+dialog.scrim { max-width: none; max-height: none; width: 100%; height: 100%; margin: 0; border: 0; color: inherit; }
+dialog.scrim::backdrop { background: transparent; }
+.scrim { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: var(--s-24); background: #1212122E; }
+.scrim:not([open]) { display: none; }
+.sheet { width: min(560px, 100%); max-height: calc(100vh - 48px); overflow: auto; padding: var(--s-32); background: var(--panel); border-radius: var(--r-panel); }
+.sheet-foot { display: flex; gap: var(--s-8); justify-content: flex-end; margin-top: var(--s-24); }
+.sheet p { margin: var(--s-8) 0 0; }
+.sheet ul { margin: var(--s-16) 0 0; padding: 0; list-style: none; display: grid; gap: var(--s-4); }
+.sheet li { display: flex; align-items: center; gap: var(--s-8); font: var(--t-small); color: var(--body); }
+.sheet li::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--mid); }
+.btn-quiet { --bg: none; color: var(--mid); --fill: var(--sage); }
+@media (max-width: 860px) {
+  .scrim { place-items: end stretch; padding: 0; }
+  .sheet { width: 100%; border-radius: var(--r-panel) var(--r-panel) 0 0; padding: var(--s-24) var(--s-20); }
+}
