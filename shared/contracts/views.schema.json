@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/itsmete/NoseMe/shared/contracts/views.schema.json",
+  "title": "NoseMe views.json v1.0",
+  "type": "object",
+  "required": ["version", "units", "fov_deg", "views"],
+  "properties": {
+    "version": {"const": "1.0"},
+    "units": {"const": "mm"},
+    "fov_deg": {"type": "number", "exclusiveMinimum": 0},
+    "views": {
+      "type": "array",
+      "minItems": 6,
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "position", "target", "up"],
+        "properties": {
+          "id": {"enum": ["front", "right45", "left45", "right90", "left90", "below"]},
+          "label": {
+            "type": "object",
+            "required": ["tr"],
+            "properties": {"tr": {"type": "string"}, "en": {"type": "string"}},
+            "additionalProperties": false
+          },
+          "position": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+          "target": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+          "up": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

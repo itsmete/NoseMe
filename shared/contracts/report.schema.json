@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/itsmete/NoseMe/shared/contracts/report.schema.json",
+  "title": "NoseMe report.json v1.0",
+  "type": "object",
+  "required": ["version", "ok", "total_ms", "stages", "warnings", "inputs", "versions"],
+  "properties": {
+    "version": {"const": "1.0"},
+    "ok": {"type": "boolean"},
+    "total_ms": {"type": "number", "minimum": 0},
+    "stages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "ms"],
+        "properties": {
+          "id": {"enum": ["qc", "landmarks", "fit", "nose", "texture", "tools", "export"]},
+          "ms": {"type": "number", "minimum": 0}
+        },
+        "additionalProperties": false
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["code", "severity", "message"],
+        "properties": {
+          "code": {
+            "enum": [
+              "missing_photo",
+              "unsupported_file",
+              "no_face",
+              "wrong_pose",
+              "multiple_faces",
+              "swapped_sides",
+              "blurry",
+              "too_dark",
+              "too_bright",
+              "uneven_light",
+              "face_too_small",
+              "low_resolution",
+              "not_neutral",
+              "glasses",
+              "forehead_covered",
+              "video_unusable"
+            ]
+          },
+          "severity": {"enum": ["error", "warning", "info"]},
+          "view": {"enum": ["front", "right45", "left45", "right90", "left90", "video"]},
+          "message": {"type": "string"},
+          "params": {"type": "object", "additionalProperties": {"type": ["string", "number"]}}
+        },
+        "additionalProperties": false
+      }
+    },
+    "inputs": {
+      "type": "object",
+      "required": ["views_used"],
+      "properties": {
+        "views_used": {
+          "type": "array",
+          "items": {"enum": ["front", "right45", "left45", "right90", "left90", "video"]}
+        },
+        "video_frames_used": {"type": "integer", "minimum": 0}
+      },
+      "additionalProperties": false
+    },
+    "metrics": {"type": "object", "additionalProperties": {"type": ["number", "object"]}},
+    "versions": {"type": "object", "additionalProperties": {"type": "string"}}
+  },
+  "additionalProperties": false
+}

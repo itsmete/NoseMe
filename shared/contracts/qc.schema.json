@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/itsmete/NoseMe/shared/contracts/qc.schema.json",
+  "title": "NoseMe qc.json v1.0",
+  "type": "object",
+  "required": ["version", "ok", "photos", "warnings"],
+  "properties": {
+    "version": {"const": "1.0"},
+    "ok": {"type": "boolean", "description": "false when any warning has severity error"},
+    "photos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["view", "face_found"],
+        "properties": {
+          "view": {"enum": ["front", "right45", "left45", "right90", "left90", "video"]},
+          "face_found": {"type": "boolean"},
+          "yaw_deg": {"type": "number"},
+          "pitch_deg": {"type": "number"},
+          "roll_deg": {"type": "number"},
+          "blur_score": {"type": "number"},
+          "brightness": {"type": "number"},
+          "face_fraction": {"type": "number"},
+          "neutral_score": {"type": "number"},
+          "width": {"type": "integer"},
+          "height": {"type": "integer"}
+        },
+        "additionalProperties": false
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["code", "severity", "message"],
+        "properties": {
+          "code": {
+            "enum": [
+              "missing_photo",
+              "unsupported_file",
+              "no_face",
+              "wrong_pose",
+              "multiple_faces",
+              "swapped_sides",
+              "blurry",
+              "too_dark",
+              "too_bright",
+              "uneven_light",
+              "face_too_small",
+              "low_resolution",
+              "not_neutral",
+              "glasses",
+              "forehead_covered",
+              "video_unusable"
+            ]
+          },
+          "severity": {"enum": ["error", "warning", "info"]},
+          "view": {"enum": ["front", "right45", "left45", "right90", "left90", "video"]},
+          "message": {"type": "string"},
+          "params": {"type": "object", "additionalProperties": {"type": ["string", "number"]}}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}
