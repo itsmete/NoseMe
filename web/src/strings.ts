@@ -81,6 +81,7 @@ export const t = {
   progressTitle: "Model hazırlanıyor",
   modelReady: "Model hazır", // processing.done without the period, as the #184 draft shows it
   keepOpen: "Bu sayfayı kapatmayın. Hazır olunca model açılır.",
+  opening: "Model açılıyor", // handoff.opening: the line once done, before the editor opens by itself (#245)
   // Home (web/design/strings.tr.json "home")
   home: {
     "title": "Ameliyattan önce, kendi yüzünüzde görün.",
