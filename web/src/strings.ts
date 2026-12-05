@@ -53,8 +53,8 @@ export const t = {
   deleteConfirm: "Bütün fotoğraflarınız ve model silinsin mi?",
   deleted: "Verileriniz silindi.",
   tooBigPhoto: (mb: string) => `Bu fotoğraf ${mb} MB. Yüklemeden önce küçültelim mi?`,
-  tooBigVideo: (sec: number, mb: number, maxSec: number, maxMb: number) =>
-    `Video ${sec > 0 ? `${sec} sn, ` : ""}${mb} MB. En fazla ${maxSec} sn ve ${maxMb} MB olabilir. İlk ${maxSec} saniyesini kesip yükleyelim mi?`,
+  tooBigVideo: (sec: number, size: string, maxSec: number, maxMb: number) =>
+    `Video ${sec > 0 ? `${sec} sn, ` : ""}${size}. En fazla ${maxSec} sn ve ${maxMb} MB olabilir. İlk ${maxSec} saniyesini kesip yükleyelim mi?`,
   compress: "Küçült ve yükle",
   compressVideo: "Sıkıştır ve yükle",
   bigVideo: (mb: number, maxMb: number) => `Video ${mb} MB, en fazla ${maxMb} MB olabilir. Süresini koruyarak sıkıştıralım mı?`,
