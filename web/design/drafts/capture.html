@@ -198,6 +198,7 @@ function render(now = performance.now()) {
   $('#pnote').hidden = !PROFILE || mode === 'review'; $('#pnote').textContent = S.assist.guide.profile;
   $('#shutter').classList.toggle('ready', ready || PROFILE);
   // All checks passed: the ring goes white and holds for 1.5 s, then the shutter fires. Not on a profile (no hold there).
+  if (!ready && holdT) { clearTimeout(holdT); holdT = 0; }   // out of a check: the hold stops, the ticks fall back
   if (ready && mode === 'aim' && !PROFILE && !holdT) { $('#finder').classList.add('hold'); holdT = setTimeout(() => { holdT = 0; shoot(); }, 1500); }
   $('#last').innerHTML = n > 0 && IMG ? `<img class="face" src="${IMG[SHOTS[n - 1][1]]}" alt="">` : '';
   $('#aim').hidden = mode === 'review'; $('#choose').hidden = mode !== 'review';
