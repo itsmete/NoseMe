@@ -12,7 +12,7 @@ import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, video
 import { hasError, warningsFor } from "./qc";
 import { startOutcome } from "./start";
 import { topbar } from "./topbar";
-import { barText, fileMeta, mb, poseGlyph, slotLook, statusIcon } from "./upload-view";
+import { barText, fileMeta, mb, poseGlyph, slotActionKinds, slotLook, slotStatus, statusIcon } from "./upload-view";
 import { slotText, t } from "./strings";
 import type { Capture, Job, Limits, QcWarning, Slot } from "./types";
 import { REQUIRED_SLOTS, SLOTS } from "./types";
@@ -59,6 +59,12 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
   let queue = Promise.resolve();
   let starting = false;
   let topError = ctx.notice ?? "";
+
+  // Every change of a slot's state goes through here, so a frame strip that is replaced frees its images.
+  const set = (slot: Slot, next: SlotState) => {
+    state[slot].frames?.list.forEach((f) => URL.revokeObjectURL(f.url));
+    state[slot] = next;
+  };
 
   const setPreview = (slot: Slot, file: File | null) => {
     const old = previews.get(slot);
@@ -152,7 +158,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
   async function takeFrame(slot: PhotoSlot, from: File) {
     const search: Search = { n: 0, total: 0 };
     const mine = () => state[slot].search === search && !!screen?.isConnected; // Vazgeç drops the search
-    state[slot] = { search };
+    set(slot, { search });
     tried.set(slot, from); // whatever the outcome, this video is offered for this slot once
     render();
     try {
@@ -173,10 +179,10 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
         file: new File([frames[i]!.image], `${slot}-video.jpg`, { type: "image/jpeg" }),
         yaw: (measured[i] as { angles: { yaw: number } }).angles.yaw }));
       const best = pick === null ? -1 : readable.indexOf(pick);
-      state[slot] = best < 0 ? { noFrame: "none" } : { frames: { list, pick: best, best } };
+      set(slot, best < 0 ? { noFrame: "none" } : { frames: { list, pick: best, best } });
     } catch {
       if (!mine()) return;
-      state[slot] = { noFrame: "unreadable" };
+      set(slot, { noFrame: "unreadable" });
     }
     render();
   }
@@ -185,8 +191,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
     const { list, pick } = st.frames!;
     const chosen = list[pick]!;
     const done = (use: boolean) => {
-      list.forEach((f) => URL.revokeObjectURL(f.url));
-      state[slot] = {};
+      set(slot, {});
       if (use) upload(slot, chosen.file); else render();
     };
     const select = (i: number) => { st.frames!.pick = Math.max(0, Math.min(list.length - 1, i)); render(); };
@@ -226,17 +231,17 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
 
   // Uploads run one after another, so each answer is the newest capture.
   function run(slot: Slot, busy: string, work: () => Promise<Capture | void>) {
-    state[slot] = { busy };
+    set(slot, { busy });
     render();
     queue = queue.then(async () => {
       try {
         const c = await work();
         if (c) ctx.setCapture(c);
-        state[slot] = {};
+        set(slot, {});
       } catch (e) {
         // A lost connection keeps the file: "Tekrar dene" uploads it again, and so does the connection coming back, once.
-        state[slot] = retryable(e) ? { error: t.netLostText, lost: true, retry: () => run(slot, busy, work) }
-          : { error: e instanceof ApiError ? e.message : t.unexpectedError };
+        set(slot, retryable(e) ? { error: t.netLostText, lost: true, retry: () => run(slot, busy, work) }
+          : { error: e instanceof ApiError ? e.message : t.unexpectedError });
       }
       render();
     });
@@ -254,10 +259,10 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
     const seconds = slot === "video" ? await videoSeconds(file) : null;
     const check = checkFile(file, slot, limits, seconds);
     const types = (slot === "video" ? limits.video : limits.photo).types.map((x) => x.split("/")[1].toUpperCase());
-    if (check.kind === "wrong_type") state[slot] = { error: t.wrongType(types.join(", ").replace("QUICKTIME", "MOV")) };
+    if (check.kind === "wrong_type") set(slot, { error: t.wrongType(types.join(", ").replace("QUICKTIME", "MOV")) });
     else if (check.kind === "photo_too_big")
-      state[slot] = { ask: { file, action: t.compress, busy: t.compressing, text: t.tooBigPhoto(mb(file.size)),
-        run: () => compressPhoto(file, limits.photo.max_bytes).catch(() => Promise.reject(new ApiError("compress", t.compressFailed))) } };
+      set(slot, { ask: { file, action: t.compress, busy: t.compressing, text: t.tooBigPhoto(mb(file.size)),
+        run: () => compressPhoto(file, limits.photo.max_bytes).catch(() => Promise.reject(new ApiError("compress", t.compressFailed))) } });
     else if (check.kind === "video_too_big") {
       const { max_seconds: maxSec, max_bytes: maxBytes } = limits.video;
       // Short enough but too big: compress and keep every second. Too long: only clipping helps (it also shrinks).
@@ -267,15 +272,15 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
       const label = onlyBig ? t.compressingVideo : t.clippingVideo;
       const progress = (done: number) => {
         const text = t.working(label, Math.floor(done), Math.round(Math.min(sec, maxSec)));
-        if (state[slot].busy && state[slot].busy !== text) { state[slot] = { busy: text }; render(); }
+        if (state[slot].busy && state[slot].busy !== text) { set(slot, { busy: text }); render(); }
       };
       const sizeMb = Math.round(file.size / MB);
-      state[slot] = canClip()
+      set(slot, canClip()
         ? { ask: { file, busy: t.working(label, 0, Math.round(Math.min(sec, maxSec))),
             action: onlyBig ? t.compressVideo : t.clip,
             text: onlyBig ? t.bigVideo(sizeMb, maxBytes / MB) : t.tooBigVideo(Math.round(check.seconds), sizeMb, maxSec, maxBytes / MB),
             run: () => clipVideo(file, sec, maxBytes, progress).catch(() => Promise.reject(new ApiError("clip", t.clipFailed))) } }
-        : { error: t.clipUnsupported };
+        : { error: t.clipUnsupported });
     } else return upload(slot, new File([file], file.name, { type: fileType(file) }));
     render();
   }
@@ -283,7 +288,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
   function accept(ask: NonNullable<SlotState["ask"]>, slot: Slot) {
     run(slot, ask.busy, async () => {
       const file = await ask.run();
-      state[slot] = { busy: t.uploading };
+      set(slot, { busy: t.uploading });
       render();
       const c = await api.upload((await capture()).id, slot, file, file.name);
       remember(slot, file);
@@ -305,20 +310,21 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
       onchange: (e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) picked(slot, f); } }) as HTMLInputElement;
     const preview = previews.get(slot);
     const glyph = () => poseGlyph(YAW[slot]);
-    const status = st.lost ? h("span", { class: "status failed" }, statusIcon("warning"), t.netLost)
-      : st.search ? h("span", { class: "status" }, statusIcon("running"), t.searching)
-      : st.noFrame ? h("span", { class: "status mid" }, statusIcon("warning"), st.noFrame === "none" ? t.noFrameTitle : t.videoUnreadableTitle)
-      : look === "busy" ? h("span", { class: "status" }, statusIcon("running"), st.busy!)
-      : filled ? h("span", { class: `status${look === "notOk" ? " failed" : ""}` }, statusIcon(STATUS[look][0]), STATUS[look][1]) : null;
+    const chip = slotStatus(st, look);
+    const status = chip === "lost" ? h("span", { class: "status failed" }, statusIcon("warning"), t.netLost)
+      : chip === "search" ? h("span", { class: "status" }, statusIcon("running"), t.searching)
+      : chip === "noFrame" ? h("span", { class: "status mid" }, statusIcon("warning"), st.noFrame === "none" ? t.noFrameTitle : t.videoUnreadableTitle)
+      : chip === "busy" ? h("span", { class: "status" }, statusIcon("running"), st.busy!)
+      : chip ? h("span", { class: `status${chip === "notOk" ? " failed" : ""}` }, statusIcon(STATUS[chip][0]), STATUS[chip][1]) : null;
     const small = !REQUIRED_SLOTS.includes(slot);
-    const card = h("article", { class: `slot${small ? " compact" : ""}${filled ? " filled" : ""}${look === "notOk" || st.error ? " error" : ""}${st.frames ? " wide" : ""}`,
+    const card = h("article", { class: `slot${small ? " compact" : ""}${filled ? " filled" : ""}${st.frames ? " wide" : ""}`,
       ondragover: (e) => { e.preventDefault(); card.classList.add("drag"); },
       ondragleave: () => card.classList.remove("drag"),
       ondrop: (e) => {
         e.preventDefault();
         card.classList.remove("drag");
         const f = (e as DragEvent).dataTransfer?.files?.[0];
-        if (f && !st.busy && !st.ask) picked(slot, f);
+        if (f && !st.busy && !st.ask && !st.frames && !st.search) picked(slot, f);
       } },
       h("div", { class: "pose" }, preview ? h("img", { class: "face", src: preview, alt: "", onerror: (e) => (e.target as HTMLElement).replaceWith(glyph()) }) : glyph()),
       h("div", { class: "meta" },
@@ -340,18 +346,19 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
   // Empty: choose, take or pull from the video. Asked: the fix or Vazgeç. Filled: type and size, Değiştir, Kaldır.
   function slotActions(slot: Slot, st: SlotState, filled: boolean, input: Capture["inputs"][Slot], choose: () => void) {
     const isVideo = slot === "video";
-    if (st.retry) return [h("button", { class: "btn btn-small", onclick: st.retry }, t.tryAgain),
-      h("button", { class: "link", onclick: () => { state[slot] = {}; render(); } }, t.remove)];
-    if (st.ask) return [h("button", { class: "btn btn-small", onclick: () => accept(st.ask!, slot) }, st.ask.action),
-      h("button", { class: "link", onclick: () => { state[slot] = {}; render(); } }, t.cancel)];
-    if (st.search) return [h("button", { class: "link", onclick: () => { state[slot] = {}; render(); } }, t.cancel)];
-    if (st.busy || st.frames) return [];
-    const frame = video && tried.get(slot) !== video && frameWanted(slot, filled, warningsFor(ctx.capture?.qc ?? null, slot).map((w) => w.code),
-      filled && hasError(ctx.capture!.qc, slot))
+    const kind = slotActionKinds(st, filled);
+    if (kind === "retry") return [h("button", { class: "btn btn-small", onclick: st.retry! }, t.tryAgain),
+      h("button", { class: "link", onclick: () => { set(slot, {}); render(); } }, t.remove)];
+    if (kind === "ask") return [h("button", { class: "btn btn-small", onclick: () => accept(st.ask!, slot) }, st.ask!.action),
+      h("button", { class: "link", onclick: () => { set(slot, {}); render(); } }, t.cancel)];
+    if (kind === "search") return [h("button", { class: "link", onclick: () => { set(slot, {}); render(); } }, t.cancel)];
+    if (kind === "none") return [];
+    const frame = video && frameWanted(slot, filled, warningsFor(ctx.capture?.qc ?? null, slot).map((w) => w.code),
+      filled && hasError(ctx.capture!.qc, slot), tried.get(slot) === video)
       ? h("button", { class: "link", onclick: () => takeFrame(slot as PhotoSlot, video!) }, t.fromVideo) : null;
     const cam = !camera && !isVideo && cameraAvailable()
       ? h("button", { class: "link", onclick: () => openCamera(slot as PhotoSlot) }, t.fromCamera) : null;
-    if (!filled) return [h("button", { class: "btn btn-small", onclick: choose }, isVideo ? t.pickVideo : t.pick), cam, frame];
+    if (kind === "empty") return [h("button", { class: "btn btn-small", onclick: choose }, isVideo ? t.pickVideo : t.pick), cam, frame];
     return [input ? h("span", { class: "tiny muted" }, fileMeta(input)) : null, h("span", { class: "grow" }),
       h("button", { class: "link", onclick: choose }, t.replace),
       h("button", { class: "link", onclick: () => run(slot, t.checking, async () => {

@@ -5,7 +5,7 @@ import { h } from "./dom";
 import { homeScreen } from "./home";
 import { editorClock, loadEditorModule } from "./prefetch";
 import { progressScreen } from "./progress";
-import { resumeTarget } from "./resume";
+import { landing, resumeTarget } from "./resume";
 import { t } from "./strings";
 import { wipeOutcome } from "./wipe";
 import type { Capture, Job, Limits } from "./types";
@@ -105,7 +105,7 @@ async function boot() {
   if (r.screen === "upload") {
     if (r.forget) setCapture(null);
     else if (r.capture) setCapture(r.capture);
-    return r.capture || r.notice ? showUpload(r.notice) : showHome();
+    return landing(r) === "upload" ? showUpload(r.notice) : showHome();
   }
   setCapture(r.capture);
   if (r.screen === "progress") showProgress(r.job);

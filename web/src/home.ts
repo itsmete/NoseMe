@@ -23,7 +23,7 @@ export function homeScreen(root: HTMLElement, start: () => void): () => void {
   note.innerHTML = LOCK;
   note.append(h("span", {}, t.privacy));
   const steps = H.steps.map((s, i) => h("li", {}, h("span", { class: "n" }, `0${i + 1}`),
-    h("h3", { class: "h2" }, s.title), h("p", { class: "body mid" }, s.text)));
+    h("h3", { class: "h2" }, s.title), h("p", { class: "mid" }, s.text)));
   root.replaceChildren(h("div", { class: "home" },
     h("header", { class: "topbar" }, h("span", { class: "brand" }, t.title), h("span", { class: "grow" }),
       h("a", { class: "link", href: "#how" }, H.how)),
@@ -32,9 +32,9 @@ export function homeScreen(root: HTMLElement, start: () => void): () => void {
         h("div", { class: "acts rise" }, h("button", { type: "button", class: "btn btn-cta", onclick: start }, h("span", {}, H.start), svg(ARROW))),
         note),
       stage),
-    h("ol", { class: "how", id: "how" }, h("h2", { class: "h1" }, H.how), ...steps),
+    h("section", { class: "how", id: "how" }, h("h2", { class: "h1" }, H.how), h("ol", {}, ...steps)),
     h("section", { class: "trust" },
-      h("div", {}, h("h2", { class: "h2" }, H.privacyTitle), h("p", { class: "body" }, H.privacy)),
+      h("div", {}, h("h2", { class: "h2" }, H.privacyTitle), h("p", {}, H.privacy)),
       h("div", {}, h("p", { class: "small muted" }, H.disclaimer)))));
   let stop = () => {};
   let gone = false;

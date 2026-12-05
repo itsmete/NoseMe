@@ -17,6 +17,18 @@ export function frameDue(now: number, last: number, fps = FPS): boolean {
   return now - last >= 1000 / fps - 1;
 }
 
+/** Frees the geometry, materials and textures under `root`. */
+function disposeTree(root: THREE.Object3D) {
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    o.geometry.dispose();
+    for (const m of [o.material].flat()) {
+      for (const v of Object.values(m)) if (v instanceof THREE.Texture) v.dispose();
+      m.dispose();
+    }
+  });
+}
+
 function still(stage: HTMLElement) {
   const img = new Image();
   img.alt = "";
@@ -49,17 +61,21 @@ export function showHead(stage: HTMLElement): () => void {
     renderer.setSize(r.width, r.height, false);
     camera.aspect = r.width / r.height;
     camera.updateProjectionMatrix();
+    if (calm) draw(0); // reduced motion: one still frame, redrawn only when the size changes
   };
   const observer = new ResizeObserver(resize);
+  const draw = (now: number) => {
+    pivot.rotation.y = calm ? 0.35 : heroYaw(now / 1000);
+    renderer.render(scene, camera);
+  };
   const tick = (now: number) => {
     frame = requestAnimationFrame(tick);
     if (!frameDue(now, last)) return;
     last = now;
-    pivot.rotation.y = calm ? 0.35 : heroYaw(now / 1000);
-    renderer.render(scene, camera);
+    draw(now);
   };
   loadHead(DEMO + "head.glb").then((head) => {
-    if (stopped) return;
+    if (stopped) return disposeTree(head.scene);
     const box = new THREE.Box3().setFromObject(head.scene);
     const center = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3());
@@ -72,21 +88,15 @@ export function showHead(stage: HTMLElement): () => void {
     stage.prepend(renderer.domElement);
     observer.observe(stage);
     resize();
-    frame = requestAnimationFrame(tick);
+    if (!calm) frame = requestAnimationFrame(tick);
   }).catch(() => { if (!stopped) still(stage); });
   return () => {
     stopped = true;
     cancelAnimationFrame(frame);
     observer.disconnect();
     freeLook();
-    scene.traverse((o) => {
-      if (!(o instanceof THREE.Mesh)) return;
-      o.geometry.dispose();
-      for (const m of [o.material].flat()) {
-        for (const v of Object.values(m)) if (v instanceof THREE.Texture) v.dispose();
-        m.dispose();
-      }
-    });
+    disposeTree(scene);
     renderer.dispose();
+    renderer.forceContextLoss();
   };
 }
