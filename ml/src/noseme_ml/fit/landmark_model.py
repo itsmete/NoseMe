@@ -17,6 +17,7 @@ class LandmarkFlame:
 
     def __init__(self, flame: Flame, layer: EmbeddingLayer, dtype=torch.float64):
         self.flame, self.layer, self.dtype = flame, layer, dtype
+        self.fit_graphs: dict = {}  # CUDA graphs of the fit and their buffers, kept by fit.multiview
         n_vert = flame.n_vertices
         with torch.no_grad():
             self.mean = layer(flame.template[None])[0].to(dtype)  # (N, 3)
