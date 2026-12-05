@@ -20,7 +20,7 @@ Every human, orchestrator and agent that works in this repo obeys this file. It 
 
 ### Talking to each other
 
-The main orchestrator is the hub. Its session name for `SendMessage` is `NoseMe hackathon project setup`.
+The main orchestrator is the hub. Other sessions reach it with `SendMessage` to `NoseMe hackathon project setup`. Its own sub-agents send to `main`. On the LAN agent bus (issue 30) its name is `main`.
 
 | When | Who tells the main orchestrator | How |
 |---|---|---|
