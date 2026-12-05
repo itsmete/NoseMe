@@ -45,6 +45,31 @@ def hair_zone(
     return scalp & (vertices_mm[:, 1] > lobe - below_lobe_mm)
 
 
+def beard_zone(
+    vertices_mm: np.ndarray, faces: np.ndarray, masks: dict[str, np.ndarray], under_chin_mm: float = 30.0
+) -> np.ndarray:
+    """(V,) bool: where a beard can grow. The face below the mouth and in front of the ears (lips left
+    out), and the neck up to ``under_chin_mm`` from there: the underside of the chin and the jaw. The rest
+    of the neck stays skin."""
+    ears = masks["left_ear"] | masks["right_ear"]
+    in_front = vertices_mm[:, 2] > vertices_mm[ears, 2].mean()
+    below_mouth = vertices_mm[:, 1] < vertices_mm[masks["lips"], 1].mean()
+    face = masks["face"] & below_mouth & in_front & ~masks["lips"]
+    if not face.any():
+        return face
+    to_face = dijkstra(_edge_graph(vertices_mm, faces), indices=np.flatnonzero(face), min_only=True)
+    return face | (masks["neck"] & in_front & (to_face <= under_chin_mm))
+
+
+def _edge_graph(vertices_mm: np.ndarray, faces: np.ndarray) -> sparse.csr_matrix:
+    """The mesh's edges as a sparse graph weighted by length (mm)."""
+    edges = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
+    rows, cols = np.r_[edges[:, 0], edges[:, 1]], np.r_[edges[:, 1], edges[:, 0]]
+    lengths = np.linalg.norm(vertices_mm[rows] - vertices_mm[cols], axis=1)
+    n = len(vertices_mm)
+    return sparse.coo_matrix((lengths, (rows, cols)), shape=(n, n)).tocsr()
+
+
 def hair_thickness(
     vertices_mm: np.ndarray,
     faces: np.ndarray,

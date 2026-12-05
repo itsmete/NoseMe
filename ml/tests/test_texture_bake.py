@@ -114,6 +114,70 @@ def test_an_accessory_such_as_an_earring_gives_no_color():
     assert behind[0] > 150 and behind[1] < 100, behind
 
 
+def test_the_fill_has_the_same_color_on_both_sides_of_a_uv_seam():
+    # One square, its two triangles in two UV islands that share the diagonal. Only the corner at +x -y
+    # (red) and the one at -x +y (blue) are seen; the fill along the diagonal is unseen on both sides.
+    points = np.array([[-50.0, -50, 0], [50, -50, 0], [50, 50, 0], [-50, 50, 0]])
+    flat = np.c_[(points[:, :2] + 50) / 100]  # 0..1 across the square
+    left = np.c_[0.05 + flat[:, 0] * 0.4, 0.05 + flat[:, 1] * 0.9]
+    right = left + [0.5, 0.0]
+    uv = np.concatenate([left[[0, 1, 2]], right[[0, 2, 3]]])
+    mesh = UVMesh(np.array([[0, 1, 2], [3, 4, 5]]), uv, np.array([0, 1, 2, 0, 2, 3]))
+    photo = np.zeros((PHOTO, PHOTO, 3), np.uint8)
+    classes = np.full((PHOTO, PHOTO), BACKGROUND, np.uint8)
+    photo[110:, 110:], classes[110:, 110:] = RED, FACE_SKIN  # rows run down: +x -y is at the bottom right
+    photo[:90, :90], classes[:90, :90] = BLUE, FACE_SKIN
+    normals = np.tile([0.0, 0.0, 1.0], (6, 1))
+    texture, _ = bake(mesh, points[mesh.source], normals, photo, classes=classes)
+
+    def at(island: np.ndarray, x: float, y: float) -> np.ndarray:  # the texel at (x, y) mm in that island
+        return texel(texture, island[0, 0] + (x + 50) / 100 * 0.4, island[0, 1] + (y + 50) / 100 * 0.9)
+
+    near_red, near_blue = at(left, 3, -3), at(right, -3, 3)  # 8 mm apart, across the diagonal
+    assert np.abs(at(left, 40, -40) - at(right, -40, 40)).max() > 150  # the seen corners differ
+    assert np.abs(near_red - near_blue).max() < 25, (near_red, near_blue)
+
+
+def test_a_hollow_no_photo_sees_comes_out_darker_than_an_open_surface():
+    # A small square under a wide lid 5 mm above it, facing it, and the same square in the open.
+    hollow, lid, open_ = square(20, 0, 0, 0.3), square(60, 5, 0.35, 0.65), square(20, 0, 0.7, 1)
+    open_ = (open_[0] + [200.0, 0, 0], *open_[1:])
+    mesh, points, normals = scene(hollow, lid, open_)
+    normals[4:8] = [0.0, 0.0, -1.0]  # the lid faces down, into the hollow
+    photo = np.zeros((PHOTO, PHOTO, 3), np.uint8)
+    classes = np.full((PHOTO, PHOTO), BACKGROUND, np.uint8)  # nothing is seen: everything is fill
+    texture, _ = bake(mesh, points, normals, photo, classes=classes)
+    inside, outside = texel(texture, 0.15, 0.5), texel(texture, 0.85, 0.5)
+    assert inside.sum() < 0.5 * outside.sum(), (inside, outside)
+
+
+def test_a_bright_spot_on_an_eyeball_is_painted_over_and_the_iris_kept():
+    iris, spot = (70, 45, 30), (250, 250, 250)
+    photo = np.zeros((PHOTO, PHOTO, 3), np.uint8)
+    photo[:] = iris
+    photo[97:103, 117:123] = spot  # a 6 mm reflection at x = 20 mm, y = 0
+    mesh, points, normals = scene(square(50, 0, 0, 1))
+    baker = TextureBaker(
+        build_texel_map(mesh, 64), mesh, points, normals, "cpu", regions={"eyeballs": np.ones(len(points))}
+    )
+    baker.add(photo, FLIP, np.array([0.0, 0.0, DISTANCE]), FOCAL, (PHOTO / 2, PHOTO / 2))
+    texture = baker.finish()
+    np.testing.assert_allclose(texel(texture, 0.7, 0.5), iris, atol=25)  # where the spot was
+    np.testing.assert_allclose(texel(texture, 0.3, 0.5), iris, atol=5)
+
+
+def test_padding_gives_the_gap_next_to_each_island_that_island_s_own_border_color():
+    # Two squares side by side in space (so no outline between them), apart in the UV map.
+    left, right = square(45, 0, 0, 0.45), square(45, 0, 0.55, 1)
+    left, right = (left[0] - [45.0, 0, 0], *left[1:]), (right[0] + [45.0, 0, 0], *right[1:])
+    photo = np.zeros((PHOTO, PHOTO, 3), np.uint8)
+    photo[:, :85], photo[:, 85:100], photo[:, 100:] = RED, GREEN, BLUE  # a green border on the left island
+    texture, _ = bake(*scene(left, right), photo)
+    # 64 texels: columns 0-28 are the left island, 35-63 the right one, 29-34 the gap.
+    np.testing.assert_allclose(texel(texture, 29.5 / 64, 0.5), GREEN, atol=8)
+    np.testing.assert_allclose(texel(texture, 34.5 / 64, 0.5), BLUE, atol=8)
+
+
 @pytest.mark.assets
 def test_the_texture_stage_reports_progress_at_least_once_a_second(monkeypatch):
     if not (assets_dir() / "flame" / "flame2023_Open.pkl").exists():

@@ -35,10 +35,16 @@ from scipy import sparse
 from scipy.sparse.linalg import spsolve
 
 from noseme_ml.export.mesh import UVMesh
-from noseme_ml.texture.segment import BACKGROUND, CLOTHES, FACE_SKIN, HAIR, OTHER
+from noseme_ml.texture.segment import BACKGROUND, BODY_SKIN, CLOTHES, FACE_SKIN, HAIR, OTHER
 from noseme_ml.texture.texels import TexelMap
 
 LUMA = (0.299, 0.587, 0.114)
+# MediaPipe face landmarks around each eye opening, along the upper lid and back along the lower one.
+EYE_CONTOURS = (
+    (33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7),
+    (263, 466, 388, 387, 386, 385, 384, 398, 362, 382, 381, 380, 374, 373, 390, 249),
+)
+EYELID_MM = 10.0  # on the eyeballs, nearer surfaces up to this far in front (the lids) do not hide them
 KNOWN_PULL = 10.0  # in the fill, how hard a seen vertex holds its own color against its neighbors (per mm^2)
 
 
@@ -70,7 +76,10 @@ class BakeSettings:
     hair_reach_mm: float = 10.0  # seen hair, or skin, carries this far before the scalp decides
     has_hair: float = 0.3  # share of the seen scalp that must be hair to fill the unseen scalp with hair
     swatch_texels: int = 64  # side of the squares whose detail is quilted into filled hair and skin
-    skin_detail: float = 0.8  # strength of the skin detail quilted into filled skin (hair gets 1)
+    skin_detail: float = 0.8  # strength of the skin detail quilted into filled skin (hair and beard get 1)
+    hair_fall: tuple[float, float, float] = (0.0, -1.0, -0.35)  # where unseen hair runs: down, a bit back
+    beard_energy: float = 1.8  # in the beard zone, this many times the fine detail of plain skin is beard
+    has_beard: float = 0.3  # share of the seen beard zone that must be beard to fill the unseen part with it
     occlusion_directions: int = 48  # directions tried to find how open each vertex is
     open_shade: tuple[float, float, float] = (0.2, 0.75, 0.15)  # openness at which the fill is darkest, at
     # which it is not darkened at all, and that darkest factor
@@ -90,9 +99,9 @@ class TextureBaker:
         settings: BakeSettings | None = None,
         regions: dict[str, np.ndarray] | None = None,
     ):
-        """``points_mm``, ``normals`` and the ``regions`` masks (``scalp``, ``eyes``, ``eyeballs``, ``ears``:
-        1 inside) are per split vertex of ``mesh``, in the frame the cameras use. A texel is in a region when
-        its triangle mostly is."""
+        """``points_mm``, ``normals`` and the ``regions`` masks (``scalp``, ``eyes``, ``eyeballs``, ``ears``,
+        ``beard``: 1 inside) are per split vertex of ``mesh``, in the frame the cameras use. A texel is in a
+        region when its triangle mostly is."""
         self.texels, self.dev, self.cfg = texels, torch.device(device), settings or BakeSettings()
         dev = self.dev
         # The closed FLAME surface behind the split vertices: the fill works on it, so it has no UV seams.
@@ -104,6 +113,9 @@ class TextureBaker:
             values = torch.as_tensor(per_split, dtype=torch.float32, device=dev)
             return (self.bary[..., None] * values[split_corners]).sum(1)
 
+        self.split_corners = split_corners
+        self.split_points = torch.as_tensor(points_mm, dtype=torch.float32, device=dev)
+        self.split_uv = torch.as_tensor(mesh.uv, dtype=torch.float32, device=dev)
         self.points = on(points_mm)  # (T, 3)
         self.normals = F.normalize(on(normals), dim=1)
         regions = {k: np.asarray(v, float) for k, v in (regions or {}).items()}
@@ -119,14 +131,18 @@ class TextureBaker:
         self.openness = self._openness()  # (V,) 1 on an open surface, low in a hollow
         self.open_texels = self._on_texels(self.openness)
         self.near_ear = torch.zeros_like(self.open_texels)  # (T,) 1 on the ears, fading out around them
+        self.below_ears = torch.zeros_like(self.open_texels)  # (T,) 1 under the earlobes, off the ears
         if "ears" in self.regions:
             ears = self.vertex_regions["ears"]
             near = self._solve(ears, np.ones((n, 1)), 0.0, self.cfg.ear_margin_mm)
             self.near_ear = ((self._on_texels(near)[:, 0] - 0.1) / 0.9).clamp(0, 1)
+            lobe = float(self.vertices[ears > 0.5, 1].min())
+            self.below_ears = ((self.points[:, 1] < lobe + 5.0) & ~self.regions["ears"]).float()
 
         self.colors: list[torch.Tensor] = []  # (T, 3) in 0..1, per photo
         self.weights: list[torch.Tensor] = []  # (T,)
         self.hair: list[torch.Tensor] = []  # (T,) 1 where the photo shows hair
+        self.ear_weights: list[torch.Tensor] = []  # (T,) skin the photo shows where the fitted ear lands
 
     def add(
         self,
@@ -136,9 +152,10 @@ class TextureBaker:
         focal_px: float,
         center_px: tuple[float, float],
         classes: np.ndarray | None = None,
+        open_eyes: np.ndarray | None = None,
     ) -> float:
-        """Project the texels into one photo (H, W, 3 uint8), with its segmenter classes (H, W) if known.
-        Returns the share of texels it sees."""
+        """Project the texels into one photo (H, W, 3 uint8), with its segmenter classes (H, W) and where
+        the eyes are open (H, W bool, ``eye_openings``) if known. Returns the share of texels it sees."""
         cfg, dev = self.cfg, self.dev
         rot = torch.as_tensor(rotation, dtype=torch.float32, device=dev)
         cam = self.points @ rot.T + torch.as_tensor(translation, dtype=torch.float32, device=dev)
@@ -156,14 +173,20 @@ class TextureBaker:
         nearest = torch.full((rows * cols,), float("inf"), device=dev)
         nearest = nearest.scatter_reduce(0, cell[front], z[front], "amin").view(1, 1, rows, cols)
         factor = self._clear_of_edges(nearest, cell, z)
+        if "eyeballs" in self.regions:  # the fitted lids hide nothing: the real eye opening decides (below)
+            loose = (z <= _min_pool(nearest).view(-1)[cell] + EYELID_MM).float()
+            factor = torch.where(self.regions["eyeballs"], loose, factor)
         ramp = ((facing - cfg.min_facing) / cfg.facing_ramp).clamp(0, 1)
         weight = torch.where(inside, facing.clamp_min(0) ** 2 * ramp * factor, 0.0)
 
         photo = torch.from_numpy(np.require(rgb, requirements="W")).to(dev)  # PIL arrays are read-only
         image = photo.permute(2, 0, 1)[None].float() / 255
+        ear_weight = torch.zeros_like(weight)
         if "ears" in self.regions:
             # The ears are not among the landmarks: the fitted ear can sit 10 mm or more off the real one, and
-            # the photo's ear would slide over it. The ears are filled instead, shaded by their own hollows.
+            # the photo's ear would slide over it. So the photo gives the ears only their tone and their
+            # finest texture (``_ear_skin``); their shape comes from their own hollows.
+            ear_weight = weight * self.regions["ears"]
             weight = weight * ~self.regions["ears"]
         hair = torch.zeros_like(u)
         if classes is not None:
@@ -176,14 +199,23 @@ class TextureBaker:
             label = labels[pixel]
             weight = weight * ~bad[pixel]
             hair = (label == HAIR).float()
+            ear_weight = ear_weight * ((label == FACE_SKIN) | (label == BODY_SKIN))
             if "scalp" in self.regions:  # skin on the scalp right around the ear is the real ear, off the fit
                 weight = weight * ~(self.regions["scalp"] & (self.near_ear > 0) & (label != HAIR))
+        weight = weight * (1 - self.near_ear * self.below_ears)  # and the real lobe on the neck below it
+        if open_eyes is not None and "eyeballs" in self.regions:
+            # The fitted lids never match the real ones: where the eyeball lands on the real lid or lashes,
+            # it takes nothing, and is filled from the eye around it instead.
+            mask = torch.as_tensor(open_eyes, device=dev)
+            inside_open = mask[v.long().clamp(0, h - 1), u.long().clamp(0, w - 1)]
+            weight = weight * ~(self.regions["eyeballs"] & ~inside_open)
 
         grid = torch.stack([u / w * 2 - 1, v / h * 2 - 1], 1)[None, :, None]  # pixel edges at -1 and 1
         color = F.grid_sample(image, grid, mode="bilinear", align_corners=False)[0, :, :, 0].T
         self.colors.append(color)
         self.weights.append(weight)
         self.hair.append(hair)
+        self.ear_weights.append(ear_weight)
         return float((weight > 0).float().mean())
 
     def _clear_of_edges(self, nearest: torch.Tensor, cell: torch.Tensor, depth: torch.Tensor) -> torch.Tensor:
@@ -222,7 +254,16 @@ class TextureBaker:
         color = self._two_bands(colors, weights, detail)
         if "eyeballs" in self.regions:
             color = self._without_reflections(color, self.regions["eyeballs"] & (total > 0))
-        out = self._with_fill(color, seen, hair)
+        ear_weights = torch.stack(self.ear_weights)
+        ear_known = ear_weights.sum(0)
+        ear_color = (ear_weights[..., None] * colors).sum(0) / ear_known.clamp_min(1e-8)[:, None]
+        out = self._with_fill(color, seen, hair, (ear_color, (ear_known / cfg.full_weight).clamp(0, 1)))
+        if "eyeballs" in self.regions:  # what the lids hide: the iris and the white around, carried on
+            eyeballs = self.regions["eyeballs"]
+            known = self._image((seen * eyeballs)[:, None])
+            filled = self._at_texels(push_pull(self._image(color), known))
+            blend = seen[:, None] * color + (1 - seen[:, None]) * filled
+            out = torch.where(eyeballs[:, None], blend, out)
         return (self._padded(out).clamp(0, 1) * 255 + 0.5).byte().permute(1, 2, 0).cpu().numpy()
 
     def _image(self, values: torch.Tensor) -> torch.Tensor:
@@ -285,47 +326,123 @@ class TextureBaker:
         out[replace] = self._at_texels(filled)[replace]
         return out
 
-    def _with_fill(self, color: torch.Tensor, seen: torch.Tensor, hair: torch.Tensor) -> torch.Tensor:
-        """Seen colors where seen, the fill elsewhere, mixed by how well seen. (T, 3)."""
+    def _with_fill(
+        self, color: torch.Tensor, seen: torch.Tensor, hair: torch.Tensor, ear: tuple | None = None
+    ) -> torch.Tensor:
+        """Seen colors where seen, the fill elsewhere, mixed by how well seen. (T, 3).
+
+        The fill has three materials, each with its own color and its own detail: hair on the scalp (if the
+        person has hair), beard under the chin and on the jaw (if the person has a beard there), and skin
+        everywhere else, the neck included."""
         cfg = self.cfg
         shade = self._on_texels(self._shade())  # (T,) how much a hollow darkens the fill
-        is_hair = (hair > 0.5).float()
         well = seen > 0.9
-        eyes = self.regions.get("eyes", torch.zeros_like(well))
-        skin_ref = _median(color[well & (is_hair == 0) & ~eyes], fallback=(0.75, 0.6, 0.5))
-        hair_ref = _median(color[well & (is_hair > 0)], fallback=tuple(0.3 * x for x in skin_ref.tolist()))
-        albedo = (color / shade[:, None]).clamp(0, 1.5)  # the seen colors are shaded already: undo it
-        skin = self._mesh_fill(albedo, seen * (1 - is_hair), skin_ref, cfg.fill_reach_mm)
-        hair_fill = self._mesh_fill(albedo, seen * is_hair, hair_ref, cfg.fill_reach_mm)
+        none = torch.zeros_like(well)
+        eyes, zone = self.regions.get("eyes", none), self.regions.get("beard", none)
+        shade = torch.where(eyes, shade.clamp_min(0.55), shade)  # the lids' inner rims: not black lines
+        labeled = hair > 0.5
+        is_hair = (labeled & ~zone).float()  # in the beard zone the segmenter's hair is beard
+        energy = self._energy(color, (seen > 0.5) & ~eyes)
+        plain = energy[well & ~labeled & ~eyes & ~zone]
+        level = _median(plain[:, None], fallback=(1.0,))[0]  # the fine detail of plain skin
+        is_beard = (zone & (seen > 0.5) & (labeled | (energy > cfg.beard_energy * level))).float()
+        is_skin = (1 - is_hair) * (1 - is_beard)
 
-        prior = np.zeros(self.n_vertices)  # where the unseen part is hair: the scalp, if the person has hair
-        if "scalp" in self.regions:
-            scalp = self.regions["scalp"]
-            seen_scalp = (seen * scalp).sum()
-            if seen_scalp > 0 and (seen * scalp * is_hair).sum() / seen_scalp > cfg.has_hair:
-                prior = self.vertex_regions["scalp"]
-        # An ear is never hair, and its skin says nothing about the scalp next to it.
+        skin_ref = _median(color[well & (is_skin > 0) & ~eyes], fallback=(0.75, 0.6, 0.5))
+        dark = tuple(0.3 * x for x in skin_ref.tolist())
+        hair_ref = _median(color[well & (is_hair > 0)], fallback=dark)
+        beard_ref = _median(color[well & (is_beard > 0)], fallback=dark)
+        albedo = (color / shade[:, None]).clamp(0, 1.5)  # the seen colors are shaded already: undo it
+        skin = self._mesh_fill(albedo, seen * is_skin, skin_ref, cfg.fill_reach_mm)
+        hair_fill = self._mesh_fill(albedo, seen * is_hair, hair_ref, cfg.fill_reach_mm)
+        beard_fill = self._mesh_fill(albedo, seen * is_beard, beard_ref, cfg.fill_reach_mm)
+
+        # Where the unseen part is hair: the scalp, if the person has hair. An ear is never hair, and its
+        # skin says nothing about the scalp next to it.
         not_ear = (~self.regions["ears"]).float() if "ears" in self.regions else torch.ones_like(seen)
-        hairy = self._mesh_fill(hair[:, None], seen * not_ear, prior[:, None], cfg.hair_reach_mm)[:, 0]
-        hairy = ((hairy - 0.3) / 0.4).clamp(0, 1)
-        hairy = hairy * hairy * (3 - 2 * hairy) * not_ear
+        hair_prior = self._prior("scalp", seen, is_hair, cfg.has_hair)
+        hairy = self._material(is_hair, seen * not_ear, hair_prior) * not_ear
+        # Where it is beard: the beard zone, if the person has a beard there.
+        beard_prior = self._prior("beard", seen, is_beard, cfg.has_beard)
+        beardy = self._material(is_beard, seen * zone, beard_prior) * (1 - hairy)
+
         image = self._image(color)
-        hair_quilt = self._at_texels(self._detail_quilt(image, self._image((seen * is_hair)[:, None])))
-        calm = self._calm(color, well & (is_hair == 0) & ~eyes)  # skin detail from pores, not from brows
-        skin_quilt = self._at_texels(self._detail_quilt(image, self._image(calm[:, None]))) * cfg.skin_detail
-        fill = hairy[:, None] * (hair_fill + hair_quilt) + (1 - hairy[:, None]) * (skin + skin_quilt)
+
+        def quilt(where: torch.Tensor, seed: int, angle: torch.Tensor | None = None) -> torch.Tensor:
+            return self._at_texels(self._detail_quilt(image, self._image(where[:, None]), angle, seed))
+
+        calm = (well & (is_skin > 0) & ~eyes & ~zone & (energy < level)).float()  # pores, not brows
+        skin_quilt = cfg.skin_detail * quilt(calm, 1)
+        if ear is not None and "ears" in self.regions:  # the ears and the skin right around them
+            pores = (color - self._low(color, calm))[calm > 0]
+            spread = pores.std() if len(pores) > 100 else torch.tensor(0.02, device=self.dev)
+            light = self._lighting(color, well & (is_skin > 0) & ~eyes)
+            ear_skin = self._ear_skin(*ear, shade, skin, skin_quilt, spread, light)
+            skin = self.near_ear[:, None] * ear_skin + (1 - self.near_ear[:, None]) * (skin + skin_quilt)
+        else:
+            skin = skin + skin_quilt
+        fill = hairy[:, None] * (hair_fill + quilt(seen * is_hair, 0, self._hair_angle()))
+        fill = fill + beardy[:, None] * (beard_fill + quilt(seen * is_beard, 2))
+        fill = fill + (1 - hairy - beardy)[:, None] * skin
         return seen[:, None] * color + (1 - seen[:, None]) * fill * shade[:, None]
 
-    def _calm(self, color: torch.Tensor, skin: torch.Tensor) -> torch.Tensor:
-        """(T,) 1 on the calmer half of the well-seen skin: least fine detail around (17 texels). Beard,
-        brows, lash lines and the edges of the nostrils and lips are left out; plain skin and pores stay."""
-        if skin.sum() < 1000:
-            return torch.zeros_like(skin, dtype=torch.float32)
+    def _ear_skin(self, ear_color, ear_known, shade, skin, skin_quilt, spread, light) -> torch.Tensor:
+        """(T, 3) the skin of the ears and around them. Each ear's tone is that of the skin the photos show
+        where the fitted ear lands (the real ear is close by), lit across the fitted ear's folds by the
+        light of the photos (``light``). Its finest texture comes from there too, where seen: the detail
+        below 1.5 mm, softly limited to twice the pores' spread, so the real ear's folds, a few mm off,
+        never draw lines on the fitted one. On top, the quilted pores of the face at full strength."""
+        basis = torch.cat([torch.ones_like(self.normals[:, :1]), self.normals], 1)
+        lit = basis @ light  # (T,) brightness the photos' light gives each texel's facing
+        limit = 2 * spread.clamp_min(1e-3)
+        detail = limit * torch.tanh((ear_color - self._low(ear_color, ear_known)) / limit)
+        fine = skin_quilt / self.cfg.skin_detail + ear_known[:, None] * detail  # pores at full strength
+        out = skin + fine  # where an ear has too few samples: the filled skin
+        albedo = (ear_color / shade[:, None]).clamp(0, 1.5)
+        for sign in (1.0, -1.0):
+            side = sign * self.points[:, 0] > 0
+            sampled = side & self.regions["ears"] & (ear_known > 0.2)
+            if sampled.sum() >= 200:
+                tone = _median(albedo[sampled], fallback=(0.75, 0.6, 0.5))
+                relief = (lit[side] / lit[sampled].median().clamp_min(1e-3)).clamp(0.6, 1.3)
+                out[side] = tone * relief[:, None] + fine[side]
+        return out
+
+    def _lighting(self, color: torch.Tensor, skin: torch.Tensor) -> torch.Tensor:
+        """(4,) the photos' light as brightness = c0 + c . normal (Lambert, first order), fitted on the
+        well-seen skin relative to its median. A flat (1, 0, 0, 0) when there is too little skin."""
+        flat = torch.tensor([1.0, 0.0, 0.0, 0.0], device=self.dev)
+        idx = torch.nonzero(skin)[:, 0]
+        if len(idx) < 1000:
+            return flat
+        idx = idx[:: max(1, len(idx) // 200_000)]
+        lum = color[idx] @ torch.tensor(LUMA, device=self.dev)
+        basis = torch.cat([torch.ones_like(lum[:, None]), self.normals[idx]], 1)
+        fit = torch.linalg.lstsq(basis.cpu().double(), (lum / lum.median().clamp_min(1e-3)).cpu().double())
+        return fit.solution.float().to(self.dev)
+
+    def _prior(self, region: str, seen: torch.Tensor, material: torch.Tensor, share: float) -> np.ndarray:
+        """(V,) the region's vertex mask if the seen part of it is at least ``share`` of the material."""
+        if region not in self.regions:
+            return np.zeros(self.n_vertices)
+        inside = self.regions[region]
+        seen_inside = (seen * inside).sum()
+        if seen_inside > 0 and (seen * inside * material).sum() / seen_inside > share:
+            return self.vertex_regions[region]
+        return np.zeros(self.n_vertices)
+
+    def _material(self, material: torch.Tensor, known: torch.Tensor, prior: np.ndarray) -> torch.Tensor:
+        """(T,) 0..1 how much of the fill is the material: seen nearby, else the prior, with a soft edge."""
+        filled = self._mesh_fill(material[:, None], known, prior[:, None], self.cfg.hair_reach_mm)[:, 0]
+        filled = ((filled - 0.3) / 0.4).clamp(0, 1)
+        return filled * filled * (3 - 2 * filled)
+
+    def _energy(self, color: torch.Tensor, where: torch.Tensor) -> torch.Tensor:
+        """(T,) the mean fine detail (luminance off its 1.5 mm blur) within 17 texels, over ``where``."""
         lum = color @ torch.tensor(LUMA, device=self.dev)
-        detail = (lum - self._low(lum[:, None], skin.float())[:, 0]).abs() * skin
+        detail = (lum - self._low(lum[:, None], where.float())[:, 0]).abs() * where
         around = lambda x: self._at_texels(F.avg_pool2d(self._image(x[:, None])[None], 17, 1, 8)[0])[:, 0]  # noqa: E731
-        energy = around(detail) / around(skin.float()).clamp_min(1e-6)
-        return (skin & (energy < _median(energy[skin][:, None], fallback=(0.0,))[0])).float()
+        return around(detail) / around(where.float()).clamp_min(1e-6)
 
     def _on_texels(self, per_vertex: torch.Tensor) -> torch.Tensor:
         """(V, ...) FLAME vertex values interpolated to the texels."""
@@ -400,38 +517,120 @@ class TextureBaker:
             cover = torch.where(grow, 1.0, cover)
         return push_pull(image, cover)
 
-    def _detail_quilt(self, color: torch.Tensor, weight: torch.Tensor) -> torch.Tensor:
+    def _hair_angle(self) -> torch.Tensor:
+        """(m, m) the angle in the texture image (radians from +column toward +row) along which unseen hair
+        runs: ``hair_fall`` laid onto the surface. Down the back and sides, back on the crown. The quilt
+        reads it at its squares' centers only, so it is coarse (m = 128) and taken from every 8th texel."""
+        size, m = self.texels.size, min(128, self.texels.size)
+        some = torch.arange(0, len(self.index), 8, device=self.dev)
+        corners = self.split_corners[some]
+        p, uv = self.split_points[corners], self.split_uv[corners]  # (t, 3, 3), (t, 3, 2)
+        edges = torch.stack([p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]], 2)  # (t, 3, 2)
+        span = torch.stack([uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]], 2)  # (t, 2, 2)
+        fall = F.normalize(torch.tensor(self.cfg.hair_fall, device=self.dev), dim=0)
+        normals = self.normals[some]
+        along = fall - (normals @ fall)[:, None] * normals  # on the surface
+        gram = edges.transpose(1, 2) @ edges  # (t, 2, 2): solve edges @ a = along, least squares
+        a, b, c, d = gram[:, 0, 0], gram[:, 0, 1], gram[:, 1, 0], gram[:, 1, 1]
+        rhs = (edges.transpose(1, 2) @ along[:, :, None])[:, :, 0]
+        det = (a * d - b * c).clamp_min(1e-12)
+        coef = torch.stack([d * rhs[:, 0] - b * rhs[:, 1], a * rhs[:, 1] - c * rhs[:, 0]], 1) / det[:, None]
+        duv = (span @ coef[:, :, None])[:, :, 0]
+        col, row = duv[:, 0], -duv[:, 1]  # texture rows run against v
+        norm = (col**2 + row**2).clamp_min(1e-20)
+        doubled = torch.stack([(col**2 - row**2) / norm, 2 * col * row / norm])  # an axis, not an arrow
+        where = self.index[some]
+        cell = (where // size) * m // size * m + (where % size) * m // size
+        summed = torch.zeros(2, m * m, device=self.dev).index_add_(1, cell, doubled)
+        count = torch.zeros(1, m * m, device=self.dev).index_add_(1, cell, torch.ones_like(col)[None])
+        doubled = push_pull((summed / count.clamp_min(1)).view(2, m, m), (count > 0).float().view(1, m, m))
+        return 0.5 * torch.atan2(doubled[1], doubled[0])
+
+    def _detail_quilt(
+        self, color: torch.Tensor, weight: torch.Tensor, angle: torch.Tensor | None = None, seed: int = 0
+    ) -> torch.Tensor:
         """Fine detail for a filled part. The map is covered with overlapping squares, each the detail of a
-        random well-seen square of ``color`` (``weight`` near 1), blended with a soft window. Random sources
-        and soft edges: no pattern repeats and no seam shows. The colors stay those of the fill."""
-        size = color.shape[-1]
+        random well-seen square of ``color`` (``weight`` near 1), blended with a soft window. Each square is
+        turned so its strands (the main direction of its detail) run along ``angle`` (a coarse map) where
+        given, or at random; half are mirrored. Random sources, turns and soft edges: no pattern repeats
+        and no seam shows. Blending flattens the detail, so its contrast is set back to the sources'. The
+        colors stay those of the fill."""
+        size, dev = color.shape[-1], self.dev
         k = min(self.cfg.swatch_texels, size // 4)
         if k < 16:  # a map too small to hold a square with detail in it
             return torch.zeros_like(color)
-        score = F.avg_pool2d(weight[None], k, stride=k // 4)[0, 0]
-        good = torch.nonzero(score > 0.8)  # top-left corners of well-seen squares, in k/4 steps
+        reach = (3 * k + 3) // 4  # a square turned any way stays this close to its center (> k / sqrt 2)
+        stride = max(k // 8, 2)
+        score = F.avg_pool2d(weight[None], 2 * reach, stride=stride)[0, 0]
+        good = torch.nonzero(score > 0.8)  # well-seen circles around candidate source centers
         if len(good) == 0:
             return torch.zeros_like(color)
         smooth = F.interpolate(F.avg_pool2d(color[None], 16), size=(size, size), mode="bilinear")[0]
         detail = color - smooth
-        step = k // 2
-        n = (size - k) // step + 2  # squares per side, so they cover the map
-        pick = good[torch.randint(len(good), (n * n,), generator=torch.Generator().manual_seed(0))].to(
-            self.dev
+        lum = (detail * torch.tensor(LUMA, device=dev)[:, None, None]).sum(0)
+        gx = F.pad(lum[:, 2:] - lum[:, :-2], (1, 1))[None, None]
+        gy = F.pad(lum[2:] - lum[:-2], (0, 0, 1, 1))[None, None]
+        pool = lambda x: F.avg_pool2d(x, 2 * reach, stride=stride)[0, 0][good[:, 0], good[:, 1]]  # noqa: E731
+        jxx, jyy, jxy = pool(gx * gx), pool(gy * gy), pool(gx * gy)
+        strand = 0.5 * torch.atan2(2 * jxy, jxx - jyy) + torch.pi / 2  # across the strongest change
+        if angle is not None:  # strands to lay along a direction: only squares where they run one way
+            clear = ((jxx - jyy) ** 2 + 4 * jxy**2).sqrt() / (jxx + jyy).clamp_min(1e-12)
+            keep = clear >= clear.median()
+            good, strand = good[keep], strand[keep]
+
+        hop = k // 2
+        n = (size - k) // hop + 2  # squares per side, so they cover the map
+        gen = torch.Generator().manual_seed(seed)
+        pick = torch.randint(len(good), (n * n,), generator=gen).to(dev)
+        source_row = (good[pick, 0] * stride + reach).float()
+        source_col = (good[pick, 1] * stride + reach).float()
+        middle = (torch.arange(n, device=dev) * hop + k // 2).clamp(max=size - 1)
+        target_row, target_col = (x.reshape(-1) for x in torch.meshgrid(middle, middle, indexing="ij"))
+        if angle is None:
+            turn = torch.rand(n * n, generator=gen).to(dev) * 2 * torch.pi
+        else:
+            scale = size // angle.shape[-1]
+            turn = strand[pick] - angle[target_row // scale, target_col // scale]
+        turn = turn + torch.pi * torch.randint(2, (n * n,), generator=gen).to(dev)  # strands have no head
+        mirror = torch.randint(2, (n * n,), generator=gen).to(dev).bool()[:, None, None]
+        o = torch.arange(k, device=dev, dtype=torch.float32) - (k - 1) / 2
+        oy, ox = torch.meshgrid(o, o, indexing="ij")
+        cos, sin = turn.cos()[:, None, None], turn.sin()[:, None, None]
+        dx, dy = cos * ox - sin * oy, sin * ox + cos * oy  # (n*n, k, k) target offset turned into the source
+        ux, uy = strand[pick].cos()[:, None, None], strand[pick].sin()[:, None, None]
+        along = dx * ux + dy * uy
+        dx = torch.where(mirror, 2 * along * ux - dx, dx)  # mirrored across the strands
+        dy = torch.where(mirror, 2 * along * uy - dy, dy)
+        x, y = source_col[:, None, None] + dx, source_row[:, None, None] + dy
+        grid = torch.stack([(x + 0.5) / size * 2 - 1, (y + 0.5) / size * 2 - 1], -1).view(1, -1, k, 2)
+        patches = F.grid_sample(detail[None], grid, mode="bilinear", align_corners=False)[0].view(
+            3, n * n, k, k
         )
-        offsets = torch.arange(k, device=self.dev)
-        rows = (pick[:, 0] * (k // 4))[:, None] + offsets  # (n*n, k)
-        cols = (pick[:, 1] * (k // 4))[:, None] + offsets
-        patches = detail[:, rows[:, :, None], cols[:, None, :]]  # (3, n*n, k, k)
-        window = torch.hann_window(k + 2, periodic=False, device=self.dev)[1:-1]
+
+        window = torch.hann_window(k + 2, periodic=False, device=dev)[1:-1]
         window = window[:, None] * window[None, :]
-        cover = (n - 1) * step + k
+        cover = (n - 1) * hop + k
         flat = (patches * window).permute(0, 2, 3, 1).reshape(1, 3 * k * k, n * n)
-        summed = F.fold(flat, (cover, cover), k, stride=step)[0]
-        weights = F.fold(window.reshape(1, k * k, 1).expand(1, k * k, n * n), (cover, cover), k, stride=step)[
+        summed = F.fold(flat, (cover, cover), k, stride=hop)[0]
+        weights = F.fold(window.reshape(1, k * k, 1).expand(1, k * k, n * n), (cover, cover), k, stride=hop)[
             0
         ]
-        return (summed / weights.clamp_min(1e-6))[:, :size, :size]
+        out = (summed / weights.clamp_min(1e-6))[:, :size, :size]
+        sources = weight[0] > 0.8
+        gain = detail[:, sources].std() / out.std().clamp_min(1e-6)
+        return out * gain.clamp(1.0, 1.4)
+
+
+def eye_openings(landmarks_px: np.ndarray, shape: tuple[int, ...], margin_px: int = 3) -> np.ndarray:
+    """(H, W) bool: inside the two eye openings of a photo of ``shape``, from its MediaPipe landmarks (x, y
+    in pixels), shrunk by ``margin_px`` so the lashes along the lids stay outside."""
+    import cv2
+
+    mask = np.zeros(shape[:2], np.uint8)
+    for contour in EYE_CONTOURS:
+        cv2.fillPoly(mask, [np.round(np.asarray(landmarks_px)[list(contour), :2]).astype(np.int32)], 1)
+    size = 2 * margin_px + 1
+    return cv2.erode(mask, np.ones((size, size), np.uint8)).astype(bool)
 
 
 def warm_up(texels: TexelMap, mesh: UVMesh, vertices_mm: np.ndarray) -> None:

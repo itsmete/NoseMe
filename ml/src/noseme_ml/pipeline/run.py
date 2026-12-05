@@ -95,8 +95,8 @@ def _texture(job: Job):
     import torch
 
     from noseme_ml.export.mesh import vertex_normals
-    from noseme_ml.texture.bake import TextureBaker
-    from noseme_ml.texture.hair import grow_hair, hair_thickness, hair_zone
+    from noseme_ml.texture.bake import TextureBaker, eye_openings
+    from noseme_ml.texture.hair import beard_zone, grow_hair, hair_thickness, hair_zone
 
     models, vertices = job.models, job.fit.vertices_mm
     mesh, steps = models.mesh, len(cameras) + 2
@@ -113,6 +113,7 @@ def _texture(job: Job):
         )
         scalp = hair_zone(vertices, masks["scalp"], ears)
         named = {"scalp": scalp, "eyes": masks["eye_region"] | eyeballs, "eyeballs": eyeballs, "ears": ears}
+        named["beard"] = beard_zone(vertices, mesh.flame_faces, masks)
         regions = {name: mesh.split(mask.astype(float)) for name, mask in named.items()}
         if models.segmenter is not None:
             seen = [(classes[view], camera) for view, camera in zip(job.views, cameras, strict=True)]
@@ -123,11 +124,20 @@ def _texture(job: Job):
     baker = TextureBaker(
         models.texels, mesh, mesh.split(vertices), vertex_normals(vertices, mesh), device, regions=regions
     )
+    # A view without landmarks (only in tests) bakes without the eye opening.
+    landmarks = {view: seen.landmarks_px for view, seen in zip(job.views, job.observations, strict=False)}
     for i, (view, camera) in enumerate(zip(job.views, cameras, strict=True)):  # the front photo comes first
         yield (i + 1) / steps
         photo = job.images[view]
+        open_eyes = eye_openings(landmarks[view], photo.shape) if view in landmarks else None
         baker.add(
-            photo, camera.rotation, camera.translation, camera.focal_px, camera.center_px, classes[view]
+            photo,
+            camera.rotation,
+            camera.translation,
+            camera.focal_px,
+            camera.center_px,
+            classes[view],
+            open_eyes,
         )
     yield (steps - 1) / steps
     job.texture = baker.finish()
