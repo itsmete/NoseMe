@@ -10,8 +10,14 @@ from importlib import import_module
 
 _EXPORTS = {
     "LandmarkFlame": "landmark_model",
+    "FitConfig": "multiview",
+    "RawFit": "multiview",
+    "fit_views": "multiview",
     "FitError": "observation",
     "ViewObservation": "observation",
+    "FitResult": "result",
+    "ViewCamera": "result",
+    "finish": "result",
 }
 __all__ = sorted(_EXPORTS)
 
