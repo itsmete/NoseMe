@@ -7,6 +7,9 @@ random side. MediaPipe then sees it as a photo, so its own errors and the embedd
 
 from __future__ import annotations
 
+from functools import partial
+
+import cv2
 import numpy as np
 import torch
 
@@ -38,8 +41,9 @@ def skin(verts: np.ndarray, masks: dict, rng: np.random.Generator) -> np.ndarray
 
 
 @torch.no_grad()
-def draw(verts, faces, albedo, rot, trans, rng, size=SIZE) -> np.ndarray:
-    """(H, W, 3) uint8 photo of the head: perspective, z-buffer, Gouraud albedo, Lambert light."""
+def rasterize(verts, faces, rot, trans, size=SIZE):
+    """What each pixel sees: camera vertices (V, 3), the triangle per pixel (H*W, -1 for none) and its
+    barycentric weights (H*W, 3)."""
     (w, h), dev = size, faces.device
     cam = torch.as_tensor(verts @ rot.T + trans, dtype=torch.float32, device=dev)
     xy = cam[:, :2] / cam[:, 2:] * focal_px(FOCAL_35MM, w, h) + cam.new_tensor([w / 2, h / 2])
@@ -65,6 +69,29 @@ def draw(verts, faces, albedo, rot, trans, rng, size=SIZE) -> np.ndarray:
         win = z <= zbuf[flat]
         hit_face[flat[win]] = part[:, None].expand_as(inside)[inside][win]
         hit_bary[flat[win]] = bary[inside][win]
+    return cam, hit_face, hit_bary
+
+
+def load_skin(path, device) -> tuple:
+    """A baked ``texture.png`` (the UV layout of ``head_template.obj``) as a skin for ``draw``: the image
+    (S, S, 3) in 0..1, the UV of each split vertex and the split-vertex triangles."""
+    from noseme_ml.export.mesh import load_uv_mesh
+
+    mesh = load_uv_mesh()
+    image = cv2.resize(cv2.imread(str(path)), (1024, 1024), interpolation=cv2.INTER_AREA)
+    image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+    as_tensor = partial(torch.as_tensor, device=device)
+    return as_tensor(image).float() / 255, as_tensor(mesh.uv).float(), as_tensor(mesh.faces)
+
+
+@torch.no_grad()
+def draw(verts, faces, albedo, rot, trans, rng, size=SIZE, texture=None) -> np.ndarray:
+    """(H, W, 3) uint8 photo of the head: perspective, z-buffer, Gouraud albedo, Lambert light.
+
+    ``texture`` (``load_skin``) replaces ``albedo``: its light is baked in, so only a mild shade is added.
+    """
+    (w, h), dev = size, faces.device
+    cam, hit_face, hit_bary = rasterize(verts, faces, rot, trans, size)
     seen = hit_face >= 0
     corner, weight = faces[hit_face[seen]], hit_bary[seen, :, None]
     unit = torch.nn.functional.normalize
@@ -72,12 +99,24 @@ def draw(verts, faces, albedo, rot, trans, rng, size=SIZE) -> np.ndarray:
     light = unit(cam.new_tensor([rng.normal(0, 0.4), rng.normal(-0.3, 0.3), -1]), dim=0)
     shade = rng.uniform(0.35, 0.55) + rng.uniform(0.45, 0.6) * (normal @ light).clamp_min(0)
     image = torch.full((h * w, 3), rng.uniform(0.3, 0.8), device=dev)
-    image[seen] = (cam.new_tensor(albedo)[corner] * weight).sum(1) * shade[:, None]
+    if texture is None:
+        color = (cam.new_tensor(albedo)[corner] * weight).sum(1)
+    else:
+        picture, uv, uv_faces = texture
+        shade = rng.uniform(0.75, 0.95) + rng.uniform(0.1, 0.3) * (normal @ light).clamp_min(0)
+        at = (uv[uv_faces[hit_face[seen]]] * weight).sum(1) * (len(picture) - 1)
+        color = picture[(len(picture) - 1 - at[:, 1]).round().long(), at[:, 0].round().long()]
+    image[seen] = color * shade[:, None]
     return (image.clamp(0, 1).reshape(h, w, 3) * 255).byte().cpu().numpy()
 
 
-def mediapipe_scenes(world: World, masks: dict, detector, n: int, seed: int, views=BASE_VIEWS) -> list[Scene]:
-    """``make_scenes`` heads (the same for one ``seed``) whose landmarks MediaPipe found in their renders."""
+def mediapipe_scenes(
+    world: World, masks: dict, detector, n: int, seed: int, views=BASE_VIEWS, skins=()
+) -> list[Scene]:
+    """``make_scenes`` heads (the same for one ``seed``) whose landmarks MediaPipe found in their renders.
+
+    ``skins`` (``load_skin``) are used in turn, head ``i`` gets skin ``i % len(skins)``; none: the plain skin.
+    """
     faces, scenes = world.model.flame.faces, []
     for i in range(n):
         camera = {"azimuths": tuple(VIEW_AZIMUTH[v] for v in views), "distance": DISTANCE_MM}
@@ -85,7 +124,9 @@ def mediapipe_scenes(world: World, masks: dict, detector, n: int, seed: int, vie
         look = np.random.default_rng([seed, i, 7])
         albedo, photos = skin(truth.vertices, masks, look), []
         for rot, trans in zip(truth.rotation, truth.translation, strict=True):
-            found = detector.detect(draw(truth.vertices, faces, albedo, rot, trans, look), max_side=1024)
+            texture = skins[i % len(skins)] if skins else None
+            photo = draw(truth.vertices, faces, albedo, rot, trans, look, texture=texture)
+            found = detector.detect(photo, max_side=1024)
             if found.found:
                 photos.append(ViewObservation(found.landmarks, SIZE, FOCAL_35MM))
         if len(photos) == len(views):

@@ -43,6 +43,10 @@ ASSETS = (
         "build it: uv run python scripts/build_mediapipe_embedding.py (after FLAME)",
     ),
     Asset(
+        "learned/landmark_bias.npz",
+        "build it: python scripts/build_landmark_bias.py --skins <baked texture.png files> (GPU, 3 min)",
+    ),
+    Asset(
         "mediapipe/face_landmarker.task",
         f"{FETCH} (https://storage.googleapis.com/mediapipe-models/face_landmarker/"
         "face_landmarker/float16/1/face_landmarker.task)",

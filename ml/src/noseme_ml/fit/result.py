@@ -56,7 +56,7 @@ def finish(
     dev = model.mean.device
     shape, expr = raw.shape.to(dev), raw.expression.to(dev)
     verts = model.vertices(shape, expr).cpu().numpy()
-    pts = model.points(shape, expr).cpu().numpy()
+    pts = model.surface_points(shape, expr).cpu().numpy()
     row = {int(m): i for i, m in enumerate(landmark_ids)}
 
     centers = {side: verts[idx].mean(0) for side, idx in eyeballs.items()}
