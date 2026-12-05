@@ -100,13 +100,19 @@ export interface DemoCopy {
   /** Frees this copy's materials; the shared geometry and textures stay for the next copy. */
   dispose(): void;
 }
-export interface DemoHead { tip: THREE.Vector3; range: [number, number]; make(): DemoCopy }
+export interface DemoHead {
+  tip: THREE.Vector3;
+  range: [number, number];
+  /** The head part's geometry in mm, shared: read it, never change or free it (the forming head copies it). */
+  skin: THREE.BufferGeometry;
+  make(): DemoCopy;
+}
 
 /** The parsed parts as a head: its tip, its height range, and make() for a copy. */
 export function demoHead(parts: Part[]): DemoHead {
   const head = headPart(parts);
   if (!head) throw new Error("demo head: no mesh");
-  return { tip: noseTip(head.geo), range: heightRange(parts, head), make() {
+  return { tip: noseTip(head.geo), range: heightRange(parts, head), skin: head.geo, make() {
     const group = new THREE.Group(), materials: THREE.Material[] = [];
     let skin: THREE.Mesh | null = null;
     for (const p of parts) {

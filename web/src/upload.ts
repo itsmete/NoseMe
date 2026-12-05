@@ -120,7 +120,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   let closed = false; // set by the cleanup: since the screen uploads shots by itself, nothing may land after it
   let menuOpen: Slot | null = null; // the slot whose "Yönet" menu is open
   // Stills of the demo head (#183), made once after the first render; null keeps the silhouettes (#242).
-  let stills: Record<number, string> | null = null;
+  let stills: Record<number, string> | null = null, noStills = false; // no demo head (404, no WebGL): the silhouettes stand still
   let turn: [number, 1 | -1] = [4, 1], shot = 0;
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   let tipsIn = true; // the tips rise in on the first render only; later renders leave them still
@@ -456,7 +456,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     const file = h("input", { type: "file", accept: [...types, ...(isVideo ? [] : [".heic", ".heif"])].join(","), hidden: true,
       onchange: (e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) picked(slot, f); } }) as HTMLInputElement;
     const preview = previews.get(slot);
-    const glyph = () => poseSilhouette(YAW[slot]); // breathes until the still replaces it (#242)
+    const glyph = () => poseSilhouette(YAW[slot], noStills); // breathes until the still replaces it (#242), still when none comes
     const chip = slotStatus(st, look);
     const status = chip === "lost" ? h("span", { class: "status failed" }, statusIcon("warning"), t.netLost)
       : chip === "search" ? h("span", { class: "status" }, statusIcon("running"), t.searching)
@@ -715,8 +715,9 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   for (const [slot, file] of Object.entries(ctx.shots ?? {})) void picked(slot as Slot, file);
   // The video tile's head turns about eight frames a second; the tips example changes every 3.2 s. Still with reduced motion.
   let turnTimer = 0, shotTimer = 0;
-  void import("./demo-stills").then((m) => m.demoStills([...new Set([0, 45, -45, 90, -90, ...TURN])])).then((r) => {
-    if (!r || closed || !screen?.isConnected) return;
+  void import("./demo-stills").then((m) => m.demoStills([...new Set([0, 45, -45, 90, -90, ...TURN])])).catch(() => null).then((r) => {
+    if (closed || !screen?.isConnected) return;
+    if (!r) { noStills = true; render(); return; }
     stills = r;
     render();
     if (calm) return;
