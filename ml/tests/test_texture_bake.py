@@ -81,6 +81,51 @@ def test_a_photo_bakes_back_onto_the_surface_it_shows():
         np.testing.assert_allclose(texel(texture, 0.7, v), BLUE, atol=3)
 
 
+def test_a_photo_that_is_off_the_head_is_shifted_back_by_its_landmarks():
+    # The photo shows everything 6 px right of where the camera puts the square. Five landmarks say so.
+    photo = np.zeros((PHOTO, PHOTO, 3), np.uint8)
+    photo[:, : PHOTO // 2 + 6], photo[:, PHOTO // 2 + 6 :] = RED, BLUE
+    mesh, points, normals = scene(square(50, 0, 0, 1))
+    corners = np.array([[0, 1, 2]] * 3 + [[0, 2, 3]] * 2)
+    weights = np.array([[1.0, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 1], [0.5, 0.5, 0]])
+    spots = (weights[:, :, None] * points[corners]).sum(1)
+    landmarks = np.c_[pixel(spots[:, 0]) + 6, pixel(-spots[:, 1])]
+    camera = (FLIP, np.array([0.0, 0.0, DISTANCE]), FOCAL, (PHOTO / 2, PHOTO / 2))
+    for anchors, want in ((None, RED), ((np.arange(5), corners, weights), BLUE)):
+        baker = TextureBaker(build_texel_map(mesh, 64), mesh, points, normals, "cpu", anchors=anchors)
+        baker.add(photo, *camera, None, landmarks)
+        np.testing.assert_allclose(texel(baker.finish(), 0.53, 0.5), want, atol=3)
+
+
+def test_a_second_photo_that_is_off_is_lined_up_with_the_first_by_what_both_show():
+    import cv2
+
+    from noseme_ml.texture.bake import BakeSettings
+
+    # A fine random pattern on the square; the second photo shows it 4 px to the right.
+    rng = np.random.default_rng(0)
+    side, focal = 800, 1600.0  # the 100 mm square fills the middle 400 px
+    noise = cv2.GaussianBlur(rng.random((side, side, 3)).astype(np.float32), (0, 0), 2.0)
+    first = np.clip((noise - 0.5) * 6 + 0.5, 0, 1)
+    first = (first * 255).astype(np.uint8)
+    second = np.roll(first, 4, axis=1)
+    mesh, points, normals = scene(square(50, 0, 0, 1))
+    camera = (FLIP, np.array([0.0, 0.0, DISTANCE]), focal, (side / 2, side / 2))
+
+    def baked(photos, **settings):
+        baker = TextureBaker(
+            build_texel_map(mesh, 512), mesh, points, normals, "cpu", BakeSettings(**settings)
+        )
+        for photo in photos:
+            baker.add(photo, *camera)
+        return baker.finish()[64:-64, 64:-64].astype(float)
+
+    alone = baked([first])
+    off = np.abs(baked([first, second], match_views=False) - alone).mean()
+    lined_up = np.abs(baked([first, second]) - alone).mean()
+    assert lined_up < 0.3 * off, (lined_up, off)
+
+
 def test_a_part_hidden_behind_a_nearer_one_takes_no_color_from_it():
     # The front square hides the middle of the back one.
     back, front = square(50, 0, 0, 0.5), square(20, 30, 0.5, 1)

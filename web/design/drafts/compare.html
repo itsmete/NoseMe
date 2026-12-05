@@ -24,6 +24,12 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
 .controls > * { pointer-events: auto; }
 .controls .toggles { display: flex; gap: var(--s-20); margin-left: auto; padding: 0 var(--s-20) 0 var(--s-16); border-radius: var(--r-pill); min-height: 52px; align-items: center;
   background: color-mix(in srgb, var(--panel) 62%, transparent); backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1); }
+/* Back to the editor: inside the stage, first in the top row, on the same glass as the bars (MC, 5 Dec). */
+.controls .back { display: inline-flex; align-items: center; gap: var(--s-8); height: 52px; padding: 0 var(--s-20) 0 var(--s-16); border-radius: var(--r-pill);
+  font: var(--t-label); color: var(--ink); text-decoration: none; transition: background var(--t-fast);
+  background: color-mix(in srgb, var(--panel) 62%, transparent); backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1); }
+.controls .back:hover { background: var(--panel); }
+.controls .back svg { width: 18px; height: 18px; flex: none; }
 /* Mode tabs carry an icon: two panes, or one pane with the curtain line. */
 #mode button { display: inline-flex; align-items: center; gap: var(--s-8); }
 #mode button svg { width: 18px; height: 18px; flex: none; }
@@ -125,6 +131,7 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
   .controls { flex-wrap: nowrap; flex-direction: column; align-items: stretch; gap: var(--s-8); padding: var(--s-8) 0 0; }
   .controls .toggles { margin: 0; padding: 0 var(--s-16); gap: var(--s-16); overflow-x: auto; scrollbar-width: none; min-height: 48px; }
   .controls .toggles .toggle { min-height: 36px; font-size: 14px; }
+  .controls .back { align-self: flex-start; height: 44px; }
   .label { top: auto !important; bottom: 76px; }
   #l-after { right: var(--s-16) !important; left: auto !important; }
   #l-before { left: var(--s-16) !important; }
@@ -140,7 +147,7 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
 <header class="topbar">
   <a class="brand" href="index.html">NoseMe</a>
   <ol class="steps" id="steps"></ol>
-  <a class="link" id="back" href="tool-panel.html"></a>
+  <span aria-hidden="true"></span>   <!-- "Düzenlemeye dön" moved into the stage -->
 </header>
 
 <div class="app">
@@ -154,6 +161,7 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
       </div>
     </div>
     <div class="controls">
+      <a class="back" id="back" href="tool-panel.html"></a>
       <div class="tabs" id="mode" role="group"></div>
       <div class="toggles">
         <label class="toggle"><input type="checkbox" id="t-measures" checked><span id="tl-measures"></span></label>
@@ -216,7 +224,7 @@ let mode = matchMedia('(max-width: 860px)').matches ? 'curtain' : 'side', band =
 /* ---------- static text ---------- */
 $('#steps').innerHTML = Object.entries(S.app.steps).map(([k, v], i) =>
   `<li class="${k !== 'compare' ? 'done' : ''}" ${k === 'compare' ? 'aria-current="step"' : ''}><span class="num">${i + 1}</span><span class="step-name">${v}</span></li>`).join('');
-$('#back').textContent = S.compare.backToEdit;
+$('#back').innerHTML = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 9H3.5M7.5 5L3.5 9l4 4"/></svg>' + S.compare.backToEdit;
 $('#back').href = 'tool-panel.html';
 const RING = '<svg viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.2" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 const DISC = '<svg viewBox="0 0 14 14"><circle cx="7" cy="7" r="6" fill="currentColor"/></svg>';

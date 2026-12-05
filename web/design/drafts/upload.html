@@ -40,6 +40,37 @@
 .slot .menu { left: var(--s-12); right: var(--s-12); bottom: 64px; }
 .btn-cam svg, .btn-frame svg { width: 16px; height: 16px; }
 
+/* Extra photos (DECISIONS row 25): any angle, any number. Each tile shows the angle the server's QC measured, or why
+   it could not; nothing here asks for an angle. */
+.g-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-12); }
+.x-lead { margin: 0; }
+.xs { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: var(--s-12); }
+.xt { position: relative; display: grid; gap: var(--s-8); align-content: start; padding: var(--s-8) var(--s-8) var(--s-12); border-radius: var(--r-row); background: var(--panel); }
+.xt .pic { position: relative; overflow: hidden; aspect-ratio: 4 / 5; display: grid; place-items: center; border-radius: 16px; background: var(--sage); color: var(--muted); }
+.xt .pic img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
+.xt .pic .sil { width: 72%; height: auto; }
+.xt .st { display: flex; align-items: center; gap: 6px; min-height: 20px; padding: 0 var(--s-4); font: var(--t-small); color: var(--ink); }
+.xt .st svg { flex: none; width: 14px; height: 14px; }
+.xt.bad .st { color: var(--accent-dark); }
+.xt .why { margin: 0; padding: 0 var(--s-4); font: var(--t-small); color: var(--body); }
+.xt .bar { height: 4px; margin: 0 var(--s-4); border-radius: 2px; background: var(--line); overflow: hidden; }
+.xt .bar i { display: block; height: 100%; background: var(--ink); }
+.xt .x { position: absolute; top: 14px; right: 14px; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 50%; cursor: pointer;
+  background: color-mix(in srgb, var(--panel) 78%, transparent); backdrop-filter: blur(8px); color: var(--ink); }
+.xt .x svg { width: 12px; height: 12px; }
+.xt .x:hover { background: var(--panel); }
+.xadd { display: grid; align-content: center; justify-items: center; gap: var(--s-4); min-height: 260px; padding: var(--s-12) var(--s-8); border-radius: var(--r-row);
+  border: 1.5px dashed var(--row-hover); transition: background var(--t-fast), border-color var(--t-fast); }
+.xadd.over { background: var(--row); border-color: var(--ink); }
+.xadd .add { display: grid; justify-items: center; gap: var(--s-8); padding: var(--s-8); border: 0; background: none; font: var(--t-label); color: var(--ink); cursor: pointer; }
+.xadd .add i { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--panel); transition: background var(--t-fast); }
+.xadd .add:hover i { background: var(--row-hover); }
+.xadd .add svg { width: 16px; height: 16px; }
+.x-video { display: flex; align-items: center; gap: var(--s-8); margin: 0; }
+.x-video svg { flex: none; width: 16px; height: 16px; }
+.slot .pose .ang { position: absolute; left: 10px; bottom: 10px; height: 26px; padding: 0 10px; background: color-mix(in srgb, var(--panel) 82%, transparent); backdrop-filter: blur(8px); color: var(--ink); }
+.cam .xcount { position: absolute; top: 12px; right: 12px; height: 28px; padding: 0 12px; background: color-mix(in srgb, var(--panel) 82%, transparent); color: var(--ink); }
+
 /* Several photos at once: a quiet strip above the tiles; while files are dragged over the page it turns dark. */
 .many { display: flex; align-items: center; gap: var(--s-16); padding: var(--s-12) var(--s-12) var(--s-12) var(--s-16); margin-bottom: var(--s-24);
   border-radius: var(--r-row); background: var(--sage); transition: background var(--t-fast), color var(--t-fast); }
@@ -122,10 +153,10 @@
 .cam .foot { display: flex; gap: var(--s-8); justify-content: flex-end; align-items: center; }
 .cam .foot .link { margin-right: auto; }
 
-.pose-line { fill: none; stroke: var(--mid); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.pose-soft { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; }
-.pose-turn { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.filled .pose-line { stroke: var(--body); }
+/* Loading silhouette: one soft shape, breathing until the rendered head replaces it. */
+.sil { fill: var(--row-hover); animation: breathe 1.4s var(--ease) infinite; }
+@keyframes breathe { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .sil { animation: none; } }
 /* Rendered FLAME demo head (never a real person): grey and faint as the guide in an empty slot, in colour once filled. */
 .slot .pose img.face { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: grayscale(1) contrast(.9); opacity: .4; }
 .slot.filled .pose img.face { object-fit: cover; object-position: 50% 30%; filter: none; opacity: 1; }
@@ -188,7 +219,9 @@
   .slot .pose, .slot.small .pose { flex: none; width: 76px; height: 92px; border-radius: var(--r-chip); }
   .slot .pose svg, .slot.small .pose svg { width: 56px; }
   .slot .pose .turn { width: 72px; height: 24px; }
-  .slot .pose .len { display: none; }
+  .slot .pose .len, .slot .pose .ang { display: none; }
+  .xs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-8); }
+  .xadd { min-height: 0; }
   .slot .meta { padding: 0; }
   .slot .actions { padding-top: var(--s-4); }
   .slot .menu { left: var(--s-8); right: var(--s-8); bottom: calc(100% - 8px); }
@@ -218,6 +251,12 @@
     <section class="group">
       <p class="kicker" id="k-optional"></p>
       <div class="slots" id="optional"></div>
+    </section>
+    <section class="group" id="extras-g" data-slot="extra">
+      <div class="g-head"><p class="kicker" id="k-extras"></p><span class="small muted" id="x-count"></span></div>
+      <p class="small muted x-lead" id="x-lead"></p>
+      <div class="xs" id="extras"></div>
+      <p class="small muted x-video" id="x-video"></p>
     </section>
   </div>
   <aside class="tips">
@@ -254,8 +293,8 @@ const fill = (t, p) => t.replace(/\{(\w+)\}/g, (_, k) => p[k]);
 const LIMITS = { photo: { max_bytes: 20971520 }, video: { max_bytes: 104857600, max_seconds: 15 } };
 const SCENES = {
   mixed: {
-    front:   { state: 'ok', type: 'JPEG', bytes: 2483021 },
-    right45: { state: 'warning', type: 'JPEG', bytes: 3102450, message: 'Fotoğraf bulanık. Daha net bir fotoğraf sonucu iyileştirir.' },
+    front:   { state: 'ok', type: 'JPEG', bytes: 2483021, yaw_deg: 2 },
+    right45: { state: 'warning', yaw_deg: -41, type: 'JPEG', bytes: 3102450, message: 'Fotoğraf bulanık. Daha net bir fotoğraf sonucu iyileştirir.' },
     left45:  { state: 'error', type: 'HEIC', bytes: 1840112, yaw: -8, message: 'Bu fotoğraftaki baş açısı 8°. Bu alan için yaklaşık 45° gerekli.' },
     right90: { state: 'tooLarge', type: 'JPEG', bytes: 27262976 },
     left90:  { state: 'uploading', type: 'JPEG', bytes: 2900000, progress: .62 },
@@ -315,11 +354,22 @@ const SCENES = {
   },
   empty: Object.fromEntries(['front', 'right45', 'left45', 'right90', 'left90', 'video'].map(k => [k, { state: 'empty' }])),
   ready: {
-    front: { state: 'ok', type: 'JPEG', bytes: 2483021 }, right45: { state: 'ok', type: 'JPEG', bytes: 3102450 },
-    left45: { state: 'ok', type: 'HEIC', bytes: 1840112 }, right90: { state: 'checking', type: 'JPEG', bytes: 2500000 },
+    front: { state: 'ok', type: 'JPEG', bytes: 2483021, yaw_deg: 1 }, right45: { state: 'ok', type: 'JPEG', bytes: 3102450, yaw_deg: -44 },
+    left45: { state: 'ok', type: 'HEIC', bytes: 1840112, yaw_deg: 47 }, right90: { state: 'checking', type: 'JPEG', bytes: 2500000 },
     left90: { state: 'empty' }, video: { state: 'ok', type: 'MP4', bytes: 31457280 },
   },
 };
+// Extra photos (row 25), after the contract (#253, ML_INTERFACE section 2): one entry per file with the QC's measured
+// yaw_deg (also pitch_deg, roll_deg; only yaw is shown), or a warning: extra_no_face → noFace, extra_duplicate → duplicate;
+// noAngle is report.json's angle_unknown. Contract yaw_deg < 0: the person's right side faces the camera → "sağ".
+// `pic` is only the draft's picture (the renders use the other sign: pic > 0 shows the right cheek).
+const EXTRAS = {
+  mixed: [{ state: 'ok', pic: 30, yaw_deg: -28 }, { state: 'ok', pic: -66, yaw_deg: 63 }, { state: 'ok', pic: 6, yaw_deg: -4 },
+    { state: 'checking', pic: -15 }, { state: 'uploading', pic: 54, progress: .4 }, { state: 'noFace', pic: null },
+    { state: 'duplicate', pic: 30 }, { state: 'noAngle', pic: -90 }],
+  ready: [{ state: 'ok', pic: 30, yaw_deg: -31 }, { state: 'ok', pic: -18, yaw_deg: 17 }],
+};
+const extras = EXTRAS[new URLSearchParams(location.search).get('state') || 'mixed'] || [];
 const scene = SCENES[new URLSearchParams(location.search).get('state')] || SCENES.mixed;
 // Take a photo: only where the browser sees a camera (MC: capture shows where a camera is).
 const HAS_CAM = new URLSearchParams(location.search).has('cam') || !!(navigator.mediaDevices?.enumerateDevices && (await navigator.mediaDevices.enumerateDevices().catch(() => [])).some(d => d.kind === 'videoinput'));
@@ -329,32 +379,18 @@ const REQUIRED = ['front', 'right45', 'left45'], OPTIONAL = ['right90', 'left90'
 
 // Pose sign: a head seen from the camera, turned by yaw (+ shows the person's right cheek, nose to the right).
 let IMG = null;   // rendered demo heads by yaw, once ready
+// Until the rendered heads are ready, each tile shows a plain head-and-shoulders silhouette for its angle that
+// breathes (MC, 5 Dec: no line glyphs while loading). Nose to +x when yaw > 0, as in the renders.
 function pose(yaw) {
-  const R = 60, rx = 49, P = d => d * Math.PI / 180;
-  const lon = d => Math.sin(P(d)), vis = d => Math.cos(P(d));
-  let s = `<svg viewBox="-80 -80 160 160" aria-hidden="true"><ellipse class="pose-line" cx="0" cy="0" rx="${rx}" ry="${R}"/>`;
-  if (yaw === null) {   // video: the head turns from right to left
-    s += `<path class="pose-soft" d="M0 ${-R} A${rx * .5} ${R} 0 0 1 0 ${R}"/>`;
-    s += `<path class="pose-turn" d="M${-rx - 6} -${R + 8} A${rx + 10} 22 0 0 0 ${rx + 6} -${R + 8}"/><path class="pose-turn" d="M${rx - 2} -${R + 15} L${rx + 6} -${R + 8} L${rx - 4} -${R + 2}"/></svg>`;
-    return s;
-  }
-  const m = rx * Math.sin(P(yaw));
-  if (Math.abs(yaw) < 89) s += `<path class="pose-soft" d="M0 ${-R} A${Math.abs(m) || .01} ${R} 0 0 ${yaw >= 0 ? 1 : 0} 0 ${R}"/>`;
-  s += `<path class="pose-soft" d="M${-rx} -6 L${rx} -6"/>`;
-  for (const e of [-32, 32]) {                       // eyes
-    const l = yaw + e; if (vis(l) < .15) continue;
-    const x = rx * lon(l), w = 8 * vis(l);
-    s += `<path class="pose-line" d="M${x - w} -10 Q${x} -15 ${x + w} -10"/>`;
-  }
-  const nx = rx * lon(yaw), out = 16 * Math.sin(P(yaw));   // nose: from the root to a tip that points where the face points
-  s += `<path class="pose-line" d="M${nx * .92} -2 L${nx + out} 22 L${nx * .9 + out * .2} 26"/>`;
-  const mw = 13 * vis(yaw); if (vis(yaw) > .1) s += `<path class="pose-line" d="M${nx * .95 - mw} 38 Q${nx * .95} 41 ${nx * .95 + mw} 38"/>`;
-  for (const e of [-90, 90]) {                       // ears
-    const l = yaw + e; if (vis(l) < .05) continue;
-    const x = rx * lon(l) * .98;
-    s += `<path class="pose-line" d="M${x} -12 q${-8 * Math.sign(x) * vis(l)} 12 0 24"/>`;
-  }
-  return s + '</svg>';
+  const k = yaw === null ? 0 : Math.sin(yaw * Math.PI / 180), side = Math.sign(k) || 1, a = Math.abs(k);
+  const hx = -side * 6 * a;                                                  // the skull's centre drifts back as it turns
+  const ear = a > .98 ? '' : `<ellipse cx="${(-side * 40 * a + (1 - a) * 0).toFixed(1)}" cy="-8" rx="${(6 + 2 * a).toFixed(1)}" ry="12"/>`
+    + (a < .5 ? `<ellipse cx="${(side * 40 * (1 - a)).toFixed(1)}" cy="-8" rx="6" ry="12"/>` : '');
+  const nx = side * (40 * a + 2), nose = a < .2 ? '' : `<path d="M${(nx - side * 6).toFixed(1)} -16 L${(nx + side * 9 * a).toFixed(1)} 12 L${(nx - side * 4).toFixed(1)} 20 Z"/>`;
+  const chin = a < .2 ? '' : `<ellipse cx="${(side * 24 * a).toFixed(1)}" cy="28" rx="11" ry="9"/>`;
+  return `<svg class="sil" viewBox="-80 -80 160 160" aria-hidden="true">
+    <path d="M-20 26 C-20 50 -26 62 -62 72 L-66 80 L66 80 L62 72 C26 62 20 50 20 26 Z" transform="translate(${(-side * 8 * a).toFixed(1)} 0)"/>
+    <ellipse cx="${hx.toFixed(1)}" cy="-12" rx="${(40 + 6 * a).toFixed(1)}" ry="50"/>${ear}${nose}${chin}</svg>`;
 }
 
 // Status icons (MC, 5 Dec): check = fits, dash = usable, cross = does not fit, up arrow = uploading.
@@ -377,6 +413,7 @@ const MI = {
 const mb = b => (b / 1048576).toLocaleString('tr-TR', { maximumFractionDigits: 1 });
 const TURN = [60, 45, 30, 15, 0, -15, -30, -45, -60];   // video tile frames, right to left
 const FRAMES = [66, 54, 42, 30, 18, 6, -6, -18, -30, -42, -54, -66];   // the 12 frames read from the video for a slot
+const PICT = '<svg viewBox="0 0 22 22" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="16" height="14" rx="2.5"/><circle cx="8" cy="9" r="1.6"/><path d="M3.5 16l5-4.5 3.5 3 2.5-2 4 3.5"/></svg>';
 const FILM = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M5 3v10M11 3v10M2 6.5h3M2 9.5h3M11 6.5h3M11 9.5h3"/></svg>';
 const ARROW = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8h10M9 4.5L12.5 8 9 11.5"/></svg>';
 const STACK = '<svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="5" width="11" height="14" rx="2"/><path d="M4 16V5a2 2 0 0 1 2-2h8"/><circle cx="11.5" cy="10.5" r="2"/><path d="M8.5 16.5c.6-1.6 1.6-2.4 3-2.4s2.4.8 3 2.4"/></svg>';
@@ -451,6 +488,7 @@ function slot(id, small) {
   if (IMG && isVideo && !d.preview) pic = `<svg class="turn" viewBox="0 0 120 40" aria-hidden="true"><path class="far" d="M11.1 15.9A52 12 0 0 1 108.9 15.9"/></svg>`   // far half: behind the head
     + `<img class="face" data-turn src="${IMG[0]}" alt=""><svg class="turn" viewBox="0 0 120 40" aria-hidden="true"><path d="M108.9 24.1A52 12 0 0 1 11.1 24.1"/><path d="M13.8 30.6L11.1 24.1 18.1 23.8"/></svg>`
     + (filled && d.seconds ? `<span class="chip len">${d.seconds} sn</span>` : '');
+  if (filled && !isVideo && d.yaw_deg !== undefined && IMG) pic += `<span class="chip ang">${ang(d.yaw_deg)}</span>`;
   return `<article class="${cls}" data-slot="${id}">
     <div class="pose">${pic}</div>
     <div class="meta">
@@ -462,6 +500,46 @@ function slot(id, small) {
     ${menu}
   </article>`;
 }
+
+// The measured angle in words: front within 7°; contract yaw_deg < 0 → "Yaklaşık {d}° sağ", > 0 → "sol".
+const X = S.upload.extras;
+const ang = y => Math.abs(y) <= 7 ? X.front : fill(y < 0 ? X.right : X.left, { d: Math.round(Math.abs(y)) });
+const near = y => Object.keys(IMG).map(Number).reduce((b, k) => (Math.abs(k - y) < Math.abs(b - y) ? k : b));
+const PLUS = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 2.5v11M2.5 8h11"/></svg>';
+function xtile(x, i) {
+  const bad = x.state === 'noFace';   // no angle and duplicate: a dash, not red
+  const pic = x.pic === null ? PICT : IMG ? `<img src="${IMG[near(x.pic)]}" alt="">` : pose(x.pic);
+  const st = x.state === 'uploading' ? `${ICON.uploading}${S.upload.uploading} %${Math.round(x.progress * 100)}`
+    : x.state === 'checking' ? `${ICON.checking}${X.measuring}` : x.state === 'ok' ? `${ICON.ok}${ang(x.yaw_deg)}`
+    : `${x.state === 'noFace' ? ICON.notOk : ICON.usable}${X[x.state]}`;
+  return `<div class="xt${bad ? ' bad' : ''}"><div class="pic">${pic}</div>
+    <button class="x" data-x-remove="${i}" aria-label="${fill(X.removeOne, { name: `${X.asExtra} ${i + 1}` })}">${ICON.notOk}</button>
+    ${x.state === 'uploading' ? `<div class="bar"><i style="width:${x.progress * 100}%"></i></div>` : ''}
+    <span class="st" role="status">${st}</span>${x.state === 'noFace' || x.state === 'duplicate' ? `<p class="why">${X.unused}</p>` : ''}</div>`;
+}
+function renderExtras() {
+  $('#k-extras').textContent = X.title;
+  $('#x-count').textContent = extras.length ? fill(X.count, { n: extras.length }) : '';
+  $('#x-lead').textContent = X.lead;
+  $('#extras').innerHTML = extras.map(xtile).join('') + `<div class="xadd" id="x-drop"><button class="add" data-x-add><i>${PLUS}</i>${X.add}</button>
+    ${HAS_CAM ? `<button class="link" data-act="camera">${S.upload.takePhoto}</button>` : ''}</div>`;
+  $('#x-video').innerHTML = FILM + `<span>${X.video}</span>`;
+}
+// The draft: an added file uploads, then the QC measures its angle. The app sends it to the extras endpoint.
+function addExtra(pic) {
+  const x = { state: 'uploading', pic, progress: .2 }; extras.push(x); render();
+  setTimeout(() => { x.progress = .7; render(); }, 400);
+  setTimeout(() => { x.state = 'checking'; render(); }, 800);
+  setTimeout(() => { x.state = 'ok'; x.yaw_deg = -pic - 2; render(); }, 1700);
+}
+document.addEventListener('click', e => {
+  const r = e.target.closest('[data-x-remove]'); if (r) { extras.splice(+r.dataset.xRemove, 1); render(); }
+  if (e.target.closest('[data-x-add]')) addExtra([18, -30, 60, -54, 42][extras.length % 5]);   // the app opens the file picker, multiple
+});
+document.addEventListener('dragover', e => { const z = e.target.closest?.('#x-drop'); if (z) { e.preventDefault(); z.classList.add('over'); } });
+document.addEventListener('dragleave', e => e.target.closest?.('#x-drop')?.classList.remove('over'));
+document.addEventListener('drop', e => { const z = e.target.closest?.('#x-drop'); if (!z) return; e.preventDefault();
+  [...e.dataTransfer.files].forEach((f, k) => addExtra([18, -30, 60, -54, 42][(extras.length + k) % 5])); });
 
 // Tip icons, in the order of upload.tips: light, neutral face, no glasses, fill the frame, phone at eye level.
 const TIP = [
@@ -483,6 +561,7 @@ function render() {
   $('#many').innerHTML = `<span class="ic">${STACK}</span><p>${S.upload.many.strip}</p><button class="btn btn-small" data-act="many">${S.upload.many.pick}</button>`;
   $('#required').innerHTML = REQUIRED.map(id => slot(id)).join('');
   $('#optional').innerHTML = OPTIONAL.map(id => slot(id, true)).join('');
+  renderExtras();
   $('#tips-title').textContent = S.upload.tipsTitle;
   $('#tips').innerHTML = S.upload.tips.map((t, i) => `<li style="--i:${i}"><span class="ic">${TIP[i] || TIP[0]}</span>${t}</li>`).join('');
   // Limits as chips, from GET /api/v1/limits: the types the picker accepts, then the caps.
@@ -555,7 +634,7 @@ cam.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelle
   <div class="head"><h2 class="h2" id="cam-title" style="margin:0"></h2><p class="small muted" id="cam-lead" style="margin:0"></p></div>
   <div class="view" id="cam-view"><video id="cam-video" playsinline muted></video><img class="demo" id="cam-demo" alt="" hidden><img class="still" id="cam-still" alt="" hidden>
     <span class="oval"></span><div class="lower"><span class="ring" id="cam-ring" hidden><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47" pathLength="100"/></svg><b id="cam-ring-in"></b></span>
-    <p class="guide" role="status" id="cam-guide"></p></div><span class="flash" id="cam-flash"></span></div>
+    <p class="guide" role="status" id="cam-guide"></p></div><span class="flash" id="cam-flash"></span><span class="chip xcount" id="cam-count" hidden></span></div>
   <div class="foot" id="cam-foot"></div></div>`;
 document.body.append(cam);
 let camStream = null, camSlot = null, camTimer = null, camShot = null;
@@ -572,12 +651,16 @@ function ring(mode) {
 // Review: "Yeniden çek" and "Kullan" (dark).
 function camFoot(review, manual) {
   $('#cam-foot').innerHTML = review ? `<button class="btn" id="cam-again">${S.assist.retake}</button><button class="btn btn-primary" id="cam-use">${S.assist.useShot}</button>`
-    : `<button class="link" id="cam-file">${S.assist.orFile}</button><button class="btn" id="cam-close">${S.assist.closeCamera}</button><button class="btn${manual ? ' btn-primary' : ''}" id="cam-shoot">${S.assist.manual}</button>`;
+    : `<button class="link" id="cam-file">${S.assist.orFile}</button><button class="btn" id="cam-close">${camSlot === 'extra' ? X.finish : S.assist.closeCamera}</button><button class="btn${manual ? ' btn-primary' : ''}" id="cam-shoot">${S.assist.manual}</button>`;
 }
-async function openCam(id) {
-  camSlot = id; cam.hidden = false; camShot = null; camFoot(false);
-  $('#cam-title').textContent = fill(S.assist.webcamTitle, { slot: S.upload.slots[id].name });
-  $('#cam-lead').textContent = fill(S.assist.webcamLead, { slot: S.upload.slots[id].name.toLocaleLowerCase('tr') });
+// Extras (row 25): after the last required shot the camera stays open for more, from any angle. No guide to a target
+// angle; the person turns a little and takes the shot ("Şimdi çek" is the dark button), each with its review.
+async function openCam(id, afterRequired) {
+  camSlot = id; cam.hidden = false; camShot = null; camFoot(false, id === 'extra');
+  const xm = id === 'extra', name = xm ? '' : S.upload.slots[id].name;
+  $('#cam-title').textContent = xm ? X.camTitle : fill(S.assist.webcamTitle, { slot: name });
+  $('#cam-lead').textContent = xm ? (afterRequired ? X.camDone : X.lead) : fill(S.assist.webcamLead, { slot: name.toLocaleLowerCase('tr') });
+  $('#cam-count').hidden = !xm || !extras.length; $('#cam-count').textContent = fill(X.camCount, { n: extras.length });
   $('#cam-still').hidden = true; $('#cam-view').classList.remove('good'); ring(null); guideLine(TURNI.info, S.assist.starting);
   const demo = CAMQ && CAMQ !== 'denied';
   $('#cam-demo').hidden = !demo; $('#cam-video').hidden = demo;
@@ -585,7 +668,8 @@ async function openCam(id) {
     if (CAMQ === 'denied') throw new Error('denied');
     if (!demo) { camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
       const v = $('#cam-video'); v.srcObject = camStream; await v.play(); }
-    guideRun(id);
+    if (xm) { guideLine(TURNI.info, X.camLead); if (IMG && demo) $('#cam-demo').src = IMG[near([30, -30, 60, -60, 15][extras.length % 5])]; }
+    else guideRun(id);
   } catch { guideLine(TURNI.info, S.assist.noCamera); $('#cam-shoot').disabled = true; }
 }
 // A fixed guide for the draft (DECISIONS row 23): closer, turn, then "Böyle kalın." while the ring fills for 1.5 s,
@@ -621,9 +705,12 @@ async function shoot() {
   camFoot(true); $('#cam-use').focus();
 }
 function keep() {
-  const id = camSlot, src = $('#cam-still').src; closeCam();
+  const id = camSlot, src = $('#cam-still').src;
+  if (id === 'extra') { addExtra([30, -30, 60, -60, 15][extras.length % 5]); openCam('extra'); return; }   // the draft's picture; the app uploads the shot
+  const done = REQUIRED.every(r => r === id || !['empty', 'tooLarge', 'failed', 'searching', 'noFrame', 'videoUnreadable', 'error'].includes(scene[r].state));
   scene[id] = { state: 'checking', type: 'JPEG', bytes: camShot?.size || 2400000, preview: camShot ? src : undefined }; render();   // the draft: the shot goes to the usual upload
   setTimeout(() => { scene[id].state = 'ok'; render(); }, 900);
+  if (done) openCam('extra', true); else closeCam();
 }
 cam.addEventListener('click', e => {
   if (e.target === cam || e.target.id === 'cam-close') closeCam();
@@ -641,12 +728,11 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-act=
 const DROP = [
   { name: 'IMG_2041.jpg', yaw: 0, deg: 2, slot: 'front' },
   { name: 'IMG_2042.jpg', yaw: 45, deg: 44, slot: 'right45' },
-  { name: 'IMG_2043.jpg', yaw: 45, deg: 41, reason: 'sharper' },
+  { name: 'IMG_2043.jpg', yaw: 30, deg: -28, extra: true },   // row 25: a photo no slot takes becomes an extra
   { name: 'IMG_2045.jpg', yaw: -45, deg: 47, slot: 'left45' },
   { name: 'IMG_2050.jpg', yaw: 90, deg: 86, slot: 'right90' },
   { name: 'ekran-goruntusu.png', yaw: null, reason: 'noFace' },
 ];
-const PICT = '<svg viewBox="0 0 22 22" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="16" height="14" rx="2.5"/><circle cx="8" cy="9" r="1.6"/><path d="M3.5 16l5-4.5 3.5 3 2.5-2 4 3.5"/></svg>';
 const PHOTO_SLOTS = ['front', 'right45', 'left45', 'right90', 'left90'];
 const sheet = (cls, html) => { const el = document.createElement('div'); el.className = 'scrim pick ' + cls; el.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`; document.body.append(el);
   const close = () => el.remove(); el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-close]')) close(); });
@@ -655,16 +741,17 @@ const thumb = (yaw, wait) => `<span class="th${wait ? ' wait' : ''}" style="${ya
 function openPlacement(reading) {
   const M = S.upload.many, done = reading ? 3 : DROP.length;
   const row = (x, i) => `<div class="item${x.reason ? ' skip' : ''}">${thumb(x.yaw, reading && i >= done)}
-    <span class="txt">${reading && i >= done ? `<span>${x.name}</span>` : `<b>${x.reason ? M.reason[x.reason] : S.upload.slots[x.slot].name + ` · ${x.deg}°`}</b><span>${x.name}</span>`}</span>
-    ${reading || x.reason ? '' : `<select aria-label="${x.name}">${PHOTO_SLOTS.map(s2 => `<option value="${s2}" ${s2 === x.slot ? 'selected' : ''}>${S.upload.slots[s2].name}</option>`).join('')}<option value="">${M.skip}</option></select>`}</div>`;
-  const placed = DROP.filter(x => x.slot), skipped = DROP.filter(x => x.reason);
+    <span class="txt">${reading && i >= done ? `<span>${x.name}</span>` : `<b>${x.reason ? M.reason[x.reason] : x.extra ? `${X.asExtra} · ${ang(x.deg)}` : S.upload.slots[x.slot].name + ` · ${x.deg}°`}</b><span>${x.name}</span>`}</span>
+    ${reading || x.reason ? '' : `<select aria-label="${x.name}">${PHOTO_SLOTS.map(s2 => `<option value="${s2}" ${s2 === x.slot ? 'selected' : ''}>${S.upload.slots[s2].name}</option>`).join('')}<option value="extra" ${x.extra ? 'selected' : ''}>${X.asExtra}</option><option value="">${M.skip}</option></select>`}</div>`;
+  const placed = DROP.filter(x => x.slot || x.extra), skipped = DROP.filter(x => x.reason);
   const el = sheet('placement', `<div class="head"><h2 class="h2" style="margin:0">${reading ? M.reading : fill(M.title, { n: DROP.length })}</h2>
       <p class="small muted" style="margin:0">${reading ? `${done} / ${DROP.length}` : M.lead}</p></div>
     <div class="place">${reading ? DROP.map(row).join('') : placed.map(row).join('') + (skipped.length ? `<h3 class="kicker">${M.skippedTitle}</h3>` + skipped.map(row).join('') : '')}</div>
     <div class="foot"><button class="btn" data-close>${S.app.cancel}</button><button class="btn btn-primary" id="place-go" ${reading ? 'disabled' : ''}>${M.confirm} (${placed.length})</button></div>`);
   el.querySelector('#place-go').onclick = () => {   // the draft: the tiles fill; the app uploads each file to its slot
-    el.querySelectorAll('select').forEach((sel, i) => { if (sel.value) scene[sel.value] = { state: 'checking', type: 'JPEG', bytes: 2600000, yaw: placed[i].yaw }; });
-    el.remove(); render(); setTimeout(() => { for (const s2 of PHOTO_SLOTS) if (scene[s2].state === 'checking') scene[s2].state = 'ok'; render(); }, 1200);
+    el.querySelectorAll('select').forEach((sel, i) => { if (sel.value === 'extra') extras.push({ state: 'checking', pic: placed[i].yaw }); else if (sel.value) scene[sel.value] = { state: 'checking', type: 'JPEG', bytes: 2600000, yaw: placed[i].yaw }; });
+    el.remove(); render(); setTimeout(() => { for (const s2 of PHOTO_SLOTS) if (scene[s2].state === 'checking') scene[s2].state = 'ok';
+      for (const x of extras) if (x.state === 'checking') Object.assign(x, { state: 'ok', yaw_deg: 2 - x.pic }); render(); }, 1200);
   };
   return el;
 }

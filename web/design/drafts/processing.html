@@ -88,9 +88,11 @@ function render(j) {
   $('#title').textContent = j.status === 'done' ? S.processing.done.replace(/\.$/, '') : j.status === 'failed' ? S.processing.failed : S.processing.title;
   $('#bar i').style.width = (j.progress * 100) + '%';
   $('#bar').setAttribute('aria-valuenow', Math.round(j.progress * 100));
-  $('#message').textContent = j.status === 'queued' ? fill('Sırada bekliyor. Sıranız: {n}.', { n: j.queue_position }) : j.status === 'running' ? S.processing.keepOpen : '';
+  $('#message').textContent = j.status === 'queued' ? fill('Sırada bekliyor. Sıranız: {n}.', { n: j.queue_position }) : j.status === 'running' ? S.processing.keepOpen
+    : j.status === 'done' ? S.handoff.opening : '';
   const r = $('#result');
-  if (j.status === 'done') { r.hidden = false; r.innerHTML = `<div class="acts"><a class="btn btn-primary" href="tool-panel.html">${S.processing.open}</a></div>`; }
+  // Done: no button (MC, 5 Dec). The head settles, then the editor opens by itself. ?stay keeps the draft here for review.
+  if (j.status === 'done') { r.hidden = true; if (!new URLSearchParams(location.search).has('stay')) setTimeout(() => { location.href = 'tool-panel.html'; }, 1400); }
   else if (j.status === 'failed') { r.hidden = false; r.innerHTML = `<p class="msg">${DIAMOND}${j.error.message}</p>
       <div class="acts"><a class="btn" href="upload.html">${S.processing.backToPhotos}</a><button class="btn btn-primary">${S.processing.retry}</button></div>`; }
   else r.hidden = true;

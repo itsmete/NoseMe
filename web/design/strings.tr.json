@@ -37,21 +37,45 @@
     "how": "Nasıl çalışır",
     "steps": [
       {
-        "title": "Üç fotoğraf",
-        "text": "Önden ve iki yandan. Profil ve kısa bir video isteğe bağlı."
+        "title": "Üç fotoğraf çekin",
+        "text": "Önden ve iki yandan, telefonla, gün ışığında. Profil fotoğrafları burnu iyileştirir; ek fotoğraf ve kısa video isteğe bağlı.",
+        "tags": [
+          "Ön",
+          "Sağ çapraz",
+          "Sol çapraz"
+        ]
       },
       {
         "title": "Size ait 3B model",
-        "text": "Yüzünüz ve ten dokunuz 3B bir modele dönüşür."
+        "text": "Yüzünüzün biçimi ve ten dokusu fotoğraflardan size ait bir 3B kafaya dönüşür. Model bu bilgisayarda oluşur.",
+        "tags": [
+          "Ten dokusu",
+          "Milimetre ölçeği"
+        ]
       },
       {
-        "title": "Düzenle ve karşılaştır",
-        "text": "Kemer, uç, kanatlar. Her değişiklik mm ya da derece olarak."
+        "title": "Düzenleyin, karşılaştırın",
+        "text": "Kemer, uç, kanatlar: her araç milimetre ya da derece ile. Öncesi ve sonrası aynı açıdan, ölçüm çizgileri ve fark haritasıyla.",
+        "tags": [
+          "0,1 mm adım",
+          "Fark haritası",
+          "Pafta"
+        ]
       }
     ],
-    "privacyTitle": "Fotoğraflarınız bu bilgisayarda kalır",
-    "privacy": "Hiçbir fotoğraf ya da model internete gönderilmez. İşiniz bitince tek tıkla silinir, en geç 12 saat sonra kendiliğinden silinir.",
-    "disclaimer": "Bu bir görsel simülasyondur, ameliyat sonucunun tahmini değildir. Şişlik ve iyileşme modelde yoktur."
+    "howTitle": "Üç adımda, kendi yüzünüzde.",
+    "demoTool": "Burun sırtı kemeri",
+    "notes": [
+      {
+        "title": "Bu bir simülasyondur",
+        "text": "Model ameliyat sonucunun tahmini değildir; şişlik ve iyileşme modelde yoktur. Gördüklerinizi cerrahınızla konuşun."
+      },
+      {
+        "title": "Fotoğraflarınız bu bilgisayarda kalır",
+        "text": "Hiçbir fotoğraf ya da model internete gönderilmez. İşiniz bitince tek tıkla silinir, en geç 12 saat sonra kendiliğinden silinir."
+      }
+    ],
+    "closing": "Kendi yüzünüzde görün."
   },
   "upload": {
     "title": "Üç fotoğraf yükleyin",
@@ -115,8 +139,7 @@
         "unreadable": "Bu tarayıcı fotoğrafı okuyamadı. Tek tek yükleyin.",
         "noFace": "Yüz bulunamadı. Tam profilse profil alanına tek tek yükleyin.",
         "unsure": "Baş açısı hiçbir alana net uymuyor. Tek tek yükleyin.",
-        "taken": "O alanda zaten fotoğraf var.",
-        "sharper": "Aynı açıdan daha net bir fotoğraf var."
+        "taken": "O alanda zaten fotoğraf var."
       }
     },
     "relocate": {
@@ -179,14 +202,35 @@
     "missing": "{n} zorunlu fotoğraf eksik",
     "fix": "Kırmızı işaretli fotoğrafı değiştirin",
     "ready": "Hazır. Fotoğraflar tamam.",
-    "start": "Modeli oluştur"
+    "start": "Modeli oluştur",
+    "extras": {
+      "title": "Ek fotoğraflar",
+      "lead": "Her açıdan, istediğiniz kadar. Her fotoğrafın açısını ölçer, modelde kullanırız.",
+      "count": "{n} ek fotoğraf",
+      "add": "Fotoğraf ekle",
+      "measuring": "Açı ölçülüyor",
+      "front": "Önden",
+      "right": "Yaklaşık {d}° sağ",
+      "left": "Yaklaşık {d}° sol",
+      "noFace": "Yüz bulunamadı",
+      "noAngle": "Açı ölçülemedi",
+      "duplicate": "Neredeyse aynısı var",
+      "unused": "Bu fotoğraf modelde kullanılmaz.",
+      "removeOne": "Kaldır: {name}",
+      "asExtra": "Ek fotoğraf",
+      "video": "Videonun her net karesi de kullanılır; açılarını biz ölçeriz.",
+      "camTitle": "Ek fotoğraflar",
+      "camLead": "Başınızı biraz çevirin, sonra çekin. Her açı işe yarar.",
+      "camDone": "Gerekli fotoğraflar tamam. İsterseniz başka açılardan da çekin.",
+      "camCount": "{n} ek",
+      "finish": "Bitti"
+    }
   },
   "processing": {
     "title": "Model hazırlanıyor",
     "failed": "Model hazırlanamadı",
     "queued": "Sırada",
     "done": "Model hazır.",
-    "open": "Modeli aç",
     "retry": "Tekrar dene",
     "backToPhotos": "Fotoğraflara dön",
     "keepOpen": "Bu sayfayı kapatmayın. Hazır olunca model açılır.",

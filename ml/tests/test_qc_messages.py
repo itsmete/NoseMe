@@ -21,7 +21,7 @@ def test_codes_severities_and_turkish_texts_match_the_interface_document():
 
 
 def test_every_code_of_the_schema_has_a_text():
-    assert len(TABLE) == 16
+    assert len(TABLE) == 18
 
 
 def test_text_is_filled_from_params_and_params_stay_in_the_warning():

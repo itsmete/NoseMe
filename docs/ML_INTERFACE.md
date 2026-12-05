@@ -21,7 +21,8 @@ The JSON schemas in `shared/contracts/` are part of this contract. Each has a va
 from noseme_ml import CaptureSet, check_photos, reconstruct, warmup
 
 capture = CaptureSet(front=..., right45=..., left45=...,      # required, image paths
-                     right90=None, left90=None, video=None)   # optional
+                     right90=None, left90=None, video=None,   # optional
+                     extras=[])                               # optional photos from any angle
 warmup()                          # loads models on the GPU once; call at API start
 qc = check_photos(capture)        # QCReport, under 1 s; .model_dump() matches qc.schema.json
 result = reconstruct(capture, out_dir, on_progress=None)      # ReconstructionResult
@@ -30,6 +31,10 @@ result = reconstruct(capture, out_dir, on_progress=None)      # ReconstructionRe
 | Item | Rule |
 |---|---|
 | Views | `right45` shows the person's right cheek, `left45` the left cheek, `right90` and `left90` the profiles. |
+| Extras | `extras` is a list of image paths, any number, from any angle. `reconstruct` places every input (slots, extras, video frames) by its measured angle, never by its slot name or its place in the list. An extra can only give warnings (`extra_no_face`, `extra_duplicate`), never an error. In `qc.json` an extra has `view` `"extra"` and `extra_index`, its 0-based place in `extras`. |
+| Measured angle | `yaw_deg`, `pitch_deg` and `roll_deg` in `report.json` `inputs.items` say where the camera stands around the head, in the head frame of section 1, read from the fitted camera (`noseme_ml.landmarks.pose.camera_angles`). Yaw is the azimuth of `views.json`: 0 in front, negative when the person's right side faces the camera. Pitch is the camera's elevation above the Frankfurt plane, positive from above. Roll is how far the head's +Y is turned in the image, positive counter-clockwise. |
+| Angle in `qc.json` | A quick estimate from MediaPipe's face transform, before any fit: good enough to place a photo and to warn, not the fitted angle. Yaw and roll have the signs above. Pitch there is positive when the nose points up, which is a camera below the face: the opposite sign of the row above, and measured from MediaPipe's face axes, not from the Frankfurt plane. |
+| `report.json` inputs | `inputs.video_frames_used` counts the video frames in the fit. `inputs.items` lists every photo and frame looked at: `source`, `extra_index` or `frame` and `time_s`, the three angles, `used`, and when it was not used a `reason` code (`no_face`, `multiple_faces`, `duplicate`, `blurry`, `dark`, `bright`, `out_of_frame`, `occluded`, `blink`, `angle_unknown`). The web shows its own Turkish line for each code. |
 | Swapped slots | The pipeline trusts the measured head angle. Swapped left and right photos are fixed, with an `info` warning. |
 | `on_progress(stage, fraction)` | `stage` is one of `qc`, `landmarks`, `fit`, `nose`, `texture`, `tools`, `export`. `fraction` goes 0 to 1 inside the stage. |
 | Errors | `PhotoRejected(qc_report)` when a warning has severity `error`. `ReconstructionError(stage, message)` for anything else. Messages are plain Turkish, safe to show. |
@@ -125,3 +130,5 @@ the GLB scene.
 | `glasses` | warning | Gözlük var gibi görünüyor. Gözlüksüz çekin. |
 | `forehead_covered` | warning | Alın saçla kapalı olabilir. Saçı geri alın. |
 | `video_unusable` | info | Video kullanılamadı. Model yalnız fotoğraflardan üretildi. |
+| `extra_no_face` | warning | Bu ek fotoğrafta yüz ya da baş açısı bulunamadı. Fotoğraf kullanılmadı. |
+| `extra_duplicate` | warning | Bu ek fotoğraf başka bir fotoğrafla neredeyse aynı. Kullanılmadı. |

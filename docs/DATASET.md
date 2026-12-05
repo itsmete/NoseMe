@@ -152,3 +152,34 @@ laptop, the phone copies and the paper code list, then tell MC.
 ```bash
 rm -r data/dev data/raw outputs runs
 ```
+
+## 8. Synthetic set (issue 223)
+
+Thousands of invented FLAME heads with known truth, to measure the fitter's accuracy in mm (numbers:
+`docs/EVAL.md`). No real person is in it. It is still FLAME-derived data under the FLAME license, so it lives
+only under `data/synth/` (gitignored) and never in Git, a PR or an issue.
+
+```bash
+export NOSEME_ASSETS=<assets folder>
+env -u LD_LIBRARY_PATH uv run python -m noseme_ml.eval.dataset make --heads 5000 --seed 0 --out data/synth/v1
+```
+
+| File in `data/synth/<name>/` | What |
+|---|---|
+| `manifest.json` | Seed, head count, conditions, image size, focal, code version (Git commit), torch version, device. |
+| `heads.npz` | Per head: shape and expression coefficients, the true camera of each view, and the noisy 2D landmarks as MediaPipe would report them (478 points, pixels). About 21 kB a head, 100 MB for 5000. |
+
+Vertices are not stored. `load(path).scene(i, world)` rebuilds them from the coefficients, bit for bit, and
+hands the photos to the fitter as `ViewObservation`s. A head with 3 views has NaN in its last two slots.
+
+| Condition | Values | How |
+|---|---|---|
+| Landmark noise | 0.5, 1.5, 3 px | Cell of the head: `i % 24` goes round noise, bias, focal, views, so any 24 heads in a row hold every combination once. |
+| Landmark bias | 0 or 1 mm | Same cell. A fixed offset per landmark, equal in all views. |
+| EXIF focal | given (26 mm) or not | Same cell. The truth always uses 26 mm. |
+| Views | 3 (front, right45, left45) or 5 (and both profiles) | Same cell. Cameras 400 mm away, jittered by about 4 degrees. |
+| Head size | 0.9 to 1.1, uniform | Drawn per head. Scales the head and its distance. |
+| Shape spread | sigma 1 for two thirds; sigma uniform 1 to 2 for the rest | Drawn per head. Wider spread gives unusual noses. |
+| Nose distance | mm, stored per head | Mean distance between the head's nose vertices and the mean head's, with the mean head moved rigidly onto the face region and the size taken out. |
+
+Head `i` depends on `(seed, i)` only: a set of 100 is the first 100 heads of a set of 5000.

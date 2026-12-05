@@ -238,7 +238,13 @@ function buildRig(pos, masks, faces) {
       const a = full[faces[f]] > T, b = full[faces[f + 1]] > T, c = full[faces[f + 2]] > T;
       if (a !== b || b !== c) cross.push(f);
     }
-    for (const a of spec.arrows) a.surf = nearestIndex(pos, idx, a.arc ? P : a.at);
+    for (const a of spec.arrows) {
+      a.surf = nearestIndex(pos, idx, a.arc ? P : a.at);
+      // The double arrow is 2 × 9 mm round its anchor: at 12 mm out, its inner tip stops about 3 mm off the skin
+      // instead of floating a centimetre away (row 22 polish).
+      if (!a.arc) { const S = V(pos[3 * a.surf], pos[3 * a.surf + 1], pos[3 * a.surf + 2]), d = a.at.clone().sub(S);
+        if (d.length() > 12) a.at = S.addScaledVector(d.normalize(), 12); }
+    }
     weights[id] = { idx, w, full, cross };
   }
   return { rig, weights };
@@ -501,10 +507,16 @@ export async function renderYaws(url, yaws, { w = 360, h = 440, dist = 900, pitc
   setupStudio(renderer, scene, center);
   camera.position.set(center.x, center.y + 20, center.z + dist); camera.lookAt(center.x, center.y - 14, center.z);
   const out = {};
+  // The template's neck ends in a cut that shows on turned heads. Each picture fades out below the chin, so the neck
+  // runs out softly instead of ending on an edge (MC, 5 Dec).
+  const fade = document.createElement('canvas'); fade.width = w; fade.height = h; const g = fade.getContext('2d');
   for (const y of yaws) {
     pivot.rotation.set(pitch * Math.PI / 180, y * Math.PI / 180, 0);
     renderer.render(scene, camera);
-    out[y] = renderer.domElement.toDataURL('image/png');
+    g.globalCompositeOperation = 'copy'; g.drawImage(renderer.domElement, 0, 0);
+    const gr = g.createLinearGradient(0, h * .7, 0, h * .94); gr.addColorStop(0, '#000'); gr.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    g.globalCompositeOperation = 'destination-in'; g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    out[y] = fade.toDataURL('image/png');
   }
   renderer.dispose();
   return out;
