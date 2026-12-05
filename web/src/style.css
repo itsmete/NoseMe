@@ -775,5 +775,5 @@ dialog.scrim::backdrop { background: transparent; }
 .peek-tip.on { opacity: 1; transform: none; }
 .viewer svg.region { transition: opacity .14s; }
 .viewer.peeking svg.region { opacity: 0; }
-@media (max-width: 899px) { .viewer[data-compare="side"] .peek-wrap, .viewer[data-compare="curtain"] .peek-wrap { top: 56px; } } /* under the after chip */
+.peek-wrap[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .peek, .peek-tip, .viewer svg.region { transition: none; } }

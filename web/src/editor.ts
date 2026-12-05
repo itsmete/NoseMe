@@ -66,7 +66,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const peekOut = new Float64Array(head.base.length);
   let held = idle, peek = 0, peekFrom = 0, peekTo = 0, peekT0 = 0, peekFrame = 0, tipTimer = 0;
-  /** The edited head, or with a peek, the head with every value × (1 − peek). In compare only the after head. */
+  /** The edited head, or with a peek, the head with every value × (1 − peek). Editor only: compare shows the original. */
   function draw() {
     viewer.setPositions(peek ? applyTools(head.base, tools, shownValues(state.values, peek), peekOut) : out);
   }
@@ -104,7 +104,8 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   const activates = (e: KeyboardEvent) => e.key === " " || e.key === "Enter";
   peekBtn.addEventListener("keydown", (e) => { if (activates(e)) { e.preventDefault(); if (!e.repeat) peekEvent("press"); } });
   peekBtn.addEventListener("keyup", (e) => { if (activates(e)) { e.preventDefault(); peekEvent("keyup"); } });
-  viewer.el.append(h("div", { class: "peek-wrap" }, peekBtn, peekTip));
+  const peekWrap = h("div", { class: "peek-wrap" }, peekBtn, peekTip);
+  viewer.el.append(peekWrap);
 
   // Difference map (F16): off by default; while on, it follows every slider move.
   let diff: { normals: Float32Array; moves: Float32Array } | null = null; // the signed move of each vertex in mm
@@ -267,6 +268,8 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   function setMode(next: CompareMode) {
     mode = next;
     editing = mode === "single";
+    if (!editing) peekEvent("disabled"); // 'Orijinal' is editor-only (#307): compare already shows the original
+    peekWrap.hidden = !editing;
     sync();
     viewer.el.dataset.compare = mode;
     for (const [m, b] of modeButtons) b.setAttribute("aria-pressed", String(m === mode));
@@ -307,7 +310,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   const onKey = (e: KeyboardEvent) => {
     if (!el.isConnected) return;
     const field = fieldOf(document.activeElement);
-    if (isPeekKey(e, field)) { e.preventDefault(); peekEvent("press"); return; }
+    if (editing && isPeekKey(e, field)) { e.preventDefault(); peekEvent("press"); return; }
     if (!canUndo(state) || !isUndoKey(e, field)) return;
     e.preventDefault();
     set(undo(state));
