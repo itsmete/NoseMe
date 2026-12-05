@@ -399,7 +399,8 @@ a.link:hover { color: var(--ink); text-decoration: underline; text-underline-off
   .home .copy { gap: var(--s-16); }
   .home .copy .display { font-size: 40px; line-height: 44px; letter-spacing: -1.4px; }
   .home .acts .btn-cta { flex: 1; justify-content: flex-start; }
-  .home .how { grid-template-columns: 1fr; padding: var(--s-40) var(--s-16) var(--s-24); gap: var(--s-8); }
+  .home .how { padding: var(--s-40) var(--s-16) var(--s-24); }
+  .home .how ol { grid-template-columns: 1fr; gap: var(--s-8); }
   .home .how .n { font-size: 40px; margin-bottom: var(--s-8); }
   .home .trust { grid-template-columns: 1fr; gap: var(--s-24); padding: 0 var(--s-16) var(--s-56); }
 }
