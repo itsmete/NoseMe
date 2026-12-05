@@ -42,9 +42,9 @@ def load_models() -> Models:
     fitter.warmup()  # the first fit pays for CUDA start-up (about 2 s): let it be this one
     mesh = load_uv_mesh()
     texels = build_texel_map(mesh)
-    bake.warm_up(
-        texels, mesh, fitter.mean_head()
-    )  # the texel map onto the GPU, and the bake's kernels loaded
+    # The texel map onto the GPU and the bake's kernels loaded, the eyes' and ears' too.
+    as_numpy = {k: np.asarray(v.cpu() if hasattr(v, "cpu") else v) for k, v in masks.items()}
+    bake.warm_up(texels, mesh, fitter.mean_head(), as_numpy)
     return Models(mesh, fitter.mean_head(), get_detector(), flame, masks, texels, Segmenter())
 
 
