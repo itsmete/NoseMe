@@ -341,8 +341,8 @@ main:has(.upload) > :not(.topbar) { max-width: 1240px; }
 .upload .x-lead { margin: 0; }
 .slot .pose .ang { position: absolute; left: 10px; bottom: 10px; height: 26px; padding: 0 10px; background: color-mix(in srgb, var(--panel) 82%, transparent); backdrop-filter: blur(8px); color: var(--ink); }
 @media (max-width: 760px) { .slot .pose .ang { display: none; } }
-.upload .x-below { margin: 0; }
-.upload .x-below b { font-weight: 500; color: var(--ink); }
+.upload .x-hint { display: flex; align-items: center; gap: var(--s-8); margin: 0; }
+.upload .x-hint svg { flex: none; width: 16px; height: 16px; }
 .xs { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: var(--s-12); }
 .xt { position: relative; display: grid; gap: var(--s-8); align-content: start; padding: var(--s-8) var(--s-8) var(--s-12); border-radius: var(--r-row); background: var(--panel); }
 .xt .pic { position: relative; overflow: hidden; aspect-ratio: 4 / 5; display: grid; place-items: center; border-radius: 16px; background: var(--sage); color: var(--muted); }
