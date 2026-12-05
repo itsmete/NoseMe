@@ -94,6 +94,11 @@ class Worker:
             self._ready.set()
         except Exception:  # CASE: no models: `ready` stays false and each job fails as internal
             LOG.exception("warmup failed")
+        else:  # DECISION: after `ready`, so the API answers at once; before the first job, never beside one
+            try:
+                self.pipeline.fill_demo(self.settings.demo_dir)
+            except Exception:  # CASE: no demo head is not an error for jobs; the demo route answers 404
+                LOG.exception("demo head failed")
         while True:
             try:
                 with self._cond:
