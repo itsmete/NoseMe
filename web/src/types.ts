@@ -27,7 +27,8 @@ export type Severity = "error" | "warning" | "info";
 export interface QcWarning {
   code: string;
   severity: Severity;
-  view?: Slot;
+  view?: Slot | "extra";
+  extra_index?: number; // for view "extra": the 0-based place in the capture's extras (#253)
   message: string;
   params?: Record<string, string | number>;
 }
@@ -35,7 +36,7 @@ export interface QcWarning {
 export interface QcReport {
   version: "1.0";
   ok: boolean;
-  photos: { view: Slot; face_found: boolean; [key: string]: unknown }[];
+  photos: { view: Slot | "extra"; extra_index?: number; face_found: boolean; yaw_deg?: number; [key: string]: unknown }[];
   warnings: QcWarning[];
 }
 
@@ -45,10 +46,13 @@ export interface Input {
   uploaded_at: string;
 }
 
+export interface ExtraInput extends Input { id: string }
+
 export interface Capture {
   id: string;
   created_at: string;
   inputs: Record<Slot, Input | null>;
+  extras?: ExtraInput[]; // docs/API.md (#265): in the order added, `[]` when none; qc's extra_index is the place here
   qc: QcReport | null;
   ready: boolean;
   job_id: string | null;
