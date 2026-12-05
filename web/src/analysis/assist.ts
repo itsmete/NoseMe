@@ -1,4 +1,5 @@
 // Help instead of an error: take a missing or blurry photo from the person's own video, retry after a network drop.
+import { within } from "../media";
 import type { Slot } from "../types";
 import type { Analysis } from "./analyze";
 import type { PhotoSlot } from "./pose";
@@ -6,24 +7,41 @@ import type { PhotoSlot } from "./pose";
 /** Codes that a frame from the video can fix: the slot is empty, or its photo is blurry. */
 const FIXABLE = new Set(["missing_photo", "blurry"]);
 
-export function frameWanted(slot: Slot, filled: boolean, codes: string[]): slot is PhotoSlot {
-  return slot !== "video" && (!filled || codes.some((code) => FIXABLE.has(code)));
+/** Offered on an empty slot, a blurry photo, or any photo marked "Uygun değil" (`unusable`). */
+export function frameWanted(slot: Slot, filled: boolean, codes: string[], unusable = false): slot is PhotoSlot {
+  return slot !== "video" && (!filled || unusable || codes.some((code) => FIXABLE.has(code)));
 }
+
+/** Target head angle per slot, sign as in pose.ts (negative: the right cheek shows). */
+export const TARGET_YAW: Record<PhotoSlot, number> = { front: 0, right45: -45, left45: 45, right90: -90, left90: 90 };
+
+/** Indexes of frames whose angle can be read: the strip shows only these. */
+export function readableFrames(frames: (Analysis | null)[]): number[] {
+  return frames.flatMap((a, i) => (a && "angles" in a ? [i] : []));
+}
+
+/** Index of the frame nearest the slot's target angle, or null when no angle can be read. */
+export function nearestFrame(frames: (Analysis | null)[], slot: PhotoSlot): number | null {
+  let best: { i: number; gap: number } | null = null;
+  for (const i of readableFrames(frames)) {
+    const gap = Math.abs((frames[i] as { angles: { yaw: number } }).angles.yaw - TARGET_YAW[slot]);
+    if (!best || gap < best.gap) best = { i, gap };
+  }
+  return best?.i ?? null;
+}
+
+/** "Baş açısı 41°, hedef 45°" in whole degrees, and whether it is within 5° (the tick). */
+export function frameAngle(yaw: number, slot: PhotoSlot): { deg: number; target: number; close: boolean } {
+  return { deg: Math.round(Math.abs(yaw)), target: Math.abs(TARGET_YAW[slot]), close: Math.abs(yaw - TARGET_YAW[slot]) <= 5 };
+}
+
+/** "Modeli oluştur" stays off while any slot waits for a retry. */
+export const retryPending = (slots: { retry?: unknown }[]) => slots.some((s) => !!s.retry);
 
 /** `count` moments spread over the video, never the very first or last frame (often black or cut). */
 export function frameTimes(duration: number, count: number): number[] {
   if (!(duration > 0) || count < 1) return [];
   return Array.from({ length: count }, (_, i) => (duration * (i + 1)) / (count + 1));
-}
-
-/** The sharpest frame whose head angle matches `slot` with exactly one face, or null when none does. */
-export function bestFrame(frames: { time: number; analysis: Analysis | null }[], slot: PhotoSlot): number | null {
-  let best: { time: number; sharpness: number } | null = null;
-  for (const { time, analysis: a } of frames) {
-    if (!a || !("slot" in a) || a.faceCount !== 1 || a.slot !== slot) continue;
-    if (!best || a.sharpness > best.sharpness) best = { time, sharpness: a.sharpness };
-  }
-  return best?.time ?? null;
 }
 
 /** Only a lost connection is worth a retry: the server's own answers (too big, wrong type) would repeat. */
@@ -32,6 +50,9 @@ export function retryable(error: unknown): boolean {
 }
 
 /** Still images from the video at `times`, as JPEG, in this tab only. */
+/** Longest wait for the video to load or seek; a codec the browser cannot play otherwise hangs the slot. */
+export const FRAME_WAIT_MS = 8000;
+
 export async function videoFrames(file: Blob, times: number[]): Promise<{ time: number; image: Blob }[]> {
   const video = document.createElement("video");
   const url = URL.createObjectURL(file);
@@ -39,13 +60,13 @@ export async function videoFrames(file: Blob, times: number[]): Promise<{ time: 
   video.muted = true;
   video.playsInline = true;
   try {
-    await new Promise((ok, fail) => { video.onloadeddata = ok; video.onerror = fail; });
+    await within(new Promise((ok, fail) => { video.onloadeddata = ok; video.onerror = fail; }), FRAME_WAIT_MS);
     const canvas = document.createElement("canvas");
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     const out = [];
     for (const time of times) {
-      await new Promise((ok) => { video.onseeked = ok; video.currentTime = time; });
+      await within(new Promise((ok) => { video.onseeked = ok; video.currentTime = time; }), FRAME_WAIT_MS);
       canvas.getContext("2d")!.drawImage(video, 0, 0);
       const image = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", 0.92));
       if (image) out.push({ time, image });

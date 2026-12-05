@@ -464,3 +464,26 @@ export function setupStudio(renderer, scene, center) {
     }
   }
 }
+
+/* ---------- still renders for 2D drafts (upload slots, video frames, camera previews) ---------- */
+// The FLAME demo head with the studio look, turned to each yaw in degrees (+ = the right cheek shows, as in the
+// pose glyphs). Returns { yaw: dataURL } with a transparent background. Never a real person's face.
+export async function renderYaws(url, yaws, { w = 360, h = 440, dist = 900, pitch = 0 } = {}) {
+  const head = await loadHead(url, { hair: true, detail: true });
+  const { mesh } = makeHeroMesh(head);
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(1); renderer.setSize(w, h, false);
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(20, w / h, 50, 5000);
+  const center = V(0, head.rig.P.y + 8, head.rig.P.z - 100);
+  const pivot = new THREE.Group(); pivot.position.copy(center); mesh.position.copy(center).negate(); pivot.add(mesh); scene.add(pivot);
+  setupStudio(renderer, scene, center);
+  camera.position.set(center.x, center.y + 20, center.z + dist); camera.lookAt(center.x, center.y - 14, center.z);
+  const out = {};
+  for (const y of yaws) {
+    pivot.rotation.set(pitch * Math.PI / 180, y * Math.PI / 180, 0);
+    renderer.render(scene, camera);
+    out[y] = renderer.domElement.toDataURL('image/png');
+  }
+  renderer.dispose();
+  return out;
+}

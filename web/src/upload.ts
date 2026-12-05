@@ -1,11 +1,12 @@
 // Upload screen (F1, F2): three required photo slots with pose drawings, optional profiles and video,
 // QC warnings per slot, compress or clip before upload, start the job. docs/API.md 3.1 to 3.3.
-import { analyzePhoto } from "./analysis/analyze";
-import { bestFrame, frameTimes, frameWanted, retryable, videoFrames } from "./analysis/assist";
+import { analyzePhoto, type Analysis } from "./analysis/analyze";
+import { frameAngle, frameTimes, frameWanted, nearestFrame, readableFrames, retryable, retryPending, videoFrames } from "./analysis/assist";
 import { placeDrops, type DropPlan } from "./analysis/drop";
 import type { PhotoSlot } from "./analysis/pose";
 import { applyMove, suggestMove, type Suggestion } from "./analysis/relocate";
 import { api, ApiError } from "./api";
+import { cameraAvailable, cameraBox } from "./webcam";
 import { h, poseIcon } from "./dom";
 import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, videoSeconds } from "./media";
 import { hasError, warningsFor } from "./qc";
@@ -18,7 +19,8 @@ const YAW: Record<Slot, number | null> = { front: 0, right45: -45, left45: 45, r
 const MB = 1024 * 1024;
 
 interface Ask { file: File; text: string; action: string; busy: string; run: () => Promise<File> }
-interface SlotState { busy?: string; error?: string; ask?: Ask; retry?: () => void; frame?: { url: string; file: File } }
+interface Frame { url: string; file: File; yaw: number }
+interface SlotState { busy?: string; error?: string; lost?: boolean; ask?: Ask; retry?: () => void; frames?: { list: Frame[]; pick: number } }
 
 export interface UploadCtx {
   limits: Limits;
@@ -40,6 +42,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
   const measured = new Map<Slot, PhotoSlot | null>();
   const analyze = ctx.analyze ?? analyzePhoto;
   let screen: HTMLElement | undefined;
+  let camera: { slot: PhotoSlot; box: HTMLElement } | null = null; // one at a time, kept across renders
   let video: File | undefined; // kept to offer frames from it; it is uploaded unchanged
   let drop: { files: File[]; plan: DropPlan } | "busy" | null = null;
   let queue = Promise.resolve();
@@ -140,30 +143,56 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
     render();
     try {
       const frames = await videoFrames(from, frameTimes((await videoSeconds(from)) ?? 0, 12));
-      const measured = [];
-      for (const f of frames) measured.push({ time: f.time, analysis: await analyze(f.image) });
-      const time = bestFrame(measured, slot);
-      const image = frames.find((f) => f.time === time)?.image;
+      const measured: (Analysis | null)[] = [];
+      for (const f of frames) measured.push(await analyze(f.image));
+      const pick = nearestFrame(measured, slot);
       if (!screen?.isConnected) return;
-      state[slot] = image
-        ? { frame: { url: URL.createObjectURL(image), file: new File([image], `${slot}-video.jpg`, { type: "image/jpeg" }) } }
-        : { error: t.frameNone };
+      // The strip shows only frames whose angle can be read; the nearest to the target comes selected.
+      const list = readableFrames(measured).map((i) => ({ url: URL.createObjectURL(frames[i]!.image),
+        file: new File([frames[i]!.image], `${slot}-video.jpg`, { type: "image/jpeg" }),
+        yaw: (measured[i] as { angles: { yaw: number } }).angles.yaw }));
+      state[slot] = pick === null ? { error: t.frameNone } : { frames: { list, pick: readableFrames(measured).indexOf(pick) } };
     } catch {
       state[slot] = { error: t.frameNone };
     }
     render();
   }
 
-  function frameBox(slot: Slot, st: SlotState) {
-    const frame = st.frame!;
+  function frameBox(slot: PhotoSlot, st: SlotState) {
+    const { list, pick } = st.frames!;
+    const chosen = list[pick]!;
     const done = (use: boolean) => {
-      URL.revokeObjectURL(frame.url);
+      list.forEach((f) => URL.revokeObjectURL(f.url));
       state[slot] = {};
-      if (use) upload(slot, frame.file); else render();
+      if (use) upload(slot, chosen.file); else render();
     };
-    return h("div", { class: "ask" }, h("p", {}, t.frameAsk), h("img", { src: frame.url, alt: "" }),
+    const select = (i: number) => { st.frames!.pick = Math.max(0, Math.min(list.length - 1, i)); render(); };
+    const angle = frameAngle(chosen.yaw, slot);
+    const box = h("div", { class: "ask frames", role: "dialog", tabindex: "-1", "aria-label": t.fromVideoTitle(slotText[slot].label),
+      onkeydown: (e) => {
+        const key = (e as KeyboardEvent).key;
+        if (key === "ArrowLeft" || key === "ArrowRight") { e.preventDefault(); select(pick + (key === "ArrowLeft" ? -1 : 1)); }
+        else if (key === "Enter") done(true);
+        else if (key === "Escape") done(false);
+      } },
+      h("h3", {}, t.fromVideoTitle(slotText[slot].label)),
+      h("p", {}, t.fromVideoLead(slotText[slot].label)),
+      h("img", { src: chosen.url, alt: "" }),
+      h("p", { class: "frame-angle" }, t.frameAngle(angle.deg, angle.target), angle.close ? " ✓" : ""),
+      h("div", { class: "frame-strip" }, ...list.map((f, i) => h("button", { class: i === pick ? "frame selected" : "frame ghost",
+        "aria-pressed": String(i === pick), onclick: () => select(i) }, h("img", { src: f.url, alt: "", width: "96" })))),
+      h("p", { class: "hint" }, t.videoStays),
       h("button", { onclick: () => done(true) }, t.useFrame),
       h("button", { class: "ghost", onclick: () => done(false) }, t.cancel));
+    queueMicrotask(() => { if (box.isConnected && !box.contains(document.activeElement)) box.focus(); });
+    return box;
+  }
+
+  function openCamera(slot: PhotoSlot) {
+    const done = () => { camera = null; render(); };
+    camera = { slot, box: cameraBox(slot, slotText[slot].label, analyze, (file) => { camera = null; upload(slot, file); }, done,
+      (file) => { camera = null; picked(slot, file); }) };
+    render();
   }
 
   async function capture(): Promise<Capture> {
@@ -181,8 +210,9 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
         if (c) ctx.setCapture(c);
         state[slot] = {};
       } catch (e) {
-        state[slot] = { error: e instanceof ApiError ? e.message : t.unexpectedError,
-          retry: retryable(e) ? () => run(slot, busy, work) : undefined };
+        // A lost connection keeps the file: "Tekrar dene" uploads it again, and so does the connection coming back, once.
+        state[slot] = retryable(e) ? { error: t.netLostText, lost: true, retry: () => run(slot, busy, work) }
+          : { error: e instanceof ApiError ? e.message : t.unexpectedError };
       }
       render();
     });
@@ -258,10 +288,14 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
         h("h3", {}, slotText[slot].label),
         h("p", { class: "hint" }, slotText[slot].hint),
         status,
-        st.error ? h("p", { class: "status error", role: "alert" }, st.error) : null,
+        st.error ? h("p", { class: "status error", role: "alert" }, st.lost ? h("strong", {}, `${t.netLost}. `) : null, st.error) : null,
         st.retry ? h("button", { onclick: st.retry }, t.tryAgain) : null,
-        st.frame ? frameBox(slot, st) : null,
-        video && !st.busy && !st.ask && !st.frame && frameWanted(slot, filled, warningsFor(ctx.capture?.qc ?? null, slot).map((w) => w.code))
+        st.frames ? frameBox(slot as PhotoSlot, st) : null,
+        camera?.slot === slot ? camera.box : null,
+        !camera && slot !== "video" && !st.busy && !st.ask && cameraAvailable()
+          ? h("button", { class: "ghost", onclick: () => openCamera(slot as PhotoSlot) }, t.fromCamera) : null,
+        video && !st.busy && !st.ask && !st.frames && frameWanted(slot, filled, warningsFor(ctx.capture?.qc ?? null, slot).map((w) => w.code),
+          filled && hasError(ctx.capture!.qc, slot))
           ? h("button", { class: "ghost", onclick: () => takeFrame(slot as PhotoSlot, video!) }, t.fromVideo) : null,
         filled ? warningList(warningsFor(ctx.capture!.qc, slot)) : null,
         st.ask ? h("div", { class: "ask" }, h("p", {}, st.ask.text),
@@ -302,11 +336,17 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
       h("h2", {}, t.optional),
       h("section", { class: "slots" }, ...SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s)).map(slotCard)),
       h("footer", { class: "bar" },
-        h("button", { class: "primary", disabled: !c?.ready || busy || starting, onclick: start }, starting ? t.checking : t.start),
+        h("button", { class: "primary", disabled: !c?.ready || busy || starting || retryPending(SLOTS.map((s) => state[s])), onclick: start }, starting ? t.checking : t.start),
         !c?.ready ? h("p", { class: "hint" }, t.startHint) : null,
         c ? h("button", { class: "ghost danger", onclick: ctx.wipe }, t.deleteAll) : null),
     ));
   }
 
+  // When the connection comes back, each slot that lost its upload tries once by itself.
+  const online = () => {
+    if (!screen?.isConnected) return window.removeEventListener("online", online);
+    for (const slot of SLOTS) state[slot].retry?.();
+  };
+  window.addEventListener("online", online);
   render();
 }

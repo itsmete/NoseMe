@@ -12,11 +12,11 @@ export function h(tag: string, attrs: Attrs = {}, ...kids: (Node | string | null
   return el;
 }
 
-/** Milliseconds as m:ss.s for the elapsed time (F18). Tenths are cut, not rounded, so the clock never runs ahead. */
+/** Milliseconds as m:ss,t with a decimal comma (F18, DECISIONS row 18). Tenths are cut, not rounded, so the clock never runs ahead. */
 export function clock(ms: number): string {
   const tenths = Math.floor(Math.max(0, ms) / 100);
   const s = Math.floor(tenths / 10);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}.${tenths % 10}`;
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")},${tenths % 10}`;
 }
 
 /**
