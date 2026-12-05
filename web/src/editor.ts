@@ -4,6 +4,9 @@
 import { type CompareMode, keepInside, labelsShown, splitAt, splitKey } from "./compare";
 import { diffColors, largest, legend, signedMove } from "./diffmap";
 import { h } from "./dom";
+import type { LandmarksFile } from "./measure";
+import { measureLines } from "./measure-lines";
+import { measurePanel } from "./measure-panel";
 import { canUndo, changes, commit, type Change, type EditorState, initial, preview, reset, undo } from "./editor-state";
 import { formatValue, splitLevels, toolsCheck } from "./panel";
 import { drawSheet, sheetNotes, sheetPanel } from "./sheet";
@@ -20,7 +23,7 @@ export interface Editor {
   dispose(): void;
 }
 
-export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile): Editor {
+export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile, landmarks: LandmarksFile | null = null): Editor {
   const viewer = createViewer(head, views.fov_deg);
   const viewButtons = new Map<ViewId, HTMLElement>();
   let current: ViewId | null = null; // the standard view on screen, null once the user turns the head
@@ -35,7 +38,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile)
   const check = toolsCheck(head.base.length / 3, toolsFile);
   const tools = check === "ok" ? toolsFile.tools : [];
   let state = initial(tools);
-  const out = new Float64Array(head.base.length);
+  const out = applyTools(head.base, tools, state.values, new Float64Array(head.base.length)); // the edited head, mm
   const inputs = new Map<string, { input: HTMLInputElement; value: HTMLElement }>();
 
   // Slider events come faster than the screen; apply the tools at most once per frame.
@@ -46,6 +49,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile)
       frame = 0;
       viewer.setPositions(applyTools(head.base, tools, state.values, out));
       if (diff) paintDiff();
+      measure(true);
     });
   };
 
@@ -125,6 +129,22 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile)
     : [h("p", { class: "status warning", role: "status" }, check === "empty" ? t.toolsEmpty : t.toolsMismatch)];
   undoBtn.disabled = true;
 
+  // Aesthetic analysis (F15): only while comparing, and only with landmarks.json.
+  const analysis = landmarks && measurePanel(landmarks, () => setMode("single"));
+  const lines = landmarks && measureLines(viewer, head.mesh, landmarks, views.fov_deg, () => ({ before: head.base, after: out }));
+  if (analysis && lines) {
+    const linesBtn = h("button", { type: "button", class: "ghost", "aria-pressed": "true", onclick: () => {
+      const on = linesBtn.getAttribute("aria-pressed") !== "true";
+      linesBtn.setAttribute("aria-pressed", String(on));
+      lines.show(on);
+    } }, t.measureLines);
+    analysis.el.querySelector("h2")!.after(h("div", { class: "row" }, linesBtn));
+  }
+  function measure(fresh = false) { // fresh: `out` already holds the edited head
+    if (!analysis || analysis.el.hidden) return;
+    analysis.update(head.base, fresh ? out : applyTools(head.base, tools, state.values, out), changes(state, tools).length > 0);
+  }
+
   // Before and after (F8, F9). The labels and the curtain sit over the canvas, so a drag on them never turns the head.
   let mode: CompareMode = "single";
   let split = 0.5;
@@ -151,6 +171,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile)
     tags[1].hidden = !shown.after;
     handle.style.left = `${split * 100}%`;
     handle.setAttribute("aria-valuenow", String(Math.round(split * 100)));
+    lines?.set(mode, split);
     viewer.setCompare(mode, split);
   }
   const modeButtons = new Map<CompareMode, HTMLElement>();
@@ -159,6 +180,8 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile)
     viewer.el.dataset.compare = mode;
     for (const [m, b] of modeButtons) b.setAttribute("aria-pressed", String(m === mode));
     moveSplit(split);
+    if (analysis) analysis.el.hidden = mode === "single";
+    measure();
   }
   viewer.el.append(...tags, handle);
   const compareBar = h("div", { class: "views compare", role: "group", "aria-label": t.compare },
@@ -178,11 +201,11 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile)
   show("front", false);
 
   const el = h("section", { class: "editor" },
-    h("div", { class: "stage" }, compareBar, viewer.el, viewBar), h("div", { class: "panel" }, ...body));
+    h("div", { class: "stage" }, compareBar, viewer.el, viewBar), h("div", { class: "panel" }, analysis?.el ?? null, ...body));
   return {
     el,
     state: () => state,
     changes: () => changes(state, tools),
-    dispose() { cancelAnimationFrame(frame); viewer.dispose(); el.remove(); },
+    dispose() { cancelAnimationFrame(frame); lines?.dispose(); viewer.dispose(); el.remove(); },
   };
 }
