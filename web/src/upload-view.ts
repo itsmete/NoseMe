@@ -15,16 +15,20 @@ export function slotLook(capture: Capture | null, slot: Slot, busy: boolean): Sl
   return warningsFor(capture.qc, slot).some((w) => w.severity === "warning") ? "usable" : "ok";
 }
 
-/** The chip beside a slot's name: a lost connection first, then the work under way, then QC's judgement. */
-export function slotStatus(lost: boolean, look: SlotLook): Exclude<SlotLook, "empty"> | "lost" | null {
-  if (lost) return "lost";
+/** The chip beside a slot's name: a lost connection, a frame search or its empty end, the work under way, QC's judgement. */
+export function slotStatus(st: { lost?: boolean; search?: unknown; noFrame?: unknown }, look: SlotLook)
+  : Exclude<SlotLook, "empty"> | "lost" | "search" | "noFrame" | null {
+  if (st.lost) return "lost";
+  if (st.search) return "search";
+  if (st.noFrame) return "noFrame";
   return look === "empty" ? null : look;
 }
 
-/** Which buttons a slot offers: a retry or an ask wins, nothing while busy or picking a frame, else by fill. */
-export function slotActionKinds(st: { retry?: unknown; ask?: unknown; busy?: string; frames?: unknown }, filled: boolean) {
+/** Which buttons a slot offers: a retry or an ask wins, Vazgeç while searching, none while busy or picking, else by fill. */
+export function slotActionKinds(st: { retry?: unknown; ask?: unknown; search?: unknown; busy?: string; frames?: unknown }, filled: boolean) {
   if (st.retry) return "retry";
   if (st.ask) return "ask";
+  if (st.search) return "search";
   if (st.busy || st.frames) return "none";
   return filled ? "filled" : "empty";
 }

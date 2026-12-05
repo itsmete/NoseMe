@@ -207,6 +207,7 @@ button.link:not(:disabled):hover { background: none; color: var(--ink); text-dec
 .h3 { font: var(--t-h3); color: var(--ink); margin: 0; }
 .small { font: var(--t-small); }
 .tiny { font: var(--t-tiny); }
+.small.num, .tiny.num { font-variant-numeric: tabular-nums; } /* the font shorthands above reset it */
 .muted { color: var(--muted); }
 .mid { color: var(--mid); }
 /* Buttons. Hover: a darker tone rises from the bottom edge. Press: sinks 1 px. The tone sits in --bg so the
@@ -292,7 +293,6 @@ main:has(.upload) > :not(.topbar) { max-width: 1240px; }
 .actionbar .state { display: grid; gap: 2px; }
 .actionbar .btn-primary { margin-left: auto; height: 56px; padding: 0 var(--s-32); }
 .frames { display: grid; gap: var(--s-16); margin-top: var(--s-8); }
-.frames:focus { outline: none; }
 .frames .preview { position: relative; height: 260px; border-radius: var(--r-row); background: #1D1D1F; display: grid; place-items: center; overflow: hidden; }
 .frames .preview img { max-width: 100%; max-height: 100%; }
 .frames .preview .read { position: absolute; left: var(--s-12); bottom: var(--s-12); font: var(--t-small); color: #ECECEA; font-variant-numeric: tabular-nums; }
@@ -300,6 +300,7 @@ main:has(.upload) > :not(.topbar) { max-width: 1240px; }
 .frames .strip button { position: relative; aspect-ratio: 3 / 4; min-height: 0; padding: 0; border-radius: 8px; background: #2A2A2D; overflow: hidden; }
 .frames .strip button img { width: 100%; height: 100%; object-fit: cover; }
 .frames .strip button[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
+.frames .strip button:focus-visible { outline: 3px solid var(--accent); } /* the focus ring wins over the selection */
 .frames .strip button.best::after { content: ""; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: #ECECEA; }
 .frames .foot { display: flex; align-items: center; gap: var(--s-8); flex-wrap: wrap; }
 .frames .foot .note { margin-right: auto; }

@@ -21,16 +21,19 @@ describe("slotLook", () => {
 });
 
 describe("slotStatus", () => {
-  it("puts a lost connection first", () => expect(slotStatus(true, "busy")).toBe("lost"));
-  it("shows the work under way", () => expect(slotStatus(false, "busy")).toBe("busy"));
-  it("shows QC's judgement when filled", () => expect(slotStatus(false, "notOk")).toBe("notOk"));
-  it("shows nothing when empty", () => expect(slotStatus(false, "empty")).toBeNull());
+  it("puts a lost connection first", () => expect(slotStatus({ lost: true, search: {} }, "busy")).toBe("lost"));
+  it("shows a frame search next", () => expect(slotStatus({ search: {}, noFrame: "none" }, "ok")).toBe("search"));
+  it("shows a search that found no frame", () => expect(slotStatus({ noFrame: "unreadable" }, "busy")).toBe("noFrame"));
+  it("shows the work under way", () => expect(slotStatus({}, "busy")).toBe("busy"));
+  it("shows QC's judgement when filled", () => expect(slotStatus({}, "notOk")).toBe("notOk"));
+  it("shows nothing when empty", () => expect(slotStatus({}, "empty")).toBeNull());
 });
 
 describe("slotActionKinds", () => {
   const fn = () => {};
   it("offers a retry before anything else", () => expect(slotActionKinds({ retry: fn, ask: {}, busy: "x" }, true)).toBe("retry"));
-  it("offers the ask's fix next", () => expect(slotActionKinds({ ask: {}, busy: "x" }, false)).toBe("ask"));
+  it("offers the ask's fix next", () => expect(slotActionKinds({ ask: {}, search: {} }, false)).toBe("ask"));
+  it("offers only Vazgeç while searching", () => expect(slotActionKinds({ search: {}, busy: "x" }, true)).toBe("search"));
   it("offers nothing while busy", () => expect(slotActionKinds({ busy: "x" }, true)).toBe("none"));
   it("offers nothing while frames are shown", () => expect(slotActionKinds({ frames: {} }, false)).toBe("none"));
   it("offers a pick when empty", () => expect(slotActionKinds({}, false)).toBe("empty"));
