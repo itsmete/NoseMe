@@ -19,6 +19,7 @@ describe("facing", () => {
 const p: Points = {
   glabella: [0, 10, 0], nasion: [0, 0, 0], pronasale: [0, -10, 10],
   columella: [0, -12, 8], subnasale: [0, -14, 0], labrale_superius: [0, -24, 0],
+  pogonion: [0, -40, -4],
   alar_left: [-16, -12, 0], alar_right: [16, -12, 0],
   endocanthion_left: [-15, 2, -5], endocanthion_right: [15, 2, -5],
 };
@@ -27,7 +28,7 @@ describe("marks", () => {
   it("draws the two angles from the side, the vertex in the middle, labelled at the vertex", () => {
     const m = marks(p, "profile");
     expect(m.map((x) => x.id)).toEqual(["nasofrontal", "nasolabial"]);
-    expect(m[0].path).toEqual([p.glabella, p.nasion, p.pronasale]);
+    expect(m[0].paths).toEqual([[p.glabella, p.nasion, p.pronasale]]);
     expect(m[0].label).toEqual({ at: p.nasion, text: "135,0°" });
   });
 
@@ -41,5 +42,20 @@ describe("marks", () => {
   it("drops a line whose point is missing, and keeps the others", () => {
     const { subnasale: _, ...rest } = p;
     expect(marks(rest, "profile").map((x) => x.id)).toEqual(["nasofrontal"]);
+  });
+
+  it("with a focus, shows only that measure, even one that is not drawn by default", () => {
+    expect(marks(p, "profile", "nasomental").map((x) => x.id)).toEqual(["nasomental"]);
+    expect(marks(p, "profile", "nasofacial")[0].paths).toEqual([[p.glabella, p.pogonion], [p.nasion, p.pronasale]]);
+    expect(marks(p, "front", "alarIntercanthal").map((x) => x.id)).toEqual(["alar", "intercanthal"]);
+    expect(marks(p, "front", "nasolabial")).toEqual([]); // a profile measure: nothing until the camera is there
+  });
+
+  it("adds the dashed E-line and zero meridian for Profil dengesi, from the side only", () => {
+    const m = marks(p, "profile", null, true);
+    expect(m.filter((x) => x.kind === "balance").map((x) => x.id)).toEqual(["eline", "chin"]);
+    expect(m.find((x) => x.id === "chin")!.paths).toEqual([[p.nasion, [0, -40, 0]], [[0, -40, 0], p.pogonion]]);
+    expect(m.find((x) => x.id === "chin")!.label.text).toBe("−4,0 mm");
+    expect(marks(p, "front", null, true).every((x) => x.kind === "line")).toBe(true);
   });
 });
