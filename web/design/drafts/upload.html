@@ -551,7 +551,7 @@ function addExtra(pic, file) {
   setTimeout(() => { x.state = 'ok'; x.yaw_deg = file ? [-18, 30, -60, 54, -42][k % 5] : -pic - 2; render(); }, 1700);
 }
 document.addEventListener('click', e => {
-  const r = e.target.closest('[data-x-remove]'); if (r) { extras.splice(+r.dataset.xRemove, 1); render(); }
+  const r = e.target.closest('[data-x-remove]'); if (r) { const x = extras[+r.dataset.xRemove]; if (x?.preview?.startsWith('blob:')) URL.revokeObjectURL(x.preview); extras.splice(+r.dataset.xRemove, 1); render(); }
   if (e.target.closest('[data-x-add]')) xpicker.click();   // several files at once; each one is uploaded and measured
 });
 document.addEventListener('dragover', e => { const z = e.target.closest?.('#x-drop'); if (z) { e.preventDefault(); z.classList.add('over'); } });
