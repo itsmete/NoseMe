@@ -8,6 +8,7 @@ import json
 import math
 import os
 import secrets
+import shutil
 import threading
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
@@ -49,8 +50,8 @@ def now() -> datetime:
     return datetime.now().astimezone()
 
 
-def _stamp(moment: datetime) -> str:  # the format of the capture store
-    return moment.isoformat(timespec="seconds")
+def _stamp(moment: datetime) -> str:  # DECISION: milliseconds, so `elapsed_ms` is exact; old files still load
+    return moment.isoformat(timespec="milliseconds")
 
 
 @dataclass
@@ -192,3 +193,10 @@ class JobStore:
 
     def fail(self, job_id: str, error: dict) -> Job:
         return self._change(job_id, status="failed", error=error, finished_at=_stamp(now()))
+
+    def delete(self, job_id: str) -> None:
+        """Forget the job and remove its folder, output included."""
+        with self.lock:
+            job = self._job(job_id)
+            del self._jobs[job_id]
+            shutil.rmtree(job.out_dir.parent, ignore_errors=True)
