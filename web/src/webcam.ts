@@ -63,6 +63,10 @@ export function cameraKey(key: string, open: { stopped: boolean; onPage: boolean
 export const autoText = (reading: { good: boolean; text: string }, act: Act) =>
   act.kind === "hold" ? t.camHold : reading.text;
 
+/** The line when aiming starts again (Yeniden çek): the last guidance, but never "Böyle kalın", as the hold starts
+ * over; before any reading, "Kamera açılıyor". */
+export const aimLine = (last: { good: boolean; text: string } | null) => (!last ? t.camStarting : last.good ? "" : last.text);
+
 /** On a profile view the reader cannot see, only the manual shutter shoots, so "Şimdi çek" leads (dark, focused). */
 export const shutterLeads = (a: Analysis | null, slot: PhotoSlot) => slot.endsWith("90") && (!a || !("slot" in a));
 
@@ -88,7 +92,7 @@ export function cameraBox(slot: PhotoSlot, label: string, analyze: (image: Blob)
   document.addEventListener("keydown", onKey);
   let stream: MediaStream | null = null;
   let shot: Blob | null = null;
-  let auto = IDLE, shoot: HTMLElement | null = null;
+  let auto = IDLE, shoot: HTMLElement | null = null, last: { good: boolean; text: string } | null = null;
   let stopped = false;
 
   // Checked on its own clock, so leaving the page stops the camera at once, even during a slow first reading,
@@ -110,6 +114,7 @@ export function cameraBox(slot: PhotoSlot, label: string, analyze: (image: Blob)
     auto = rearm(performance.now()); // a new aim never shoots at once
     shotImg.hidden = true;
     video.hidden = false;
+    text.textContent = aimLine(last); // not "Çekildi" until the next reading
     shoot = button(t.camShoot, () => { unlockSound(); void take(); });
     buttons.replaceChildren(shoot, fileButton(), closeButton());
   };
@@ -141,7 +146,7 @@ export function cameraBox(slot: PhotoSlot, label: string, analyze: (image: Blob)
         const image = await frame();
         const a = image ? await analyze(image) : null;
         if (stopped || shot) continue;
-        const g = guide(a, slot);
+        const g = last = guide(a, slot);
         const step = autoStep(auto, reading(a, g.good), performance.now());
         const fresh = step.act.kind === "hold" && step.act.since !== auto.holdSince; // a new hold, or one restarted
         if (fresh) { playTick(); ring.className = "camera-hold"; void ring.offsetWidth; } // restart the ring

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Analysis } from "./analysis/analyze";
-import { autoText, cameraAvailable, cameraKey, guide, shutterLeads } from "./webcam";
+import { aimLine, autoText, cameraAvailable, cameraKey, guide, shutterLeads } from "./webcam";
 import { t } from "./strings";
 
 type Extra = Partial<{ faceCount: number; brightness: number; sharpness: number; faceFraction: number; facePx: number }>;
@@ -59,4 +59,10 @@ describe("cameraKey", () => {
   it("ignores Esc after the layer left the page, even with no stream", () =>
     expect(cameraKey("Escape", { stopped: false, onPage: false })).toBeNull());
   it("ignores other keys", () => expect(cameraKey("Enter", { stopped: false, onPage: true })).toBeNull());
+});
+
+describe("aimLine", () => {
+  it("says the camera is starting before any reading", () => expect(aimLine(null)).toBe(t.camStarting));
+  it("shows the last guidance again after Yeniden çek", () => expect(aimLine({ good: false, text: t.camNoFace })).toBe(t.camNoFace));
+  it("stays empty after a good reading, as the hold starts over", () => expect(aimLine({ good: true, text: t.camHold })).toBe(""));
 });
