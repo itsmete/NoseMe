@@ -633,16 +633,6 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   }
 
   const photoAccept = () => [...ctx.limits.photo.types, ".heic", ".heif"].join(",");
-  // "Fotoğraf çek" on the add tile: the phone's own camera through the file input. The in-app camera stays for the
-  // three required poses (the extras camera is not built, main knows); on a desktop only "Fotoğraf seç" shows.
-  function takeExtra() {
-    if (!cameraAvailable() || !matchMedia("(pointer: coarse)").matches) return null;
-    const input = h("input", { type: "file", accept: "image/*", capture: "user", hidden: true,
-      onchange: (e: Event) => { const el = e.target as HTMLInputElement, f = [...(el.files ?? [])]; el.value = ""; if (f.length) addExtras(f); } }) as HTMLInputElement;
-    return h("button", { class: "btn btn-small btn-cam", onclick: (e: Event) => { if (e.target !== input) input.click(); } }, // the input's own click bubbles here
-      svgIcon(CAM, "0 0 16 16"), t.takePhoto, input);
-  }
-
   function render() {
     if (closed) return;
     const c = ctx.capture;
@@ -662,7 +652,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
           h("div", { class: "slots" }, ...SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s)).map(slotCard),
             ...pickers(SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s))),
             ...(extrasApi() ? extraTiles(extras, extraPics, photoAccept(), { add: addExtras, remove: removeExtra },
-              (open) => h("button", { class: "btn btn-small btn-cam", onclick: open }, svgIcon(FILE, "0 0 16 16"), t.pick), takeExtra()) : [])),
+              (open) => h("button", { class: "btn btn-small btn-cam", onclick: open }, svgIcon(FILE, "0 0 16 16"), t.pick), null) : [])), // "Fotoğraf çek" here comes with the guide's extra mode (#731 b)
           ...optionalFoot())),
       h("aside", { class: tipsIn ? "tips intro" : "tips" },
         h("div", { class: "example", "aria-hidden": "true" },
