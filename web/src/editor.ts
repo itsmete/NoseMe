@@ -8,7 +8,7 @@ import { analyse, type LandmarksFile, MEASURES, type MeasureId, pointsAt } from 
 import { measureLines } from "./measure-lines";
 import { measurePanel } from "./measure-panel";
 import { canUndo, changes, commit, type Change, type EditorState, initial, isUndoKey, preview, reset, setValue, undo } from "./editor-state";
-import { HINT_MS, hold, idle, isPeekKey, peekAt, peekDisabled, type Release, shownValues } from "./peek";
+import { endsHold, HINT_MS, hold, type HoldKey, holdKeyOf, idle, isPeekKey, peekAt, peekDisabled, type Release, shownValues } from "./peek";
 import { splitLevels, toolsCheck } from "./panel";
 import { drawSheet, sheetChanges, sheetPanel } from "./sheet";
 import { t } from "./strings";
@@ -75,8 +75,8 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     draw();
     peekFrame = peek === peekTo ? 0 : requestAnimationFrame(stepPeek);
   }
-  function peekEvent(ev: "press" | Release) {
-    const next = hold(held, ev, performance.now(), peekBtn.disabled);
+  function peekEvent(ev: "press" | Release, key: HoldKey | null = null) {
+    const next = hold(held, ev, performance.now(), peekBtn.disabled, key);
     if (next.hint) {
       clearTimeout(tipTimer);
       peekTip.classList.add("on");
@@ -102,8 +102,9 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   for (const ev of ["pointerup", "pointercancel", "lostpointercapture"] as const) peekBtn.addEventListener(ev, () => peekEvent(ev));
   peekBtn.addEventListener("contextmenu", (e) => e.preventDefault()); // a long press on a phone must not open the menu
   const activates = (e: KeyboardEvent) => e.key === " " || e.key === "Enter";
-  peekBtn.addEventListener("keydown", (e) => { if (activates(e)) { e.preventDefault(); if (!e.repeat) peekEvent("press"); } });
-  peekBtn.addEventListener("keyup", (e) => { if (activates(e)) { e.preventDefault(); peekEvent("keyup"); } });
+  peekBtn.addEventListener("keydown", (e) => { if (activates(e)) { e.preventDefault(); if (!e.repeat) peekEvent("press", holdKeyOf(e.key)); } });
+  peekBtn.addEventListener("keyup", (e) => { if (activates(e)) e.preventDefault(); }); // the release is onKeyUp, wherever the focus went
+  peekBtn.addEventListener("blur", () => peekEvent("blur")); // focus left the button mid-hold (Tab with Space down)
   const peekWrap = h("div", { class: "peek-wrap" }, peekBtn, peekTip);
   viewer.el.append(peekWrap);
 
@@ -310,12 +311,12 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   const onKey = (e: KeyboardEvent) => {
     if (!el.isConnected) return;
     const field = fieldOf(document.activeElement);
-    if (editing && isPeekKey(e, field)) { e.preventDefault(); peekEvent("press"); return; }
+    if (editing && isPeekKey(e, field)) { e.preventDefault(); peekEvent("press", "o"); return; }
     if (!canUndo(state) || !isUndoKey(e, field)) return;
     e.preventDefault();
     set(undo(state));
   };
-  const onKeyUp = (e: KeyboardEvent) => { if (e.key === "o" || e.key === "O") peekEvent("keyup"); };
+  const onKeyUp = (e: KeyboardEvent) => { if (endsHold(held, e.key)) peekEvent("keyup"); }; // the key that pressed, anywhere
   const onBlur = () => peekEvent("blur"); // a release the page never hears about must not leave the original on
   document.addEventListener("keydown", onKey);
   document.addEventListener("keyup", onKeyUp);

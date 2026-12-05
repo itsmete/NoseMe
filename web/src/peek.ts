@@ -32,12 +32,25 @@ export function isPeekKey(e: PeekKey, field: string): boolean {
 /** Every event that ends a hold, so the original can never stay on screen. */
 export type Release = "pointerup" | "pointercancel" | "lostpointercapture" | "blur" | "keyup" | "disabled";
 
-export interface Hold { down: boolean; since: number }
-export const idle: Hold = { down: false, since: 0 };
+/** A key that holds Orijinal: "o" (either case), or Space or Enter on the button. Null for any other key. */
+export type HoldKey = "o" | " " | "Enter";
+export function holdKeyOf(key: string): HoldKey | null {
+  return key === "o" || key === "O" ? "o" : key === " " || key === "Enter" ? key : null;
+}
 
-/** One press or release at `at` ms. `hint` is true when the user let go of a tap (pointerup or keyup), not on a cancel. */
-export function hold(h: Hold, ev: "press" | Release, at: number, disabled = false): { hold: Hold; hint: boolean } {
-  if (ev === "press") return { hold: h.down || disabled ? h : { down: true, since: at }, hint: false };
+/** `key` is the key that started the hold, null for a pointer. */
+export interface Hold { down: boolean; since: number; key: HoldKey | null }
+export const idle: Hold = { down: false, since: 0, key: null };
+
+/** A keyup ends a hold if it is the key that started it, wherever the focus is now. */
+export const endsHold = (h: Hold, key: string) => h.down && h.key !== null && holdKeyOf(key) === h.key;
+
+/**
+ * One press or release at `at` ms; `key` is the pressing key, none for a pointer. `hint` is true when the user let go
+ * of a tap (pointerup or keyup), not on a cancel.
+ */
+export function hold(h: Hold, ev: "press" | Release, at: number, disabled = false, key: HoldKey | null = null): { hold: Hold; hint: boolean } {
+  if (ev === "press") return { hold: h.down || disabled ? h : { down: true, since: at, key }, hint: false };
   if (!h.down) return { hold: h, hint: false };
   return { hold: idle, hint: (ev === "pointerup" || ev === "keyup") && at - h.since < TAP_MS };
 }

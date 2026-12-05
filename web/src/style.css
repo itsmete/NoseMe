@@ -773,7 +773,7 @@ dialog.scrim::backdrop { background: transparent; }
 .peek-tip { font: 400 13px/18px var(--font); color: var(--body); padding: 6px 12px; border-radius: var(--r-chip); background: color-mix(in srgb, var(--panel) 80%, transparent);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); opacity: 0; transform: translateY(-4px); transition: opacity .18s, transform .18s var(--ease); pointer-events: none; }
 .peek-tip.on { opacity: 1; transform: none; }
-.viewer svg.region { transition: opacity .14s; }
-.viewer.peeking svg.region { opacity: 0; }
+.viewer svg.region, .viewer svg.lines { transition: opacity .14s; }
+.viewer.peeking svg.region, .viewer.peeking svg.lines { opacity: 0; } /* every overlay belongs to the edit */
 .peek-wrap[hidden] { display: none; }
-@media (prefers-reduced-motion: reduce) { .peek, .peek-tip, .viewer svg.region { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .peek, .peek-tip, .viewer svg.region, .viewer svg.lines { transition: none; } }

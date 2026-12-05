@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { hold, idle, isPeekKey, PEEK_MS, peekAt, peekDisabled, shownValues, TAP_MS } from "./peek";
+import { endsHold, hold, holdKeyOf, idle, isPeekKey, PEEK_MS, peekAt, peekDisabled, shownValues, TAP_MS } from "./peek";
 
 describe("shownValues", () => {
   const values = { dorsal_hump: -2, tip_rotation: 6 };
@@ -60,7 +61,7 @@ describe("isPeekKey", () => {
 
 describe("hold", () => {
   const down = hold(idle, "press", 1000).hold;
-  it("a press holds", () => expect(down).toEqual({ down: true, since: 1000 }));
+  it("a press holds", () => expect(down).toEqual({ down: true, since: 1000, key: null }));
   it("a press while held changes nothing", () => expect(hold(down, "press", 1200).hold).toBe(down));
   it("a press while disabled does nothing", () => expect(hold(idle, "press", 1000, true).hold.down).toBe(false));
   for (const ev of ["pointerup", "pointercancel", "lostpointercapture", "blur", "keyup", "disabled"] as const) {
@@ -81,5 +82,42 @@ describe("hold", () => {
     const blurred = hold(down, "blur", 3000);
     expect(blurred.hold.down).toBe(false);
     expect(hold(blurred.hold, "keyup", 4000).hint).toBe(false);
+  });
+  it("the button's blur ends a Space hold when focus leaves with the key down", () => {
+    const space = hold(idle, "press", 1000, false, " ").hold;
+    expect(hold(space, "blur", 1500)).toEqual({ hold: idle, hint: false });
+  });
+});
+
+describe("keyboard holds", () => {
+  it("names the holding keys", () => {
+    expect(holdKeyOf("O")).toBe("o");
+    expect(holdKeyOf(" ")).toBe(" ");
+    expect(holdKeyOf("Enter")).toBe("Enter");
+    expect(holdKeyOf("Tab")).toBe(null);
+  });
+  it("remembers the key that pressed", () => expect(hold(idle, "press", 0, false, "Enter").hold.key).toBe("Enter"));
+  it("the keyup of that key ends the hold, wherever the focus went", () => {
+    const space = hold(idle, "press", 0, false, " ").hold;
+    expect(endsHold(space, " ")).toBe(true);
+    expect(endsHold(hold(idle, "press", 0, false, "o").hold, "O")).toBe(true);
+  });
+  it("another key's keyup does not", () => {
+    const space = hold(idle, "press", 0, false, " ").hold;
+    expect(endsHold(space, "Tab")).toBe(false);
+    expect(endsHold(space, "o")).toBe(false);
+  });
+  it("a keyup does not end a pointer hold, nor anything when idle", () => {
+    expect(endsHold(hold(idle, "press", 0).hold, " ")).toBe(false);
+    expect(endsHold(idle, "o")).toBe(false);
+  });
+});
+
+describe("overlays while peeking", () => {
+  it("hides the region and the measurement lines, as the draft hides every overlay", () => {
+    const css = readFileSync(new URL("./style.css", import.meta.url), "utf8");
+    const rule = css.split("\n").find((l) => l.startsWith(".viewer.peeking svg.region"));
+    expect(rule).toContain(".viewer.peeking svg.lines");
+    expect(rule).toContain("opacity: 0");
   });
 });
