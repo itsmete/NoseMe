@@ -131,7 +131,8 @@ async function exportZip(req: IncomingMessage, jobId: string): Promise<[number, 
   const files: [string, Buffer][] = [];
   for (const n of names) {
     const f = await resultFile(jobId, n);
-    if (f[0] === 200) files.push([n, f[1] as Buffer]);
+    if (f[0] !== 200) return f; // like the API: no zip without its model (mock/make_demo.py writes no OBJ yet)
+    files.push([n, f[1] as Buffer]);
   }
   files.push(["changes.json", Buffer.from(JSON.stringify(body.changes, null, 2))]);
   return [200, zip(files), "application/zip"];
