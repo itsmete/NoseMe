@@ -437,12 +437,16 @@
     "guides": {
       "front": "Telefona düz bakın. Yüzünüz çerçeveyi doldursun.",
       "right45": "Başınızı yavaşça sola çevirin, sağ yanağınız görünsün.",
-      "left45": "Başınızı yavaşça sağa çevirin, sol yanağınız görünsün."
+      "left45": "Başınızı yavaşça sağa çevirin, sol yanağınız görünsün.",
+      "right90": "Başınızı tam sola çevirin, sağ yanınız görünsün.",
+      "left90": "Başınızı tam sağa çevirin, sol yanınız görünsün.",
+      "extra": "Başınızı biraz çevirin, sonra çekin. Her açı işe yarar."
     },
     "checks": {
       "light": "Işık eşit",
       "center": "Yüz ortada",
       "angle": "Açı {now}°, hedef {target}°",
+      "anyAngle": "Her açı olur",
       "oneFace": "Tek kişi"
     },
     "shutter": "Çek",

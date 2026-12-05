@@ -612,6 +612,11 @@ function render() {
 }
 let autoMenu = new URLSearchParams(location.search).get('menu');
 render();
+// Back from the phone guide (capture.html?slot=…): that slot is checked, then fine (the draft; the app uploads it).
+const TOOK = new URLSearchParams(location.search).get('took');
+if (TOOK === 'extra') addExtra(21);
+else if (scene[TOOK]) { scene[TOOK] = { state: 'checking', type: 'JPEG', bytes: 412000, yaw: YAW[TOOK] }; render();
+  setTimeout(() => { scene[TOOK] = { ...scene[TOOK], state: 'ok' }; render(); }, 900); }
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 renderYaws(new URLSearchParams(location.search).get('head') || '../../../outputs/design/cc0_head.glb', [...new Set([0, 45, -45, 90, -90, -8, ...TURN, ...FRAMES])])
   .then(r => { IMG = r; render(); example(); if (SHEET === 'placement') openPlacement(false); if (SHEET === 'reading') openPlacement(true); if (SHEET === 'frame') openFrame('front'); if (CAMQ) openCam(CAMQ === 'denied' ? 'front' : CAMQ); }).catch(e => console.warn('demo head not found, keeping the glyphs', e));
@@ -751,7 +756,12 @@ cam.addEventListener('click', e => {
   if (e.target.id === 'cam-use') keep();
 });
 addEventListener('keydown', e => { if (e.key === 'Escape' && !cam.hidden) closeCam(); });
-document.addEventListener('click', e => { const b = e.target.closest('[data-act="camera"]'); if (b) openCam(b.closest('[data-slot]').dataset.slot); });
+// A phone captures one way only: the full-screen guide, for this one slot (capture.html?slot=…). The camera sheet
+// below is for desktop webcams (MC's call through the hub, 6 Dec, TM #723).
+const PHONE = matchMedia('(pointer: coarse)').matches;
+document.addEventListener('click', e => { const b = e.target.closest('[data-act="camera"]'); if (!b) return;
+  const id = b.closest('[data-slot]').dataset.slot;
+  if (PHONE) location.href = `capture.html?slot=${id}`; else openCam(id); });
 
 /* ---------- several photos at once: placement by head angle ---------- */
 // Mock of what the browser's own check finds (face, head angle in degrees, sharpness); the server QC stays the judge.

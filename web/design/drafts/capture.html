@@ -113,8 +113,16 @@ const params = new URLSearchParams(location.search);
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // The three required shots (docs/API.md capture slots). Yaw: + = the right cheek shows.
-const SHOTS = [['front', 0], ['right45', 45], ['left45', -45]];
-let n = Math.min(3, Math.max(1, +(params.get('shot') || 1))) - 1;
+// ?slot=<id>: one slot only, opened from that slot's "Çek" on a phone (MC, 6 Dec: a phone captures one way, this
+// guide; the small camera sheet is for desktop webcams). "Kullan" goes back to upload with that slot filled.
+const YAW = { front: 0, right45: 45, left45: -45, right90: 90, left90: -90, extra: null };
+const ONE = params.get('slot') in YAW ? params.get('slot') : null;
+const SHOTS = ONE ? [[ONE, YAW[ONE]]] : [['front', 0], ['right45', 45], ['left45', -45]];
+let n = ONE ? 0 : Math.min(3, Math.max(1, +(params.get('shot') || 1))) - 1;
+// The demo head's stills: every 3° within ±48°, or for a profile from 27° to 90° on its side.
+const FRAMES = ONE && Math.abs(YAW[ONE] || 0) === 90 ? Array.from({ length: 22 }, (_, i) => Math.sign(YAW[ONE]) * (27 + i * 3))
+  : Array.from({ length: 33 }, (_, i) => -48 + i * 3);
+const lo = Math.min(...FRAMES), hi = Math.max(...FRAMES);
 let mode = params.get('state') === 'review' ? 'review' : 'aim';
 
 // Same glyph as the upload slots, drawn bigger: head outline for the target pose.
@@ -151,23 +159,25 @@ $('#finder').setAttribute('aria-label', C.camera);
 // while the label keeps the real target, 45° (TM's #176, as built).
 let t0 = performance.now();
 function checks(now) {
-  const [, target] = SHOTS[n], k = still || mode === 'review' ? 1 : Math.min(1, (now - t0) / 2600);
+  const [, aimAt] = SHOTS[n], any = aimAt === null, target = any ? 21 : aimAt;   // an extra: any angle passes
+  const k = still || mode === 'review' ? 1 : Math.min(1, (now - t0) / 2600);
   const start = target === 0 ? 14 : target * .3;                    // the head turns toward the target
   const yaw = Math.round(start + (target - start) * (1 - Math.pow(1 - k, 3)));
   const read = Math.round(yaw * 39 / 45), aim = Math.round(target * 39 / 45);
-  return { light: k > .2, center: k > .45, angle: Math.abs(read - aim) <= 5, oneFace: true, yaw: Math.abs(read), signed: yaw, target: Math.abs(target) };
+  return { light: k > .2, center: k > .45, angle: any || Math.abs(read - aim) <= 5, oneFace: true, yaw: Math.abs(read), signed: yaw, target: Math.abs(target), any };
 }
 
 function render(now = performance.now()) {
   const [id, yaw] = SHOTS[n], c = checks(now), ready = c.light && c.center && c.angle && c.oneFace;
-  $('#count').textContent = fill(C.shot, { n: n + 1, total: SHOTS.length });
-  $('#shots').innerHTML = SHOTS.map((_, i) => `<span class="${i < n ? 'done' : i === n ? 'now' : ''}"></span>`).join('');
-  $('#guide').textContent = mode === 'review' ? `${S.views[id]}` : C.guides[id];
+  const name = id === 'extra' ? S.upload.extras.asExtra : S.upload.slots[id].name;
+  $('#count').textContent = ONE ? name : fill(C.shot, { n: n + 1, total: SHOTS.length });
+  $('#shots').innerHTML = ONE ? '' : SHOTS.map((_, i) => `<span class="${i < n ? 'done' : i === n ? 'now' : ''}"></span>`).join('');
+  $('#guide').textContent = mode === 'review' ? name : C.guides[id];
   $('#finder').className = `finder ${mode === 'review' ? 'review' : ready ? 'ready' : ''}`;
-  const snap = v => Math.max(-48, Math.min(48, Math.round(v / 3) * 3));
-  if (IMG) { $('#face').hidden = false; $('#face').src = IMG[snap(mode === 'review' ? yaw : c.signed)]; $('#pose').innerHTML = '<ellipse class="frame" cx="0" cy="0" rx="63" ry="76"/>'; }
-  else $('#pose').innerHTML = pose(yaw, true);
-  const list = [['light', C.checks.light], ['center', C.checks.center], ['angle', fill(C.checks.angle, { now: c.yaw, target: c.target })], ['oneFace', C.checks.oneFace]];
+  const snap = v => Math.max(lo, Math.min(hi, Math.round(v / 3) * 3));
+  if (IMG) { $('#face').hidden = false; $('#face').src = IMG[snap(mode === 'review' && yaw !== null ? yaw : c.signed)]; $('#pose').innerHTML = '<ellipse class="frame" cx="0" cy="0" rx="63" ry="76"/>'; }
+  else $('#pose').innerHTML = pose(yaw ?? c.signed, true);
+  const list = [['light', C.checks.light], ['center', C.checks.center], ['angle', c.any ? C.checks.anyAngle : fill(C.checks.angle, { now: c.yaw, target: c.target })], ['oneFace', C.checks.oneFace]];
   $('#checks').innerHTML = list.map(([k, t]) => `<li class="${c[k] ? 'ok' : ''}">${c[k] ? ICON.ok : ICON.warn}<span>${t}</span></li>`).join('');
   $('#shutter').classList.toggle('ready', ready);
   $('#last').innerHTML = n > 0 ? (IMG ? `<img class="face" src="${IMG[SHOTS[n - 1][1]]}" alt="">` : `<svg viewBox="-80 -80 160 160">${pose(SHOTS[n - 1][1])}</svg>`) : '';
@@ -183,11 +193,12 @@ $('#shutter').onclick = () => {
 };
 $('#retake').onclick = () => { mode = 'aim'; t0 = performance.now(); requestAnimationFrame(loop); $('#shutter').focus(); };
 $('#use').onclick = () => {
+  if (ONE) { location.href = `upload.html?state=empty&took=${ONE}`; return; }   // the app: upload this one, back to upload
   if (n === SHOTS.length - 1) { location.href = 'upload.html?state=ready'; return; }
   n++; mode = 'aim'; t0 = performance.now(); requestAnimationFrame(loop); $('#shutter').focus();
 };
 $('#gallery').onclick = () => { location.href = 'upload.html?state=empty'; };   // the app opens the file picker for this slot
-renderYaws(new URLSearchParams(location.search).get('head') || '../../../outputs/design/cc0_head.glb', Array.from({ length: 33 }, (_, i) => -48 + i * 3), { w: 300, h: 380, dist: 1250 })
+renderYaws(new URLSearchParams(location.search).get('head') || '../../../outputs/design/cc0_head.glb', FRAMES, { w: 300, h: 380, dist: 1250 })
   .then(r => { IMG = r; render(); }).catch(e => console.warn('demo head not found, keeping the glyphs', e));
 </script>
 </body>
