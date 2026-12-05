@@ -13,7 +13,7 @@ The JSON schemas in `shared/contracts/` are part of this contract. Each has a va
 | Axes | Right-handed. +Y up. The face looks toward +Z. +X points to the person's left. |
 | Origin | Midpoint of the two tragion points (front of the ear canals) |
 | Level | Eye corners level along X. Frankfurt plane (tragion to lower eye rim) is the XZ plane. |
-| Vertex order | Indices in every JSON file refer to `head.glb`, mesh 0, primitive 0, POSITION accessor. Vertices split at UV seams carry the same weights, so the surface never cracks. |
+| Vertex order | Indices in every JSON file refer to `head.glb`, mesh 0, primitive 0, POSITION accessor. Vertices split at UV seams carry the same weights, so the surface never cracks. The first 5118 vertices are FLAME's 5023 split at the UV seams, in the same order on every head. Vertices after them (added hair) sit in the same mesh and primitive, with UVs and normals, and are never in `landmarks.json` or `tools.json`. `tools.json` `mesh.vertex_count` is the GLB's full count. |
 
 ## 2. Python API (`noseme_ml`)
 
