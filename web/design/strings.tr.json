@@ -108,7 +108,7 @@
       "skippedTitle": "Yerleştirilemedi",
       "confirm": "Yerleştir ve yükle",
       "none": "Hiçbir fotoğraf bir alana yerleştirilemedi.",
-      "skip": "Yükleme",
+      "skip": "Yüklenmesin",
       "reason": {
         "duplicate": "Aynı dosya iki kez seçildi.",
         "notPhoto": "Fotoğraf değil.",
@@ -145,8 +145,9 @@
     "notSent": "Yüklenmedi",
     "fail": {
       "shrink": "Bu fotoğraf tarayıcıda küçültülemedi. Daha küçük bir fotoğraf seçin.",
-      "clip": "Bu video tarayıcıda kesilemedi. Daha kısa bir video seçin ya da videosuz devam edin; video isteğe bağlı.",
-      "noClip": "Bu tarayıcı videoyu kesemiyor. Daha kısa bir video seçin ya da videosuz devam edin; video isteğe bağlı."
+      "compress": "Bu video tarayıcıda sıkıştırılamadı. Daha küçük bir video seçin ya da videosuz devam edin; video isteğe bağlı.",
+      "clip": "Bu video tarayıcıda kırpılamadı. Daha kısa bir video seçin ya da videosuz devam edin; video isteğe bağlı.",
+      "noClip": "Bu tarayıcı videoyu kırpamıyor. Daha kısa bir video seçin ya da videosuz devam edin; video isteğe bağlı."
     },
     "manage": "Yönet",
     "tooLargeShort": "{size_mb} MB. Sınır {max_mb} MB.",
