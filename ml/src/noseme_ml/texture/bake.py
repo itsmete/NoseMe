@@ -86,7 +86,9 @@ class BakeSettings:
     lid_shadow: float = 0.3  # how much darker the eyeball is right under the upper lid
     lid_shadow_mm: float = 1.2  # that shadow fades over this distance
     eye_pink: tuple[float, float, float] = (0.86, 0.6, 0.58)  # the corners' and the lower rim's tint
-    water_line_mm: float = 0.3  # half the width of the wet line painted on the lower lid's rim
+    lid_margin_mm: float = 3.2  # the lower lid's margin darkens toward the eye from this far off its opening
+    lid_margin_dark: float = 0.5  # the margin's brightness against the eyeball, of the lid skin's below it
+    lid_contact: float = 0.4  # how much darker the eyeball is right at the lower lid
     lid_rim_mm: float = 3.0  # lid texels this close to an eyeball never read inside the photo's eye opening
     # Blending.
     full_weight: float = 0.3  # summed weight at which a texel is fully photo; below it, mixed with the fill
@@ -666,7 +668,7 @@ class TextureBaker:
         pasted on. Seen along the gaze, the lids leave an opening on the ball. On the ball: a soft shadow
         under the upper lid, deeper toward the corners; a thin dark wet line right at the upper lid; a
         fainter shadow at the lower lid; pink toward the corners and the lower rim. On the lids: the lash
-        line along the upper edge and the pink water line along the lower one, so color does not jump at
+        line along the upper edge and the dim wet margin along the lower one, so color does not jump at
         the edge. All of it per texel, from distances on a 0.2 mm grid: it follows whatever lids the fit
         gives."""
         import cv2
@@ -727,7 +729,7 @@ class TextureBaker:
         shadow = cfg.lid_shadow * (1 + 0.6 * near_corner) * torch.exp(-upper / cfg.lid_shadow_mm)
         shadow = 1 - shadow.clamp(max=0.85)
         shadow = shadow * (1 - 0.6 * torch.exp(-((upper / 0.5) ** 2)))  # the lashes' line under the upper lid
-        shadow = shadow * (1 - 0.2 * torch.exp(-lower / 0.7))
+        shadow = shadow * (1 - cfg.lid_contact * torch.exp(-lower / 0.8))
         color = out[ball]
         tint = (0.45 * torch.exp(-corner / 2.5) + 0.15 * torch.exp(-lower / 0.5)).clamp(max=0.7)
         brightness = color.mean(1, keepdim=True)
@@ -738,13 +740,25 @@ class TextureBaker:
         near = torch.exp(-((edge / 0.6) ** 2)) * lid_at[3]
         color = out[lids]
         lash = color * (1 - 0.6 * near[:, None])  # the lash line along the upper lid's edge
-        # The lower lid's water line: thin, and a wet pink a little darker than the skin, never a pale band.
-        wet = 0.5 * torch.exp(-((edge / cfg.water_line_mm) ** 2)) * lid_at[3]
-        level = color.mean(1, keepdim=True)
-        water = (1 - wet[:, None]) * color + wet[:, None] * 0.85 * level * pink / pink.mean()
-        water = (
-            water * (1 - 0.3 * torch.exp(-edge / 1.2) * lid_at[3])[:, None]
-        )  # the rim darkens toward the eye
+        # The lower lid's margin. The fitted lid lies flat on the ball there, a strip facing the viewer, and
+        # the photo's own wet rim would spread over all of it: a pale band that a light makes shine like a
+        # layer on the eye. It is painted as what it is, a dim wet pink crease: the lid skin's own color from
+        # below the lashes, darkest against the eyeball and never brighter than that skin.
+        below = (is_upper < 0.5) & lid_at[3]
+        skin = below & (edge > 1.3 * cfg.lid_margin_mm) & (edge < 3.0 * cfg.lid_margin_mm)
+        if skin.sum() > 50:
+            tone = color[skin].median(0).values
+            radius = (self.points[ball] - middle).norm(dim=1).mean()
+            off_ball = (self.points[lids] - middle).norm(dim=1) - radius
+            along = (edge / cfg.lid_margin_mm).clamp(0, 1)
+            band = (1 - ((off_ball - 0.8) / 1.0).clamp(0, 1)) * (
+                1 - (edge / cfg.lid_margin_mm - 1).clamp(0, 1)
+            )
+            level = cfg.lid_margin_dark + (0.9 - cfg.lid_margin_dark) * along
+            wet = tone * level[:, None] ** torch.tensor([1.0, 1.35, 1.3], device=dev)  # darker is redder
+            band = (band * below)[:, None]
+            color = (1 - band) * color + band * wet
+        water = color
         out[lids] = torch.where((is_upper > 0.5)[:, None], lash, water)
 
     def _image(self, values: torch.Tensor) -> torch.Tensor:

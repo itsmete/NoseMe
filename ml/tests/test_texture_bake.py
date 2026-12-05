@@ -235,6 +235,33 @@ def test_the_eyeball_is_shaded_under_its_upper_lid_and_the_lid_along_its_edge():
     assert at(20, 2.3, on_lid=True) < 0.85 < 0.95 < at(20, 8, on_lid=True)  # the lash line on the lid's edge
 
 
+def test_the_lower_lids_margin_is_a_dim_crease_and_never_a_pale_band():
+    import torch
+
+    # An eyeball (a square, 20 mm) and a lower lid as wide lying on it, y from -22 to -2: its rim, at y = -2,
+    # was painted pale, as a photo's wet rim would paint it.
+    ball, lid = square(10, 0, 0, 0.5), square(10, 0.3, 0.5, 1)
+    mesh, points, normals = scene(ball, lid)
+    points = points + np.r_[np.tile([20.0, 0, 0], (4, 1)), np.tile([20.0, -12, 0], (4, 1))]
+    regions = {"eyeballs": np.r_[np.ones(4), np.zeros(4)], "eyes": np.ones(8)}
+    baker = TextureBaker(build_texel_map(mesh, 256), mesh, points, normals, "cpu", regions=regions)
+    on_ball = baker.regions["eyeballs"]
+    lids = baker.regions["eyes"] & ~on_ball
+    out = torch.full((len(baker.index), 3), 0.6)
+    out[lids & (baker.points[:, 1] > -4.5)] = 1.0
+    # The ball's middle is far behind it: the flat square is then a ball's surface, and the lid lies on it.
+    axes = (torch.tensor(a) for a in ([20.0, 0, -1000], [0.0, 0, 1], [1.0, 0, 0], [0.0, -1, 0]))
+    baker._shade_under_lids(out, on_ball, lids, *axes)
+    shade = (baker._image(out).mean(0).numpy() * 255).astype(np.uint8)[..., None]
+
+    def at(y_mm):  # the brightness (0..1) of the lid at x = 20
+        return texel(shade, 0.75, (y_mm + 22) / 20)[0] / 255
+
+    assert at(-2.4) < at(-3.5) < at(-4.4) < 0.6  # darkest at the eye, and nowhere brighter than the skin
+    assert at(-2.4) < 0.4
+    assert abs(at(-9.5) - 0.6) < 0.02  # the skin below is as it was
+
+
 def test_the_iris_goes_where_the_photo_shows_it_between_the_corners_and_lids():
     import torch
 
