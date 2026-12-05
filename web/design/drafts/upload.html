@@ -98,19 +98,18 @@
 .cam .oval { position: absolute; left: 50%; top: 46%; width: 58%; aspect-ratio: 3 / 4; transform: translate(-50%, -50%); border-radius: 50%;
   box-shadow: 0 0 0 2px rgba(246, 246, 244, .55), 0 0 0 100vmax rgba(18, 18, 18, .28); transition: box-shadow var(--t-fast); }
 .cam .view.good .oval { box-shadow: 0 0 0 4px var(--panel), 0 0 0 100vmax rgba(18, 18, 18, .38); }
-/* Hands-free shutter (TM's autoshot.ts): a 72 px ring above the guide line. Hold: the accent fills it in 800 ms round
-   a tick. Profile 3-2-1: the number in the middle, the ring a third per second. The person may not see the screen,
-   so a tick sound marks each step and a click the shot. */
+/* Automatic shot (DECISIONS row 23): a 72 px ring above the guide line. While every check passes and the head is
+   steady, the accent fills it in 1.5 s round a tick, then the shot. A break empties it. No blind shot: a profile the
+   reader loses waits for "Şimdi çek". Every shot goes to review. */
 .cam .ring { position: relative; width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center;
   background: color-mix(in srgb, var(--panel) 82%, transparent); backdrop-filter: blur(10px); color: var(--ink); font: 600 28px/1 var(--font); }
 .cam .ring[hidden] { display: none; }
 .cam .ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
 .cam .ring circle { fill: none; stroke: var(--accent); stroke-width: 6; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: var(--left, 100); }
-.cam .ring.hold circle { animation: hold 800ms linear forwards; }
-.cam .ring.count circle { transition: stroke-dashoffset 1s linear; }
+.cam .ring.hold circle { animation: hold 1500ms linear forwards; }
 .cam .ring b svg { position: static; width: 26px; height: 26px; transform: none; }
 @keyframes hold { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
-@media (prefers-reduced-motion: reduce) { .cam .ring.hold circle { animation: none; stroke-dashoffset: 0; } .cam .ring.count circle { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .cam .ring.hold circle { animation: none; stroke-dashoffset: 0; } }
 .cam .lower { position: absolute; left: var(--s-12); right: var(--s-12); bottom: var(--s-12); display: grid; justify-items: center; gap: var(--s-8); }
 .cam .guide { justify-self: stretch; margin: 0; display: flex; align-items: center; gap: var(--s-12);
   padding: var(--s-12) var(--s-16); border-radius: 18px; background: color-mix(in srgb, var(--panel) 82%, transparent); backdrop-filter: blur(10px);
@@ -564,15 +563,16 @@ const camOff = () => { clearTimeout(camTimer); camStream?.getTracks().forEach(t 
 function closeCam() { camOff(); cam.hidden = true; }
 const guideLine = (icon, text) => { $('#cam-guide').innerHTML = `${icon || ''}<span>${text}</span>`; };
 const TICK = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5l3.2 3.2L14 5.8"/></svg>';
-// The ring: off, a hold (the 800 ms fill round a tick) or the profile count (n left of 3).
-function ring(mode, n) {
+// The ring: off, or a hold (the 1.5 s fill round a tick).
+function ring(mode) {
   const r = $('#cam-ring'); r.hidden = !mode; r.className = 'ring ' + (mode || '');
-  if (mode === 'hold') { $('#cam-ring-in').innerHTML = TICK; r.style.removeProperty('--left'); void r.offsetWidth; }
-  if (mode === 'count') { $('#cam-ring-in').textContent = n; r.style.setProperty('--left', (n - 1) / 3 * 100); }
+  if (mode === 'hold') { $('#cam-ring-in').innerHTML = TICK; void r.offsetWidth; }
 }
-function camFoot(review) {
+// Live: "Şimdi çek" is a plain button, or the dark one when only the person can take the shot (a profile).
+// Review: "Yeniden çek" and "Kullan" (dark).
+function camFoot(review, manual) {
   $('#cam-foot').innerHTML = review ? `<button class="btn" id="cam-again">${S.assist.retake}</button><button class="btn btn-primary" id="cam-use">${S.assist.useShot}</button>`
-    : `<button class="link" id="cam-file">${S.assist.orFile}</button><button class="btn" id="cam-close">${S.assist.closeCamera}</button><button class="btn" id="cam-shoot">${S.assist.manual}</button>`;
+    : `<button class="link" id="cam-file">${S.assist.orFile}</button><button class="btn" id="cam-close">${S.assist.closeCamera}</button><button class="btn${manual ? ' btn-primary' : ''}" id="cam-shoot">${S.assist.manual}</button>`;
 }
 async function openCam(id) {
   camSlot = id; cam.hidden = false; camShot = null; camFoot(false);
@@ -588,31 +588,28 @@ async function openCam(id) {
     guideRun(id);
   } catch { guideLine(TURNI.info, S.assist.noCamera); $('#cam-shoot').disabled = true; }
 }
-// A fixed guide for the draft (TM's autoshot.ts as built): closer, turn, then "Böyle kalın." while the ring fills for
-// 800 ms, and the shot is kept by itself. Profiles: half turn, full turn; the face is lost, so 3-2-1 and the shot.
+// A fixed guide for the draft (DECISIONS row 23): closer, turn, then "Böyle kalın." while the ring fills for 1.5 s,
+// then the shot and the review. Profiles: half turn, full turn; the reader loses the face, so "Şimdi çek" turns dark.
 function guideRun(id) {
   // Rendered yaw > 0 shows the right cheek (head turned to the person's left); past the target, they turn back right.
   const target = YAW[id], side = target >= 0 ? 'turnRight' : 'turnLeft', s1 = Math.sign(target || 1);
-  const steps = id.endsWith('90') ? [[G.profile, TURNI.info, target / 2, null, 1600], [S.assist.count, TURNI.hold, target, 'count', 0]]
+  const steps = id.endsWith('90') ? [[G.profile, TURNI.info, target / 2, null, 1600], [G.profile, TURNI.info, target, 'manual', 0]]
     : [[G.closer, TURNI.info, target + s1 * 30, null, 1100], [G[side], TURNI[side === 'turnLeft' ? 'left' : 'right'], target + s1 * 15, null, 1100],
       [G.hold, TURNI.hold, target, 'hold', 0]];
   let i = 0;
   const show = yaw => { if (IMG && !$('#cam-demo').hidden) $('#cam-demo').src = IMG[Object.keys(IMG).map(Number).reduce((b, y) => (Math.abs(y - yaw) < Math.abs(b - yaw) ? y : b))]; };
   const next = () => {
     const [text, icon, yaw, mode, ms] = steps[i++];
-    show(yaw); $('#cam-view').classList.toggle('good', !!mode);
-    if (mode === 'hold') { guideLine(icon, text); ring('hold'); camTimer = setTimeout(() => shoot(true), 800); return; }
-    if (mode === 'count') {
-      let n = 3; const tick = () => { if (!n) { shoot(true); return; } guideLine(icon, fill(text, { n })); ring('count', n--); camTimer = setTimeout(tick, 1000); };
-      tick(); return;
-    }
+    show(yaw); $('#cam-view').classList.toggle('good', mode === 'hold');
+    if (mode === 'hold') { guideLine(icon, text); ring('hold'); camTimer = setTimeout(shoot, 1500); return; }
+    if (mode === 'manual') { guideLine(icon, text); ring(null); camFoot(false, true); $('#cam-shoot').focus(); return; }
     guideLine(icon, text); ring(null); camTimer = setTimeout(next, ms);
   };
   next();
 }
-// The shot: a click and a flash. Automatic: the still shows for 0.7 s and is kept, the sheet closes. "Şimdi çek"
-// (manual): the still waits for "Yeniden çek" or "Kullan" (the only dark button here).
-async function shoot(auto) {
+// The shot, automatic or "Şimdi çek": a click and a flash, then the still waits for "Yeniden çek" or "Kullan" (the only
+// dark button here). Only "Kullan" keeps it.
+async function shoot() {
   clearTimeout(camTimer); ring(null);
   const v = $('#cam-video');
   if (!v.hidden && v.videoWidth) { const c = new OffscreenCanvas(v.videoWidth, v.videoHeight); c.getContext('2d').drawImage(v, 0, 0);
@@ -621,7 +618,7 @@ async function shoot(auto) {
   const fl = $('#cam-flash'); fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on');
   const still = $('#cam-still'); still.src = camShot ? URL.createObjectURL(camShot) : $('#cam-demo').src; still.hidden = false;
   camOff(); $('#cam-view').classList.remove('good'); guideLine(TICK, S.assist.taken);
-  if (auto) { $('#cam-foot').innerHTML = ''; camTimer = setTimeout(keep, 700); } else camFoot(true);
+  camFoot(true); $('#cam-use').focus();
 }
 function keep() {
   const id = camSlot, src = $('#cam-still').src; closeCam();
@@ -630,7 +627,7 @@ function keep() {
 }
 cam.addEventListener('click', e => {
   if (e.target === cam || e.target.id === 'cam-close') closeCam();
-  if (e.target.id === 'cam-shoot') shoot(false);
+  if (e.target.id === 'cam-shoot') shoot();
   if (e.target.id === 'cam-again') openCam(camSlot);
   if (e.target.id === 'cam-file') { closeCam(); }   // the app opens the file picker for this slot
   if (e.target.id === 'cam-use') keep();
