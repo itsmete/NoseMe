@@ -11,7 +11,7 @@ The JSON schemas `shared/contracts/api_*.schema.json` are part of this contract.
 | Base path | `/api/v1`. `/healthz` sits at the root. |
 | Web app | The API also serves the built web app at `/`, so the demo has one address and no CORS. In development, allowed origins come from `NOSEME_CORS_ORIGINS`. |
 | Format | JSON, UTF-8, `snake_case`. Uploads are `multipart/form-data` with one field, `file`. |
-| Ids | Random, 22 URL-safe characters (128 bits). No endpoint lists captures or jobs. |
+| Ids | Random, 22 URL-safe characters (128 bits), for captures, jobs and extra photos. No endpoint lists captures or jobs. |
 | Access | No login, local network only. Knowing an id is the access. |
 | Times | ISO 8601 with offset. Durations in ms. |
 | Text | Every `message` is plain Turkish, safe to show as is. |
@@ -25,6 +25,7 @@ The JSON schemas `shared/contracts/api_*.schema.json` are part of this contract.
 GET    /api/v1/limits                          -> size, type and time limits (once, at start)
 POST   /api/v1/captures                        -> capture (empty)
 PUT    /api/v1/captures/{id}/inputs/front      -> capture with QC   (each slot, any order; PUT again replaces)
+POST   /api/v1/captures/{id}/extras            -> capture with QC   (optional, any angle, one photo per request, any number)
 POST   /api/v1/captures/{id}/jobs              -> job (queued)
 GET    /api/v1/jobs/{job_id}                   -> every 500 ms until status is done or failed
 GET    /api/v1/jobs/{job_id}/files/head.glb    -> and tools.json, landmarks.json, views.json
@@ -42,6 +43,8 @@ DELETE /api/v1/captures/{id}                   -> all inputs, jobs and results a
 | `GET /api/v1/captures/{id}` | - | 200 capture | `not_found` |
 | `PUT /api/v1/captures/{id}/inputs/{slot}` | `file` | 200 capture | `not_found`, `job_active`, `file_too_large`, `unsupported_file` |
 | `DELETE /api/v1/captures/{id}/inputs/{slot}` | - | 200 capture | `not_found`, `job_active` |
+| `POST /api/v1/captures/{id}/extras` | `file` | 201 capture | `not_found`, `job_active`, `file_too_large`, `unsupported_file` |
+| `DELETE /api/v1/captures/{id}/extras/{extra_id}` | - | 200 capture | `not_found`, `job_active` |
 | `POST /api/v1/captures/{id}/jobs` | - | 202 job | `not_found`, `not_ready`, `job_active`, `queue_full` |
 | `GET /api/v1/jobs/{id}` | - | 200 job | `not_found` |
 | `GET /api/v1/jobs/{id}/files/{name}` | - | 200 file | `not_found`, `job_not_done` |
@@ -51,6 +54,7 @@ DELETE /api/v1/captures/{id}                   -> all inputs, jobs and results a
 
 \* Only when the store is full (`NOSEME_CAPTURES_MAX`). `{slot}` is one of `front`, `right45`, `left45`,
 `right90`, `left90`, `video` (as in `docs/ML_INTERFACE.md` section 2). Any other slot is `invalid_request`.
+`{extra_id}` is the `id` of one of the capture's `extras`. Any other is `not_found`.
 Every endpoint can also answer `invalid_request` and `internal`.
 
 ### 3.1 Health and limits
@@ -99,6 +103,10 @@ One person's inputs and the latest QC report. Schema: `api_capture.schema.json`.
     "left90": null,
     "video": null
   },
+  "extras": [
+    {"id": "Xb7kP2mQ9sLt4VwZ0aRc1d", "type": "image/jpeg", "bytes": 2210554, "uploaded_at": "2026-12-06T12:31:17+03:00"},
+    {"id": "m4Rt8YcN1qWe6UiO3pAs5D", "type": "image/png", "bytes": 3305871, "uploaded_at": "2026-12-06T12:31:18+03:00"}
+  ],
   "qc": {"version": "1.0", "ok": false, "photos": ["..."], "warnings": ["..."]},
   "ready": false,
   "job_id": null
@@ -108,8 +116,9 @@ One person's inputs and the latest QC report. Schema: `api_capture.schema.json`.
 | Field | Meaning |
 |---|---|
 | `inputs` | All six slots, always present. `null` when empty. The API never sends an input back. |
+| `extras` | The extra photos, in the order they were added. Always present, `[]` when none. Each has an `id`, used to remove it. Rules below. |
 | `qc` | The QC report for the whole set (`qc.schema.json`), made right after each upload or removal. `null` before the first upload. An empty required slot gives a `missing_photo` error: show it as an empty slot, not as a red warning. |
-| `ready` | `true` when `front`, `right45` and `left45` are there and `qc.ok` is `true`. Only then can a job start. |
+| `ready` | `true` when `front`, `right45` and `left45` are there and `qc.ok` is `true`. Only then can a job start. Extras never change it. |
 | `job_id` | The latest job of this capture, or `null`. Lets the web app resume after a reload. |
 
 Upload rules:
@@ -120,7 +129,20 @@ Upload rules:
 | `video` slot | `limits.video`: MP4 or MOV, 100 MB by default. Length and content are QC's job: an unusable video gives the `info` warning `video_unusable` and the model uses the photos only. |
 | Replace | `PUT` to a filled slot replaces the file. The original file name is never stored. |
 | While a job of this capture is `queued` or `running` | Uploads and removals answer 409 `job_active`. |
-| QC time | Under 1 s for photos. A video can take longer. |
+| QC time | Under 1 s for photos. A video can take longer. QC checks the whole set after each change, so many extras make each answer slower. |
+
+Extra photos (DECISIONS row 25): any number, from any angle, on top of the six slots.
+
+| Rule | Value |
+|---|---|
+| Add | `POST .../extras` with one `file`. One photo per request: send one request for each photo. The answer is 201 with the capture and the header `Location: /api/v1/captures/{id}/extras/{extra_id}`, which names the new extra even when uploads overlap. The new extra goes to the end of `extras`. |
+| File | As for a photo slot: `limits.photo`, the type comes from the first bytes, the file name is never stored. A video is `unsupported_file` with the photo text. |
+| Count | No limit. A technical cap needs MC's OK and a measurement; it would come as a new `limits` field. |
+| Remove | `DELETE .../extras/{extra_id}` deletes the file and answers 200 with the capture. The extras after it move up one place. To replace an extra, remove it and add the new one. |
+| Id and place | An extra's `id` never changes and is never used again. QC's `extra_index` is the extra's 0-based place in `extras` of the same answer, so a removal can change it. Keep the `id` between answers, never the index. |
+| QC | Each extra has one entry in `qc.photos` with `view` `"extra"`, its `extra_index`, `face_found` and, when measured, `yaw_deg`, `pitch_deg`, `roll_deg`: QC's quick estimate, with the signs of `docs/ML_INTERFACE.md` section 2. |
+| Warnings only | An extra gives only `warning`s, with its `extra_index`: `extra_no_face` (no face or no angle) and `extra_duplicate` (almost the same as another photo). They never make `qc.ok` false and never block a job. |
+| Job | The job gives every extra to the ML in the order of `extras` (`CaptureSet.extras`), also one with a warning. The ML places each by its measured angle and leaves out what it cannot use. `report.json` `inputs.items` gives each input's angle, `used` and, when not used, a `reason`. Its `extra_index` is the place in `extras` when the job started. |
 
 ### 3.3 Job
 
@@ -209,7 +231,7 @@ Otherwise 422 `invalid_changes`. The API keeps no copy of the zip.
 
 ### 3.6 Delete my data
 
-`DELETE /api/v1/captures/{id}` deletes the inputs, every job of the capture, their results and QC data.
+`DELETE /api/v1/captures/{id}` deletes the inputs and extras, every job of the capture, their results and QC data.
 A queued job is dropped. A running job is stopped at its next progress report and its files are deleted
 when it stops. From the answer on, the capture and its jobs answer 404.
 
