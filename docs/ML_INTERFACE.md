@@ -36,7 +36,9 @@ result = reconstruct(capture, out_dir, on_progress=None)      # ReconstructionRe
 | Angle in `qc.json` | A quick estimate from MediaPipe's face transform, before any fit: good enough to place a photo and to warn, not the fitted angle. Yaw and roll have the signs above. Pitch there is positive when the nose points up, which is a camera below the face: the opposite sign of the row above, and measured from MediaPipe's face axes, not from the Frankfurt plane. |
 | `report.json` inputs | `inputs.video_frames_used` counts the video frames in the fit. `inputs.items` lists every photo and frame looked at: `source`, `extra_index` or `frame` and `time_s`, the three angles, `used`, and when it was not used a `reason` code (`no_face`, `multiple_faces`, `duplicate`, `blurry`, `dark`, `bright`, `out_of_frame`, `occluded`, `blink`, `angle_unknown`). The web shows its own Turkish line for each code. |
 | Swapped slots | The pipeline trusts the measured head angle. Swapped left and right photos are fixed, with an `info` warning. |
-| `on_progress(stage, fraction)` | `stage` is one of `qc`, `landmarks`, `fit`, `nose`, `texture`, `tools`, `export`. `fraction` goes 0 to 1 inside the stage. |
+| `on_progress(stage, fraction)` | `stage` is one of `qc`, `landmarks`, `fit`, `nose`, `texture`, `tools`, `export`. `fraction` goes 0 to 1 inside the stage. Called at least once per second while a stage runs. |
+| Cancel | `on_progress` may raise any exception to cancel. `reconstruct` stops at that call, frees GPU memory and re-raises the same exception unchanged. `out_dir` may hold partial files: the caller deletes it. |
+| Empty slots | Every `CaptureSet` field may be `None`. `check_photos` reports `missing_photo` (error) for each empty required slot and checks the rest. `reconstruct` raises `PhotoRejected` when a required slot is empty. |
 | Errors | `PhotoRejected(qc_report)` when a warning has severity `error`. `ReconstructionError(stage, message)` for anything else. Messages are plain Turkish, safe to show. |
 | Concurrency | One `reconstruct` at a time per process (one GPU). The API queues jobs. |
 | Files | Reads only the given paths. Writes only inside `out_dir`. Sends nothing over the network. |
@@ -74,20 +76,20 @@ rotate:   delta_i = R(axis, value * weight_i degrees) (p_i - pivot) + pivot - p_
 
 ## 5. Tool ids
 
-| id | Turkish label | Unit | Range | Reference view | Level |
-|---|---|---|---|---|---|
-| `dorsal_hump` | Burun sırtı kemeri | mm | -4 / +2 | `right90` | core |
-| `tip_projection` | Burun ucu çıkıklığı | mm | ±4 | `right90` | core |
-| `tip_rotation` | Burun ucu kalkıklığı | deg | ±15 | `right90` | core |
-| `tip_width` | Burun ucu genişliği | mm | -3 / +1 | `front` | core |
-| `alar_base_width` | Kanat tabanı genişliği | mm | -4 / +2 | `below` | core |
-| `dorsum_width` | Burun sırtı genişliği | mm | ±2 | `front` | core |
-| `radix_height` | Burun kökü | mm | ±3 | `right90` | extra |
-| `nose_length` | Burun uzunluğu | mm | ±5 | `right90` | extra |
-| `columella_show` | Delikler arası köprü | mm | ±3 | `right90` | extra |
-| `alar_flare` | Kanat açıklığı | mm | ±2 | `below` | extra |
-| `deviation_fix` | Eğrilik düzeltme | percent | 0 / 100 | `front` | extra |
-| `supratip_break` | Uç üstü çukurluğu | mm | ±2 | `right45` | extra |
+| id | Turkish label | Unit | Range | Positive value means | Reference view | Level |
+|---|---|---|---|---|---|---|
+| `dorsal_hump` | Burun sırtı kemeri | mm | -4 / +2 | More hump: the dorsum moves out along its normal. Negative takes the hump down. | `right90` | core |
+| `tip_projection` | Burun ucu çıkıklığı | mm | ±4 | The tip moves forward, along +Z. | `right90` | core |
+| `tip_rotation` | Burun ucu kalkıklığı | deg | ±15 | The tip turns up and the nasolabial angle opens. In the head frame this is a rotation about -X. | `right90` | core |
+| `tip_width` | Burun ucu genişliği | mm | -3 / +1 | The tip gets wider. | `front` | core |
+| `alar_base_width` | Kanat tabanı genişliği | mm | -4 / +2 | The alar base gets wider. | `below` | core |
+| `dorsum_width` | Burun sırtı genişliği | mm | ±2 | The dorsum gets wider. | `front` | core |
+| `radix_height` | Burun kökü | mm | ±3 | The radix (nasion) moves forward, along +Z. | `right90` | extra |
+| `nose_length` | Burun uzunluğu | mm | ±5 | Longer: the tip moves away from the nasion. | `right90` | extra |
+| `columella_show` | Delikler arası köprü | mm | ±3 | More columella shows in profile: it moves down. | `right90` | extra |
+| `alar_flare` | Kanat açıklığı | mm | ±2 | The nostril wings flare out more. | `below` | extra |
+| `deviation_fix` | Eğrilik düzeltme | percent | 0 / 100 | 0 keeps the nose as it is. 100 puts it fully on the face midline. | `front` | extra |
+| `supratip_break` | Uç üstü çukurluğu | mm | ±2 | A deeper dip just above the tip. | `right45` | extra |
 
 ## 6. Landmarks and measurements
 
