@@ -53,7 +53,7 @@ def test_an_extra_photo_with_its_measured_angle_and_its_warning_are_valid_qc():
         {"code": "extra_no_face", "severity": "warning", "view": "extra", "extra_index": 1, "message": "x"}
     )
     validator_for("qc").validate(qc)
-    qc["photos"][-1]["extra_index"] = -1
+    del qc["photos"][-1]["extra_index"]  # an extra must say which one it is
     with pytest.raises(jsonschema.ValidationError):
         validator_for("qc").validate(qc)
 
@@ -67,6 +67,13 @@ def test_report_lists_every_input_with_its_angle_and_why_one_was_left_out():
         {"source": "video", "frame": 41, "time_s": 1.37, "used": False, "reason": "blurry", **angle},
     ]
     validator_for("report").validate(report)
+    with pytest.raises(jsonschema.ValidationError):  # a reason is a code, never free text
+        validator_for("report").validate(
+            {
+                **report,
+                "inputs": {"views_used": [], "items": [{"source": "video", "used": False, "reason": "?"}]},
+            }
+        )
     report["inputs"]["items"][0]["slot"] = "front"  # an unknown field
     with pytest.raises(jsonschema.ValidationError):
         validator_for("report").validate(report)

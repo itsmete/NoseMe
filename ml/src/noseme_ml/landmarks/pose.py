@@ -24,3 +24,19 @@ def head_angles(transform: np.ndarray) -> tuple[float, float, float]:
     # Intrinsic z, x, y: R = Rz(roll) Rx(pitch) Ry(yaw) with the right-hand rule about each camera axis.
     rz, rx, ry = Rotation.from_matrix(rotation).as_euler("ZXY", degrees=True)
     return float(-ry), float(-rx), float(rz)
+
+
+def camera_angles(rotation: np.ndarray) -> tuple[float, float, float]:
+    """``(yaw_deg, pitch_deg, roll_deg)`` of a fitted camera: where it stands around the head.
+
+    ``rotation`` turns the head frame of ``docs/ML_INTERFACE.md`` section 1 into camera axes (x right, y
+    down, z forward). Yaw is the azimuth of ``views.json``, negative when the person's right side faces the
+    camera. Pitch is the camera's elevation above the Frankfurt plane, positive from above. Roll is how far
+    the head's +Y is turned in the image, positive counter-clockwise.
+    """
+    rotation = np.asarray(rotation, dtype=np.float64)
+    toward = -rotation[2]  # from the head to the camera, in the head frame
+    yaw = np.arctan2(toward[0], toward[2])
+    pitch = np.arcsin(np.clip(toward[1], -1.0, 1.0))
+    roll = np.arctan2(-rotation[0, 1], -rotation[1, 1])  # the head's +Y in the image, from straight up
+    return float(np.degrees(yaw)), float(np.degrees(pitch)), float(np.degrees(roll))

@@ -30,6 +30,8 @@
           "width": {"type": "integer"},
           "height": {"type": "integer"}
         },
+        "if": {"required": ["view"], "properties": {"view": {"const": "extra"}}},
+        "then": {"required": ["extra_index"]},
         "additionalProperties": false
       }
     },

@@ -12,7 +12,7 @@ from noseme_api.pipeline.base import REQUIRED, SLOTS, PhotoRejectedError, Recons
 from noseme_api.pipeline.real import RealPipeline
 
 INPUTS = {"front": Path("f.jpg"), "right45": Path("r.jpg"), "left45": None,
-          "right90": None, "left90": None, "video": None}  # fmt: skip
+          "right90": None, "left90": None, "video": None, "extras": []}  # fmt: skip
 
 
 @pytest.fixture

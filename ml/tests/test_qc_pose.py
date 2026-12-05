@@ -4,7 +4,23 @@ import numpy as np
 import pytest
 from test_qc_fakes import pose_matrix
 
-from noseme_ml.landmarks.pose import head_angles
+from noseme_ml.landmarks.pose import camera_angles, head_angles
+
+FRONT = np.diag([1.0, -1.0, -1.0])  # a camera in front of the face: head frame to x right, y down, z forward
+
+
+def test_fitted_camera_angles_have_the_signs_of_the_interface_document():
+    c, s = np.cos(np.radians(45)), np.sin(np.radians(45))
+    on_the_right = np.array([[c, 0, s], [0, -1, 0], [s, 0, -c]])  # the camera stands at (-s, 0, c)
+    assert camera_angles(on_the_right) == pytest.approx((-45, 0, 0), abs=1e-6)  # right side to the camera
+    c, s = np.cos(np.radians(20)), np.sin(np.radians(20))
+    above = np.array([[1, 0, 0], [0, -c, s], [0, -s, -c]])  # the camera stands at (0, s, c), looking down
+    assert camera_angles(above) == pytest.approx((0, 20, 0), abs=1e-6)
+    c, s = np.cos(np.radians(15)), np.sin(np.radians(15))
+    turned = np.array([[c, s, 0], [-s, c, 0], [0, 0, 1]]) @ FRONT  # the head's +Y lands on (-s, -c): top left
+    assert (turned @ [0, 1, 0])[:2] == pytest.approx((-s, -c))
+    assert camera_angles(turned) == pytest.approx((0, 0, 15), abs=1e-6)
+    assert camera_angles(FRONT) == pytest.approx((0, 0, 0), abs=1e-9)
 
 
 def test_facing_the_camera_is_zero_on_all_axes():

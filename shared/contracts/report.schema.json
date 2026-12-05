@@ -81,7 +81,21 @@
               "pitch_deg": {"type": "number"},
               "roll_deg": {"type": "number"},
               "used": {"type": "boolean"},
-              "reason": {"type": "string", "description": "why it was not used"}
+              "reason": {
+                "description": "why it was not used",
+                "enum": [
+                  "no_face",
+                  "multiple_faces",
+                  "duplicate",
+                  "blurry",
+                  "dark",
+                  "bright",
+                  "out_of_frame",
+                  "occluded",
+                  "blink",
+                  "angle_unknown"
+                ]
+              }
             },
             "additionalProperties": false
           }
