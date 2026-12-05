@@ -819,3 +819,6 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .slot.add button.pose:active .plus { transform: scale(.97); }
 .slot.add button.pose:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .slot.add button.pose .plus { transition: none; } }
+/* Home without a head or its still (#755): the studio card goes and the hero text stands alone, centred. */
+.home .hero.alone { grid-template-columns: minmax(0, 760px); justify-content: center; text-align: center; }
+.home .hero.alone .acts, .home .hero.alone .facts { justify-content: center; }
