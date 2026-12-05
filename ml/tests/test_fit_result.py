@@ -4,8 +4,9 @@ import numpy as np
 import pytest
 import torch
 
-from noseme_ml.fit import finish, fit_views
 from noseme_ml.fit.camera import project
+from noseme_ml.fit.multiview import fit_views
+from noseme_ml.fit.result import finish
 from noseme_ml.fit.synthetic import render_scene, toy_anchors, toy_head
 
 
