@@ -11,7 +11,9 @@ const MAX_SIDE = 1024;
 
 export type Analysis =
   | { faceCount: 0 }
-  | { faceCount: number; angles: HeadAngles; slot: PhotoSlot | null; sharpness: number; brightness: number };
+  | { faceCount: number; angles: HeadAngles; slot: PhotoSlot | null; sharpness: number; brightness: number;
+      /** Face height over image height, and in pixels of the original photo: the server's face_fraction and face_px. */
+      faceFraction: number; facePx: number };
 
 let landmarker: Promise<FaceLandmarker> | null = null;
 
@@ -48,7 +50,7 @@ export async function analyzePhoto(file: Blob): Promise<Analysis | null> {
     const { canvas, ctx } = context(Math.round(bitmap.width * scale), Math.round(bitmap.height * scale));
     ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     const result = (await load()).detect(canvas);
-    return describe(canvas, result.faceLandmarks, result.facialTransformationMatrixes.map((t) => t.data));
+    return describe(canvas, scale, result.faceLandmarks, result.facialTransformationMatrixes.map((t) => t.data));
   } catch (error) {
     console.warn("photo analysis unavailable", error instanceof Error ? error.message : error);
     return null;
@@ -57,7 +59,7 @@ export async function analyzePhoto(file: Blob): Promise<Analysis | null> {
   }
 }
 
-function describe(image: HTMLCanvasElement, faces: Point[][], transforms: number[][]): Analysis {
+function describe(image: HTMLCanvasElement, scale: number, faces: Point[][], transforms: number[][]): Analysis {
   const boxes = faces.map((points) => {
     const xs = points.map((p) => p.x * image.width);
     const ys = points.map((p) => p.y * image.height);
@@ -84,6 +86,8 @@ function describe(image: HTMLCanvasElement, faces: Point[][], transforms: number
   const gray = toGray(crop.ctx.getImageData(0, 0, crop.canvas.width, CROP_HEIGHT).data);
 
   const angles = headAngles(transform);
+  const faceHeight = box.y1 - box.y0;
   return { faceCount: faces.length, angles, slot: slotForYaw(angles.yaw),
+    faceFraction: faceHeight / image.height, facePx: faceHeight / scale,
     ...faceQuality(gray, crop.canvas.width, CROP_HEIGHT, mask) };
 }
