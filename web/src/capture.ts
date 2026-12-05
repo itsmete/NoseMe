@@ -7,7 +7,7 @@ import type { PhotoSlot } from "./analysis/pose";
 import { autoStep, HOLD_RING, IDLE, reading, rearm } from "./autoshot";
 import { h } from "./dom";
 import { playShutter, playTick, unlockSound } from "./shutter";
-import { t } from "./strings";
+import { slotText, t } from "./strings";
 import { REQUIRED_SLOTS } from "./types";
 import { poseGlyph, statusIcon } from "./upload-view";
 import { bigEnough, CAMERA, grab, lightOk, requestCamera, sharpEnough, TARGET } from "./webcam";
@@ -36,15 +36,27 @@ export function aimState(c: Checks, sharp: boolean, slot: PhotoSlot): { ready: b
   return { ready: rows && sharp, line: rows && !sharp ? t.camSteady : t.capGuides[slot]! };
 }
 
-/** The shot after `i`, or null after the last one (then the upload screen opens). */
-export const nextShot = (i: number) => (i + 1 < SHOTS.length ? i + 1 : null);
+/** The shot after `i` of `total`, or null after the last one (then the upload screen opens). */
+export const nextShot = (i: number, total = SHOTS.length) => (i + 1 < total ? i + 1 : null);
 
-/** Draws the guide into `root`; `done` gets the kept shots (also on Vazgeç), and a notice when the camera is refused. Returns a cleanup that stops the camera. */
-export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: string) => void, analyze = analyzePhoto): () => void {
+/** The shots to take: the three required ones, or one slot from upload's Çek on a phone (design #336). */
+export const shotList = (only?: PhotoSlot): readonly PhotoSlot[] => (only ? [only] : SHOTS);
+
+/** The top line: "1 / 3" through the three, or the slot's name for a single one. */
+export const shotCount = (only: PhotoSlot | undefined, i: number) => (only ? slotText[only].label : t.capShot(i + 1, SHOTS.length));
+
+/**
+ * Draws the guide into `root`; `done` gets the kept shots (also on Vazgeç), and a notice when the camera is refused.
+ * `only` takes that one slot (design #336: a slot's Çek on a phone), named at the top instead of "1 / 3".
+ * Returns a cleanup that stops the camera.
+ */
+export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: string) => void, analyze = analyzePhoto,
+  only?: PhotoSlot): () => void {
+  const slots = shotList(only);
   unlockSound(); // runs inside the tap on Başla, so iOS lets the shutter sound play later
   const shots: Shots = {};
   let auto = IDLE, holding = false;
-  let i = 0, shot: File | null = null, checks = captureChecks(null, SHOTS[0]!), sharp = false, stopped = false, stream: MediaStream | null = null;
+  let i = 0, shot: File | null = null, checks = captureChecks(null, slots[0]!), sharp = false, stopped = false, stream: MediaStream | null = null;
   let lastUrl = "", stillUrl = "";
   const video = h("video", { autoplay: true, muted: true, playsinline: true }) as HTMLVideoElement;
   const still = h("img", { alt: "", hidden: true }) as HTMLImageElement;
@@ -77,10 +89,10 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
   };
 
   function render() {
-    const slot = SHOTS[i]!, { ready, line } = aimState(checks, sharp, slot);
-    count.textContent = t.capShot(i + 1, SHOTS.length);
-    bars.replaceChildren(...SHOTS.map((_, k) => h("span", { class: k < i ? "done" : k === i ? "now" : "" })));
-    guideText.textContent = shot ? t.capViews[slot]! : holding ? t.camHold : line;
+    const slot = slots[i]!, { ready, line } = aimState(checks, sharp, slot);
+    count.textContent = shotCount(only, i);
+    if (!only) bars.replaceChildren(...slots.map((_, k) => h("span", { class: k < i ? "done" : k === i ? "now" : "" })));
+    guideText.textContent = shot ? (only ? slotText[only].label : t.capViews[slot]!) : holding ? t.camHold : line;
     finder.className = `finder${shot ? " review" : ready ? " ready" : ""}`;
     const glyph = poseGlyph(-TARGET[slot]); // the glyph's sign: positive shows the right cheek
     glyph.setAttribute("viewBox", "-80 -90 160 180");
@@ -116,28 +128,28 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
     void flash.offsetWidth; // restart the flash
     flash.classList.add("go");
     playShutter();
-    review(new File([image], `${SHOTS[i]}-camera.jpg`, { type: "image/jpeg" }));
+    review(new File([image], `${slots[i]}-camera.jpg`, { type: "image/jpeg" }));
   }
 
   function keep() {
-    shots[SHOTS[i]!] = shot!;
-    const next = nextShot(i);
+    shots[slots[i]!] = shot!;
+    const next = nextShot(i, slots.length);
     if (next === null) return done(shots);
     if (lastUrl) URL.revokeObjectURL(lastUrl);
     lastUrl = URL.createObjectURL(shot!);
     i = next;
-    checks = captureChecks(null, SHOTS[i]!);
+    checks = captureChecks(null, slots[i]!);
     sharp = false;
     review(null);
   }
 
   async function watch() {
     while (!stopped) {
-      const slot = SHOTS[i]!;
+      const slot = slots[i]!;
       if (!shot && video.readyState >= 2) {
         const image = await grab(video);
         const a = image ? await analyze(image) : null;
-        if (!stopped && !shot && slot === SHOTS[i]) {
+        if (!stopped && !shot && slot === slots[i]) {
           checks = captureChecks(a, slot);
           sharp = !!a && "slot" in a && sharpEnough(a); // not on the draft's list, but row 23 asks for it
           const step = autoStep(auto, reading(a, aimState(checks, sharp, slot).ready), performance.now());

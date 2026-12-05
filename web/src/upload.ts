@@ -1,6 +1,7 @@
 // Upload screen (F1, F2): three required photo slots with pose drawings, optional profiles and video,
 // QC warnings per slot, compress or clip before upload, start the job. docs/API.md 3.1 to 3.3.
 import { analyzePhoto, type Analysis } from "./analysis/analyze";
+import { captureScreen } from "./capture";
 import { frameAngle, frameTimes, frameWanted, nearestFrame, readableFrames, retryable, retryPending, videoFrames } from "./analysis/assist";
 import { placeDrops, type DropPlan } from "./analysis/drop";
 import type { PhotoSlot } from "./analysis/pose";
@@ -100,6 +101,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   const analyze = ctx.analyze ?? analyzePhoto;
   let screen: HTMLElement | undefined;
   let camera: { slot: PhotoSlot; box: HTMLElement } | null = null; // one at a time, kept across renders
+  let guide: { host: HTMLElement; stop: () => void } | null = null; // the phone's full-screen guide, kept across renders
   let video: File | undefined; // kept to offer frames from it; it is uploaded unchanged
   const tried = new Map<Slot, File>(); // the video each slot searched in vain: not offered again (MC, #150)
   // A reading drop, or its plan: per placed row the slot the person keeps (null: "Yüklenmesin") and the measured yaw.
@@ -326,6 +328,20 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   }
 
   function openCamera(slot: PhotoSlot) {
+    // Design #336: a phone captures one way only, the full-screen guide for this one slot, over this screen so its
+    // previews stay. Kullan uploads the shot here; Vazgeç or a refused camera comes back with nothing.
+    if (matchMedia("(pointer: coarse)").matches) {
+      const host = h("div", { class: "guide-over" });
+      guide = { host, stop: captureScreen(host, (shots, notice) => {
+        guide?.stop();
+        guide = null;
+        if (notice) topError = notice;
+        render();
+        if (shots[slot]) void picked(slot, shots[slot]);
+      }, analyze, slot) };
+      root.append(host);
+      return;
+    }
     const done = () => { camera = null; render(); };
     camera = { slot, box: cameraBox(slot, slotText[slot].label, analyze, (file) => { camera = null; upload(slot, file); }, done,
       (file) => { camera = null; picked(slot, file); }) };
@@ -665,6 +681,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
           starting ? t.checking : t.start))),
     ));
     tipsIn = false;
+    if (guide) root.append(guide.host);
   }
 
   // When the connection comes back, each slot that lost its upload tries once by itself.
@@ -694,6 +711,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   }, () => {});
   return () => {
     closed = true;
+    guide?.stop();
     clearInterval(turnTimer);
     clearInterval(shotTimer);
     window.removeEventListener("online", online);

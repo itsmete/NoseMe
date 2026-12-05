@@ -255,7 +255,9 @@ export const t = {
   capShot: (n: number, total: number) => `${n} / ${total}`,
   capGuides: { front: "Telefona düz bakın. Yüzünüz çerçeveyi doldursun.",
     right45: "Başınızı yavaşça sola çevirin, sağ yanağınız görünsün.",
-    left45: "Başınızı yavaşça sağa çevirin, sol yanağınız görünsün." } as Record<string, string>,
+    left45: "Başınızı yavaşça sağa çevirin, sol yanağınız görünsün.",
+    right90: "Başınızı tam sola çevirin, sağ yanınız görünsün.",
+    left90: "Başınızı tam sağa çevirin, sol yanınız görünsün." } as Record<string, string>,
   capViews: { front: "Ön", right45: "Sağ 45°", left45: "Sol 45°" } as Record<string, string>, // strings.tr.json views
   capLight: "Işık eşit",
   capCenter: "Yüz ortada",

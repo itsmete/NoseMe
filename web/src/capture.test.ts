@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Analysis } from "./analysis/analyze";
-import { aimState, allPass, captureChecks, nextShot, SHOTS } from "./capture";
-import { t } from "./strings";
+import { aimState, allPass, captureChecks, nextShot, shotCount, shotList, SHOTS } from "./capture";
+import { slotText, t } from "./strings";
 
 type Extra = Partial<{ faceCount: number; brightness: number; faceFraction: number; facePx: number; centerX: number }>;
 const face = (yaw: number, extra: Extra = {}): Analysis =>
@@ -14,6 +14,16 @@ describe("the three shots", () => {
     expect(nextShot(1)).toBe(2);
     expect(nextShot(2)).toBeNull();
   });
+});
+
+describe("one slot from upload's Çek on a phone (design #336)", () => {
+  it("takes only that slot", () => expect(shotList("right90")).toEqual(["right90"]));
+  it("takes the three required shots without a slot", () => expect(shotList()).toBe(SHOTS));
+  it("ends after its one shot", () => expect(nextShot(0, shotList("left45").length)).toBeNull());
+  it("names the slot at the top instead of counting", () => expect(shotCount("right90", 0)).toBe(slotText.right90.label));
+  it("counts the three shots without a slot", () => expect(shotCount(undefined, 1)).toBe("2 / 3"));
+  it("has a guide line for every photo slot", () =>
+    expect(["front", "right45", "left45", "right90", "left90"].every((s) => t.capGuides[s])).toBe(true));
 });
 
 describe("captureChecks", () => {
