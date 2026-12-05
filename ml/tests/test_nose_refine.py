@@ -1,11 +1,11 @@
 """The nose offsets on a toy ridge (no faces): a strip of surface with a crest, seen from side and front."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import pytest
 
-from noseme_ml.nose.profile import line_distance, midline, project, side_rotation
+from noseme_ml.nose.profile import line_distance, midline, profile_camera, project, side_rotation
 from noseme_ml.nose.refine import OffsetConfig, region_of, region_offsets
 
 NX, NY, STEP = 21, 41, 2.0
@@ -94,6 +94,25 @@ def test_landmarks_widen_the_flanks_and_leave_the_crest_to_the_profile():
     widened = (offsets[left, 0] - offsets[right, 0]).item()
     assert 2.0 < widened < 4.5  # the truth is 4 mm wider there
     assert np.abs(offsets[crest]).max() < 0.5  # no landmark is trusted on the midline
+
+
+def test_the_camera_of_a_profile_photo_is_found_from_its_line_alone():
+    shape, _, _, crest = ridge(bump=4.0)
+    turn = np.radians(6.0)
+    roll = np.array([[np.cos(turn), -np.sin(turn), 0], [np.sin(turn), np.cos(turn), 0], [0, 0, 1]])
+    true = replace(SIDE, rotation=roll @ SIDE.rotation, translation=np.array([12.0, -7.0, 408.0]))
+    dense = np.stack(
+        [
+            np.interp(np.linspace(0, len(crest) - 1, 200), np.arange(len(crest)), shape[crest][:, k])
+            for k in range(3)
+        ],
+        1,
+    )
+    line = project(true, dense)[0]
+    rows = crest[2:-2]
+    found, left = profile_camera(shape, rows, line, FRONT)
+    assert left < 0.3 and found.azimuth_deg == 90.0
+    assert np.abs(project(found, shape[rows])[0] - project(true, shape[rows])[0]).max() < 3.0  # px
 
 
 def test_without_data_nothing_moves():
