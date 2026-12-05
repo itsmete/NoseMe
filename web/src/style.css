@@ -6,7 +6,7 @@
 @import "./tokens.css";
 :root {
   --card: var(--panel); --text: var(--ink);
-  --ok: #1d7a46; --warn: #9a6200; --error: var(--accent-dark); --info: var(--lav-dark);
+  --ok: var(--ink); --warn: var(--body); /* status is told by its shape; the only status colour is the error */ --error: var(--accent-dark); --info: var(--lav-dark);
   --radius: var(--r-row); --gap: var(--s-12);
   font: var(--t-body); color: var(--body); background: var(--bg);
   -webkit-font-smoothing: antialiased;
@@ -46,12 +46,13 @@ h3 { margin: 0; font-size: 1.05rem; }
 .ask p { margin: 0 0 8px; }
 .ask button { margin-right: 8px; }
 
-/* Buttons per components.css: the dark one for the main action, sage for the rest */
+/* Buttons per components.css: one dark button per screen (.primary) and the selected tab or view; sage for the rest */
 button { font: var(--t-label); min-height: var(--hit); padding: 0 var(--s-20); border-radius: var(--r-row); border: 0;
-  background: var(--deep); color: var(--panel); cursor: pointer; transition: background var(--t-fast) var(--ease); }
-button:not(:disabled):hover { background: var(--deep-hover); }
-button.ghost { background: var(--sage); color: var(--body); }
-button.ghost:not(:disabled):hover { background: var(--sage-hover); }
+  background: var(--sage); color: var(--body); cursor: pointer; transition: background var(--t-fast) var(--ease); }
+button:not(:disabled):hover { background: var(--sage-hover); }
+button.primary, button[aria-pressed="true"] { background: var(--deep); color: var(--panel); }
+button.primary:not(:disabled):hover, button[aria-pressed="true"]:not(:disabled):hover { background: var(--deep-hover); }
+input[type="range"] { accent-color: var(--deep); }
 button.danger { color: var(--error); }
 button.primary { min-height: 48px; }
 button:disabled { opacity: .4; cursor: default; }
@@ -124,7 +125,7 @@ button:disabled { opacity: .4; cursor: default; }
 .tools summary { cursor: pointer; color: var(--muted); font-weight: 600; }
 .tool { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; }
 .tool label { font-size: .95rem; }
-.tool .value { font-variant-numeric: tabular-nums; color: var(--muted); }
+.tool .value { color: var(--muted); } /* no tabular-nums: the tabular comma is wide in this font */
 .tool input { grid-column: 1 / -1; width: 100%; min-height: 32px; } /* a thumb a finger can hit */
 @media (min-width: 900px) {
   main:has(.editor) { max-width: 1280px; }
