@@ -1,7 +1,7 @@
 // Editor body (F5, F6, F8, F9, F10, F11): the viewer and one slider per tool, with undo and reset, and before
 // and after side by side or under a curtain, with the same camera.
 // The sliders change the model live; a drag is one undo step (editor-state.ts).
-import { type CompareMode, splitAt, splitKey } from "./compare";
+import { type CompareMode, keepInside, labelsShown, splitAt, splitKey } from "./compare";
 import { h } from "./dom";
 import { canUndo, commit, type EditorState, initial, preview, reset, undo } from "./editor-state";
 import { formatValue, splitLevels, toolsCheck } from "./panel";
@@ -106,7 +106,10 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile)
     moveSplit(splitAt(e.clientX, r.left, r.width));
   }
   function moveSplit(next: number) {
-    split = next;
+    split = keepInside(next, viewer.el.clientWidth);
+    const shown = labelsShown(mode, split, viewer.el.clientWidth); // a label never sits over the other side
+    tags[0].hidden = !shown.before;
+    tags[1].hidden = !shown.after;
     handle.style.left = `${split * 100}%`;
     handle.setAttribute("aria-valuenow", String(Math.round(split * 100)));
     viewer.setCompare(mode, split);
