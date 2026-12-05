@@ -73,3 +73,14 @@ def test_a_landmark_row_that_is_an_iris_row_is_refused():
     )  # rows 200..499 hold 469 to 472
     with pytest.raises(ValueError, match="iris"):
         render_scene(model, eyeballs, np.random.default_rng(0), **CLEAN)
+
+
+def test_shape_sigma_1_gives_exactly_the_scene_of_before_and_2_gives_twice_the_shape_coefficients(head):
+    model, _, eyeballs = head
+    plain = render_scene(model, eyeballs, np.random.default_rng(5))
+    same = render_scene(model, eyeballs, np.random.default_rng(5), shape_sigma=1.0)
+    wide = render_scene(model, eyeballs, np.random.default_rng(5), shape_sigma=2.0)
+    np.testing.assert_array_equal(same.shape.numpy(), plain.shape.numpy())
+    np.testing.assert_array_equal(same.vertices, plain.vertices)
+    np.testing.assert_array_equal(same.views[0].landmarks_px, plain.views[0].landmarks_px)
+    np.testing.assert_allclose(wide.shape.numpy(), 2.0 * plain.shape.numpy(), rtol=0, atol=1e-15)
