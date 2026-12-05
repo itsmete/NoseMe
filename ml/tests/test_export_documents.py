@@ -61,6 +61,11 @@ def test_landmarks_name_the_first_split_copy_and_the_position_of_the_fixed_verte
     assert doc["points"]["tragion_right"]["index"] == 5022 - DEFAULT_ANCHORS.tragion_right == 3087
 
 
+def test_the_tragion_numbers_in_the_table_are_the_frame_anchors():
+    assert LANDMARKS["tragion_left"][0] == DEFAULT_ANCHORS.tragion_left == 560
+    assert LANDMARKS["tragion_right"][0] == DEFAULT_ANCHORS.tragion_right == 1935
+
+
 def test_tools_json_has_no_tools_and_counts_the_glb_vertices():
     doc = tools_doc(5118)
 
@@ -116,7 +121,7 @@ def test_the_picks_measure_like_a_nose_on_the_flame_mean_head():
     projection = at["pronasale"][2] - crease_mid[2]
     length = np.linalg.norm(at["pronasale"] - at["nasion"])
     np.testing.assert_allclose((at["tragion_left"] + at["tragion_right"]) / 2, 0, atol=0.1)
-    assert 22 < projection < 32  # 26.6 mm when picked
+    assert 20 < projection < 30  # 26.6 mm when picked
     assert (
         0.55 < projection / length < 0.70
     )  # Goode ratio, 0.633 when picked (docs/AESTHETICS.md: 0.62 to 0.64)
