@@ -1,10 +1,11 @@
 // Editor body (F5, F6, F10, F11): the viewer and one slider per tool, with undo and reset.
 // The sliders change the model live; a drag is one undo step (editor-state.ts).
+import { diffColors, largest, legend, signedMove } from "./diffmap";
 import { h } from "./dom";
 import { canUndo, commit, type EditorState, initial, preview, reset, undo } from "./editor-state";
 import { formatValue, splitLevels, toolsCheck } from "./panel";
 import { t } from "./strings";
-import { applyTools } from "./tools";
+import { applyTools, computeNormals, weldGroups } from "./tools";
 import type { Tool, ToolsFile, ViewId, ViewsFile } from "./types";
 import { createViewer, type Head } from "./viewer";
 
@@ -39,8 +40,33 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile)
     frame = requestAnimationFrame(() => {
       frame = 0;
       viewer.setPositions(applyTools(head.base, tools, state.values, out));
+      if (diff) paintDiff();
     });
   };
+
+  // Difference map (F16): off by default; while on, it follows every slider move.
+  let diff: { normals: Float32Array; moves: Float32Array; colors: Float32Array } | null = null;
+  const diffLegend = legend();
+  diffLegend.el.hidden = true;
+  function paintDiff() {
+    signedMove(head.base, out, diff!.normals, diff!.moves);
+    viewer.setColors(diffColors(diff!.moves, diff!.colors));
+    diffLegend.setLargest(largest(diff!.moves));
+  }
+  const diffBtn = h("button", { type: "button", class: "ghost", "aria-pressed": "false", onclick: () => {
+    if (diff) {
+      diff = null;
+      viewer.setColors(null);
+    } else {
+      const n = head.base.length / 3;
+      const index = head.mesh.geometry.index?.array ?? Uint32Array.from({ length: n }, (_, i) => i);
+      diff = { normals: computeNormals(head.base, index, weldGroups(head.base)), moves: new Float32Array(n), colors: new Float32Array(3 * n) };
+      applyTools(head.base, tools, state.values, out);
+      paintDiff();
+    }
+    diffBtn.setAttribute("aria-pressed", String(!!diff));
+    diffLegend.el.hidden = !diff;
+  } }, t.diffMap);
 
   const undoBtn = h("button", { type: "button", onclick: () => set(undo(state)) }, t.undo) as HTMLButtonElement;
   const resetBtn = h("button", { type: "button", class: "ghost", onclick: () => set(reset(state, tools)) }, t.reset);
@@ -80,6 +106,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile)
       h("div", { class: "tools" }, ...core.map(slider)),
       extra.length ? h("details", { class: "tools" }, h("summary", {}, t.moreTools), ...extra.map(slider)) : null,
       h("div", { class: "row" }, undoBtn, resetBtn),
+      h("div", { class: "tools" }, diffBtn, diffLegend.el),
     ]
     : [h("p", { class: "status warning", role: "status" }, check === "empty" ? t.toolsEmpty : t.toolsMismatch)];
   undoBtn.disabled = true;

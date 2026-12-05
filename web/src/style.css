@@ -75,6 +75,10 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .views button { flex: 1 1 auto; padding: 8px 10px; }
 .views button[aria-pressed="true"] { background: var(--accent); color: #fff; }
 .status.warning { color: var(--warn); }
+/* Difference map legend (#109) */
+.tools button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.diff-bar { height: 12px; border-radius: 6px; }
+.diff-ticks { display: flex; justify-content: space-between; font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .panel { display: grid; gap: var(--gap); align-content: start; }
 .tools { display: grid; gap: 10px; background: var(--card); border-radius: var(--radius); padding: 12px; }
 .tools summary { cursor: pointer; color: var(--muted); font-weight: 600; }
