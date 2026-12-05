@@ -1,6 +1,8 @@
 """check_photos: slots, missing photos and swapped sides, with invented photos and a stand-in detector."""
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import jsonschema
@@ -114,3 +116,13 @@ def test_real_model_gives_no_face_errors_for_blank_photos(tmp_path):
     report = check_photos(CaptureSet(**{s: tmp_path / f"{s}.jpg" for s in GOOD}))
     assert [c[:2] for c in codes(report)] == [("no_face", "error")] * 3 and not report.ok
     jsonschema.Draft202012Validator(SCHEMA).validate(report.model_dump())
+
+
+@pytest.mark.parametrize(
+    "imports", ["noseme_ml", "noseme_ml, noseme_ml.types, noseme_ml.qc.messages"], ids=["package", "warnings"]
+)
+def test_importing_the_package_and_the_warning_table_loads_no_heavy_library(imports):
+    code = f"import {imports}, sys; assert not {{'torch', 'mediapipe', 'cv2'}} & set(sys.modules)"
+    subprocess.run([sys.executable, "-c", code], check=True)
+    code = "import noseme_ml; assert noseme_ml.check_photos.__module__ == 'noseme_ml.qc.check'"
+    subprocess.run([sys.executable, "-c", code], check=True)  # and check_photos loads on first use
