@@ -20,9 +20,9 @@ describe("captureChecks", () => {
   it("fails all when no face is found", () =>
     expect(captureChecks({ faceCount: 0 }, "front")).toEqual({ light: false, center: false, angle: false, one: false, yaw: null }));
   it("fails all when the frame could not be read", () => expect(allPass(captureChecks(null, "front"))).toBe(false));
-  it("takes right 45 as a negative yaw, the right cheek showing", () => expect(captureChecks(face(-45), "right45").angle).toBe(true));
-  it("accepts 5 degrees off the target", () => expect(captureChecks(face(-40), "right45").angle).toBe(true));
-  it("refuses 6 degrees off the target", () => expect(captureChecks(face(-39), "right45").angle).toBe(false));
+  it("takes right 45 as a negative yaw, read about 39 by MediaPipe", () => expect(captureChecks(face(-39), "right45").angle).toBe(true));
+  it("accepts 5 degrees off the measured target", () => expect(captureChecks(face(-44), "right45").angle).toBe(true));
+  it("refuses 6 degrees off the measured target", () => expect(captureChecks(face(-45), "right45").angle).toBe(false));
   it("refuses the other side's angle", () => expect(captureChecks(face(45), "right45").angle).toBe(false));
   it("shows the angle as a whole number without sign", () => expect(captureChecks(face(-44.6), "right45").yaw).toBe(45));
   it("fails the light check when too dark or too bright", () => {

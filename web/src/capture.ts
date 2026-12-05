@@ -14,11 +14,17 @@ export const SHOTS = REQUIRED_SLOTS as readonly PhotoSlot[];
 export type Shots = Partial<Record<PhotoSlot, File>>;
 export interface Checks { light: boolean; center: boolean; angle: boolean; one: boolean; yaw: number | null }
 
-/** The draft's four checks for one preview frame; the yaw must be within 5° of the slot's target. */
+/**
+ * Where MediaPipe reads a well-turned head: it under-reads a real 45° turn as about 39° (analysis/pose.ts,
+ * ml/src/noseme_ml/qc/settings.py), so a check "within 5° of 45" would ask for a 50–57° turn.
+ */
+export const MEASURED_TARGET: Record<PhotoSlot, number> = { front: 0, right45: -39, left45: 39, right90: -70, left90: 70 };
+
+/** The draft's four checks for one preview frame; the measured yaw must be within 5° of the slot's measured target. */
 export function captureChecks(a: Analysis | null, slot: PhotoSlot): Checks {
   if (!a || !("slot" in a)) return { light: false, center: false, angle: false, one: false, yaw: null };
   return { light: lightOk(a.brightness), center: bigEnough(a) && Math.abs((a.centerX ?? 0.5) - 0.5) <= 0.15,
-    angle: Math.abs(a.angles.yaw - TARGET[slot]) <= 5, one: a.faceCount === 1, yaw: Math.round(Math.abs(a.angles.yaw)) };
+    angle: Math.abs(a.angles.yaw - MEASURED_TARGET[slot]) <= 5, one: a.faceCount === 1, yaw: Math.round(Math.abs(a.angles.yaw)) };
 }
 
 /** The shutter fills white only when every check passes (it works either way). */
