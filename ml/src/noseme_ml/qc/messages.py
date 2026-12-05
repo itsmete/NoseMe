@@ -28,6 +28,8 @@ TABLE: dict[WarningCode, tuple[Severity, str]] = {
     "glasses": ("warning", "Gözlük var gibi görünüyor. Gözlüksüz çekin."),
     "forehead_covered": ("warning", "Alın saçla kapalı olabilir. Saçı geri alın."),
     "video_unusable": ("info", "Video kullanılamadı. Model yalnız fotoğraflardan üretildi."),
+    "extra_no_face": ("warning", "Bu ek fotoğrafta yüz ya da baş açısı bulunamadı. Fotoğraf kullanılmadı."),
+    "extra_duplicate": ("warning", "Bu ek fotoğraf başka bir fotoğrafla neredeyse aynı. Kullanılmadı."),
 }
 
 # What the user reads for {view} in ``missing_photo``.
