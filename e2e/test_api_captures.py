@@ -15,6 +15,9 @@ if HEIF:
 EXIF = Image.Exif()
 EXIF[0x0112] = 6  # Orientation: turn 90 degrees to view
 NO_HEIC = pytest.mark.skipif(not HEIF, reason="Pillow cannot write HEIC without pillow_heif")
+UNSUPPORTED_PHOTO = "Bu dosya açılamadı. JPEG, PNG ya da HEIC yükleyin."  # docs/API.md 4.1
+UNSUPPORTED_VIDEO = "Bu video açılamadı. MP4 ya da MOV yükleyin."
+TOO_LARGE = "Dosya çok büyük. En fazla {max_mb} MB yükleyebilirsiniz."
 
 
 def test_health_limits_and_a_new_capture(api):
@@ -56,7 +59,8 @@ def test_upload_is_stored_with_the_type_of_its_first_bytes_not_its_name(api, slo
 def test_a_wrong_file_type_is_unsupported_whatever_its_name(api, slot, data):
     cid = api.capture()["id"]
     name = "a.mp4" if slot == "video" else "a.jpg"
-    check_error(api.put(cid, slot, data, name=name), 415, "unsupported_file")
+    message = check_error(api.put(cid, slot, data, name=name), 415, "unsupported_file")["message"]
+    assert message == (UNSUPPORTED_VIDEO if slot == "video" else UNSUPPORTED_PHOTO)  # docs/API.md 4.1
     assert ok(api.http.get(f"/api/v1/captures/{cid}"))["inputs"][slot] is None
 
 
@@ -90,4 +94,5 @@ def test_limits_follow_the_settings(small):
 @pytest.mark.parametrize(("slot", "head"), [("front", picture()), ("video", MP4)], ids=["photo", "video"])
 def test_a_file_over_the_limit_is_too_large(small, slot, head):
     response = small.put(small.capture()["id"], slot, head + bytes(2**20 + 1 - len(head)))
-    assert check_error(response, 413, "file_too_large")["params"]["max_mb"] == 1
+    error = check_error(response, 413, "file_too_large")
+    assert (error["params"]["max_mb"], error["message"]) == (1, TOO_LARGE.format(max_mb=1))
