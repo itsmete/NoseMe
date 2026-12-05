@@ -157,8 +157,8 @@ export const t = {
   sheetPopupBlocked: "Yazdırma penceresi açılamadı. Tarayıcının açılır pencere iznini verin.",
   diffMap: "Fark haritası", // strings.tr.json compare.diffMap
   diffLegend: "Değişim, mm",
-  diffOutward: "Dışa", // DECISIONS row 21: the sign of the change
-  diffInward: "İçe",
+  diffIn: "İçeri", // DECISIONS row 21: the sign of the change (compare.diffIn / diffOut, #216)
+  diffOut: "Dışarı",
   exportTitle: "Dışa aktar",
   exportHint: "Düzenlenmemiş model dokusuyla ve yaptığınız değişikliklerin listesiyle tek bir zip dosyası olarak iner.",
   exportGlb: "GLB indir",
