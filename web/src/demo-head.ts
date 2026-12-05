@@ -187,14 +187,22 @@ export const pictureCenter = (tip: THREE.Vector3) => new THREE.Vector3(0, tip.y 
 /** The draft's picture studio: a copy of the head turned about a point 10 cm behind the nose tip, seen from 90 cm. */
 export function pictureStudio(head: DemoHead, renderer: THREE.WebGLRenderer, w: number, h: number) {
   renderer.setSize(w, h, false);
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(20, w / h, 50, 5000), copy = head.make();
+  const scene = new THREE.Scene(), camera = pictureCamera(head.tip, w, h), copy = head.make();
   const c = pictureCenter(head.tip), pivot = new THREE.Group();
   pivot.position.copy(c);
   copy.group.position.copy(c).negate();
   pivot.add(copy.group);
   scene.add(pivot);
   const s = studio(renderer, scene, c);
+  return { scene, camera, pivot, copy, free: () => { copy.dispose(); s.free(); } };
+}
+
+/** The pictures' camera, as the drafts' renderYaws frames them, so a still lands on its traced outline (#354 review):
+ *  fov 20, 900 mm in front of the centre and 20 mm above it, looking 14 mm below it. */
+export function pictureCamera(tip: THREE.Vector3, w: number, h: number): THREE.PerspectiveCamera {
+  const c = pictureCenter(tip), camera = new THREE.PerspectiveCamera(20, w / h, 50, 5000);
   camera.position.set(c.x, c.y + 20, c.z + 900);
   camera.lookAt(c.x, c.y - 14, c.z);
-  return { scene, camera, pivot, copy, free: () => { copy.dispose(); s.free(); } };
+  camera.updateMatrixWorld(true);
+  return camera;
 }
