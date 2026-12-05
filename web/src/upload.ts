@@ -6,6 +6,7 @@ import { placeDrops, type DropPlan } from "./analysis/drop";
 import type { PhotoSlot } from "./analysis/pose";
 import { applyMove, suggestMove, type Suggestion } from "./analysis/relocate";
 import { api, ApiError } from "./api";
+import { cameraAvailable, cameraBox } from "./camera";
 import { h, poseIcon } from "./dom";
 import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, videoSeconds } from "./media";
 import { hasError, warningsFor } from "./qc";
@@ -40,6 +41,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
   const measured = new Map<Slot, PhotoSlot | null>();
   const analyze = ctx.analyze ?? analyzePhoto;
   let screen: HTMLElement | undefined;
+  let camera: { slot: PhotoSlot; box: HTMLElement } | null = null; // one at a time, kept across renders
   let video: File | undefined; // kept to offer frames from it; it is uploaded unchanged
   let drop: { files: File[]; plan: DropPlan } | "busy" | null = null;
   let queue = Promise.resolve();
@@ -166,6 +168,12 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
       h("button", { class: "ghost", onclick: () => done(false) }, t.cancel));
   }
 
+  function openCamera(slot: PhotoSlot) {
+    const done = () => { camera = null; render(); };
+    camera = { slot, box: cameraBox(slot, analyze, (file) => { camera = null; upload(slot, file); }, done) };
+    render();
+  }
+
   async function capture(): Promise<Capture> {
     if (!ctx.capture) ctx.setCapture(await api.createCapture());
     return ctx.capture!;
@@ -261,6 +269,9 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
         st.error ? h("p", { class: "status error", role: "alert" }, st.error) : null,
         st.retry ? h("button", { onclick: st.retry }, t.tryAgain) : null,
         st.frame ? frameBox(slot, st) : null,
+        camera?.slot === slot ? camera.box : null,
+        !camera && slot !== "video" && !st.busy && !st.ask && cameraAvailable()
+          ? h("button", { class: "ghost", onclick: () => openCamera(slot as PhotoSlot) }, t.fromCamera) : null,
         video && !st.busy && !st.ask && !st.frame && frameWanted(slot, filled, warningsFor(ctx.capture?.qc ?? null, slot).map((w) => w.code))
           ? h("button", { class: "ghost", onclick: () => takeFrame(slot as PhotoSlot, video!) }, t.fromVideo) : null,
         filled ? warningList(warningsFor(ctx.capture!.qc, slot)) : null,
