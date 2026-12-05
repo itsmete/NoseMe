@@ -586,17 +586,31 @@ a.link:hover { color: var(--ink); text-decoration: underline; text-underline-off
 .home .mesh .g { filter: grayscale(1) brightness(1.18) contrast(.85); clip-path: inset(0 50% 0 0); }
 .home .mesh b { position: absolute; top: 8%; bottom: 8%; left: 50%; width: 1.5px; background: #fff; box-shadow: 0 0 14px rgba(255, 255, 255, .9); }
 /* 3: the profile with the editor's tool row on glass */
-.home .edit img { position: absolute; top: 4%; left: 0; width: 100%; height: 104%; object-fit: contain; transform: translateX(-9%); }
+.home .edit canvas { position: absolute; top: 4%; left: 0; width: 100%; height: 104%; object-fit: contain; transform: translateX(-9%);
+  -webkit-mask: linear-gradient(#000 70%, transparent 94%); mask: linear-gradient(#000 70%, transparent 94%); }
 .home .edit .row { position: absolute; left: 6%; bottom: 7%; width: min(300px, 56%); display: grid; gap: 10px; padding: 14px 16px; border-radius: 20px;
   background: color-mix(in srgb, var(--panel) 80%, transparent); backdrop-filter: blur(12px); }
 .home .edit .row div { white-space: nowrap; gap: 12px; display: flex; justify-content: space-between; font: var(--t-small); color: var(--ink); }
 .home .edit .row b { font-weight: 600; }
-.home .edit .row .track { position: relative; height: 4px; border-radius: 2px; background: var(--row-hover); }
-.home .edit .row .track i { position: absolute; left: 32%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: var(--ink); }
+/* The live slider (#255): the fill runs from 0 to the value, as in the editor; the thumb breathes until first used. */
+.home .edit .row input { -webkit-appearance: none; appearance: none; width: 100%; height: 20px; margin: 0; background: none; cursor: pointer; touch-action: none; }
+.home .edit .row input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--fill), var(--row-hover); }
+.home .edit .row input::-moz-range-track { height: 4px; border-radius: 2px; background: var(--fill), var(--row-hover); }
+.home .edit .row input::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -7px; border: 0; border-radius: 50%; background: var(--ink); transition: box-shadow var(--t-fast); }
+.home .edit .row input::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: var(--ink); }
+.home .edit .row input:focus-visible { outline: none; }
+.home .edit .row input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--panel), 0 0 0 6px var(--ink); }
+.home .edit .row.hint input::-webkit-slider-thumb { animation: home-halo 1.6s var(--ease) infinite; }
+.home .edit .row.hint input::-moz-range-thumb { animation: home-halo 1.6s var(--ease) infinite; }
+@keyframes home-halo { 0%, 100% { box-shadow: 0 0 0 0 rgba(18, 18, 18, .18); } 50% { box-shadow: 0 0 0 8px rgba(18, 18, 18, .10); } }
+/* One rule per pseudo-element: a browser drops a whole rule that names a pseudo-element it does not know. */
+@media (prefers-reduced-motion: reduce) { .home .edit .row.hint input::-webkit-slider-thumb { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .home .edit .row.hint input::-moz-range-thumb { animation: none; } }
 .home .edit .chips { position: absolute; left: 6%; top: 7%; display: flex; gap: 8px; }
-.home .edit .chips span { height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 15px; font: var(--t-label); color: var(--ink);
+.home .edit .chips button { border: 0; cursor: pointer; height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 15px; font: var(--t-label); color: var(--ink);
   background: color-mix(in srgb, var(--panel) 80%, transparent); backdrop-filter: blur(8px); }
 .home .edit .chips svg { width: 12px; height: 12px; }
+.home .edit .chips button[aria-pressed="true"] { background: var(--panel); }
 /* Notes: the two things everyone should know, said plainly. */
 .home .notes { max-width: 1320px; margin: 0 auto; padding: var(--s-40) var(--s-24) 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-16); }
 .home .note { display: grid; grid-template-columns: 44px 1fr; gap: var(--s-16); align-items: start; padding: var(--s-32); border-radius: var(--r-panel); background: var(--panel); }

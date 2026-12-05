@@ -219,8 +219,8 @@ export function showHead(stage: HTMLElement): () => void {
 
 // ---------- How it works (#252): pictures of the steps, drawn once from the same demo head, never a user's ----------
 
-/** The yaws in degrees the pictures need: the three prints, the mesh, the profile. 0 is the front. */
-export const STEP_YAWS = [0, 45, -45, 30, 90];
+/** The yaws in degrees the pictures need: the three prints and the mesh. 0 is the front; the profile is live. */
+export const STEP_YAWS = [0, 45, -45, 30];
 
 /** The three prints of step 1, as in the draft: the front, then the two three-quarter turns, each with its tag. */
 export function prints(tags: readonly string[]): [number, string][] {
@@ -301,21 +301,83 @@ export async function stepPictures(yaws: number[], w = 480, h = 600): Promise<Re
 
 const img = (src: string, cls = "") => { const i = new Image(); i.alt = ""; i.src = src; if (cls) i.className = cls; return i; };
 
-/** Fills the three picture boxes of how it works. Without a head or WebGL they stay plain tiles. */
-export async function drawSteps(vis: HTMLElement[], tags: readonly string[], tool: string, before: string, after: string): Promise<void> {
-  let I: Record<number, string>;
-  try {
-    I = await stepPictures(STEP_YAWS);
-  } catch {
-    vis.forEach((v) => v.replaceChildren());
-    return;
-  }
+// ---------- Step 3, live (#255): the dorsal hump slider moves the nose on the demo head's profile ----------
+
+/** The editor's dorsal hump range (tools.json): −4 to +2 mm in 0,1 mm steps. The row starts at −2 mm. */
+export const HUMP = { min: -4, max: 2, step: 0.1, start: -2 };
+
+/** A slider value on the tool's grid: rounded to the step, then kept inside the range. */
+export function onGrid(v: number, { min, max, step } = HUMP): number {
+  const r = Math.round((Math.min(max, Math.max(min, v)) - min) / step) * step + min;
+  return Math.round(r * 1e6) / 1e6;
+}
+
+/** What the profile shows: the value with Sonrası pressed, the head as it is (0) with Öncesi. */
+export const shownValue = (after: boolean, v: number) => (after ? v : 0);
+
+/** aria-pressed of [Öncesi, Sonrası]: exactly one is down. */
+export const pressed = (after: boolean): [boolean, boolean] => [!after, after];
+
+/** The track fill in percent, from 0 mm to the value either way, as in the editor. */
+export function fillSpan(v: number, { min, max } = HUMP): [number, number] {
+  const p = ((v - min) / (max - min)) * 100, zero = ((0 - min) / (max - min)) * 100;
+  return [Math.min(p, zero), Math.max(p, zero)];
+}
+
+/** Puts the live profile into `box`. Draws only when the value changes. Returns a cleanup that frees the GPU. */
+async function liveEdit(box: HTMLElement, tool: string, labels: [string, string]): Promise<() => void> {
+  const head = await loadHead(DEMO + "head.glb"), W = 480, H = 600;
+  const canvas = h("canvas", { width: String(W), height: String(H), "aria-hidden": "true" }) as HTMLCanvasElement;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const s = studio(head, renderer, W, H);
+  s.pivot.rotation.y = Math.PI / 2;
+  const pos = head.mesh.geometry.getAttribute("position") as THREE.BufferAttribute;
+  const input = h("input", { type: "range", min: String(HUMP.min), max: String(HUMP.max), step: String(HUMP.step),
+    value: String(HUMP.start), "aria-label": tool }) as HTMLInputElement;
+  const out = h("b"), row = h("div", { class: "row hint" }, h("div", {}, h("span", {}, tool), out), input);
+  const chips = labels.map((_, i) => h("button", { type: "button", "data-ba": String(i) }));
+  box.replaceChildren(h("div", { class: "edit" }, canvas, h("div", { class: "chips", role: "group" }, ...chips), row));
+  let after = true, queued = 0;
+  const draw = () => {
+    queued = 0;
+    const v = onGrid(+input.value), shown = shownValue(after, v), [lo, hi] = fillSpan(v);
+    writeMeters(demoChange(head.base, { dorsal_hump: shown, tip_rotation: 0, tip_projection: 0 }), pos.array as Float32Array);
+    pos.needsUpdate = true;
+    head.mesh.geometry.computeVertexNormals();
+    renderer.render(s.scene, s.camera);
+    out.textContent = mmLabel(shown);
+    input.setAttribute("aria-valuetext", mmLabel(v));
+    input.style.setProperty("--fill", `linear-gradient(90deg, transparent ${lo}%, var(--ink) ${lo}%, var(--ink) ${hi}%, transparent ${hi}%)`);
+    pressed(after).forEach((on, i) => {
+      const c = chips[i]!;
+      c.setAttribute("aria-pressed", String(on));
+      c.innerHTML = on ? DISC : RING;
+      c.append(labels[i]!);
+    });
+  };
+  input.addEventListener("input", () => {
+    row.classList.remove("hint");
+    after = true;
+    queued ||= requestAnimationFrame(draw);
+  });
+  chips.forEach((c, i) => c.addEventListener("click", () => { after = i === 1; draw(); }));
+  draw();
+  return () => { cancelAnimationFrame(queued); s.free(); disposeTree(s.scene); renderer.dispose(); renderer.forceContextLoss(); };
+}
+
+/** Fills the three picture boxes of how it works. Without a head or WebGL they stay plain tiles. Returns a cleanup. */
+export async function drawSteps(vis: HTMLElement[], tags: readonly string[], tool: string, before: string, after: string): Promise<() => void> {
   const [v0, v1, v2] = vis as [HTMLElement, HTMLElement, HTMLElement];
-  v0.replaceChildren(h("div", { class: "prints" }, ...prints(tags).map(([y, t]) => h("div", { class: "print" }, img(I[y]!), withIcon("span", OK, t)))));
-  const mask = h("i");
-  mask.style.setProperty("--m", `url(${I[30]})`);
-  v1.replaceChildren(h("div", { class: "mesh" }, img(I[30]!), img(I[30]!, "g"), mask, h("b")));
-  v2.replaceChildren(h("div", { class: "edit" }, img(I[90]!),
-    h("div", { class: "chips" }, withIcon("span", RING, before), withIcon("span", DISC, after)),
-    h("div", { class: "row" }, h("div", {}, h("span", {}, tool), h("b", {}, mmLabel(-2))), h("span", { class: "track" }, h("i")))));
+  const live = liveEdit(v2, tool, [before, after]).catch(() => { v2.replaceChildren(); return () => {}; });
+  try {
+    const I = await stepPictures(STEP_YAWS);
+    v0.replaceChildren(h("div", { class: "prints" }, ...prints(tags).map(([y, t]) => h("div", { class: "print" }, img(I[y]!), withIcon("span", OK, t)))));
+    const mask = h("i");
+    mask.style.setProperty("--m", `url(${I[30]})`);
+    v1.replaceChildren(h("div", { class: "mesh" }, img(I[30]!), img(I[30]!, "g"), mask, h("b")));
+  } catch {
+    v0.replaceChildren(); v1.replaceChildren();
+  }
+  return live;
 }
