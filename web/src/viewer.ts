@@ -55,11 +55,16 @@ export interface Viewer {
   dispose(): void;
 }
 
-const meters = (v: View): Pose => ({
-  position: v.position.map((c) => c / 1000) as Pose["position"],
-  target: v.target.map((c) => c / 1000) as Pose["target"],
-  up: v.up,
-});
+/** The design frames brow to chin (#230): the camera sits 530/470 as far from the target as the views.json pose. */
+export const FRAME = 530 / 470;
+
+/** A views.json pose (mm) in meters, moved back along its own line of sight by `k`. */
+export function framed(v: Pick<View, "position" | "target" | "up">, k = FRAME): Pose {
+  const target = v.target.map((c) => c / 1000) as Pose["target"];
+  const position = v.position.map((c, i) => (target[i]! + (c / 1000 - target[i]!) * k)) as Pose["position"];
+  return { position, target, up: v.up };
+}
+const meters = (v: View): Pose => framed(v);
 /** A camera that sees a view (mm) at this aspect, for drawing off screen. */
 export function viewCamera(view: View, fovDeg: number, aspect: number): THREE.PerspectiveCamera {
   const p = meters(view);

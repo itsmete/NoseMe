@@ -10,9 +10,10 @@ const right90: View = {
 };
 
 describe("viewCamera", () => {
-  it("places the camera at the view position in meters", () => {
-    const cam = viewCamera(right90, 20, 1.5);
-    expect(cam.position.toArray()).toEqual([0.6, 0.02, 0]);
+  it("places the camera on the view's line in meters, 530/470 as far from the target to frame brow to chin (#230)", () => {
+    const [x, y, z] = viewCamera(right90, 20, 1.5).position.toArray();
+    expect(x).toBeCloseTo(0.6 * 530 / 470, 9); // 0.676596 m
+    expect([y, z]).toEqual([0.02, 0]);
   });
 
   it("looks at the view target", () => {

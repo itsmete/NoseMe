@@ -48,14 +48,13 @@ export function splitKey(split: number, key: string, shift = false): number | nu
 }
 
 /**
- * Vertical field of view for a side-by-side pane. A pane narrower than tall would cut a profile at the
- * views.json fov, so the fov grows until the pane shows as much across as views.json shows up and down.
- * A square or wide pane keeps the fov.
+ * The fov of a side-by-side pane (#230): from a 0.8 aspect down, it keeps the width of a 0.8 pane in view, so a narrow
+ * pane shows the whole face, not a slice; wider panes use the views.json fov.
  */
 export function paneFov(fovDeg: number, aspect: number): number {
-  if (!(aspect > 0) || aspect >= 1) return fovDeg;
+  if (!(aspect > 0) || aspect >= 0.8) return fovDeg;
   const half = (fovDeg * Math.PI) / 360;
-  return (360 / Math.PI) * Math.atan(Math.tan(half) / aspect);
+  return (360 / Math.PI) * Math.atan((Math.tan(half) * 0.8) / aspect);
 }
 
 /** The curtain stays this far (CSS px) from the edges, so its handle can always be grabbed again. */

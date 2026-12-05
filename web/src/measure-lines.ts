@@ -16,7 +16,8 @@ export function facing(dir: { x: number; y: number; z: number }): Facing {
 }
 
 /** A measure's lines. `kind`: "line" for the default lines, "balance" for the dashed E-line and zero meridian. */
-export interface Mark { id: string; paths: Vec3[][]; label: { at: Vec3; text: string }; kind: "line" | "balance" }
+/** `open`: a profile angle; its label sits in the angle's opening, `open` px below the vertex (#230). */
+export interface Mark { id: string; paths: Vec3[][]; label: { at: Vec3; text: string; open?: number }; kind: "line" | "balance" }
 
 const mid = (a: Vec3, b: Vec3): Vec3 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
 const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -44,12 +45,12 @@ export function marks(p: Points, f: Facing, focus: MeasureId | null = null, bala
     const q = names.map((n) => p[n]);
     if (q.every(Boolean)) out.push({ id, kind, ...draw(q as Vec3[]) });
   };
-  const angle = (id: MeasureId) => ([a, v, b]: Vec3[]) => ({ paths: [[a, v, b]], label: { at: v, text: value(id) } });
+  const angle = (id: MeasureId, open?: number) => ([a, v, b]: Vec3[]) => ({ paths: [[a, v, b]], label: { at: v, text: value(id), open } });
   const width = ([a, b]: Vec3[]) => ({ paths: [[a, b]], label: { at: mid(a, b), text: formatMeasure(dist(a, b), "mm") } });
   const extra = (id: MeasureId) => focus === id || (balance && (id === "eline" || id === "chin"));
   if (f === "profile") {
-    add("nasofrontal", ["glabella", "nasion", "pronasale"], angle("nasofrontal"));
-    add("nasolabial", ["columella", "subnasale", "labrale_superius"], angle("nasolabial"));
+    add("nasofrontal", ["glabella", "nasion", "pronasale"], angle("nasofrontal", -8));
+    add("nasolabial", ["columella", "subnasale", "labrale_superius"], angle("nasolabial", 16));
     if (extra("nasofacial")) add("nasofacial", ["glabella", "pogonion", "nasion", "pronasale"], ([g, pg, n, t]) =>
       ({ paths: [[g, pg], [n, t]], label: { at: t, text: value("nasofacial") } }));
     if (extra("nasomental")) add("nasomental", ["nasion", "pronasale", "pogonion"], angle("nasomental"));
@@ -65,6 +66,15 @@ export function marks(p: Points, f: Facing, focus: MeasureId | null = null, bala
     add("intercanthal", ["endocanthion_left", "endocanthion_right"], width);
   }
   return focus ? out.filter((m) => FOCUS[focus].includes(m.id)) : out;
+}
+
+/**
+ * Where a label goes from its point on screen: up and right as before, or for a profile angle in the angle's opening,
+ * in front of the face (12 px toward it, anchored at its end on the mirrored side), as in the #230 draft.
+ */
+export function labelAt(x: number, y: number, open: number | undefined, flip: number): Record<string, string | number> {
+  if (open === undefined) return { x: x + 6, y: y - 6 };
+  return flip < 0 ? { x: x - 12, y: y + open, "text-anchor": "end" } : { x: x + 12, y: y + open };
 }
 
 const NS = "http://www.w3.org/2000/svg";
@@ -97,6 +107,7 @@ export function measureLines(viewer: Viewer, mesh: THREE.Object3D, landmarks: La
     if ((!on && !focus && !balance) || mode === "single" || !w || !h) return;
     el.setAttribute("viewBox", `0 0 ${w} ${h}`);
     const f = facing(camera.getWorldDirection(v));
+    const flip = camera.position.x > viewer.controls.target.x ? -1 : 1; // which way the face looks on screen
     const mm = heads();
     for (const pass of layout(mode, w, h, split)) {
       cam.copy(camera);
@@ -116,7 +127,7 @@ export function measureLines(viewer: Viewer, mesh: THREE.Object3D, landmarks: La
         const [lx, ly] = xy(m.label.at);
         const g = svg("g", { class: `${m.kind}${focus ? " focus" : ""}` },
           ...m.paths.map((path) => svg("polyline", { points: path.map((p) => xy(p).join(",")).join(" ") })),
-          svg("text", { x: lx + 6, y: ly - 6 }));
+          svg("text", labelAt(lx, ly, m.label.open, flip)));
         g.lastChild!.textContent = m.label.text;
         pane.append(g);
       }
