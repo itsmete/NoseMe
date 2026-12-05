@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Capture, Limits, QcWarning, Slot } from "./types";
-import { barText, busyIcon, fileMeta, fileSize, finalPlacement, limitChips, menuStep, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, stripText, tooBigView, TURN, turnNext, workView } from "./upload-view";
+import { barText, busyIcon, fileMeta, fileSize, finalPlacement, limitChips, menuStep, removeKind, searchSpent, silhouetteMarkup, slotActionKinds, slotLook, slotStatus, stripText, tooBigView, TURN, turnNext, workView } from "./upload-view";
 
 const input = { type: "image/jpeg", bytes: 2_483_021, uploaded_at: "" };
 function capture(filled: Slot[], warnings: QcWarning[] = [], ready = true): Capture {
@@ -144,4 +144,25 @@ describe("turnNext", () => {
   it("steps on in its direction", () => expect(turnNext(4, 1)).toEqual([5, 1]));
   it("turns at the last frame and runs back", () => expect(turnNext(TURN.length - 1, 1)).toEqual([TURN.length - 2, -1]));
   it("turns at the first frame too", () => expect(turnNext(0, -1)).toEqual([1, 1]));
+});
+
+describe("silhouetteMarkup", () => {
+  const count = (m: string, tag: string) => m.split(`<${tag}`).length - 1;
+  it("shows the front with both ears and no nose", () => {
+    const m = silhouetteMarkup(0);
+    expect(count(m, "ellipse")).toBe(3);
+    expect(count(m, "path")).toBe(1);
+  });
+  it("draws the video tile as the front", () => expect(silhouetteMarkup(null)).toBe(silhouetteMarkup(0)));
+  it("shows one ear, a nose and a chin on a half-turned head", () => {
+    const m = silhouetteMarkup(45);
+    expect(count(m, "path")).toBe(2);
+    expect(count(m, "ellipse")).toBe(3);
+  });
+  it("hides the ear on a profile", () => expect(count(silhouetteMarkup(90), "ellipse")).toBe(2));
+  it("points the nose to +x for a positive yaw and mirrors it for a negative one", () => {
+    const tip = (m: string) => Number(/L(-?[\d.]+) 12/.exec(m)![1]);
+    expect(tip(silhouetteMarkup(45))).toBeGreaterThan(0);
+    expect(tip(silhouetteMarkup(-45))).toBe(-tip(silhouetteMarkup(45)));
+  });
 });

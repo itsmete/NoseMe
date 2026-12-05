@@ -12,7 +12,7 @@ import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, video
 import { hasError, warningsFor } from "./qc";
 import { startOutcome } from "./start";
 import { topbar } from "./topbar";
-import { barText, busyIcon, EXAMPLE, fileMeta, finalPlacement, limitChips, menuStep, poseGlyph, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon, stripText, tipIcon, tooBigView, TURN, turnNext, type Work, workView } from "./upload-view";
+import { barText, busyIcon, EXAMPLE, fileMeta, finalPlacement, limitChips, menuStep, poseGlyph, poseSilhouette, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon, stripText, tipIcon, tooBigView, TURN, turnNext, type Work, workView } from "./upload-view";
 import { slotText, t } from "./strings";
 import type { Capture, Job, Limits, QcWarning, Slot } from "./types";
 import { REQUIRED_SLOTS, SLOTS } from "./types";
@@ -102,7 +102,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   let starting = false;
   let closed = false; // set by the cleanup: since the screen uploads shots by itself, nothing may land after it
   let menuOpen: Slot | null = null; // the slot whose "Yönet" menu is open
-  // Stills of the demo head (#183), made once after the first render; null keeps the glyphs.
+  // Stills of the demo head (#183), made once after the first render; null keeps the silhouettes (#242).
   let stills: Record<number, string> | null = null;
   let turn: [number, 1 | -1] = [4, 1], shot = 0;
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -390,7 +390,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     const file = h("input", { type: "file", accept: [...types, ...(isVideo ? [] : [".heic", ".heif"])].join(","), hidden: true,
       onchange: (e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) picked(slot, f); } }) as HTMLInputElement;
     const preview = previews.get(slot);
-    const glyph = () => poseGlyph(YAW[slot]);
+    const glyph = () => poseSilhouette(YAW[slot]); // breathes until the still replaces it (#242)
     const chip = slotStatus(st, look);
     const status = chip === "lost" ? h("span", { class: "status failed" }, statusIcon("warning"), t.netLost)
       : chip === "search" ? h("span", { class: "status" }, statusIcon("running"), t.searching)
