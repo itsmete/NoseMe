@@ -6,7 +6,7 @@ import { deletedScreen } from "./deleted";
 import { h } from "./dom";
 import { homeScreen } from "./home";
 import { loadEditorModule } from "./prefetch";
-import { progressScreen } from "./progress";
+import { openEditor, progressScreen } from "./progress";
 import { landing, resumeTarget, startScreen } from "./resume";
 import { retryQuietly, stateScreen } from "./state-screen";
 import { t } from "./strings";
@@ -97,20 +97,15 @@ function showProgress(job: Job) {
   stop = progressScreen(root, { pollMs: limits.poll_ms, job, done: showEditor, back: (m) => showUpload(m || undefined), restart: showProgress, wipe });
 }
 
-// The model is ready: the editor opens by itself (#115). three.js comes with the editor module.
-async function showEditor(job: Job) {
-  stop();
-  let cancelled = false;
-  stop = () => { cancelled = true; };
-  root.replaceChildren(h("p", { class: "notice", role: "status" }, t.loadingModel));
-  let mod: typeof import("./editor-screen");
-  try {
-    mod = await loadEditorModule();
-  } catch {
-    if (cancelled) return;
-    return showOffline(() => showEditor(job));
-  }
-  if (!cancelled) stop = mod.editorScreen(root, { job, wipe });
+// The model is ready: the editor opens by itself (#115). three.js comes with the editor module. Until it can draw,
+// the processing screen stays as it is (title, "Model açılıyor", the head); with no such screen, "Model açılıyor".
+function showEditor(job: Job) {
+  stop = openEditor({
+    prev: stop, keep: !!root.querySelector(".processing"), load: loadEditorModule,
+    notice: () => root.replaceChildren(h("p", { class: "notice", role: "status" }, t.opening)),
+    open: (mod, release) => mod.editorScreen(root, { job, wipe, keep: !!root.querySelector(".processing"), release }), // no blink after the hand-off
+    failed: () => showOffline(() => showEditor(job)),
+  });
 }
 
 async function boot() {

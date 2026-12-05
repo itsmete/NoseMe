@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Model hazırlanıyor taslağı</title>
+<script src="theme.js"></script>
 <!-- Our own copies (web/package-lock.json, pinned and hash-checked): no third-party request on a page that can hold a face. -->
 <link rel="stylesheet" href="../../node_modules/@fontsource/schibsted-grotesk/400.css">
 <link rel="stylesheet" href="../../node_modules/@fontsource/schibsted-grotesk/500.css">
@@ -20,7 +21,7 @@
 /* MC, 5 Dec: the forming head is the screen. No clock, no step list; one line of state and a thin bar. */
 .page { max-width: 880px; margin: 0 auto; padding: 0 var(--s-24) var(--s-56); display: grid; justify-items: center; gap: var(--s-16); text-align: center; }
 .stage { position: relative; width: 100%; height: min(66vh, 640px); }
-.stage::before { content: ""; position: absolute; inset: 6% 14% 4%; border-radius: 50%; background: radial-gradient(closest-side, #FAFAF8 0%, #F2F2F0 50%, transparent 100%); }
+.stage::before { content: ""; position: absolute; inset: 6% 14% 4%; border-radius: 50%; background: radial-gradient(closest-side, var(--stage-1) 0%, var(--stage-2) 50%, transparent 100%); }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 1.2s var(--ease); }
 .stage.ready canvas { opacity: 1; }
 .info { display: grid; justify-items: center; gap: var(--s-12); width: min(420px, 100%); }

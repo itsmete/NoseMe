@@ -161,6 +161,10 @@ button:disabled { opacity: .4; cursor: default; }
 .viewer .lines, .viewer .region { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 /* The shown tool's region outline at weight 0.2 (#186: 1.1 times the old 2 px). */
 .region path { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+/* The tool's two direction arrows (#367, the draft's .arrow): ink; the one against the value's sign is faint. */
+.region path.arrow { stroke: var(--ink); stroke-width: 2.64; transition: opacity .18s; }
+.region path.arrow.dim { opacity: .22; }
+@media (prefers-reduced-motion: reduce) { .region path.arrow { transition: none; } }
 .lines polyline { fill: none; stroke-linejoin: round; stroke-linecap: round; }
 .lines .before polyline { stroke: var(--muted); stroke-width: 1.4; stroke-dasharray: 5 4; }
 .lines .after polyline { stroke: var(--text); stroke-width: 1.6; }
@@ -297,7 +301,7 @@ span.status.mid { color: var(--mid); }
 /* Processing screen: MC's forming-head draft (#184). The head is the screen; title, one line and a thin bar below. */
 .processing { max-width: 880px; margin: 0 auto; padding: 0 var(--s-24) var(--s-56); display: grid; justify-items: center; gap: var(--s-16); text-align: center; }
 .processing .stage { position: relative; width: 100%; height: min(66vh, 640px); margin: 0; }
-.processing .stage::before { content: ""; position: absolute; inset: 6% 14% 4%; border-radius: 50%; background: radial-gradient(closest-side, var(--panel) 0%, var(--bg) 100%); }
+.processing .stage::before { content: ""; position: absolute; inset: 6% 14% 4%; border-radius: 50%; background: radial-gradient(closest-side, #FAFAF8 0%, #F2F2F0 50%, transparent 100%); } /* the draft's halo, brighter than --panel */
 .processing .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 1.2s var(--ease); }
 .processing .stage.ready canvas { opacity: 1; }
 .processing.failed .stage { height: min(40vh, 360px); } /* failed: the error and both actions stay in view */
@@ -432,13 +436,6 @@ main:has(.upload) > :not(.topbar) { max-width: 1320px; } /* three 300 px tiles b
 .frames .preview { position: relative; aspect-ratio: 4 / 3; max-height: 300px; border-radius: var(--r-row); background: var(--sage); display: grid; place-items: center; overflow: hidden; }
 .frames .preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .frames .preview .read { position: absolute; left: var(--s-12); bottom: var(--s-12); background: color-mix(in srgb, var(--panel) 80%, transparent); backdrop-filter: blur(8px); font-variant-numeric: tabular-nums; }
-.frames .strip { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; }
-.frames .strip button { position: relative; aspect-ratio: 3 / 4; min-height: 0; padding: 0; border-radius: 10px; background: var(--sage); overflow: visible; }
-.frames .strip button img { border-radius: 10px; }
-.frames .strip button img { width: 100%; height: 100%; object-fit: cover; }
-.frames .strip button[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
-.frames .strip button:focus-visible { outline: 3px solid var(--accent); } /* the focus ring wins over the selection */
-.frames .strip button.best::after { content: ""; position: absolute; left: 50%; bottom: -8px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--ink); } /* the nearest frame */
 /* Several photos at once (#196): a quiet strip above the tiles, dark while files are dragged over the page. */
 .many { display: flex; align-items: center; gap: var(--s-16); padding: var(--s-12) var(--s-12) var(--s-12) var(--s-16); border-radius: var(--r-row); background: var(--sage); transition: background var(--t-fast), color var(--t-fast); }
 .many .ic { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--panel); display: grid; place-items: center; color: var(--ink); }
@@ -506,7 +503,6 @@ main:has(.upload) > :not(.topbar) { max-width: 1320px; } /* three 300 px tiles b
   .slot .pose svg, .slot.compact .pose svg { width: 56px; }
   .slot .pose .turn { width: 72px; height: 24px; }
   .slots > .slot, .slots > .frames { order: var(--o); } /* the picker right after its tile */
-  .frames .strip { grid-template-columns: repeat(6, 1fr); }
   .many { flex-wrap: wrap; row-gap: var(--s-8); }
   .many p { flex: 1 1 calc(100% - 56px); }
   .many .btn { margin-left: 56px; }
@@ -667,6 +663,13 @@ a.link:hover { color: var(--ink); text-decoration-color: currentColor; }
 }
 
 /* Capture guide (web/design/drafts/capture.html): the one dark screen, a camera wants the light on the face. */
+/* Over upload the guide fades in and out (#355); the page behind does not scroll. */
+.guide-over > .capture { animation: cap-in .22s var(--ease) both; }
+.guide-over.out > .capture { animation: cap-out .24s var(--ease) forwards; pointer-events: none; }
+@keyframes cap-in { from { opacity: 0; transform: scale(.985); } }
+@keyframes cap-out { to { opacity: 0; transform: scale(.985); } }
+@media (prefers-reduced-motion: reduce) { .guide-over > .capture, .guide-over.out > .capture { animation: none; } }
+body.cap-open { overflow: hidden; }
 main > .capture, .guide-over > .capture { position: fixed; inset: 0; z-index: 10; max-width: none; overflow: auto; background: var(--ink); color: var(--panel);
   --dim: color-mix(in srgb, var(--panel) 60%, var(--ink)); }
 .capture .cam { width: min(440px, 100%); height: 100dvh; margin: 0 auto; display: grid; grid-template-rows: auto 1fr auto auto auto; gap: var(--s-12);
@@ -732,7 +735,7 @@ main > .capture, .guide-over > .capture { position: fixed; inset: 0; z-index: 10
 .processing .result .msg { display: flex; gap: var(--s-8); align-items: flex-start; font: var(--t-body); color: var(--accent-dark); margin: 0; text-align: left; }
 .processing .result .msg svg { flex: none; width: 16px; height: 16px; margin-top: 4px; }
 .processing .result .acts { display: flex; gap: var(--s-8); flex-wrap: wrap; justify-content: center; }
-@media (max-width: 760px) { .processing .result .acts { width: 100%; } .processing .result .acts button { flex: 1; } }
+@media (max-width: 760px) { .processing .result .acts { width: 100%; } .processing .result .acts .btn { flex: 1; } }
 
 .capture .shutter { position: relative; }
 
@@ -847,6 +850,28 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
   .controls .tabs { max-width: 100%; }
   .stage > .controls { min-width: 0; max-width: 100%; }
 }
+
+/* Editor and compare on a desktop (#367, drafts/tool-panel.html and compare.html): one screen high, 24 px gutters; the
+   head sits on the page with no card; the panel is one --panel card whose head is pinned and whose list scrolls. */
+@media (min-width: 900px) {
+  main:has(.editor) { height: 100vh; padding: 16px 24px 24px; display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
+  main:has(.editor) > .editor-wrap { width: 100%; max-width: none; min-height: 0; height: 100%; } /* full width, as both drafts: no 1248 px cap (#397 review) */
+  main:has(.editor) .editor { height: 100%; min-height: 0; align-items: stretch; gap: 24px; }
+  .editor .stage { position: relative; top: auto; align-self: stretch; display: flex; flex-direction: column; min-height: 0; }
+  .editor .viewer { flex: 1; height: auto; min-height: 0; background: none; border-radius: 0; }
+  .editor .stage > .views { bottom: 0; } /* level with the panel's foot, as the draft */
+  .editor .panel { display: flex; flex-direction: column; gap: 0; min-height: 0; background: var(--panel); border-radius: var(--r-panel); overflow: hidden; }
+  .editor .panel-head { padding: 28px 28px 12px; }
+  .editor .tool-list { flex: 1; min-height: 0; overflow-y: auto; background: none; border-radius: 0; scrollbar-width: thin; scrollbar-color: var(--row-hover) transparent; }
+  .editor .panel-foot { padding: 16px 20px 20px; }
+  .editor .analysis:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 24px 0 0; border-radius: 0; }
+  .editor .analysis > h2 { margin: 0 24px; }
+  .editor .analysis-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .editor .analysis-body > .summary, .editor .analysis-body > .tabs { margin-inline: 24px; }
+  .editor .analysis .list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 12px; scrollbar-width: thin; scrollbar-color: var(--row-hover) transparent; }
+}
+/* On a phone the viewer keeps the old stage tone behind the transparent scene (#389 review). */
+@media (max-width: 899px) { .editor .viewer { background: #eef0f3; } }
 /* The export sheet (#367, drafts/compare.html, components.css .choice): format choice, contents, then Pafta. */
 .export-sheet .part + .part { margin-top: var(--s-24); padding-top: var(--s-24); border-top: 1px solid var(--line); }
 .export-sheet .part > p { margin: var(--s-4) 0 0; }
@@ -873,3 +898,8 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
 
 /* Side by side stacked on a tall stage (#367): the after label sits at the top left of the lower pane. */
 .viewer[data-compare="side"][data-stacked="true"] .tag.after { left: var(--s-16); right: auto; top: calc(50% + var(--s-16)); }
+/* Frame from video: a slider through the frames in place of the strip (MC via TM, 6 Dec). The dot marks the frame
+   nearest the target angle. */
+.frames .scrub { position: relative; padding-bottom: var(--s-12); }
+.frames .scrub input[type=range] { width: 100%; accent-color: var(--ink); margin: 0; min-height: var(--hit, 44px); cursor: pointer; }
+.frames .scrub .near { position: absolute; bottom: 0; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--ink); pointer-events: none; }

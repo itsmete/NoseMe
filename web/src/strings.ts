@@ -139,7 +139,6 @@ export const t = {
   queuedLine: (n: number) => `Sırada bekliyor. Sıranız: ${n}.`,
   tryAgain: "Tekrar dene",
   editorTitle: "Burnunuzu düzenleyin",
-  loadingModel: "Model yükleniyor",
   modelLoadFailed: "Model açılamadı. Lütfen tekrar deneyin.",
   undo: "Geri al",
   // Tool panel (#139, web/design/drafts/tool-panel.html), from strings.tr.json "editor" and "tools".
@@ -242,8 +241,8 @@ export const t = {
   fromVideo: "Videodan kare seç", // strings.tr.json assist.*
   fromVideoTitle: (slot: string) => `Videodan kare seç: ${slot}`,
   fromVideoLead: (slot: string) => `Videoda ${midSentence(slot)} açısına en yakın kare seçildi. Başka bir kareye dokunarak değiştirebilirsiniz.`,
-  nearest: "En yakın kare",
   frameAngle: (deg: number, target: number) => `Baş açısı ${deg}°, hedef ${target}°`,
+  frameScrub: "Videodaki kare", // the frame slider's name for screen readers (#388)
   videoStays: "Video olduğu gibi yüklenir, bu kare ayrıca eklenir.",
   netLost: "Bağlantı koptu",
   netLostText: "Fotoğraf yüklenemedi. Dosya sizde duruyor, tekrar deneyebilirsiniz.",
