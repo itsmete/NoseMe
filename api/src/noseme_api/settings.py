@@ -29,8 +29,7 @@ class Settings(BaseModel):
     queue_max: int = Field(4, ge=0)
     captures_max: int = Field(50, ge=1)
     retention_h: int = Field(12, ge=1)
-    # DECISION: `exclude` keeps it out of model_dump, so the exact dumps in test_settings.py stay as they are
-    demo_dir: Path = Field(Path("data/demo"), exclude=True)  # filled from data_dir below when not set
+    demo_dir: Path = Path("data/demo")  # filled from data_dir below when not set
     web_dist: Path = Path("web/dist")
     cors_origins: tuple[str, ...] = ()
 

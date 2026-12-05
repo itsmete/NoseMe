@@ -49,7 +49,10 @@ class RealPipeline:
         # DECISION: a temp folder inside the demo folder, so os.replace is atomic: no half file is served
         with tempfile.TemporaryDirectory(dir=demo_dir, prefix=".tmp-") as tmp:  # gone on a raise too
             write(Path(tmp))
-            for name in DEMO_FILES:  # only these two names: the route serves no other
-                if (Path(tmp) / name).is_file():
-                    os.replace(Path(tmp) / name, demo_dir / name)
-        LOG.info("demo head written")
+            moved = [name for name in DEMO_FILES if (Path(tmp) / name).is_file()]  # only these two names
+            for name in moved:
+                os.replace(Path(tmp) / name, demo_dir / name)
+        if moved:
+            LOG.info("demo head written: %s", ", ".join(moved))
+        else:  # CASE: the writer returned but wrote neither file
+            LOG.warning("write_demo_head wrote no file")

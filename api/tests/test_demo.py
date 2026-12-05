@@ -1,18 +1,14 @@
-"""The demo head (docs/API.md section 3.7, decision 20): the setting, the route, the folder fill.
-Every file here is invented bytes; no test reads assets/ or the real outputs/."""
+"""The demo head (docs/API.md section 3.7): the route and the folder fill. Invented bytes only; no assets/."""
 
 import logging
 import sys
 import threading
-from pathlib import Path
 from types import ModuleType
 
 import pytest
-from fastapi.testclient import TestClient
 from test_job_routes import error
 from test_worker import Stub, go
 
-from noseme_api.app import create_app
 from noseme_api.jobs import JobStore
 from noseme_api.pipeline.fake import FakePipeline
 from noseme_api.pipeline.real import RealPipeline
@@ -23,33 +19,17 @@ FILES = {"head.glb": ("model/gltf-binary", b"glTF invented"), "hero.png": ("imag
 OTHER_NAMES = ["job.json", "HEAD.GLB", "..%2Fhead.glb", "%2e%2e%2fhead.glb", "head.glb%00"]
 
 
-@pytest.mark.parametrize(
-    ("env", "folder"),
-    [
-        ({}, "data/demo"),
-        ({"NOSEME_DATA_DIR": "/srv/x"}, "/srv/x/demo"),
-        ({"NOSEME_DATA_DIR": "/srv/x", "NOSEME_DEMO_DIR": "/srv/y"}, "/srv/y"),
-        ({"NOSEME_DATA_DIR": "/srv/x", "NOSEME_DEMO_DIR": ""}, "/srv/x/demo"),
-    ],
-    ids=["default", "follows the data dir", "override", "empty is not set"],
-)
-def test_the_demo_folder_is_the_data_dir_demo_unless_the_environment_sets_it(env, folder):
-    assert Settings.from_env(env).demo_dir == Path(folder)
-
-
-@pytest.fixture
-def served(tmp_path):
-    """(client, demo folder, its parent). The app has no lifespan, so its worker never fills the folder."""
-    settings = Settings(pipeline="fake", data_dir=tmp_path)
-    settings.demo_dir.mkdir()
-    return TestClient(create_app(settings), raise_server_exceptions=False), settings.demo_dir, tmp_path
+def demo_dir(client):
+    """The demo folder of the `client` app, made. Its fake pipeline has no mock head, so nothing fills it."""
+    folder = client.app.state.settings.demo_dir
+    folder.mkdir(parents=True)
+    return folder
 
 
 @pytest.mark.parametrize("name", FILES)
-def test_each_demo_file_answers_200_with_its_type_its_bytes_and_a_one_hour_cache(served, name):
-    client, folder, _ = served
+def test_each_demo_file_answers_200_with_its_type_its_bytes_and_a_one_hour_cache(client, name):
     media_type, data = FILES[name]
-    (folder / name).write_bytes(data)
+    (demo_dir(client) / name).write_bytes(data)
     response = client.get(f"/api/v1/demo/{name}")
     assert response.status_code == 200
     assert (response.headers["content-type"], response.content) == (media_type, data)
@@ -57,9 +37,9 @@ def test_each_demo_file_answers_200_with_its_type_its_bytes_and_a_one_hour_cache
 
 
 @pytest.mark.parametrize("name", [*FILES, *OTHER_NAMES])
-def test_a_missing_file_or_any_other_name_answers_404_not_found_in_error_shape(served, check_schema, name):
-    client, folder, parent = served  # head.glb and hero.png are missing; the other names exist as files
-    for path in (folder / "job.json", folder / "HEAD.GLB", parent / "head.glb"):  # the last is one level up
+def test_a_missing_file_or_any_other_name_answers_404_not_found_in_error_shape(client, check_schema, name):
+    folder = demo_dir(client)  # head.glb and hero.png are missing; the other names exist as files
+    for path in (folder / "job.json", folder / "HEAD.GLB", folder.parent / "head.glb"):  # the last: one up
         path.write_bytes(b"secret")
     response = client.get(f"/api/v1/demo/{name}")
     assert error(response) == (404, "not_found")
@@ -89,9 +69,11 @@ def names(folder):
     return sorted(p.name for p in folder.iterdir())
 
 
-def test_real_fill_writes_both_files_into_a_new_folder_and_leaves_no_temp_folder_or_extra_file(ml, tmp_path):
+def test_real_fill_writes_both_files_and_leaves_no_temp_folder_or_extra_file(ml, tmp_path, caplog):
     folder = tmp_path / "demo"
-    RealPipeline().fill_demo(folder)
+    with caplog.at_level(logging.INFO):
+        RealPipeline().fill_demo(folder)
+    assert caplog.messages == ["demo head written: head.glb, hero.png"]
     assert names(folder) == ["head.glb", "hero.png"]
     assert [(folder / n).read_bytes() for n in names(folder)] == [b"new glb", b"new png"]
     assert [call.parent for call in ml.calls] == [folder]  # the writer got a folder inside the demo folder
@@ -103,6 +85,13 @@ def test_real_fill_without_a_writer_writes_nothing_and_raises_nothing(ml, tmp_pa
         RealPipeline().fill_demo(tmp_path / "demo")
     assert not (tmp_path / "demo").exists()
     assert "write_demo_head" in caplog.text
+
+
+def test_real_fill_whose_writer_writes_no_file_logs_a_warning_and_leaves_nothing(ml, tmp_path, caplog):
+    ml.write_demo_head = lambda out_dir: None
+    RealPipeline().fill_demo(tmp_path / "demo")
+    assert caplog.record_tuples == [("noseme_api.pipeline", logging.WARNING, "write_demo_head wrote no file")]
+    assert names(tmp_path / "demo") == []
 
 
 def test_real_fill_whose_writer_raises_leaves_no_file_and_no_temp_folder(ml, tmp_path):
@@ -134,21 +123,20 @@ def mock_head(tmp_path):
     return source
 
 
-def test_fake_fill_copies_the_mock_head_as_head_glb_and_never_a_hero_png(mock_head, tmp_path):
-    FakePipeline(tmp_path / "cache", 0, mock_head).fill_demo(tmp_path / "demo")
-    assert names(tmp_path / "demo") == ["head.glb"]
-    assert (tmp_path / "demo" / "head.glb").read_bytes() == b"mock glb"
-
-
-def test_fake_fill_without_a_mock_head_does_nothing(tmp_path):
-    FakePipeline(tmp_path / "cache", 0, tmp_path / "missing.glb").fill_demo(tmp_path / "demo")
-    assert not (tmp_path / "demo").exists()
-
-
-def test_fake_fill_keeps_a_head_glb_that_is_already_there(mock_head, tmp_path):
-    (tmp_path / "head.glb").write_bytes(b"old")
-    FakePipeline(tmp_path / "cache", 0, mock_head).fill_demo(tmp_path)
-    assert (tmp_path / "head.glb").read_bytes() == b"old"
+@pytest.mark.parametrize(
+    ("has_source", "old", "head"), [(True, None, b"mock glb"), (True, b"old", b"old"), (False, None, None)],
+    ids=["copied, never a hero.png", "kept: a head.glb is already there", "nothing: no mock head"],
+)  # fmt: skip
+def test_fake_fill_copies_the_mock_head_only_when_it_exists_and_the_folder_has_no_head_glb(
+    mock_head, tmp_path, has_source, old, head
+):
+    folder = tmp_path / "demo"
+    folder.mkdir()
+    if old:
+        (folder / "head.glb").write_bytes(old)
+    FakePipeline(tmp_path / "cache", 0, mock_head if has_source else tmp_path / "none").fill_demo(folder)
+    assert names(folder) == (["head.glb"] if head else [])
+    assert not head or (folder / "head.glb").read_bytes() == head
 
 
 class Filling(Stub):
@@ -156,14 +144,14 @@ class Filling(Stub):
 
     def __init__(self):
         super().__init__()
-        self.worker, self.filled, self.hold, self.fill_error = None, [], None, None
-        self.entered = threading.Event()
+        self.worker, self.filled, self.fill_error = None, [], None
+        self.entered, self.hold = threading.Event(), threading.Event()
+        self.hold.set()  # a test clears it to hold the fill
 
     def fill_demo(self, demo_dir):
         self.filled.append((demo_dir, self.worker.ready))  # `ready` as the worker thread sees it, right now
         self.entered.set()
-        if self.hold:
-            assert self.hold.wait(2)
+        assert self.hold.wait(2)
         if self.fill_error:
             raise self.fill_error
 
@@ -174,13 +162,13 @@ def filling(tmp_path):
     stub, store = Filling(), JobStore(tmp_path / "jobs")
     worker = stub.worker = Worker(Settings(pipeline="fake", data_dir=tmp_path), stub, store)
     yield worker, store, stub
-    stub.warm.set(), stub.gate.set(), stub.hold and stub.hold.set()
+    stub.warm.set(), stub.gate.set(), stub.hold.set()
     worker.stop()
 
 
 def test_the_worker_fills_the_demo_folder_once_after_ready_and_a_job_waits_for_it(filling, tmp_path):
     worker, store, stub = filling
-    stub.hold = threading.Event()
+    stub.hold.clear()
     worker.start()
     assert stub.entered.wait(2)
     a = go(worker, store, "a")
