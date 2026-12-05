@@ -24,8 +24,8 @@ from noseme_ml.pipeline.models import Models, get_models
 from noseme_ml.pipeline.report import write_report
 from noseme_ml.types import CaptureSet, PhotoRejected, ReconstructionError, ReconstructionResult
 
-SKIN_GREY = (190, 172, 163)  # the flat texture until #9 bakes the real one
-TEXTURE_SIZE = 256
+SKIN_GREY = (190, 172, 163)  # the flat texture when there is nothing to bake from (a stand-in fit)
+FLAT_SIZE = 256
 
 
 @dataclass
@@ -36,6 +36,7 @@ class Job:
     analysis: Any = None  # qc.CaptureAnalysis
     observations: list = field(default_factory=list)  # fit.ViewObservation of each photo with a face
     views: list = field(default_factory=list)  # the view of each observation
+    images: dict = field(default_factory=dict)  # view -> the decoded photo (H, W, 3), for the texture
     fit: Any = None  # pipeline.fit.HeadFit, or #7's FitResult
     texture: np.ndarray | None = None
     ms: dict = field(default_factory=dict)  # milliseconds per stage
@@ -63,6 +64,7 @@ def _landmarks(job: Job):
         if i:  # the runner has reported 0 already
             yield i / len(photos)
         image = load_image(path)
+        job.images[view] = image.rgb
         found = job.models.detector.detect(image.rgb, max_side=SETTINGS.max_side)
         if found.found:  # an optional photo without a face was already a QC warning
             size = (image.width, image.height)
@@ -84,8 +86,24 @@ def _fit(job: Job) -> None:
         ) from error
 
 
-def _texture(job: Job) -> None:
-    job.texture = np.full((TEXTURE_SIZE, TEXTURE_SIZE, 3), SKIN_GREY, dtype=np.uint8)
+def _texture(job: Job):
+    cameras = getattr(job.fit, "cameras", ())
+    if job.models.texels is None or not cameras:  # nothing to project with: flat skin
+        job.texture = np.full((FLAT_SIZE, FLAT_SIZE, 3), SKIN_GREY, dtype=np.uint8)
+        return
+    import torch
+
+    from noseme_ml.export.mesh import vertex_normals
+    from noseme_ml.texture.bake import TextureBaker
+
+    mesh, vertices = job.models.mesh, job.fit.vertices_mm
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    baker = TextureBaker(job.models.texels, mesh.split(vertices), vertex_normals(vertices, mesh), device)
+    for i, (view, camera) in enumerate(zip(job.views, cameras, strict=True)):  # the front photo comes first
+        yield i / (len(cameras) + 1)
+        baker.add(job.images[view], camera.rotation, camera.translation, camera.focal_px, camera.center_px)
+    yield len(cameras) / (len(cameras) + 1)
+    job.texture = baker.finish()
 
 
 def _export(job: Job):

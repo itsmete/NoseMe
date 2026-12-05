@@ -19,6 +19,7 @@ class Models:
     detector: Any  # landmarks.LandmarkDetector
     flame: Any = None  # flame.Flame
     masks: dict = field(default_factory=dict)  # FLAME vertex masks by region name
+    texels: Any = None  # texture.TexelMap of the UV layout; None gives the flat texture
 
 
 _MODELS: Models | None = None
@@ -32,11 +33,13 @@ def load_models() -> Models:
     from noseme_ml.fit import Fitter
     from noseme_ml.flame import load_default
     from noseme_ml.landmarks import get_detector
+    from noseme_ml.texture import build_texel_map
 
     flame, masks = load_default("cuda" if torch.cuda.is_available() else "cpu")
     fitter = Fitter.load()
     fitter.warmup()  # the first fit pays for CUDA start-up (about 2 s): let it be this one
-    return Models(load_uv_mesh(), fitter.mean_head(), get_detector(), flame, masks)
+    mesh = load_uv_mesh()
+    return Models(mesh, fitter.mean_head(), get_detector(), flame, masks, build_texel_map(mesh))
 
 
 def get_models() -> Models:
