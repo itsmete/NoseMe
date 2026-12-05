@@ -97,7 +97,7 @@ def test_a_wrong_type_is_415_with_the_photo_or_video_text(client, capture_id, ch
         ("front", JPEG, MB + 1, 413),
         ("video", MP4, MB + 1, 200),
         ("video", MP4, 2 * MB + 1, 413),
-    ],  # fmt: skip
+    ],
     ids=["photo at limit", "photo one byte over", "video over photo limit", "video over its limit"],
 )
 def test_the_limit_is_per_kind_and_a_file_over_it_is_413_and_not_kept(
