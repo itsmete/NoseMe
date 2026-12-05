@@ -29,9 +29,22 @@ export function grab(video: HTMLVideoElement): Promise<Blob | null> {
   return new Promise((ok) => canvas.toBlob(ok, "image/jpeg", 0.92));
 }
 
-/** Off where the browser gives no camera (no API, or a page without https other than localhost). */
-export function cameraAvailable(nav: Partial<Navigator> = navigator, secure = window.isSecureContext): boolean {
-  return secure && typeof nav.mediaDevices?.getUserMedia === "function";
+/** Set once the browser refused the camera in this tab; the take buttons stay hidden from then on. */
+export const cameraState = { refused: false };
+
+/** Off where the browser gives no camera (no API, or a page without https other than localhost), or it was refused. */
+export function cameraAvailable(nav: Partial<Navigator> = navigator, secure = window.isSecureContext, state = cameraState): boolean {
+  return secure && !state.refused && typeof nav.mediaDevices?.getUserMedia === "function";
+}
+
+// Errors that will not go away in this tab: refused or blocked, no camera, or none that meets CAMERA. Others (another
+// app holds the camera, an abort) are temporary, so the take buttons stay and the person can try again.
+const LASTING = new Set(["NotAllowedError", "SecurityError", "NotFoundError", "OverconstrainedError"]);
+export const lastingRefusal = (e: unknown) => LASTING.has((e as { name?: string } | null)?.name ?? "");
+
+/** Asks for the camera; a lasting refusal is remembered for this tab. */
+export function requestCamera(constraints: MediaStreamConstraints, nav: Navigator = navigator, state = cameraState): Promise<MediaStream> {
+  return nav.mediaDevices.getUserMedia(constraints).catch((e: unknown) => { if (lastingRefusal(e)) state.refused = true; throw e; });
 }
 
 /** What to tell the person about one frame, and whether it is good enough to count. */
@@ -165,7 +178,7 @@ export function cameraBox(slot: PhotoSlot, label: string, analyze: (image: Blob)
   }
 
   live();
-  navigator.mediaDevices.getUserMedia(CAMERA)
+  requestCamera(CAMERA)
     .then((s) => {
       stream = s;
       if (stopped) return stop();
