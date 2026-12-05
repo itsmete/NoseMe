@@ -37,7 +37,7 @@ def test_get_models_loads_them_when_the_api_did_not_call_warmup(counted_loads):
 def test_every_stage_has_a_turkish_failure_message_in_contract_order():
     assert STAGES == ("qc", "landmarks", "fit", "nose", "texture", "tools", "export")
     assert all(message.endswith("deneyin.") for message in STAGE_FAILED.values())
-    assert FIT_PHOTO_UNUSABLE.format(view="Ön").startswith("Ön fotoğrafı")
+    assert FIT_PHOTO_UNUSABLE.format(view="Ön").startswith("Ön fotoğrafındaki")
 
 
 def test_the_stub_fit_is_the_mean_head_with_nothing_measured():
