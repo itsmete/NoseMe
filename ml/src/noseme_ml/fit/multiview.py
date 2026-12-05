@@ -128,6 +128,18 @@ def fit_views(
         [torch.full((n_shape,), cfg.shape_prior), torch.full((n_expr,), cfg.expression_prior)]
     )
     prior_w = prior_w.sqrt().to(dt).to(dev)
+    eye_v = torch.eye(n_view, dtype=dt, device=dev)
+    # On the GPU both halves of an LM try are CUDA graphs, captured on the first fit of a kind and replayed
+    # after: a try costs two launches instead of hundreds. A graph reads fixed addresses, so this fit's inputs
+    # go into buffers kept with the graphs. One fit at a time per model, as everywhere in the pipeline.
+    graphs = None
+    if dev.type == "cuda" and cfg.jacobian == "analytic":
+        graphs = model.fit_graphs.setdefault((n_view, focal_sigma, cfg), {})
+        fresh = (obs, centers, focal0, sigma, static_w, prior_w, eye_v)
+        held = graphs.setdefault("inputs", [a.clone() for a in fresh])
+        obs, centers, focal0, sigma, static_w, prior_w, eye_v = (
+            h.copy_(a) for h, a in zip(held, fresh, strict=True)
+        )
 
     def split(vec: torch.Tensor):
         return (
@@ -200,8 +212,6 @@ def fit_views(
             "index": torch.as_tensor(active, device=dev),
         }
 
-    eye_v = torch.eye(n_view, dtype=dt, device=dev)
-
     def jacobian(vec, rot_base, q, cam, w, plan: dict) -> torch.Tensor:
         """d residual / d vec[active], written out instead of traced by jacfwd.
 
@@ -240,6 +250,57 @@ def fit_views(
         data = torch.cat(cols, -1).reshape(n_view * n_lm * 2, -1)
         return torch.cat([data, plan["prior"]])
 
+    def stage_steps(active: np.ndarray, c: float):
+        """The two halves of an LM try on ``active``, and the buffers ``s`` they read and write."""
+        if graphs is not None and (len(active), c) in graphs:
+            return graphs[len(active), c]
+        plan = column_plan(active)
+        index = plan["index"]
+        # Everything a graph reads lives as long as the graph: the plan too, though no one else reads it here.
+        s = {"x": x.clone(), "rot": rot.clone(), "lam": torch.zeros((), dtype=dt, device=dev), "plan": plan}
+
+        def linearize():
+            q, cam, _, err = look(s["x"], s["rot"])
+            s["w"], _ = weights(s["x"], s["rot"], cam, err, c)
+            res = stacked(s["x"], err, s["w"])
+            if cfg.jacobian == "autodiff":
+                jac = torch.func.jacfwd(lambda vec: residual(vec, s["rot"], s["w"]))(s["x"])[:, index]
+            else:
+                jac = jacobian(s["x"], s["rot"], q, cam, s["w"], plan)
+            # J^T J in float32 runs at many times the float64 rate on a consumer GPU and gives the same heads
+            # (#156). The gradient J^T r and the costs stay float64, so LM converges to the same point.
+            single = jac.float()
+            s["jtj"], s["jtr"], s["cost"] = (single.T @ single).to(dt), jac.T @ res, 0.5 * (res @ res)
+
+        def propose():  # the damped step from s["x"] and its cost
+            damped = s["jtj"].clone()
+            damped.diagonal().add_(s["lam"] * s["jtj"].diagonal().clamp_min(1e-6))
+            # Cholesky in float32 of the matrix scaled to a unit diagonal, then one float64 refinement: the
+            # same heads as a float64 solve and several times faster on the GPU (#156).
+            d = damped.diagonal().rsqrt()
+            scaled = damped * d[:, None] * d[None]
+            low = torch.linalg.cholesky_ex(scaled.float())[0]
+            y = torch.cholesky_solve((s["jtr"] * d).float()[:, None], low)[:, 0].to(dt)
+            fix = s["jtr"] * d - scaled @ y
+            y = y + torch.cholesky_solve(fix.float()[:, None], low)[:, 0].to(dt)
+            x_new = s["x"].index_add(0, index, y * d, alpha=-1)
+            s["rot_new"] = so3_exp(x_new[ofs[3] : ofs[4]].reshape(-1, 3)) @ s["rot"]
+            x_new[ofs[3] : ofs[4]] = 0.0
+            new_res = stacked(x_new, look(x_new, s["rot_new"])[3], s["w"])
+            s["x_new"], s["costs"] = x_new, torch.stack([s["cost"], 0.5 * (new_res @ new_res)])
+
+        if graphs is None:
+            return linearize, propose, s
+        linearize()  # a first plain run sets up the libraries before capture
+        propose()
+        halves = torch.cuda.CUDAGraph(), torch.cuda.CUDAGraph()
+        for graph, half in zip(halves, (linearize, propose), strict=True):
+            with torch.cuda.graph(graph, pool=graphs.get("pool"), capture_error_mode="thread_local"):
+                half()
+            graphs["pool"] = graph.pool()  # the stages run one after another, so they share memory
+        graphs[len(active), c] = halves[0].replay, halves[1].replay, s
+        return graphs[len(active), c]
+
     def run_stage(active: np.ndarray, iters: int, c: float, rot_base: torch.Tensor) -> torch.Tensor:
         """LM on the ``active`` parameters; returns the updated base rotations (x is updated in place).
 
@@ -247,38 +308,27 @@ def fit_views(
         """
         nonlocal x
         lam = 1e-2
-        plan = column_plan(active)
-        index = plan["index"]
+        linearize, propose, s = stage_steps(active, c)
+        s["x"].copy_(x)
+        s["rot"].copy_(rot_base)
         for _ in range(iters):
-            q, cam, _, err = look(x, rot_base)
-            w, _ = weights(x, rot_base, cam, err, c)
-            res = stacked(x, err, w)
-            if cfg.jacobian == "autodiff":
-                jac = torch.func.jacfwd(lambda vec, r=rot_base, w=w: residual(vec, r, w))(x)[:, index]
-            else:
-                jac = jacobian(x, rot_base, q, cam, w, plan)
-            # J^T J in float32 runs at many times the float64 rate on a consumer GPU and gives the same heads
-            # (#156). The gradient J^T r stays float64, so the point LM converges to does not move.
-            single = jac.float()
-            jtj, jtr = (single.T @ single).to(dt), jac.T @ res
-            cost_now = 0.5 * (res @ res)
+            linearize()
             for _ in range(10):  # raise the damping until the step helps
-                damped = jtj.clone()
-                damped.diagonal().add_(lam * jtj.diagonal().clamp_min(1e-6))
-                x_new = x.index_add(0, index, torch.linalg.solve_ex(damped, jtr)[0], alpha=-1)
-                rot_new = so3_exp(x_new[ofs[3] : ofs[4]].reshape(-1, 3)) @ rot_base
-                x_new[ofs[3] : ofs[4]] = 0.0
-                new_res = stacked(x_new, look(x_new, rot_new)[3], w)
-                cost, new_cost = torch.stack([cost_now, 0.5 * (new_res @ new_res)]).tolist()  # the one wait
+                s["lam"].fill_(lam)
+                propose()
+                cost, new_cost = s["costs"].tolist()  # the one wait
                 if new_cost < cost:
-                    x, rot_base, lam = x_new, rot_new, max(lam / 3, 1e-9)
+                    s["x"].copy_(s["x_new"])
+                    s["rot"].copy_(s["rot_new"])
+                    lam = max(lam / 3, 1e-9)
                     break
                 lam *= 4
             else:
                 break  # no damping gave a better point: converged
             if cost - new_cost < 1e-6 * cost:
                 break
-        return rot_base
+        x = s["x"].clone()
+        return s["rot"].clone()
 
     rot = run_stage(np.arange(ofs[3], ofs[5]), cfg.pose_iterations, cfg.robust_c[0], rot)
     for stage, (k, iters) in enumerate(cfg.shape_schedule, start=1):
@@ -286,13 +336,13 @@ def fit_views(
         rot = run_stage(active, iters, cfg.robust_c[min(stage, len(cfg.robust_c) - 1)], rot)
 
     with torch.no_grad():
-        _, cam, px, scaled = look(x, rot)
-        w, vis = weights(x, rot, cam, scaled, cfg.robust_c[-1])
+        _, cam, px, in_sigma = look(x, rot)
+        w, vis = weights(x, rot, cam, in_sigma, cfg.robust_c[-1])
         err = (px - obs).norm(dim=-1)
         beta, psi, g, om, t = split(x)
         clear = (vis > 0.5) & (outline_w == 1) & (trust > 0)  # visible, not on the outline, not switched off
         rmse = torch.sqrt((err**2 * clear).sum(1) / clear.sum(1).clamp_min(1))
-        final_cost = float(0.5 * (stacked(x, scaled, w) ** 2).sum())
+        final_cost = float(0.5 * (stacked(x, in_sigma, w) ** 2).sum())
         shape = x[ofs[0] : ofs[1]].clone()
         expr = x[ofs[1] : ofs[2]].clone()
         focal = (focal0 * torch.exp(g)).cpu().numpy()
