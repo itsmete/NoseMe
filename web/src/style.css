@@ -823,3 +823,6 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .home .hero.alone { grid-template-columns: minmax(0, 760px); justify-content: center; text-align: center; }
 .home .hero.alone .acts, .home .hero.alone .facts { justify-content: center; }
 .home .hero.alone .copy { margin-inline: auto; } /* the 560 px copy centred in its track (#346 review) */
+
+/* Read by screen readers only: the editor keeps its h1 under the drafts top bar (#367). */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

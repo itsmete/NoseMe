@@ -24,6 +24,8 @@ export interface Editor {
   state(): EditorState;
   /** The changes list for the export (changes.schema.json). */
   changes(): Change[];
+  /** Called on every switch between editing and the compare modes (the top bar follows it). */
+  onMode(cb: (mode: CompareMode) => void): void;
   dispose(): void;
 }
 
@@ -331,7 +333,9 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     viewer.setCompare(mode, split);
   }
   const modeButtons = new Map<CompareMode, HTMLElement>();
+  let modeCb: (mode: CompareMode) => void = () => {};
   function setMode(next: CompareMode) {
+    if (next !== mode) queueMicrotask(() => modeCb(next));
     mode = next;
     editing = mode === "single";
     if (!editing) peekEvent("disabled"); // 'Orijinal' is editor-only (#307): compare already shows the original
@@ -392,6 +396,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     el,
     state: () => state,
     changes: () => changes(state, tools),
+    onMode: (cb) => { modeCb = cb; },
     dispose() {
       glide++; document.removeEventListener("click", closeOutside);
       document.removeEventListener("keydown", onKey); document.removeEventListener("keyup", onKeyUp); window.removeEventListener("blur", onBlur);

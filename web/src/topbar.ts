@@ -12,12 +12,16 @@ export function stepStates(current: Step): ("done" | "current" | "next")[] {
   return STEPS.map((_, i) => (i < at ? "done" : i === at ? "current" : "next"));
 }
 
-export function topbar(current: Step, onDelete: () => void): HTMLElement {
+/** `onDelete` null leaves out "Verilerimi sil" (the compare draft has none). */
+export function topbar(current: Step, onDelete: (() => void) | null): HTMLElement {
   const states = stepStates(current);
   return h("header", { class: "topbar" },
     h("span", { class: "brand" }, t.title),
     h("ol", { class: "steps" }, ...STEPS.map((s, i) =>
       h("li", { class: states[i] === "done" ? "done" : "", "aria-current": states[i] === "current" ? "step" : false },
         h("span", { class: "num" }, String(i + 1)), h("span", {}, t.steps[s])))),
-    h("button", { type: "button", class: "link", onclick: onDelete }, t.deleteAll));
+    onDelete ? h("button", { type: "button", class: "link", onclick: onDelete }, t.deleteAll) : null);
 }
+
+/** The step the top bar marks for an editor mode: Düzenle while editing, Karşılaştır in either compare mode (#367). */
+export const editorStep = (mode: "single" | "side" | "curtain"): "edit" | "compare" => (mode === "single" ? "edit" : "compare");
