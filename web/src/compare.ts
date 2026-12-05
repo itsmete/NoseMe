@@ -46,3 +46,33 @@ export function splitKey(split: number, key: string, shift = false): number | nu
   if (key === "End") return 1;
   return null;
 }
+
+/**
+ * Vertical field of view for a side-by-side pane. A pane narrower than tall would cut a profile at the
+ * views.json fov, so the fov grows until the pane shows as much across as views.json shows up and down.
+ * A square or wide pane keeps the fov.
+ */
+export function paneFov(fovDeg: number, aspect: number): number {
+  if (!(aspect > 0) || aspect >= 1) return fovDeg;
+  const half = (fovDeg * Math.PI) / 360;
+  return (360 / Math.PI) * Math.atan(Math.tan(half) / aspect);
+}
+
+/** The curtain stays this far (CSS px) from the edges, so its handle can always be grabbed again. */
+export const CURTAIN_MARGIN = 24;
+
+/** The curtain kept inside the margins of a canvas w px wide; the middle when it is too narrow to move. */
+export function keepInside(split: number, w: number, margin = CURTAIN_MARGIN): number {
+  if (!(w > 2 * margin)) return 0.5;
+  return Math.min(1 - margin / w, Math.max(margin / w, clampSplit(split)));
+}
+
+/** A label needs this much room (CSS px) in its own pane, or it would sit over the other side. */
+export const LABEL_ROOM = 96;
+
+/** Which labels fit their pane. Side by side both halves have room; the curtain can leave one side too thin. */
+export function labelsShown(mode: CompareMode, split: number, w: number): { before: boolean; after: boolean } {
+  if (mode === "single") return { before: false, after: false };
+  const cut = mode === "side" ? 0.5 : clampSplit(split);
+  return { before: cut * w >= LABEL_ROOM, after: (1 - cut) * w >= LABEL_ROOM };
+}
