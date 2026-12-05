@@ -364,15 +364,45 @@ main:has(.upload) > :not(.topbar) { max-width: 1240px; }
 .actionbar .state { display: grid; gap: 2px; }
 .actionbar .btn-primary { margin-left: auto; height: 56px; padding: 0 var(--s-32); }
 .frames { display: grid; gap: var(--s-16); margin-top: var(--s-8); }
-.frames .preview { position: relative; height: 260px; border-radius: var(--r-row); background: #1D1D1F; display: grid; place-items: center; overflow: hidden; }
-.frames .preview img { max-width: 100%; max-height: 100%; }
-.frames .preview .read { position: absolute; left: var(--s-12); bottom: var(--s-12); font: var(--t-small); color: #ECECEA; font-variant-numeric: tabular-nums; }
+.frames .preview { position: relative; aspect-ratio: 4 / 3; max-height: 300px; border-radius: var(--r-row); background: var(--sage); display: grid; place-items: center; overflow: hidden; }
+.frames .preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.frames .preview .read { position: absolute; left: var(--s-12); bottom: var(--s-12); background: color-mix(in srgb, var(--panel) 80%, transparent); backdrop-filter: blur(8px); font-variant-numeric: tabular-nums; }
 .frames .strip { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; }
-.frames .strip button { position: relative; aspect-ratio: 3 / 4; min-height: 0; padding: 0; border-radius: 8px; background: #2A2A2D; overflow: hidden; }
+.frames .strip button { position: relative; aspect-ratio: 3 / 4; min-height: 0; padding: 0; border-radius: 10px; background: var(--sage); overflow: visible; }
+.frames .strip button img { border-radius: 10px; }
 .frames .strip button img { width: 100%; height: 100%; object-fit: cover; }
 .frames .strip button[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
 .frames .strip button:focus-visible { outline: 3px solid var(--accent); } /* the focus ring wins over the selection */
-.frames .strip button.best::after { content: ""; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: #ECECEA; }
+.frames .strip button.best::after { content: ""; position: absolute; left: 50%; bottom: -8px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--ink); } /* the nearest frame */
+/* Several photos at once (#196): a quiet strip above the tiles, dark while files are dragged over the page. */
+.many { display: flex; align-items: center; gap: var(--s-16); padding: var(--s-12) var(--s-12) var(--s-12) var(--s-16); border-radius: var(--r-row); background: var(--sage); transition: background var(--t-fast), color var(--t-fast); }
+.many .ic { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--panel); display: grid; place-items: center; color: var(--ink); }
+.many .ic svg { width: 22px; height: 22px; }
+.many p { flex: 1; margin: 0; font: var(--t-small); color: var(--body); }
+.many .btn { background: var(--panel); }
+.many.over { background: var(--deep); }
+.many.over p { color: var(--panel); }
+.many.over .btn { visibility: hidden; }
+.many svg, .suggest svg, .btn-frame svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.btn-frame svg { width: 16px; height: 16px; }
+.place-box { display: grid; gap: var(--s-8); }
+.place { display: grid; gap: 2px; padding: var(--s-12); border-radius: var(--r-panel); background: var(--panel); }
+.place > p { margin: 0 var(--s-8) var(--s-8); }
+.place .item { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: var(--s-12); padding: var(--s-8); border-radius: 16px; }
+.place .item:hover { background: var(--sage); }
+.place .th { width: 52px; height: 64px; border-radius: 12px; background: var(--sage) center / cover no-repeat; }
+.place .txt { display: grid; gap: 2px; min-width: 0; }
+.place .txt b { font: var(--t-label); color: var(--ink); }
+.place .txt span { font: var(--t-tiny); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.place .skip { opacity: .6; }
+.place h3 { margin: var(--s-12) var(--s-8) var(--s-4); }
+.place .foot { display: flex; justify-content: flex-end; align-items: center; gap: var(--s-8); margin-top: var(--s-8); }
+/* A photo that looks like another slot: a suggestion inside the tile, never a silent change. */
+.suggest { margin-top: var(--s-8); padding: var(--s-12); border-radius: 16px; background: var(--lav); display: grid; gap: var(--s-8); }
+.suggest p { margin: 0; display: flex; gap: var(--s-8); font: var(--t-small); color: var(--ink); }
+.suggest p svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.suggest .row { display: flex; align-items: center; gap: var(--s-12); flex-wrap: wrap; }
+.suggest .btn { background: var(--panel); }
 .frames .foot { display: flex; align-items: center; gap: var(--s-8); flex-wrap: wrap; }
 .frames .foot .note { margin-right: auto; }
 .frames .foot .pair { display: flex; gap: var(--s-8); }
@@ -395,6 +425,9 @@ main:has(.upload) > :not(.topbar) { max-width: 1240px; }
   .slot.wide { flex-direction: column; align-items: stretch; }
   .slot.wide .pose { display: none; }
   .frames .strip { grid-template-columns: repeat(6, 1fr); }
+  .many { flex-wrap: wrap; row-gap: var(--s-8); }
+  .many p { flex: 1 1 calc(100% - 56px); }
+  .many .btn { margin-left: 56px; }
   .frames .foot .pair { width: 100%; }
   .frames .foot .pair .btn { flex: 1; }
   .actionbar .in { flex-wrap: wrap; padding: var(--s-12) var(--s-16) var(--s-16); gap: var(--s-8); }

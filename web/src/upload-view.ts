@@ -167,3 +167,6 @@ export type Work = { mode: "shrink" | "compress" | "clip"; done: number; total: 
 export function workView(w: Work): { label: string; line: string | null; share: number } {
   return { label: t.work[w.mode], line: w.total ? t.workProgress(Math.floor(w.done), w.total) : null, share: w.total ? Math.min(1, w.done / w.total) : 0 };
 }
+
+/** The line in the several-photos strip (#196): reading first, then the call to drop while files are dragged over. */
+export const stripText = (reading: boolean, dragging: boolean) => (reading ? t.dropReading : dragging ? t.dropHere : t.dropTitle);

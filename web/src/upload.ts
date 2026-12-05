@@ -12,7 +12,7 @@ import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, video
 import { hasError, warningsFor } from "./qc";
 import { startOutcome } from "./start";
 import { topbar } from "./topbar";
-import { barText, busyIcon, fileMeta, limitChips, menuStep, poseGlyph, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon, tipIcon, tooBigView, type Work, workView } from "./upload-view";
+import { barText, busyIcon, fileMeta, limitChips, menuStep, poseGlyph, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon, stripText, tipIcon, tooBigView, type Work, workView } from "./upload-view";
 import { slotText, t } from "./strings";
 import type { Capture, Job, Limits, QcWarning, Slot } from "./types";
 import { REQUIRED_SLOTS, SLOTS } from "./types";
@@ -26,9 +26,13 @@ const MENU = {
   other: '<path d="M3 6.5h9.5l-3-3M15 11.5H5.5l3 3"/>',
   remove: '<path d="M3.5 5h11M7 5V3.5h4V5M5 5l.8 9.5h6.4L13 5"/>',
 };
-function svgIcon(markup: string): SVGElement {
+// The helpers' line icons (#196 draft): a photo stack, an arrow to the other slot, a film strip.
+const STACK = '<rect x="6" y="5" width="11" height="14" rx="2"/><path d="M4 16V5a2 2 0 0 1 2-2h8"/><circle cx="11.5" cy="10.5" r="2"/><path d="M8.5 16.5c.6-1.6 1.6-2.4 3-2.4s2.4.8 3 2.4"/>';
+const ARROW = '<path d="M2.5 8h10M9 4.5L12.5 8 9 11.5"/>';
+const FILM = '<rect x="2" y="3" width="12" height="10" rx="2"/><path d="M5 3v10M11 3v10M2 6.5h3M2 9.5h3M11 6.5h3M11 9.5h3"/>';
+function svgIcon(markup: string, viewBox = "0 0 18 18"): SVGElement {
   const el = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  el.setAttribute("viewBox", "0 0 18 18");
+  el.setAttribute("viewBox", viewBox);
   el.setAttribute("aria-hidden", "true");
   el.innerHTML = markup; // fixed markup from this file, never data
   return el;
@@ -70,6 +74,15 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   let video: File | undefined; // kept to offer frames from it; it is uploaded unchanged
   const tried = new Map<Slot, File>(); // the video each slot searched in vain: not offered again (MC, #150)
   let drop: { files: File[]; plan: DropPlan } | "busy" | null = null;
+  let dragging = false; // files are being dragged over the page: the strip turns dark
+  let dragEnd = 0;
+  const thumbs = new Map<File, string>(); // the placement rows' thumbnails, freed when the rows go
+  const thumb = (index: number) => {
+    const file = (drop as { files: File[] }).files[index]!;
+    if (!thumbs.has(file)) thumbs.set(file, URL.createObjectURL(file));
+    return thumbs.get(file)!;
+  };
+  const freeThumbs = () => { thumbs.forEach((u) => URL.revokeObjectURL(u)); thumbs.clear(); };
   let queue = Promise.resolve();
   let starting = false;
   let closed = false; // set by the cleanup: since the screen uploads shots by itself, nothing may land after it
@@ -127,9 +140,10 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       (to) => measured.get(to), (to) => files.has(to));
     if (!s) return null;
     const busy = !!state[s.from].busy || !!state[s.to].busy;
-    return h("div", { class: "ask" }, h("p", {}, (s.swap ? t.swapAsk : t.moveAsk)(slotText[s.to].label)),
-      h("button", { class: "btn btn-small", disabled: busy, onclick: () => move(s) }, s.swap ? t.swap : t.move),
-      h("button", { class: "link", onclick: () => { measured.delete(slot); render(); } }, t.keep));
+    // #196: a lavender box in the tile, never a silent change.
+    return h("div", { class: "suggest" }, h("p", {}, svgIcon(ARROW, "0 0 16 16"), h("span", {}, (s.swap ? t.swapAsk : t.moveAsk)(slotText[s.to].label))),
+      h("div", { class: "row" }, h("button", { class: "btn btn-small", disabled: busy, onclick: () => move(s) }, s.swap ? t.swap : t.move),
+        h("button", { class: "link", onclick: () => { measured.delete(slot); render(); } }, t.keep)));
   }
 
   async function dropped(list: File[]) {
@@ -151,26 +165,31 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   function dropBox() {
     const input = h("input", { type: "file", multiple: true, hidden: true, accept: [...ctx.limits.photo.types, ".heic", ".heif"].join(","),
       onchange: (e) => dropped([...((e.target as HTMLInputElement).files ?? [])]) }) as HTMLInputElement;
-    const zone = h("div", { class: "ask",
+    // #196: a quiet strip above the tiles; it turns dark while files are dragged over the page.
+    const zone = h("section", { class: `many${dragging ? " over" : ""}`,
       ondragover: (e) => e.preventDefault(),
-      ondrop: (e) => { e.preventDefault(); dropped([...((e as DragEvent).dataTransfer?.files ?? [])]); } },
-      h("p", {}, t.dropTitle), input, h("button", { class: "btn btn-small", disabled: !!drop, onclick: () => input.click() }, t.pickMany));
-    if (drop === "busy") return h("div", {}, zone, h("p", { class: "small mid" }, t.dropReading));
-    if (!drop) return zone;
+      ondrop: (e) => { e.preventDefault(); dragging = false; dropped([...((e as DragEvent).dataTransfer?.files ?? [])]); } },
+      h("span", { class: "ic" }, svgIcon(STACK, "0 0 22 22")), h("p", {}, stripText(drop === "busy", dragging)), input,
+      h("button", { class: "btn btn-small", disabled: !!drop, onclick: () => input.click() }, t.pickMany));
+    if (!drop || drop === "busy") return zone;
     const { files: list, plan } = drop;
     const confirm = () => {
       // Nothing was uploaded before this click. A slot filled meanwhile keeps its photo.
       for (const { slot, index } of plan.placed) if (!ctx.capture?.inputs[slot] && !state[slot].busy) picked(slot, list[index]!);
       drop = null;
+      freeThumbs();
       render();
     };
-    return h("div", { class: "ask" },
-      plan.placed.length ? h("ul", {}, ...plan.placed.map(({ slot, index }) => h("li", {}, t.dropPlace(slotText[slot].label, list[index]!.name))))
-        : h("p", {}, t.dropNone),
-      plan.unplaced.length ? h("ul", { class: "warnings" }, ...plan.unplaced.map(({ index, reason }) =>
-        h("li", { class: "warning" }, t.dropSkipped(list[index]!.name, t.dropReason[reason])))) : null,
-      plan.placed.length ? h("button", { class: "btn btn-small", onclick: confirm }, t.dropConfirm) : null,
-      h("button", { class: "link", onclick: () => { drop = null; render(); } }, t.cancel));
+    // One row per photo with its thumbnail, slot and file name; the ones it could not place under "Yerleştirilemedi".
+    const row = (index: number, title: string, note: string, skip = false) => h("div", { class: `item${skip ? " skip" : ""}` },
+      h("span", { class: "th", style: `background-image:url(${thumb(index)})` }), h("span", { class: "txt" }, h("b", {}, title), h("span", {}, note)));
+    return h("div", { class: "place-box" }, zone, h("div", { class: "place" },
+      h("p", { class: "small mid" }, plan.placed.length ? t.dropLead : t.dropNone),
+      ...plan.placed.map(({ slot, index }) => row(index, slotText[slot].label, list[index]!.name)),
+      plan.unplaced.length ? h("h3", { class: "h3" }, t.dropSkippedTitle) : null,
+      ...plan.unplaced.map(({ index, reason }) => row(index, list[index]!.name, t.dropReason[reason], true)),
+      h("div", { class: "foot" }, h("button", { class: "link", onclick: () => { drop = null; freeThumbs(); render(); } }, t.cancel),
+        plan.placed.length ? h("button", { class: "btn btn-small btn-primary", onclick: confirm }, t.dropConfirm) : null)));
   }
 
   async function takeFrame(slot: PhotoSlot, from: File) {
@@ -225,7 +244,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       h("div", {}, h("h3", { class: "h2" }, t.fromVideoTitle(slotText[slot].label)),
         h("p", { class: "small mid" }, t.fromVideoLead(slotText[slot].label))),
       h("div", { class: "preview" }, h("img", { src: chosen.url, alt: "" }),
-        h("span", { class: "read" }, angle.close ? "✓ " : "", t.frameAngle(angle.deg, angle.target))),
+        h("span", { class: "chip read" }, angle.close ? "✓ " : "", t.frameAngle(angle.deg, angle.target))),
       h("div", { class: "strip", role: "group", "aria-label": t.nearest }, ...list.map((f, i) =>
         h("button", { type: "button", class: i === st.frames!.best ? "best" : "", "aria-pressed": String(i === pick),
           "aria-label": `${Math.round(Math.abs(f.yaw))}°`, onclick: () => select(i) }, h("img", { src: f.url, alt: "" })))),
@@ -392,7 +411,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     if (kind === "none") return [];
     const frame = video && frameWanted(slot, filled, warningsFor(ctx.capture?.qc ?? null, slot).map((w) => w.code),
       filled && hasError(ctx.capture!.qc, slot), tried.get(slot) === video)
-      ? h("button", { class: "link", onclick: () => takeFrame(slot as PhotoSlot, video!) }, t.fromVideo) : null;
+      ? h("button", { class: "btn btn-small btn-frame", onclick: () => takeFrame(slot as PhotoSlot, video!) }, svgIcon(FILM, "0 0 16 16"), t.fromVideo) : null;
     const cam = !camera && !isVideo && cameraAvailable()
       ? h("button", { class: "link", onclick: () => openCamera(slot as PhotoSlot) }, t.fromCamera) : null;
     if (kind === "empty") return [h("button", { class: "btn btn-small", onclick: choose }, isVideo ? t.pickVideo : t.pick), cam, frame];
@@ -446,6 +465,13 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     const el = e.target as HTMLElement;
     if (!el.closest(".menu, [data-menu]")) closeMenu(false);
   };
+  const onDrag = (e: DragEvent) => {
+    if (!screen?.isConnected || !e.dataTransfer?.types.includes("Files")) return;
+    clearTimeout(dragEnd);
+    dragEnd = window.setTimeout(() => { dragging = false; if (screen?.isConnected) render(); }, 200); // the drag left or ended
+    if (!dragging) { dragging = true; render(); }
+  };
+  document.addEventListener("dragover", onDrag);
   document.addEventListener("keydown", onKey);
   document.addEventListener("click", onClick);
 
@@ -506,6 +532,9 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     window.removeEventListener("online", online);
     document.removeEventListener("keydown", onKey);
     document.removeEventListener("click", onClick);
+    document.removeEventListener("dragover", onDrag);
+    clearTimeout(dragEnd);
+    freeThumbs();
     for (const slot of SLOTS) set(slot, {}); // frees the frame strips
     previews.forEach((url) => URL.revokeObjectURL(url));
   };

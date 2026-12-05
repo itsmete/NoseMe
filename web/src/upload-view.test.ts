@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Capture, Limits, QcWarning, Slot } from "./types";
-import { barText, busyIcon, fileMeta, limitChips, menuStep, searchSpent, slotActionKinds, slotLook, slotStatus, tooBigView, workView } from "./upload-view";
+import { barText, busyIcon, fileMeta, limitChips, menuStep, searchSpent, slotActionKinds, slotLook, slotStatus, stripText, tooBigView, workView } from "./upload-view";
 
 const input = { type: "image/jpeg", bytes: 2_483_021, uploaded_at: "" };
 function capture(filled: Slot[], warnings: QcWarning[] = [], ready = true): Capture {
@@ -110,4 +110,10 @@ describe("too-big work and failure (#199)", () => {
     label: "Video kırpılıyor", line: "6 / 15 sn · Bu sekmeyi açık tutun.", share: 6.7 / 15 }));
   it("shows only the word while a photo shrinks", () => expect(workView({ mode: "shrink", done: 0, total: 0 })).toEqual({ label: "Küçültülüyor", line: null, share: 0 }));
   it("never fills the bar past the end", () => expect(workView({ mode: "compress", done: 20, total: 9 }).share).toBe(1));
+});
+
+describe("stripText", () => {
+  it("invites several photos at rest", () => expect(stripText(false, false)).toBe("Birden çok fotoğrafınız mı var? Hepsini buraya bırakın, yerlerini baş açısına göre önerelim."));
+  it("asks to drop while files are dragged over the page", () => expect(stripText(false, true)).toBe("Bırakın, yerlerini biz önerelim"));
+  it("says it is reading, even during a drag", () => expect(stripText(true, true)).toBe("Fotoğraflar inceleniyor"));
 });
