@@ -1,5 +1,10 @@
 // Upload screen (F1, F2): three required photo slots with pose drawings, optional profiles and video,
 // QC warnings per slot, compress or clip before upload, start the job. docs/API.md 3.1 to 3.3.
+import { analyzePhoto } from "./analysis/analyze";
+import { bestFrame, frameTimes, frameWanted, retryable, videoFrames } from "./analysis/assist";
+import { placeDrops, type DropPlan } from "./analysis/drop";
+import type { PhotoSlot } from "./analysis/pose";
+import { applyMove, suggestMove, type Suggestion } from "./analysis/relocate";
 import { api, ApiError } from "./api";
 import { h, poseIcon } from "./dom";
 import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, videoSeconds } from "./media";
@@ -13,7 +18,7 @@ const YAW: Record<Slot, number | null> = { front: 0, right45: -45, left45: 45, r
 const MB = 1024 * 1024;
 
 interface Ask { file: File; text: string; action: string; busy: string; run: () => Promise<File> }
-interface SlotState { busy?: string; error?: string; ask?: Ask }
+interface SlotState { busy?: string; error?: string; ask?: Ask; retry?: () => void; frame?: { url: string; file: File } }
 
 export interface UploadCtx {
   limits: Limits;
@@ -23,11 +28,20 @@ export interface UploadCtx {
   /** Asks, deletes the person's data on the server, and returns to an empty upload screen. */
   wipe(): void;
   notice?: string;
+  /** Replaced in tests; the default measures the head angle in the browser. */
+  analyze?: typeof analyzePhoto;
 }
 
 export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
   const state = Object.fromEntries(SLOTS.map((s) => [s, {}])) as Record<Slot, SlotState>;
   const previews = new Map<Slot, string>();
+  // Files and measured slots live only in this tab's memory: after a reload there is nothing to suggest.
+  const files = new Map<Slot, File>();
+  const measured = new Map<Slot, PhotoSlot | null>();
+  const analyze = ctx.analyze ?? analyzePhoto;
+  let screen: HTMLElement | undefined;
+  let video: File | undefined; // kept to offer frames from it; it is uploaded unchanged
+  let drop: { files: File[]; plan: DropPlan } | "busy" | null = null;
   let queue = Promise.resolve();
   let starting = false;
   let topError = ctx.notice ?? "";
@@ -38,6 +52,119 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
     if (file && slot !== "video") previews.set(slot, URL.createObjectURL(file));
     else previews.delete(slot);
   };
+
+  function remember(slot: Slot, file: File | null) {
+    setPreview(slot, file);
+    measured.delete(slot);
+    if (slot === "video") video = file ?? undefined;
+    if (!file || slot === "video") return void files.delete(slot);
+    files.set(slot, file);
+    // After the upload and in the background, so it never delays the person.
+    analyze(file).then((result) => {
+      // The person may have started the job meanwhile: never draw this screen over the next one.
+      if (!screen?.isConnected || files.get(slot) !== file || !result || !("slot" in result)) return;
+      measured.set(slot, result.slot);
+      render();
+    });
+  }
+
+  function move(suggestion: Suggestion) {
+    const put = async (slot: PhotoSlot, file: File) => {
+      ctx.setCapture(await api.upload((await capture()).id, slot, file, file.name));
+      remember(slot, file);
+    };
+    run(suggestion.from, t.moving, () => applyMove(suggestion, {
+      file: (slot) => files.get(slot),
+      upload: put,
+      remove: async (slot) => {
+        ctx.setCapture(await api.removeInput(ctx.capture!.id, slot));
+        remember(slot, null);
+      },
+    }));
+  }
+
+  function moveBox(slot: Slot) {
+    if (slot === "video") return null;
+    const s = suggestMove(slot, measured.get(slot), (to) => files.has(to) || !!ctx.capture?.inputs[to],
+      (to) => measured.get(to), (to) => files.has(to));
+    if (!s) return null;
+    const busy = !!state[s.from].busy || !!state[s.to].busy;
+    return h("div", { class: "ask" }, h("p", {}, (s.swap ? t.swapAsk : t.moveAsk)(slotText[s.to].label)),
+      h("button", { disabled: busy, onclick: () => move(s) }, s.swap ? t.swap : t.move),
+      h("button", { class: "ghost", onclick: () => { measured.delete(slot); render(); } }, t.keep));
+  }
+
+  async function dropped(list: File[]) {
+    if (!list.length || drop === "busy") return;
+    drop = "busy";
+    render();
+    const items = [];
+    for (const file of list) { // one by one: MediaPipe runs one image at a time
+      const photo = ctx.limits.photo.types.includes(fileType(file));
+      const hash = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+      const key = Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
+      items.push({ key, photo, analysis: photo ? await analyze(file) : null });
+    }
+    if (!screen?.isConnected) return; // the job started meanwhile
+    drop = { files: list, plan: placeDrops(items, (slot) => !ctx.capture?.inputs[slot] && !state[slot].busy) };
+    render();
+  }
+
+  function dropBox() {
+    const input = h("input", { type: "file", multiple: true, hidden: true, accept: [...ctx.limits.photo.types, ".heic", ".heif"].join(","),
+      onchange: (e) => dropped([...((e.target as HTMLInputElement).files ?? [])]) }) as HTMLInputElement;
+    const zone = h("div", { class: "ask",
+      ondragover: (e) => e.preventDefault(),
+      ondrop: (e) => { e.preventDefault(); dropped([...((e as DragEvent).dataTransfer?.files ?? [])]); } },
+      h("p", {}, t.dropTitle), input, h("button", { class: "ghost", disabled: !!drop, onclick: () => input.click() }, t.pickMany));
+    if (drop === "busy") return h("div", {}, zone, h("p", { class: "status busy" }, t.dropReading));
+    if (!drop) return zone;
+    const { files: list, plan } = drop;
+    const confirm = () => {
+      // Nothing was uploaded before this click. A slot filled meanwhile keeps its photo.
+      for (const { slot, index } of plan.placed) if (!ctx.capture?.inputs[slot] && !state[slot].busy) picked(slot, list[index]!);
+      drop = null;
+      render();
+    };
+    return h("div", { class: "ask" },
+      plan.placed.length ? h("ul", {}, ...plan.placed.map(({ slot, index }) => h("li", {}, t.dropPlace(slotText[slot].label, list[index]!.name))))
+        : h("p", {}, t.dropNone),
+      plan.unplaced.length ? h("ul", { class: "warnings" }, ...plan.unplaced.map(({ index, reason }) =>
+        h("li", { class: "warning" }, t.dropSkipped(list[index]!.name, t.dropReason[reason])))) : null,
+      plan.placed.length ? h("button", { onclick: confirm }, t.dropConfirm) : null,
+      h("button", { class: "ghost", onclick: () => { drop = null; render(); } }, t.cancel));
+  }
+
+  async function takeFrame(slot: PhotoSlot, from: File) {
+    state[slot] = { busy: t.frameSearching };
+    render();
+    try {
+      const frames = await videoFrames(from, frameTimes((await videoSeconds(from)) ?? 0, 12));
+      const measured = [];
+      for (const f of frames) measured.push({ time: f.time, analysis: await analyze(f.image) });
+      const time = bestFrame(measured, slot);
+      const image = frames.find((f) => f.time === time)?.image;
+      if (!screen?.isConnected) return;
+      state[slot] = image
+        ? { frame: { url: URL.createObjectURL(image), file: new File([image], `${slot}-video.jpg`, { type: "image/jpeg" }) } }
+        : { error: t.frameNone };
+    } catch {
+      state[slot] = { error: t.frameNone };
+    }
+    render();
+  }
+
+  function frameBox(slot: Slot, st: SlotState) {
+    const frame = st.frame!;
+    const done = (use: boolean) => {
+      URL.revokeObjectURL(frame.url);
+      state[slot] = {};
+      if (use) upload(slot, frame.file); else render();
+    };
+    return h("div", { class: "ask" }, h("p", {}, t.frameAsk), h("img", { src: frame.url, alt: "" }),
+      h("button", { onclick: () => done(true) }, t.useFrame),
+      h("button", { class: "ghost", onclick: () => done(false) }, t.cancel));
+  }
 
   async function capture(): Promise<Capture> {
     if (!ctx.capture) ctx.setCapture(await api.createCapture());
@@ -54,7 +181,8 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
         if (c) ctx.setCapture(c);
         state[slot] = {};
       } catch (e) {
-        state[slot] = { error: e instanceof ApiError ? e.message : t.unexpectedError };
+        state[slot] = { error: e instanceof ApiError ? e.message : t.unexpectedError,
+          retry: retryable(e) ? () => run(slot, busy, work) : undefined };
       }
       render();
     });
@@ -63,7 +191,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
   const upload = (slot: Slot, file: File) =>
     run(slot, t.uploading, async () => {
       const c = await api.upload((await capture()).id, slot, file, file.name);
-      setPreview(slot, file);
+      remember(slot, file);
       return c;
     });
 
@@ -104,7 +232,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
       state[slot] = { busy: t.uploading };
       render();
       const c = await api.upload((await capture()).id, slot, file, file.name);
-      setPreview(slot, file);
+      remember(slot, file);
       return c;
     });
   }
@@ -131,15 +259,20 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
         h("p", { class: "hint" }, slotText[slot].hint),
         status,
         st.error ? h("p", { class: "status error", role: "alert" }, st.error) : null,
+        st.retry ? h("button", { onclick: st.retry }, t.tryAgain) : null,
+        st.frame ? frameBox(slot, st) : null,
+        video && !st.busy && !st.ask && !st.frame && frameWanted(slot, filled, warningsFor(ctx.capture?.qc ?? null, slot).map((w) => w.code))
+          ? h("button", { class: "ghost", onclick: () => takeFrame(slot as PhotoSlot, video!) }, t.fromVideo) : null,
         filled ? warningList(warningsFor(ctx.capture!.qc, slot)) : null,
         st.ask ? h("div", { class: "ask" }, h("p", {}, st.ask.text),
           h("button", { onclick: () => accept(st.ask!, slot) }, st.ask.action),
           h("button", { class: "ghost", onclick: () => { state[slot] = {}; render(); } }, t.cancel)) : null,
+        filled ? moveBox(slot) : null,
         h("div", { class: "actions" }, file,
           h("button", { class: filled ? "ghost" : "", disabled: !!st.busy || !!st.ask, onclick: () => file.click() },
             filled ? t.replace : isVideo ? t.pickVideo : t.pick),
           filled ? h("button", { class: "ghost", onclick: () => run(slot, t.checking, async () => {
-            setPreview(slot, null);
+            remember(slot, null);
             return api.removeInput(ctx.capture!.id, slot);
           }) }, t.remove) : null)));
   }
@@ -158,11 +291,12 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
   function render() {
     const c = ctx.capture;
     const busy = SLOTS.some((s) => state[s].busy);
-    root.replaceChildren(h("div", { class: "screen" },
+    root.replaceChildren(screen = h("div", { class: "screen" },
       h("header", {}, h("h1", {}, t.title), h("p", {}, t.tagline)),
       h("p", { class: "privacy" }, t.privacy),
       topError ? h("p", { class: "notice", role: "status" }, topError) : null,
       warningList(warningsFor(c?.qc ?? null, null)),
+      dropBox(),
       h("h2", {}, t.required),
       h("section", { class: "slots" }, ...REQUIRED_SLOTS.map(slotCard)),
       h("h2", {}, t.optional),
