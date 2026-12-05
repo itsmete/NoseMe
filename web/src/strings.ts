@@ -61,11 +61,6 @@ export const t = {
   modelReady: "Model hazır", // processing.done without the period, as the #184 draft shows it
   keepOpen: "Bu sayfayı kapatmayın. Hazır olunca model açılır.",
   steps: { photos: "Fotoğraflar", model: "Model", edit: "Düzenle", compare: "Karşılaştır" },
-  // The clock chip on the editor until the first frame (web/design/drafts/tm-requests.html #115, handoff.*).
-  handoffOpening: "Model açılıyor",
-  handoffReady: "Düzenlemeye hazır",
-  // Not on screen: the ready chip's screen-reader label and hover tip (DECISIONS row 18, updated).
-  doneSinceUpload: (seconds: string) => `İlk fotoğraftan bu yana ${seconds} saniyede hazır.`,
   failedTitle: "Model hazırlanamadı",
   retry: "Fotoğraflara dön",
   queuedLine: (n: number) => `Sırada bekliyor. Sıranız: ${n}.`,
