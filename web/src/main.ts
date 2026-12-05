@@ -4,6 +4,7 @@ import { clock, h } from "./dom";
 import { progressScreen } from "./progress";
 import { resumeTarget } from "./resume";
 import { t } from "./strings";
+import { wipeOutcome } from "./wipe";
 import type { Capture, Job, Limits } from "./types";
 import { uploadScreen } from "./upload";
 
@@ -20,10 +21,20 @@ function setCapture(c: Capture | null) {
 }
 
 async function wipe() {
-  if (capture && !confirm(t.deleteConfirm)) return;
-  if (capture) await api.deleteCapture(capture.id).catch(() => undefined);
+  if (capture) {
+    if (!confirm(t.deleteConfirm)) return;
+    const result = await wipeOutcome(capture.id, api);
+    if (result.kind === "error") return showWipeError(result.message); // keep the id: the photos may still be there
+  }
   setCapture(null);
   showUpload(t.deleted);
+}
+
+/** Shown above the current screen; the next screen replaces it. The button can be pressed again. */
+function showWipeError(message: string) {
+  root.querySelector(".wipe-error")?.remove();
+  root.prepend(h("p", { class: "status error wipe-error", role: "alert" }, message));
+  scrollTo({ top: 0 });
 }
 
 function showUpload(notice?: string) {
@@ -58,11 +69,18 @@ async function boot() {
     return;
   }
   const r = await resumeTarget(sessionStorage.getItem(KEY), api);
-  if (r.screen === "upload" && r.forget) setCapture(null);
-  else if (r.screen === "upload" && r.capture) setCapture(r.capture);
-  if (r.screen === "progress") { setCapture(r.capture); return showProgress(r.job); }
-  if (r.screen === "done") { setCapture(r.capture); return showDone(r.job); }
-  showUpload();
+  if (r.screen === "retry") {
+    root.replaceChildren(h("p", { class: "status error", role: "alert" }, r.message), h("button", { onclick: boot }, t.tryAgain));
+    return;
+  }
+  if (r.screen === "upload") {
+    if (r.forget) setCapture(null);
+    else if (r.capture) setCapture(r.capture);
+    return showUpload(r.notice);
+  }
+  setCapture(r.capture);
+  if (r.screen === "progress") showProgress(r.job);
+  else showDone(r.job);
 }
 
 boot();

@@ -26,8 +26,9 @@ describe("resumeTarget", () => {
     expect((await resumeTarget("id", api(cap("j"), job("done")))).screen).toBe("done");
   });
 
-  it("returns to the upload screen with the photos after a failed job", async () => {
-    expect(await resumeTarget("id", api(cap("j"), job("failed")))).toEqual({ screen: "upload", capture: cap("j"), forget: false });
+  it("returns to the upload screen with the photos and the reason after a failed job", async () => {
+    const failed = { ...job("failed"), error: { code: "timeout", stage: null, message: "Model 10 dakikada hazırlanamadı." } } as Job;
+    expect(await resumeTarget("id", api(cap("j"), failed))).toEqual({ screen: "upload", capture: cap("j"), forget: false, notice: "Model 10 dakikada hazırlanamadı." });
   });
 
   it("returns to the upload screen with the photos when the job cannot be read", async () => {
@@ -43,7 +44,7 @@ describe("resumeTarget", () => {
     expect(await resumeTarget("id", api(new ApiError("not_found", "x", 404)))).toEqual({ screen: "upload", capture: null, forget: true });
   });
 
-  it("starts fresh but keeps the id on a network error", async () => {
-    expect(await resumeTarget("id", api(new ApiError("network", "x")))).toEqual({ screen: "upload", capture: null, forget: false });
+  it("offers to try again, with the message, on a network error: the photos may still be on the server", async () => {
+    expect(await resumeTarget("id", api(new ApiError("network", "Sunucuya ulaşılamadı.")))).toEqual({ screen: "retry", message: "Sunucuya ulaşılamadı." });
   });
 });

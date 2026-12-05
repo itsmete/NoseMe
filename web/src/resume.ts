@@ -1,10 +1,12 @@
 // What to show when the page opens (docs/API.md 3.2: `job_id` lets the web app resume after a reload).
 // A function with no DOM so each case can be tested.
 import { ApiError } from "./api";
+import { t } from "./strings";
 import type { Capture, Job } from "./types";
 
 export type Resume =
-  | { screen: "upload"; capture: Capture | null; forget: boolean }
+  | { screen: "upload"; capture: Capture | null; forget: boolean; notice?: string }
+  | { screen: "retry"; message: string }
   | { screen: "progress" | "done"; capture: Capture; job: Job };
 
 interface ResumeApi {
@@ -19,14 +21,17 @@ export async function resumeTarget(id: string | null, api: ResumeApi): Promise<R
   try {
     capture = await api.getCapture(id);
   } catch (e) {
-    // Deleted or expired: start fresh and forget the id. Any other error (a LAN blip): start fresh, keep the id.
-    return { screen: "upload", capture: null, forget: e instanceof ApiError && e.code === "not_found" };
+    // Deleted or expired: start fresh and forget the id. Any other error (a LAN blip): the photos may still be
+    // on the server, so say so and offer to try again instead of showing an empty screen.
+    if (e instanceof ApiError && e.code === "not_found") return { screen: "upload", capture: null, forget: true };
+    return { screen: "retry", message: e instanceof ApiError ? e.message : t.unexpectedError };
   }
   if (!capture.job_id) return { screen: "upload", capture, forget: false };
   try {
     const job = await api.getJob(capture.job_id);
     if (job.status === "done") return { screen: "done", capture, job };
-    if (job.status !== "failed") return { screen: "progress", capture, job }; // queued or running
+    if (job.status === "failed") return { screen: "upload", capture, forget: false, notice: job.error?.message };
+    return { screen: "progress", capture, job }; // queued or running
   } catch {
     // The job is gone or cannot be read: the photos are still there, so show them.
   }
