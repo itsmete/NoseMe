@@ -24,7 +24,7 @@ export interface EditorCtx {
 export function editorScreen(root: HTMLElement, ctx: EditorCtx): () => void {
   let stopped = false;
   let editor: Editor | null = null;
-  const body = h("div", {});
+  const body = h("div", { class: "editor-wrap" });
   // The drafts' top bar (#367): Düzenle with "Verilerimi sil" while editing, Karşılaştır without it while comparing.
   let bar = topbar("edit", ctx.wipe);
   const setBar = (step: "edit" | "compare") => {

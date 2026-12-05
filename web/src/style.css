@@ -850,6 +850,28 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
   .controls .tabs { max-width: 100%; }
   .stage > .controls { min-width: 0; max-width: 100%; }
 }
+
+/* Editor and compare on a desktop (#367, drafts/tool-panel.html and compare.html): one screen high, 24 px gutters; the
+   head sits on the page with no card; the panel is one --panel card whose head is pinned and whose list scrolls. */
+@media (min-width: 900px) {
+  main:has(.editor) { height: 100vh; padding: 16px 24px 24px; display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
+  main:has(.editor) > .editor-wrap { width: 100%; max-width: none; min-height: 0; height: 100%; } /* full width, as both drafts: no 1248 px cap (#397 review) */
+  main:has(.editor) .editor { height: 100%; min-height: 0; align-items: stretch; gap: 24px; }
+  .editor .stage { position: relative; top: auto; align-self: stretch; display: flex; flex-direction: column; min-height: 0; }
+  .editor .viewer { flex: 1; height: auto; min-height: 0; background: none; border-radius: 0; }
+  .editor .stage > .views { bottom: 0; } /* level with the panel's foot, as the draft */
+  .editor .panel { display: flex; flex-direction: column; gap: 0; min-height: 0; background: var(--panel); border-radius: var(--r-panel); overflow: hidden; }
+  .editor .panel-head { padding: 28px 28px 12px; }
+  .editor .tool-list { flex: 1; min-height: 0; overflow-y: auto; background: none; border-radius: 0; scrollbar-width: thin; scrollbar-color: var(--row-hover) transparent; }
+  .editor .panel-foot { padding: 16px 20px 20px; }
+  .editor .analysis:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 24px 0 0; border-radius: 0; }
+  .editor .analysis > h2 { margin: 0 24px; }
+  .editor .analysis-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .editor .analysis-body > .summary, .editor .analysis-body > .tabs { margin-inline: 24px; }
+  .editor .analysis .list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 12px; scrollbar-width: thin; scrollbar-color: var(--row-hover) transparent; }
+}
+/* On a phone the viewer keeps the old stage tone behind the transparent scene (#389 review). */
+@media (max-width: 899px) { .editor .viewer { background: #eef0f3; } }
 /* The export sheet (#367, drafts/compare.html, components.css .choice): format choice, contents, then Pafta. */
 .export-sheet .part + .part { margin-top: var(--s-24); padding-top: var(--s-24); border-top: 1px solid var(--line); }
 .export-sheet .part > p { margin: var(--s-4) 0 0; }

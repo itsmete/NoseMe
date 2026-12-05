@@ -94,9 +94,10 @@ export function measurePanel(landmarks: LandmarksFile, backToEdit: () => void, o
     body.replaceChildren(
       h("p", { class: "summary" }, h("strong", { class: "big" }, s.big), h("span", {}, s.text), h("span", { class: "was" }, s.before)),
       tabBar,
-      h("ul", { class: "measures", onpointerleave: (e) => { if ((e as PointerEvent).pointerType === "mouse") focus(null); } },
-        ...rows.map((r) => rowEl(r, r.id === focused, focus, () => focused))),
-      ...(raw.length ? [h("h3", {}, t.rawTitle), h("ul", { class: "measures" }, ...raw)] : []));
+      h("div", { class: "list" }, // scrolls under the pinned title, summary and band tabs (compare.html .list)
+        h("ul", { class: "measures", onpointerleave: (e) => { if ((e as PointerEvent).pointerType === "mouse") focus(null); } },
+          ...rows.map((r) => rowEl(r, r.id === focused, focus, () => focused))),
+        ...(raw.length ? [h("h3", {}, t.rawTitle), h("ul", { class: "measures" }, ...raw)] : [])));
   }
 
   const el = h("section", { class: "analysis", "aria-label": t.analysisTitle },
