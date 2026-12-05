@@ -7,11 +7,13 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from noseme_api import API_VERSION
+from noseme_api.cleanup import Retention
 from noseme_api.errors import add_error_handlers
 from noseme_api.jobs import JobStore
 from noseme_api.pipeline import get_pipeline
 from noseme_api.routes import captures, demo, health, jobs, results
 from noseme_api.settings import Settings
+from noseme_api.store import Store
 from noseme_api.worker import Worker
 
 LOG = logging.getLogger("noseme_api.access")
@@ -31,9 +33,11 @@ async def log_request(request, call_next):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """The worker thread starts and stops with the app."""
+    """The worker thread and the retention thread start and stop with the app."""
     app.state.worker.start()
+    app.state.retention.start()
     yield
+    app.state.retention.stop()
     app.state.worker.stop()
 
 
@@ -41,9 +45,11 @@ def create_app(settings: Settings) -> FastAPI:
     app = FastAPI(title="NoseMe API", version=API_VERSION, lifespan=lifespan)
     app.state.settings = settings  # routes read it as request.app.state.settings
     app.state.pipeline = get_pipeline(settings)
+    app.state.store = Store(settings.data_dir / "captures")  # made here: the retention thread needs it too
     app.state.jobs = JobStore(settings.data_dir / "jobs")
     app.state.jobs.load()  # jobs the last run left `queued` or `running` become `failed`
     app.state.worker = Worker(settings, app.state.pipeline, app.state.jobs)  # `ready` is its warmup
+    app.state.retention = Retention(settings, app.state.store, app.state.jobs, app.state.worker)
     add_error_handlers(app)
     app.middleware("http")(log_request)
 

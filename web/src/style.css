@@ -128,7 +128,10 @@ button:disabled { opacity: .4; cursor: default; }
 .lines .after polyline { stroke: var(--text); stroke-width: 1.6; }
 .lines text { font-size: 13px; font-weight: 500; fill: var(--text); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
 .lines .before text { fill: var(--muted); }
-.analysis .row button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.lines .balance polyline { stroke: var(--info); stroke-dasharray: 6 4; }
+.lines .focus polyline { stroke-width: 2.2; }
+.measure[data-id] { cursor: pointer; border-radius: 8px; }
+.measure.focused { outline: 2px solid var(--line); outline-offset: 3px; }
 .panel { display: grid; gap: var(--gap); align-content: start; }
 .tools { display: grid; gap: 10px; background: var(--card); border-radius: var(--radius); padding: 12px; }
 .tools summary { cursor: pointer; color: var(--muted); font-weight: 600; }
