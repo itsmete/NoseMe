@@ -169,8 +169,9 @@ env -u LD_LIBRARY_PATH uv run python -m noseme_ml.eval.dataset make --heads 5000
 | `manifest.json` | Seed, head count, conditions, image size, focal, code version (Git commit), torch version, device. |
 | `heads.npz` | Per head: shape and expression coefficients, the true camera of each view, and the noisy 2D landmarks as MediaPipe would report them (478 points, pixels). About 21 kB a head, 100 MB for 5000. |
 
-Vertices are not stored. `load(path).scene(i, world)` rebuilds them from the coefficients, bit for bit, and
-hands the photos to the fitter as `ViewObservation`s. A head with 3 views has NaN in its last two slots.
+Vertices are not stored. `load(path).scene(i, world)` rebuilds them from the coefficients, exactly on the
+same device type (CPU against GPU differ by under 1e-4 px and 1e-4 mm), and hands the photos to the fitter as
+`ViewObservation`s. A head with 3 views has NaN in its last two slots.
 
 | Condition | Values | How |
 |---|---|---|
