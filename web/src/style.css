@@ -1,0 +1,66 @@
+/* Plain working styles. MC owns the design: change the tokens first, the rules after. */
+:root {
+  --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5d6673; --line: #dde1e6;
+  --accent: #2456d6; --ok: #1d7a46; --warn: #9a6200; --error: #b42318; --info: #3b5b8a;
+  --radius: 12px; --gap: 12px;
+  font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--text); background: var(--bg);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 960px; margin: 0 auto; padding: 16px 16px 120px; }
+header h1 { margin: 8px 0 0; font-size: 1.6rem; }
+header p { margin: 4px 0 0; color: var(--muted); }
+h2 { font-size: 1rem; margin: 24px 0 8px; color: var(--muted); font-weight: 600; }
+h3 { margin: 0; font-size: 1.05rem; }
+.privacy, .hint { color: var(--muted); font-size: .9rem; margin: 4px 0; }
+.notice { background: #eef2fb; border-radius: var(--radius); padding: 10px 14px; }
+
+.slots { display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.slot { display: flex; gap: 12px; background: var(--card); border: 2px dashed var(--line); border-radius: var(--radius); padding: 12px; }
+.slot.filled { border-style: solid; border-color: var(--ok); }
+.slot.bad { border-color: var(--error); }
+.thumb { flex: 0 0 88px; height: 112px; border-radius: 8px; background: var(--bg); display: grid; place-items: center; overflow: hidden; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; }
+.pose { width: 64px; height: 64px; fill: none; stroke: var(--muted); stroke-width: 2; }
+.pose .fill { fill: var(--muted); }
+.body { flex: 1; min-width: 0; }
+.actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+
+.status { margin: 6px 0 0; font-size: .9rem; }
+.status.ok { color: var(--ok); }
+.status.busy { color: var(--accent); }
+.status.error { color: var(--error); }
+.warnings { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 4px; font-size: .9rem; }
+.warnings li { padding: 6px 8px; border-radius: 6px; border-left: 4px solid; }
+.warnings .error { color: var(--error); background: #fdecea; }
+.warnings .warning { color: var(--warn); background: #fff6e0; }
+.warnings .info { color: var(--info); background: #edf2f9; }
+.ask { margin-top: 8px; padding: 8px; background: #fff6e0; border-radius: 8px; font-size: .9rem; }
+.ask p { margin: 0 0 8px; }
+.ask button { margin-right: 8px; }
+
+button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+button.ghost { background: transparent; color: var(--accent); }
+button.danger { color: var(--error); border-color: var(--error); }
+button.primary { padding: 12px 20px; font-weight: 600; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+
+.bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+  padding: 12px 16px; background: var(--card); border-top: 1px solid var(--line); justify-content: center; }
+.bar .hint { flex-basis: 100%; text-align: center; order: 3; margin: 0; }
+
+.progress { height: 14px; background: var(--line); border-radius: 7px; overflow: hidden; margin: 24px 0 12px; }
+.bar-fill { height: 100%; width: 0; background: var(--accent); transition: width .4s ease; }
+.message { font-size: 1.1rem; margin: 0; }
+.elapsed { color: var(--muted); font-variant-numeric: tabular-nums; }
+.stages { padding-left: 20px; color: var(--muted); }
+.stages li { margin: 4px 0; }
+.stages .done { color: var(--ok); }
+.stages .done::marker { content: "✓  "; }
+.stages .now { color: var(--text); font-weight: 600; }
+
+@media (max-width: 480px) {
+  .slots { grid-template-columns: 1fr; }
+  .thumb { flex-basis: 72px; height: 96px; }
+}
