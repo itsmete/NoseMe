@@ -93,6 +93,11 @@ def test_the_written_out_jacobian_fits_the_same_head_as_autodiff(head):
         np.testing.assert_allclose(got, want, atol=1e-8)
 
 
+def test_a_jacobian_setting_other_than_analytic_or_autodiff_is_refused():
+    with pytest.raises(ValueError, match="'analytic' or 'autodiff', not 'numeric'"):
+        FitConfig(jacobian="numeric")
+
+
 def test_a_view_passes_both_hints_to_the_pose_start(head, monkeypatch):
     model, ids, eyeballs = head
     scene = render_scene(model, eyeballs, np.random.default_rng(5), n_shape=6, azimuths=(0.0, -45.0))
