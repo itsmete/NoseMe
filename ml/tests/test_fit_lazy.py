@@ -28,4 +28,6 @@ def test_an_unknown_name_is_an_attribute_error():
 
     with pytest.raises(AttributeError, match="no attribute 'Nope'"):
         fit.Nope  # noqa: B018
-    assert {"FitError", "LandmarkFlame", "ViewObservation", "fit_views", "finish"} <= set(fit.__all__)
+    assert {"Fitter", "FitError", "LandmarkFlame", "ViewObservation", "fit_views", "finish"} <= set(
+        fit.__all__
+    )

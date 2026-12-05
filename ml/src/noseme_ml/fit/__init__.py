@@ -9,6 +9,7 @@ from __future__ import annotations
 from importlib import import_module
 
 _EXPORTS = {
+    "Fitter": "fitter",
     "LandmarkFlame": "landmark_model",
     "FitConfig": "multiview",
     "RawFit": "multiview",
