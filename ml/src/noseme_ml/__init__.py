@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING, Any
 
-from noseme_ml.types import CaptureSet, PhotoRejected, QCReport, ReconstructionError
+from noseme_ml.types import CaptureSet, PhotoRejected, QCReport, ReconstructionError, ReconstructionResult
 
 if TYPE_CHECKING:
     from noseme_ml.pipeline import reconstruct, warmup
@@ -15,6 +15,7 @@ __all__ = [
     "PhotoRejected",
     "QCReport",
     "ReconstructionError",
+    "ReconstructionResult",
     "check_photos",
     "reconstruct",
     "warmup",

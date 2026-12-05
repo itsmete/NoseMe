@@ -21,7 +21,8 @@ import numpy as np
 from noseme_ml.pipeline.fit import fit_head
 from noseme_ml.pipeline.messages import FIT_PHOTO_UNUSABLE, STAGE_FAILED, STAGES
 from noseme_ml.pipeline.models import Models, get_models
-from noseme_ml.types import CaptureSet, PhotoRejected, ReconstructionError
+from noseme_ml.pipeline.report import write_report
+from noseme_ml.types import CaptureSet, PhotoRejected, ReconstructionError, ReconstructionResult
 
 SKIN_GREY = (190, 172, 163)  # the flat texture until #9 bakes the real one
 TEXTURE_SIZE = 256
@@ -31,7 +32,7 @@ TEXTURE_SIZE = 256
 class Job:
     capture: CaptureSet
     out_dir: Path
-    models: Models
+    models: Models | None = None  # loaded by the qc stage, so a load failure is a qc error
     analysis: Any = None  # qc.CaptureAnalysis
     observations: list = field(default_factory=list)  # fit.ViewObservation of each photo with a face
     views: list = field(default_factory=list)  # the view of each observation
@@ -43,6 +44,7 @@ class Job:
 def _qc(job: Job) -> None:
     from noseme_ml.qc import analyze_capture
 
+    job.models = get_models()  # a no-op after warmup; a cold start takes a few seconds
     job.analysis = analyze_capture(job.capture, detector=job.models.detector)
     if not job.analysis.report.ok:
         raise PhotoRejected(job.analysis.report)
@@ -109,16 +111,16 @@ def _guarded(stage: str, call: Callable[[], Any]) -> Any:
 
 def reconstruct(
     capture: CaptureSet, out_dir: str | Path, on_progress: Callable[[str, float], None] | None = None
-) -> None:
+) -> ReconstructionResult:
     """Write the output folder of docs/ML_INTERFACE.md section 3 into ``out_dir``.
 
     Raises ``PhotoRejected`` when QC finds an error, ``ReconstructionError(stage, message)`` for anything else
-    that goes wrong, and whatever ``on_progress`` raises. Loads the models first if ``warmup`` did not.
+    that goes wrong, and whatever ``on_progress`` raises. The qc stage loads the models if ``warmup`` did not.
     """
     notify = on_progress or (lambda stage, fraction: None)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    job = Job(capture, out_dir, get_models())
+    job = Job(capture, out_dir)
     for name, stage in STAGE_FUNCTIONS.items():
         notify(name, 0.0)
         start = time.perf_counter()
@@ -127,3 +129,5 @@ def reconstruct(
             notify(name, fraction)
         job.ms[name] = (time.perf_counter() - start) * 1000
         notify(name, 1.0)
+    _guarded("export", lambda: write_report(job))  # last: it holds the time of every stage
+    return ReconstructionResult(out_dir, sorted(p.name for p in out_dir.iterdir()), dict(job.ms))
