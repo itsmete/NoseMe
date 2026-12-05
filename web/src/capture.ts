@@ -4,7 +4,9 @@
 // kept shots go to the upload screen, which uploads them as if they were picked there.
 import { analyzePhoto, type Analysis } from "./analysis/analyze";
 import type { PhotoSlot } from "./analysis/pose";
+import { autoStep, HOLD_RING, IDLE, LOCK_MS, reading } from "./autoshot";
 import { h } from "./dom";
+import { playShutter, playTick, unlockSound } from "./shutter";
 import { t } from "./strings";
 import { REQUIRED_SLOTS } from "./types";
 import { poseGlyph, statusIcon } from "./upload-view";
@@ -32,7 +34,9 @@ export const nextShot = (i: number) => (i + 1 < SHOTS.length ? i + 1 : null);
 
 /** Draws the guide into `root`; `done` gets the kept shots (also on Vazgeç), and a notice when the camera is refused. Returns a cleanup that stops the camera. */
 export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: string) => void, analyze = analyzePhoto): () => void {
+  unlockSound(); // runs inside the tap on Başla, so iOS lets the shutter sound play later
   const shots: Shots = {};
+  let auto = IDLE, holding = false;
   let i = 0, shot: File | null = null, checks = captureChecks(null, SHOTS[0]!), stopped = false, stream: MediaStream | null = null;
   let lastUrl = "", stillUrl = "";
   const video = h("video", { autoplay: true, muted: true, playsinline: true }) as HTMLVideoElement;
@@ -50,7 +54,8 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
     file.value = "";
     if (f) review(f);
   } }) as HTMLInputElement;
-  const shutter = h("button", { type: "button", class: "shutter", "aria-label": t.capShutter, onclick: () => void take() }, h("i"));
+  const shutter = h("button", { type: "button", class: "shutter", "aria-label": t.capShutter, onclick: () => { unlockSound(); void take(false); } }, h("i"));
+  shutter.insertAdjacentHTML("beforeend", HOLD_RING);
   const aim = h("div", { class: "bottom" }, file, h("button", { type: "button", class: "gallery", onclick: () => file.click() }, t.capGallery), shutter, last);
   const use = h("button", { type: "button", class: "btn btn-primary", onclick: () => keep() }, t.useShot);
   const choose = h("div", { class: "choose", hidden: true }, h("button", { type: "button", class: "btn", onclick: () => review(null) }, t.retake), use);
@@ -68,7 +73,7 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
     const slot = SHOTS[i]!, ready = allPass(checks);
     count.textContent = t.capShot(i + 1, SHOTS.length);
     bars.replaceChildren(...SHOTS.map((_, k) => h("span", { class: k < i ? "done" : k === i ? "now" : "" })));
-    guideText.textContent = shot ? t.capViews[slot]! : t.capGuides[slot]!;
+    guideText.textContent = shot ? t.capViews[slot]! : holding ? t.camHold : t.capGuides[slot]!;
     finder.className = `finder${shot ? " review" : ready ? " ready" : ""}`;
     const glyph = poseGlyph(-TARGET[slot]); // the glyph's sign: positive shows the right cheek
     glyph.setAttribute("viewBox", "-80 -90 160 180");
@@ -78,6 +83,7 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
       [checks.angle, t.capAngle(checks.yaw === null ? "–" : String(checks.yaw), Math.abs(TARGET[slot]))], [checks.one, t.capOne]];
     list.replaceChildren(...rows.map(([ok, text]) => h("li", { class: ok ? "ok" : "" }, statusIcon(ok ? "ok" : "warning"), h("span", {}, text))));
     shutter.classList.toggle("ready", ready);
+    shutter.classList.toggle("holding", holding && !shot);
     last.replaceChildren(lastUrl ? h("img", { src: lastUrl, alt: "" }) : "");
     aim.hidden = !!shot; choose.hidden = !shot; video.hidden = !!shot; still.hidden = !shot;
   }
@@ -88,18 +94,25 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
     stillUrl = f ? URL.createObjectURL(f) : "";
     if (f) still.src = stillUrl; else still.removeAttribute("src");
     shot = f;
+    auto = { ...IDLE, lockUntil: performance.now() + LOCK_MS }; // a new aim never shoots at once
+    holding = false;
     render();
     (f ? use : shutter).focus();
   }
 
-  async function take() {
+  // `hands` is the automatic shot of the frame that just passed: kept at once, as a person turned away cannot reach Kullan.
+  async function take(hands: boolean, ready?: Blob) {
     if (video.readyState < 2) return;
-    const image = await grab(video);
+    const image = ready ?? await grab(video);
     if (!image || stopped || shot) return; // a gallery pick may have come first
     flash.classList.remove("go");
     void flash.offsetWidth; // restart the flash
     flash.classList.add("go");
-    review(new File([image], `${SHOTS[i]}-camera.jpg`, { type: "image/jpeg" }));
+    playShutter();
+    const f = new File([image], `${SHOTS[i]}-camera.jpg`, { type: "image/jpeg" });
+    if (!hands) return review(f);
+    shot = f;
+    keep();
   }
 
   function keep() {
@@ -118,10 +131,18 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
       const slot = SHOTS[i]!;
       if (!shot && video.readyState >= 2) {
         const image = await grab(video);
-        const reading = image ? await analyze(image) : null;
-        if (!stopped && !shot && slot === SHOTS[i]) { checks = captureChecks(reading, slot); render(); }
+        const a = image ? await analyze(image) : null;
+        if (!stopped && !shot && slot === SHOTS[i]) {
+          checks = captureChecks(a, slot);
+          const step = autoStep(auto, reading(a, slot, allPass(checks)), performance.now(), false);
+          if (step.act.kind === "hold" && auto.holdSince === null) playTick();
+          auto = step.state;
+          holding = step.act.kind === "hold";
+          render();
+          if (step.act.kind === "shoot") await take(true, image ?? undefined);
+        }
       }
-      await new Promise((ok) => setTimeout(ok, 300));
+      await new Promise((ok) => setTimeout(ok, holding ? 100 : 300)); // read faster while a hold runs
     }
   }
 
