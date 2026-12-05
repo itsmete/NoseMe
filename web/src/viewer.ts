@@ -1,0 +1,107 @@
+// 3D viewer (F5): head.glb with three.js, bundled from npm so the LAN demo works offline. Drag or one finger
+// turns the head, wheel or pinch zooms, right drag or two fingers pan. It draws only when something changes.
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { mmFromMeters, writeMeters } from "./mesh";
+import { computeNormals, weldGroups } from "./tools";
+import type { View } from "./types";
+
+export interface Head {
+  mesh: THREE.Mesh;
+  scene: THREE.Object3D;
+  base: Float64Array; // unedited positions in mm, the input of applyTools
+}
+
+/** Loads the GLB and finds mesh 0, primitive 0: the vertices that tools.json indexes (ML_INTERFACE section 1). */
+export async function loadHead(url: string): Promise<Head> {
+  const gltf = await new GLTFLoader().loadAsync(url);
+  let mesh: THREE.Mesh | undefined;
+  gltf.scene.traverse((o) => {
+    const ref = gltf.parser.associations.get(o);
+    if (!mesh && o instanceof THREE.Mesh && ref?.meshes === 0 && (ref.primitives ?? 0) === 0) mesh = o;
+  });
+  if (!mesh) throw new Error("head.glb has no mesh 0");
+  mesh.frustumCulled = false; // the nose may grow past the loaded bounding sphere
+  const pos = mesh.geometry.getAttribute("position") as THREE.BufferAttribute;
+  return { mesh, scene: gltf.scene, base: mmFromMeters(pos.array) };
+}
+
+export interface Viewer {
+  el: HTMLElement;
+  /** Show these positions (mm) on the head and light them with fresh normals. */
+  setPositions(mm: Float64Array): void;
+  /** Jump to a view of views.json (mm). */
+  setView(view: View): void;
+  camera: THREE.PerspectiveCamera;
+  controls: OrbitControls;
+  render(): void;
+  dispose(): void;
+}
+
+const m = (v: number[]) => new THREE.Vector3(v[0] / 1000, v[1] / 1000, v[2] / 1000);
+
+export function createViewer(head: Head, fovDeg: number): Viewer {
+  const el = document.createElement("div");
+  el.className = "viewer";
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); // sharp enough, and a phone keeps its battery
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  el.append(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xeef0f3);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.6), head.scene);
+  const camera = new THREE.PerspectiveCamera(fovDeg, 1, 0.01, 10);
+  const light = new THREE.DirectionalLight(0xffffff, 1.4); // follows the camera, so the side in view is lit
+  light.position.set(0.3, 0.4, 1);
+  camera.add(light);
+  scene.add(camera);
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.minDistance = 0.15;
+  controls.maxDistance = 2.5;
+  const render = () => renderer.render(scene, camera);
+  controls.addEventListener("change", render);
+
+  const geo = head.mesh.geometry;
+  const pos = geo.getAttribute("position") as THREE.BufferAttribute;
+  if (!geo.getAttribute("normal")) geo.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3));
+  const normal = geo.getAttribute("normal") as THREE.BufferAttribute;
+  const index = geo.index?.array ?? Uint32Array.from({ length: pos.count }, (_, i) => i);
+  const group = weldGroups(head.base);
+
+  const resize = new ResizeObserver(() => {
+    const { clientWidth: w, clientHeight: h } = el;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    render();
+  });
+  resize.observe(el);
+
+  return {
+    el, camera, controls, render,
+    setPositions(mm) {
+      writeMeters(mm, pos.array as Float32Array);
+      computeNormals(mm, index, group, normal.array as Float32Array);
+      pos.needsUpdate = true;
+      normal.needsUpdate = true;
+      render();
+    },
+    setView(view) {
+      camera.up.copy(m(view.up).normalize());
+      camera.position.copy(m(view.position));
+      controls.target.copy(m(view.target));
+      controls.update();
+      render();
+    },
+    dispose() {
+      resize.disconnect();
+      controls.dispose();
+      renderer.dispose();
+      el.remove();
+    },
+  };
+}
