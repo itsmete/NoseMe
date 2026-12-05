@@ -163,12 +163,18 @@ def obj_text(positions_m: np.ndarray, normals: np.ndarray, uv: np.ndarray, faces
 MTL_TEXT = f"newmtl {MATERIAL}\nKa 1 1 1\nKd 1 1 1\nKs 0 0 0\nmap_Kd texture.png\n"
 
 
-def write_mesh_files(out_dir: Path, mesh: UVMesh, vertices_mm: np.ndarray, texture_rgb: np.ndarray) -> None:
-    """Write the four mesh files for FLAME vertices in millimeters."""
+def write_mesh_files(
+    out_dir: Path, mesh: UVMesh, vertices_mm: np.ndarray, texture_rgb: np.ndarray, shell: tuple | None = None
+) -> None:
+    """Write the four mesh files for FLAME vertices in millimeters. ``shell``, if given, is the mesh to
+    write instead: (positions mm, normals, uv, faces) whose first vertices are the template's split
+    vertices in order, with more after them (``texture.relief``)."""
     vertices_m = np.asarray(vertices_mm, dtype=np.float64) / 1000.0
-    split, normals = mesh.split(vertices_m), vertex_normals(vertices_m, mesh)
+    split, normals, uv, faces = mesh.split(vertices_m), vertex_normals(vertices_m, mesh), mesh.uv, mesh.faces
+    if shell is not None:
+        split, normals, uv, faces = np.asarray(shell[0], dtype=np.float64) / 1000.0, *shell[1:]
     png = encode_png(texture_rgb)
-    (out_dir / "head.glb").write_bytes(glb_bytes(split, normals, mesh.uv, mesh.faces, png))
-    (out_dir / "head.obj").write_text(obj_text(split, normals, mesh.uv, mesh.faces), "utf-8")
+    (out_dir / "head.glb").write_bytes(glb_bytes(split, normals, uv, faces, png))
+    (out_dir / "head.obj").write_text(obj_text(split, normals, uv, faces), "utf-8")
     (out_dir / "head.mtl").write_text(MTL_TEXT, "utf-8")
     (out_dir / "texture.png").write_bytes(png)
