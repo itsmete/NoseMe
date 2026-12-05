@@ -121,8 +121,9 @@ def _texture(job: Job):
             vertices = grow_hair(vertices, mesh.flame_faces, thickness)
     job.vertices_mm = vertices
     device = "cuda" if torch.cuda.is_available() else "cpu"
+    points, normals = mesh.split(vertices), vertex_normals(vertices, mesh)
     baker = TextureBaker(
-        models.texels, mesh, mesh.split(vertices), vertex_normals(vertices, mesh), device, regions=regions
+        models.texels, mesh, points, normals, device, regions=regions, anchors=_anchors(mesh)
     )
     # A view without landmarks (only in tests) bakes without the eye openings and irises.
     landmarks = {view: seen.landmarks_px for view, seen in zip(job.views, job.observations, strict=False)}
@@ -140,6 +141,19 @@ def _texture(job: Job):
         )
     yield (steps - 1) / steps
     job.texture = baker.finish()
+
+
+def _anchors(mesh) -> tuple | None:
+    """Where the MediaPipe landmarks sit on the head, for the bake: (numbers, FLAME corners, weights).
+    ``None`` without the embedding file (tests with stand-in models)."""
+    from noseme_ml.doctor import assets_dir
+    from noseme_ml.embedding import Embedding
+
+    path = assets_dir() / "flame" / "mediapipe_dense_embedding.npz"
+    if not path.is_file():
+        return None
+    embedding = Embedding.load(path)
+    return embedding.landmark_indices, mesh.flame_faces[embedding.face_idx], embedding.bary
 
 
 def _export(job: Job):

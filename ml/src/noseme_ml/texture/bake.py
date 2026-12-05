@@ -67,6 +67,16 @@ class BakeSettings:
     edge_cells: int = 10  # the weight rises from 0 at such an edge to full this many cells away
     mask_cells: tuple[int, int] = (1, 6)  # the same ramp away from background, clothes and accessories
     ear_margin_mm: float = 8.0  # around the ear, about 2.3x this far, the scalp takes hair pixels only
+    # Lining each photo up with the head by its landmarks.
+    shift_facing: tuple[float, float] = (-0.05, 0.2)  # a landmark counts from this facing, fully from that
+    shift_limit_mm: float = 8.0  # a landmark further than this from its place on the head is not believed
+    shift_hold: float = 1.0  # how hard a landmark's offset holds against its neighbors' (0..1)
+    shift_reach_mm: float = 20.0  # the offsets fade to nothing this far beyond the landmarks
+    match_views: bool = True  # line each photo up with the ones before it by what both show
+    match_seen: float = 0.08  # the weight both sides need on a texel to compare them
+    match_band: float = 6.0  # the flow reads detail finer than this (texels of half the map)
+    match_error: float = 1.0  # flow there and back must agree this well (texels of half the map)
+    match_limit: float = 40.0  # a flow longer than this (texels) is not believed
     # Blending.
     full_weight: float = 0.3  # summed weight at which a texel is fully photo; below it, mixed with the fill
     gain_limits: tuple[float, float] = (0.7, 1.4)  # per-channel exposure correction of a photo
@@ -102,10 +112,13 @@ class TextureBaker:
         device: str | torch.device = "cpu",
         settings: BakeSettings | None = None,
         regions: dict[str, np.ndarray] | None = None,
+        anchors: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None,
     ):
         """``points_mm``, ``normals`` and the ``regions`` masks (``scalp``, ``eyes``, ``eyeballs``, ``ears``,
         ``beard``: 1 inside) are per split vertex of ``mesh``, in the frame the cameras use. A texel is in a
-        region when its triangle mostly is."""
+        region when its triangle mostly is. ``anchors`` are the MediaPipe landmarks on the head: their numbers
+        (N,), the FLAME vertices of the triangle each lies in (N, 3) and its weights there (N, 3). With them
+        every photo is shifted so that its landmarks land on the head's (``_landmark_shift``)."""
         self.texels, self.dev, self.cfg = texels, torch.device(device), settings or BakeSettings()
         dev = self.dev
         # The closed FLAME surface behind the split vertices: the fill works on it, so it has no UV seams.
@@ -144,10 +157,20 @@ class TextureBaker:
             self.below_ears = ((self.points[:, 1] < lobe + 5.0) & ~self.regions["ears"]).float()
 
         self.colors: list[torch.Tensor] = []  # (T, 3) in 0..1, per photo
+        self.photos: list[torch.Tensor] = []  # (1, 3, H, W) in 0..1
+        self.places: list[torch.Tensor] = []  # (T, 2) where each texel lands in the photo (x, y in pixels)
         self.weights: list[torch.Tensor] = []  # (T,)
         self.hair: list[torch.Tensor] = []  # (T,) 1 where the photo shows hair
         self.ear_weights: list[torch.Tensor] = []  # (T,) skin the photo shows where the fitted ear lands
         self.eye_view: dict | None = None  # the front photo, its camera, eye openings and irises
+        self.anchors = None
+        if anchors is not None:
+            ids, corners, weights = anchors
+            self.anchors = (
+                torch.as_tensor(np.asarray(ids), dtype=torch.long, device=dev),
+                torch.as_tensor(np.asarray(corners), dtype=torch.long, device=dev),
+                torch.as_tensor(np.asarray(weights), dtype=torch.float32, device=dev),
+            )
 
     def add(
         self,
@@ -183,6 +206,13 @@ class TextureBaker:
             factor = torch.where(self.regions["eyeballs"], loose, factor)
         ramp = ((facing - cfg.min_facing) / cfg.facing_ramp).clamp(0, 1)
         weight = torch.where(inside, facing.clamp_min(0) ** 2 * ramp * factor, 0.0)
+        if landmarks_px is not None and self.anchors is not None:
+            # The fit is never exact. From here on (u, v) is where the photo shows the texel's point, not
+            # where the fitted head puts it: the photo's features land on the head's own.
+            shift = self._landmark_shift(landmarks_px, rot, translation, focal_px, center_px)
+            u, v = u + shift[:, 0], v + shift[:, 1]
+            weight = weight * ((u >= 0) & (u < w) & (v >= 0) & (v < h))
+            cell = (v.clamp(0, h - 1) // cs).long() * cols + (u.clamp(0, w - 1) // cs).long()
 
         photo = torch.from_numpy(np.require(rgb, requirements="W")).to(dev)  # PIL arrays are read-only
         image = photo.permute(2, 0, 1)[None].float() / 255
@@ -232,9 +262,44 @@ class TextureBaker:
         color = F.grid_sample(image, grid, mode="bilinear", align_corners=False)[0, :, :, 0].T
         self.colors.append(color)
         self.weights.append(weight)
+        self.photos.append(image)
+        self.places.append(torch.stack([u, v], 1))
         self.hair.append(hair)
         self.ear_weights.append(ear_weight)
         return float((weight > 0).float().mean())
+
+    def _landmark_shift(self, landmarks_px, rot, translation, focal_px, center_px) -> torch.Tensor:
+        """(T, 2) pixels to add to each texel's place in a photo so that the photo's landmarks land on the
+        head's. Each landmark the camera sees says how far the photo is off there (its place in the photo
+        minus where the fitted head puts it). Those offsets are spread over the closed surface, smoothly
+        between the landmarks and fading to nothing ``shift_reach_mm`` beyond the last one."""
+        cfg, dev = self.cfg, self.dev
+        ids, corners, bary = self.anchors
+        marks = torch.as_tensor(np.asarray(landmarks_px)[:, :2], dtype=torch.float32, device=dev)
+        keep = ids < len(marks)
+        ids, corners, bary = ids[keep], corners[keep], bary[keep]
+        vertices = torch.as_tensor(self.vertices, dtype=torch.float32, device=dev)
+        normals = torch.as_tensor(self.vertex_normals, dtype=torch.float32, device=dev)
+        trans = torch.as_tensor(translation, dtype=torch.float32, device=dev)
+        cam = (bary[..., None] * vertices[corners]).sum(1) @ rot.T + trans
+        normal = F.normalize((bary[..., None] * normals[corners]).sum(1), dim=1) @ rot.T
+        facing = (normal * -F.normalize(cam, dim=1)).sum(1)
+        z = cam[:, 2].clamp_min(1e-3)
+        place = torch.stack(
+            [cam[:, 0] / z * focal_px + center_px[0], cam[:, 1] / z * focal_px + center_px[1]], 1
+        )
+        off = marks[ids] - place
+        limit = cfg.shift_limit_mm * focal_px / z  # a landmark further off than this is a wrong one
+        sure = ((facing - cfg.shift_facing[0]) / (cfg.shift_facing[1] - cfg.shift_facing[0])).clamp(0, 1)
+        sure = sure * (off.norm(dim=1) < limit)
+        n = self.n_vertices
+        part = (bary * sure[:, None]).reshape(-1)
+        flat = corners.reshape(-1)
+        num = torch.zeros(n, 2, device=dev).index_add_(0, flat, part[:, None] * off.repeat_interleave(3, 0))
+        den = torch.zeros(n, device=dev).index_add_(0, flat, part)
+        share = (cfg.shift_hold * den.clamp(max=1)).double().cpu().numpy()
+        mean = (num / den.clamp_min(1e-8)[:, None]).double().cpu().numpy()
+        return self._on_texels(self._solve(share, mean, 0.0, cfg.shift_reach_mm))
 
     def _clear_of_edges(self, nearest: torch.Tensor, cell: torch.Tensor, depth: torch.Tensor) -> torch.Tensor:
         """0 where a nearer part of the head hides the point (the nearest depth in the 3 x 3 cells around),
@@ -254,6 +319,9 @@ class TextureBaker:
         cfg = self.cfg
         colors = torch.stack(self.colors)  # (V, T, 3); the first photo is the front one
         weights = torch.stack(self.weights)  # (V, T)
+        if cfg.match_views:
+            for i in range(1, len(colors)):  # line each photo up with the ones before it
+                colors[i] = self._lined_up(i, colors, weights)
         for i in range(1, len(colors)):  # match each photo's exposure to the first on what both see well
             both = (weights[0] > cfg.match_weight) & (weights[i] > cfg.match_weight)
             if both.sum() > 1000:
@@ -285,6 +353,77 @@ class TextureBaker:
             if self.eye_view is not None:
                 out = self._built_eyes(out)
         return (self._padded(out).clamp(0, 1) * 255 + 0.5).byte().permute(1, 2, 0).cpu().numpy()
+
+    def _lined_up(self, i: int, colors: torch.Tensor, weights: torch.Tensor) -> torch.Tensor:
+        """(T, 3) the colors of photo ``i``, read where it shows what the photos before it show.
+
+        The fitted head is never the real one: a nose a few mm smaller than the real nose puts the side
+        photo's nostril wing onto the cheek, a few mm from where the front photo puts it. On the texels that
+        photo ``i`` and the earlier ones both see, an optical flow in the UV map (on the fine detail, so
+        the light may differ) finds how far the photo is off. Only flow that the way back confirms counts.
+        It is turned into pixels of the photo and spread over the surface like the landmarks' offsets."""
+        import cv2
+
+        cfg, size = self.cfg, self.texels.size
+        before = weights[:i].sum(0)
+        reference = (weights[:i, :, None] * colors[:i]).sum(0) / before.clamp_min(1e-8)[:, None]
+        both = (before > cfg.match_seen) & (weights[i] > cfg.match_seen)
+        if size < 256 or both.sum() < 5000:
+            return colors[i]
+        step = 2 if size >= 1024 else 1
+        luma = torch.tensor(LUMA, device=self.dev)[:, None]
+        mask = F.avg_pool2d(self._image(both.float()[:, None])[None], step)
+        mask = (mask > 0.99).float()
+
+        def fine(color: torch.Tensor) -> np.ndarray:  # the detail between 1 and 6 texels, evened out, 8 bit
+            grey = F.avg_pool2d(self._image(color @ luma)[None], step) * mask
+            near = _gauss(mask, cfg.match_band).clamp_min(1e-6)
+            high = (
+                _gauss(grey, 1.0) / _gauss(mask, 1.0).clamp_min(1e-6) - _gauss(grey, cfg.match_band) / near
+            ) * mask
+            spread = (_gauss(high**2, 2 * cfg.match_band) / near).sqrt().clamp_min(0.004)
+            return ((high / spread / 3).clamp(-1, 1) * 127 + 128)[0, 0].byte().cpu().numpy()
+
+        first, second = fine(reference), fine(colors[i])
+        dis = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
+        there = torch.as_tensor(dis.calc(first, second, None), device=self.dev).permute(2, 0, 1)  # (2, s, s)
+        back = torch.as_tensor(dis.calc(second, first, None), device=self.dev).permute(2, 0, 1)
+        s = size // step
+        rows, cols = torch.meshgrid(
+            torch.arange(s, device=self.dev), torch.arange(s, device=self.dev), indexing="ij"
+        )
+        grid = torch.stack([(cols + there[0] + 0.5) / s * 2 - 1, (rows + there[1] + 0.5) / s * 2 - 1], -1)[
+            None
+        ]
+        returned = F.grid_sample(back[None], grid, mode="bilinear", align_corners=False)[0]
+        error = (there + returned).norm(dim=0)
+        inside = F.grid_sample(mask, grid, mode="bilinear", align_corners=False)[0, 0]
+        sure = (
+            (error < cfg.match_error)
+            & (inside > 0.99)
+            & (mask[0, 0] > 0)
+            & (there.norm(dim=0) < cfg.match_limit / step)
+        )
+        flow = F.interpolate((there * step)[None], scale_factor=step, mode="bilinear", align_corners=False)[0]
+        sure = F.interpolate(sure.float()[None, None], scale_factor=step, mode="nearest")[0]
+        flow, sure = self._at_texels(flow), self._at_texels(sure)[:, 0] * both  # (T, 2) texels, (T,)
+
+        # Where the photo shows the matching texel: the map of places, read at the moved texel.
+        place = self.places[i]
+        cover = self._image(torch.ones_like(place[:, :1]))
+        places = push_pull(self._image(place), cover)
+        row, col = self.index // size, self.index % size
+        moved = torch.stack(
+            [(col + flow[:, 0] + 0.5) / size * 2 - 1, (row + flow[:, 1] + 0.5) / size * 2 - 1], 1
+        )
+        target = F.grid_sample(places[None], moved[None, :, None], mode="bilinear", align_corners=False)[
+            0, :, :, 0
+        ].T
+        offset = self._mesh_fill(target - place, sure, 0.0, cfg.shift_reach_mm)
+        self.places[i] = place = place + offset
+        h, w = self.photos[i].shape[-2:]
+        grid = torch.stack([place[:, 0] / w * 2 - 1, place[:, 1] / h * 2 - 1], 1)[None, :, None]
+        return F.grid_sample(self.photos[i], grid, mode="bilinear", align_corners=False)[0, :, :, 0].T
 
     def _built_eyes(self, out: torch.Tensor) -> torch.Tensor:
         """Each eyeball from the front photo's own eye, so the fitted lids, which never match the real ones,
