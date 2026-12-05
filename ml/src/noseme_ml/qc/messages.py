@@ -46,6 +46,7 @@ def make_warning(
     code: WarningCode,
     view: QCView | None = None,
     severity: Severity | None = None,
+    extra_index: int | None = None,
     **params: str | float | int,
 ) -> QCWarning:
     """A warning with the table's text. ``severity`` overrides the default; ``params`` go to text and JSON."""
@@ -57,6 +58,7 @@ def make_warning(
         code=code,
         severity=severity or default,
         view=view,
+        extra_index=extra_index,
         message=text.format(**shown),
         params=params or None,
     )

@@ -73,5 +73,11 @@ class QCSettings:
     min_neutral_score: float = 0.70
     expression_max_yaw: float = 60.0
 
+    # Extra photos and video frames (DECISIONS row 25). They can only be left out, never block a capture.
+    # Two inputs whose heads are turned less than this apart show the same view: the later one is a duplicate.
+    duplicate_deg: float = 4.0
+    max_blink: float = 0.5  # mean of the two eyeBlink blendshapes; above it the eyes are closed
+    max_outside: float = 0.05  # share of the face landmarks that may lie outside the picture
+
 
 SETTINGS = QCSettings()

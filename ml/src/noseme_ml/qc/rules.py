@@ -12,6 +12,8 @@ landmark and color heuristic could not be checked without real photos, so it wou
 
 from __future__ import annotations
 
+import numpy as np
+
 from noseme_ml.landmarks import FaceDetection
 from noseme_ml.qc.messages import TABLE, make_warning
 from noseme_ml.qc.metrics import Metrics
@@ -24,6 +26,35 @@ def severity_for(code: WarningCode, view: View, settings: QCSettings = SETTINGS)
     if default == "error" and view not in settings.required and code in settings.optional_downgraded:
         return settings.optional_severity
     return default
+
+
+def input_reason(
+    size: tuple[int, int] | None,
+    detection: FaceDetection | None,
+    metrics: Metrics | None,
+    settings: QCSettings = SETTINGS,
+) -> str | None:
+    """Why an extra photo or a video frame cannot be used, as a ``report.json`` reason code, or ``None``."""
+    if size is None or detection is None or metrics is None or detection.transform is None:
+        return "no_face"
+    if detection.num_faces > 1:
+        return "multiple_faces"
+    xy = detection.landmarks[:, :2]
+    if ((xy < 0) | (xy >= np.asarray(size))).any(axis=1).mean() > settings.max_outside:
+        return "out_of_frame"
+    if metrics.blur_score < settings.min_blur_score:
+        return "blurry"
+    if metrics.p90_brightness < settings.min_p90_brightness:
+        return "dark"
+    if (
+        metrics.brightness > settings.max_mean_brightness
+        or metrics.clipped_fraction > settings.max_clipped_fraction
+    ):
+        return "bright"
+    shapes = detection.blendshapes or {}
+    if (shapes.get("eyeBlinkLeft", 0.0) + shapes.get("eyeBlinkRight", 0.0)) / 2 > settings.max_blink:
+        return "blink"
+    return None
 
 
 def photo_warnings(
