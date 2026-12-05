@@ -200,11 +200,20 @@ def test_an_unknown_fitter_name_is_refused(world):
         make_fit("magic", world)
 
 
-@pytest.mark.assets
-def test_the_real_head_has_the_contract_masks_and_frame_and_the_mean_head_misses_a_random_head_by_mm():
+def real_world() -> World:
+    """Real FLAME from ``assets/flame``, or a skip like the other asset tests when its files are not there."""
+    from noseme_ml.doctor import assets_dir
     from noseme_ml.eval.harness import load_world
 
-    real = load_world("cpu")
+    names = ("flame2023_Open.pkl", "mediapipe_dense_embedding.npz", "FLAME_masks.pkl")
+    if not all((assets_dir() / "flame" / name).exists() for name in names):
+        pytest.skip("needs flame2023_Open.pkl, the dense embedding and the masks in assets/flame")
+    return load_world("cpu")
+
+
+@pytest.mark.assets
+def test_the_real_head_has_the_contract_masks_and_frame_and_the_mean_head_misses_a_random_head_by_mm():
+    real = real_world()
     assert (len(real.regions["face"]), len(real.regions["nose"])) == (1787, 379)
     mean = real.mean_head
     np.testing.assert_allclose((mean[560] + mean[1935]) / 2, 0.0, atol=1e-4)  # the tragion midpoint
@@ -217,9 +226,7 @@ def test_the_real_head_has_the_contract_masks_and_frame_and_the_mean_head_misses
 
 @pytest.mark.assets
 def test_the_real_fitter_beats_the_mean_head_on_real_flame_scenes_in_the_same_frame():
-    from noseme_ml.eval.harness import load_world
-
-    real = load_world("cpu")
+    real = real_world()
     scenes = make_scenes(real, n=3)
     try:
         _, fit = make_fit("fitter", real, "cpu")
