@@ -70,6 +70,11 @@ class Worker:
         with self._cond:
             return next((i for i, (waiting, _) in enumerate(self._queue, 1) if waiting == job_id), 0)
 
+    def is_cancelled(self, job_id: str) -> bool:
+        """True from `cancel` of a running job until its pipeline has stopped and the job is deleted."""
+        with self._cond:
+            return job_id in self._cancelled
+
     def counts(self) -> dict:
         with self._cond:
             return {"running": int(self._running is not None), "waiting": len(self._queue)}
