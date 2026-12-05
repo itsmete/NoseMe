@@ -11,7 +11,7 @@ const job = (status: Job["status"], extra: Partial<Job> = {}): Job => ({
 });
 
 function start(getJob: (id: string) => Promise<Job>, first = job("running")) {
-  const calls = { done: vi.fn(), back: vi.fn(), update: vi.fn() };
+  const calls = { done: vi.fn(), failed: vi.fn(), back: vi.fn(), update: vi.fn() };
   const stop = pollJob({ job: first, pollMs: 500, getJob, ...calls });
   return { ...calls, stop };
 }
@@ -30,12 +30,15 @@ describe("pollJob", () => {
     expect(getJob).toHaveBeenCalledTimes(2);
   });
 
-  it("goes back with the API's message when the job fails", async () => {
+  it("hands a failed job to the screen once and stops, without going back", async () => {
     const failed = job("failed", { error: { code: "reconstruction_failed", stage: "fit", message: "Kafa modeli oturtulamadı." } });
-    const p = start(vi.fn().mockResolvedValue(failed));
-    await tick();
-    expect(p.back).toHaveBeenCalledWith("Kafa modeli oturtulamadı.");
-    expect(p.done).not.toHaveBeenCalled();
+    const getJob = vi.fn().mockResolvedValue(failed);
+    const p = start(getJob);
+    await tick(); await tick(2000);
+    expect(p.failed).toHaveBeenCalledTimes(1);
+    expect(p.failed).toHaveBeenCalledWith(expect.objectContaining({ status: "failed" }));
+    expect(p.back).not.toHaveBeenCalled();
+    expect(getJob).toHaveBeenCalledTimes(1);
   });
 
   it("goes back with the message when the job is gone (404 not_found)", async () => {
