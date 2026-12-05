@@ -6,7 +6,7 @@ import type { PhotoSlot } from "./pose";
 
 const angles = { yaw: 0, pitch: 0, roll: 0 };
 const face = (slot: PhotoSlot | null, sharpness: number, faceCount = 1): Analysis =>
-  ({ faceCount, angles, slot, sharpness, brightness: 0.5 });
+  ({ faceCount, angles, slot, sharpness, brightness: 0.5, faceFraction: 0.5, facePx: 800 });
 
 describe("frameWanted", () => {
   it("offers a frame for an empty photo slot", () => expect(frameWanted("left90", false, [])).toBe(true));
