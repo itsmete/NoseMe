@@ -363,6 +363,8 @@ function moveGhost(b) {
   g.style.width = b.offsetWidth + 'px'; g.style.transform = `translateX(${b.offsetLeft}px)`;
   g.classList.add('on');
 }
+// Step buttons say the step itself (MC, 5 Dec): "−0,5 mm" and "+0,5 mm"; the words stay as their accessible names.
+const stepLabel = (t, s) => t.unit === 'percent' ? `${s < 0 ? '−' : '+'}%${STEP_BUTTON.percent}` : fmt(t, s * STEP_BUTTON[t.unit]);
 function toolRow(t) {
   const pct = (0 - t.min) / (t.max - t.min) * 100;
   return `<div class="tool" data-id="${t.id}">
@@ -375,9 +377,9 @@ function toolRow(t) {
         <input type="range" min="${t.min}" max="${t.max}" step="${t.step}" value="0" aria-label="${t.tr}">
       </div>
       <div class="steps">
-        <button type="button" class="step" data-end="neg">${S.tools[t.id].min}</button>
+        <button type="button" class="step" data-end="neg" aria-label="${S.tools[t.id].min}">${stepLabel(t, -1)}</button>
         <button type="button" class="reset-one" hidden>${S.resetOne}</button>
-        <button type="button" class="step" data-end="pos">${S.tools[t.id].max}</button>
+        <button type="button" class="step" data-end="pos" aria-label="${S.tools[t.id].max}">${stepLabel(t, 1)}</button>
       </div>
     </div></div>
   </div>`;
