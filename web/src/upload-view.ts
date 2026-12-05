@@ -24,6 +24,9 @@ export function slotStatus(st: { lost?: boolean; search?: unknown; noFrame?: unk
   return look === "empty" ? null : look;
 }
 
+/** Whether a frame search used up this video for the slot: only an end with nothing found (MC, #150); a cancel does not. */
+export const searchSpent = (end: { noFrame?: unknown }) => !!end.noFrame;
+
 /** Which buttons a slot offers: a retry or an ask wins, Vazgeç while searching, none while busy or picking, else by fill. */
 export function slotActionKinds(st: { retry?: unknown; ask?: unknown; search?: unknown; busy?: string; frames?: unknown }, filled: boolean) {
   if (st.retry) return "retry";
