@@ -13,19 +13,18 @@ export const stageText: Record<Stage, string> = { // web/design/strings.tr.json 
   export: "Model kaydediliyor",
 };
 
-export const slotText: Record<Slot, { label: string; hint: string }> = {
-  front: { label: "Önden", hint: "Kameraya düz bakın." },
-  right45: { label: "Sağ çapraz", hint: "Başınızı sola çevirin, sağ yanağınız görünsün (45°)." },
-  left45: { label: "Sol çapraz", hint: "Başınızı sağa çevirin, sol yanağınız görünsün (45°)." },
-  right90: { label: "Sağ profil", hint: "Tam yandan, sağ tarafınız (90°)." },
-  left90: { label: "Sol profil", hint: "Tam yandan, sol tarafınız (90°)." },
-  video: { label: "Video", hint: "Başınızı yavaşça sağdan sola çevirin." },
+export const slotText: Record<Slot, { label: string; hint: string }> = { // web/design/strings.tr.json upload.slots
+  front: { label: "Ön", hint: "Yüz kameraya dönük" },
+  right45: { label: "Sağ çapraz", hint: "Sağ yanak görünür, yaklaşık 45°" },
+  left45: { label: "Sol çapraz", hint: "Sol yanak görünür, yaklaşık 45°" },
+  right90: { label: "Sağ profil", hint: "Tam yandan, 90°" },
+  left90: { label: "Sol profil", hint: "Tam yandan, 90°" },
+  video: { label: "Kısa video", hint: "5 ile 10 sn, baş sağdan sola döner" },
 };
 
 export const t = {
   title: "NoseMe",
-  tagline: "Üç fotoğraftan kişiye özel 3B baş modeli",
-  privacy: "Fotoğraflarınız yalnızca bu bilgisayarda işlenir, hiçbir yere gönderilmez.",
+  privacy: "Fotoğraflar ve model bu bilgisayardan çıkmaz.",
   // Upload screen, web/design/strings.tr.json upload.*
   uploadTitle: "Üç fotoğraf yükleyin",
   uploadLead: "Önden ve iki yandan çekilmiş üç fotoğraf yeter. Profil fotoğrafları ve kısa bir video sonucu iyileştirir.",
@@ -40,22 +39,20 @@ export const t = {
   fix: "Kırmızı işaretli fotoğrafı değiştirin",
   ready: "Hazır. Model yaklaşık 1 dakikada oluşur.",
   connecting: "Sunucuya bağlanılıyor…",
-  required: "Zorunlu fotoğraflar",
-  optional: "İsteğe bağlı (sonucu iyileştirir)",
+  required: "Zorunlu",
+  optional: "İsteğe bağlı",
   pick: "Fotoğraf seç",
   pickVideo: "Video seç",
   replace: "Değiştir",
   remove: "Kaldır",
-  uploading: "Yükleniyor…",
-  checking: "Kontrol ediliyor…",
+  uploading: "Yükleniyor",
+  checking: "Kontrol ediliyor",
   ok: "Uygun",
   start: "Modeli oluştur",
-  startHint: "Üç zorunlu fotoğrafı yükleyin ve kırmızı uyarıları düzeltin.",
   deleteAll: "Verilerimi sil",
   deleteConfirm: "Bütün fotoğraflarınız ve model silinsin mi?",
   deleted: "Verileriniz silindi.",
-  tooBigPhoto: (mb: number, max: number) =>
-    `Fotoğraf ${mb} MB, en fazla ${max} MB olabilir. Küçültüp yükleyelim mi?`,
+  tooBigPhoto: (mb: string) => `Bu fotoğraf ${mb} MB. Yüklemeden önce küçültelim mi?`,
   tooBigVideo: (sec: number, mb: number, maxSec: number, maxMb: number) =>
     `Video ${sec > 0 ? `${sec} sn, ` : ""}${mb} MB. En fazla ${maxSec} sn ve ${maxMb} MB olabilir. İlk ${maxSec} saniyesini kesip yükleyelim mi?`,
   compress: "Küçült ve yükle",
@@ -64,7 +61,7 @@ export const t = {
   working: (what: string, done: number, total: number) => `${what} ${done} / ${total} sn. Bu sekmeyi açık tutun.`,
   compressingVideo: "Video sıkıştırılıyor…",
   clippingVideo: "Video kesiliyor…",
-  clip: "Kes ve yükle",
+  clip: "Kırp ve yükle",
   cancel: "Vazgeç",
   compressing: "Küçültülüyor…",
   compressFailed: "Bu fotoğraf tarayıcıda küçültülemedi. Daha küçük bir fotoğraf seçin.",
