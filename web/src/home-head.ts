@@ -1,12 +1,10 @@
-// The home head (decision 20): the FLAME mean head from GET /api/v1/demo/head.glb in the studio look, standing
-// still like a piece in a shop window (MC's draft in #185). A fine light curtain sweeps over the nose by itself:
-// left of it the head as it is, right of it with a demo change. Only the key light drifts. A still (hero.png)
-// without WebGL; nothing when the API has neither. Never a user's head.
+// The home head (DECISIONS row 27): the CC0 demo head from GET /api/v1/demo/head.glb (demo-head.ts) in the studio
+// look, standing still like a piece in a shop window (MC's draft in #185). A fine light curtain sweeps over the nose by
+// itself: left of it the head as it is, right of it with a demo change made by the head's own nose morphs. Only the key
+// light drifts. A still (hero.png) without WebGL or the head; nothing when the API has neither. Never a user's head.
 import * as THREE from "three";
-import { applyLook } from "./look";
-import { writeMeters } from "./mesh";
 import { h } from "./dom";
-import { type Head, loadHead } from "./viewer";
+import { type DemoCopy, loadDemoHead, pictureCenter, pictureStudio, studio } from "./demo-head";
 
 export const DEMO = "/api/v1/demo/";
 const FPS = 30;
@@ -40,67 +38,19 @@ export function curtainSpan(tipX: number, midX: number): [number, number] {
 /** The draft's demo change (#185): a smaller hump, the tip turned up and a little forward. */
 export const DEMO_CHANGE = { dorsal_hump: -3.4, tip_rotation: 8, tip_projection: 1 };
 
-/**
- * The demo change on positions in mm (head frame, the face looks toward +Z), made like the draft's tool moves:
- * Gaussian weights around the dorsum and the tip; the hump moves along the dorsum normal, the projection along +Z,
- * the rotation turns the tip about an axis through a point behind the subnasale. Only for the home picture; the
- * editor's tools come from the job's tools.json. Landmarks are picked from the shape as the draft does.
- */
-export function demoChange(mm: ArrayLike<number>, d = DEMO_CHANGE): Float64Array {
-  const n = mm.length / 3, out = Float64Array.from(mm);
-  const at = (i: number) => new THREE.Vector3(mm[3 * i]!, mm[3 * i + 1]!, mm[3 * i + 2]!);
-  let tip = 0;
-  for (let i = 0; i < n; i++) if (mm[3 * i + 2]! > mm[3 * tip + 2]!) tip = i;
-  const P = at(tip);
-  const pick = (ok: (v: THREE.Vector3) => boolean, fallback: THREE.Vector3) => {
-    let best: THREE.Vector3 | null = null;
-    for (let i = 0; i < n; i++) { const v = at(i); if (ok(v) && (!best || v.z < best.z)) best = v; }
-    return best ?? fallback;
-  };
-  const N = pick((v) => Math.abs(v.x) < 1.5 && v.y > P.y + 15 && v.y < P.y + 45 && v.z > P.z - 40, P.clone().add(new THREE.Vector3(0, 30, -20)));
-  const Sn = pick((v) => Math.abs(v.x) < 1.5 && v.y > P.y - 28 && v.y < P.y - 6 && v.z > P.z - 45, P.clone().add(new THREE.Vector3(0, -17, -15)));
-  const dir = P.clone().sub(N).normalize();
-  const nrm = new THREE.Vector3(0, dir.z, -dir.y);
-  if (nrm.z < 0) nrm.negate(); // the dorsum normal, away from the face
-  const D = N.clone().lerp(P, 0.42), pivot = new THREE.Vector3(0, Sn.y + 4, Sn.z - 6);
-  const weight = (p: THREE.Vector3, c: THREE.Vector3, [sx, sy, sz]: number[]) => {
-    const e = ((p.x - c.x) / sx!) ** 2 + ((p.y - c.y) / sy!) ** 2 + ((p.z - c.z) / sz!) ** 2;
-    return e < 5 ? Math.exp(-e) : 0;
-  };
-  for (let i = 0; i < n; i++) {
-    const p = at(i);
-    const move = nrm.clone().multiplyScalar(d.dorsal_hump * weight(p, D, [7, 9, 8]));
-    move.z += d.tip_projection * weight(p, P, [10, 9, 9]);
-    const a = THREE.MathUtils.degToRad(d.tip_rotation * weight(p, P, [12, 11, 10])); // + lifts the tip
-    const y = p.y - pivot.y, z = p.z - pivot.z;
-    move.y += y * Math.cos(a) + z * Math.sin(a) - y;
-    move.z += -y * Math.sin(a) + z * Math.cos(a) - z;
-    out[3 * i] += move.x; out[3 * i + 1] += move.y; out[3 * i + 2] += move.z;
-  }
-  return out;
-}
-
 /** The scan-in runs on wall time from the moment the head is ready, 1.5 s at most (design #266): a slow machine or a
  * hidden tab skips ahead and shows the head at once instead of playing the scan late. */
 export const SCAN_MS = 1500;
+
+/** The scan line's span in world mm. The pivot sits at the centre and the head at minus the centre, so the world
+ * height is the head's own (about 1400 to 1850 mm on the CC0 file); a little room past both ends for the band. */
+export const scanRange = (range: [number, number]): [number, number] => [range[0] - 4, range[1] + 4];
 
 /** The scan-in on first load: the height in [lo, hi] above which the head shows, from the top down; null when done. */
 export function scanCut(ms: number, lo: number, hi: number, total = SCAN_MS): number | null {
   if (ms >= total) return null;
   const r = Math.max(0, ms) / total;
   return hi - (hi - lo) * (1 - Math.pow(1 - r, 2.2));
-}
-
-/** Frees the geometry, materials and textures under `root`. */
-function disposeTree(root: THREE.Object3D) {
-  root.traverse((o) => {
-    if (!(o instanceof THREE.Mesh)) return;
-    o.geometry.dispose();
-    for (const m of [o.material].flat()) {
-      for (const v of Object.values(m)) if (v instanceof THREE.Texture) v.dispose();
-      m.dispose();
-    }
-  });
 }
 
 function still(stage: HTMLElement) {
@@ -125,19 +75,18 @@ export function showHead(stage: HTMLElement): () => void {
   renderer.autoClear = false;
   renderer.localClippingEnabled = true;
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(17, 1, 0.05, 5);
-  const key = new THREE.DirectionalLight(0xffffff, 1);
-  key.position.set(-1, 1, 1); // light falls from the upper left
-  const keyHome = key.position.clone(), up = new THREE.Vector3(0, 1, 0);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1), key);
+  const camera = new THREE.PerspectiveCamera(17, 1, 50, 5000); // mm
+  const up = new THREE.Vector3(0, 1, 0);
   const pivot = new THREE.Group();
-  pivot.rotation.y = POSE_YAW;
+  pivot.rotation.set(0.02, POSE_YAW, 0);
   scene.add(pivot);
   const curtain = document.createElement("div");
   curtain.className = "curtain";
   const cut = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0); // keeps what lies above the scan line
-  let frame = 0, last = 0, freeLook = () => {}, stopped = false, t0 = 0, W = 1, H = 1, span: [number, number] = [0, 0];
-  let before: THREE.Mesh | null = null, after: THREE.Mesh | null = null, tipLocal = new THREE.Vector3(), lo = 0, hi = 0;
+  let frame = 0, last = 0, free = () => {}, stopped = false, t0 = 0, W = 1, H = 1, span: [number, number] = [0, 0], shadows = false;
+  let key: THREE.DirectionalLight | null = null, keyHome = new THREE.Vector3();
+  let before: DemoCopy | null = null, after: DemoCopy | null = null, tip = new THREE.Vector3(), lo = 0, hi = 0;
+  const center = new THREE.Vector3();
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const resize = () => {
     const r = stage.getBoundingClientRect();
@@ -147,30 +96,31 @@ export function showHead(stage: HTMLElement): () => void {
     camera.aspect = W / H;
     camera.updateProjectionMatrix();
     scene.updateMatrixWorld(true);
-    const tipX = (before!.localToWorld(tipLocal.clone()).project(camera).x + 1) / 2 * W;
-    const midX = (new THREE.Vector3().project(camera).x + 1) / 2 * W;
+    const tipX = (before!.group.localToWorld(tip.clone()).project(camera).x + 1) / 2 * W;
+    const midX = (center.clone().project(camera).x + 1) / 2 * W;
     span = curtainSpan(tipX, midX);
-    if (calm) render(0); // reduced motion: one still frame, redrawn only when the size changes
+    if (calm) render(SCAN_MS); // reduced motion: one still frame, redrawn only when the size changes
   };
   const observer = new ResizeObserver(resize);
-  const draw = (mesh: THREE.Mesh, x0: number, x1: number) => {
-    before!.visible = mesh === before; after!.visible = mesh === after;
+  const draw = (show: THREE.Group, x0: number, x1: number) => {
+    before!.group.visible = show === before!.group; after!.group.visible = show === after!.group;
     renderer.setScissor(x0, 0, Math.max(0, x1 - x0), H);
     renderer.clear();
     renderer.render(scene, camera);
   };
-  // Scan-in first (the head builds from the top down, all "before"), then the curtain sweeps by itself.
+  // Scan-in first (the head builds from the top down, all "before"), then shadows and the curtain sweeps by itself.
   const render = (ms: number) => {
     const y = calm ? null : scanCut(ms, lo, hi);
-    cut.constant = y === null ? -lo + 1 : -y;
+    cut.constant = y === null ? 1e4 : -y;
+    if (y === null && !shadows) { shadows = true; before!.castShadows(true); after!.castShadows(true); }
     curtain.classList.toggle("on", y === null);
     const t = calm || y !== null ? 0 : (ms - SCAN_MS) / 1000;
-    key.position.copy(keyHome).applyAxisAngle(up, Math.sin(t * 0.35) * 0.16); // the light moves, not the head
+    key!.position.copy(keyHome).sub(center).applyAxisAngle(up, Math.sin(t * 0.35) * 0.16).add(center); // the light moves, not the head
     const x = y !== null ? W : span[0] + (span[1] - span[0]) * (calm ? 0.5 : sweep(t));
     curtain.style.setProperty("--x", `${x}px`);
     renderer.setScissorTest(true);
-    draw(before!, 0, x);
-    draw(after!, x, W);
+    draw(before!.group, 0, x);
+    draw(after!.group, x, W);
     renderer.setScissorTest(false);
   };
   const tick = (now: number) => {
@@ -179,30 +129,20 @@ export function showHead(stage: HTMLElement): () => void {
     last = now;
     render(performance.now() - t0);
   };
-  loadHead(DEMO + "head.glb").then((head) => {
-    if (stopped) return disposeTree(head.scene);
-    const box = new THREE.Box3().setFromObject(head.scene);
-    const center = box.getCenter(new THREE.Vector3());
-    const size = box.getSize(new THREE.Vector3());
-    head.scene.position.sub(center);
-    [lo, hi] = [-size.y / 2 - 0.01, size.y / 2 + 0.01];
-    pivot.add(head.scene);
-    freeLook = applyLook(renderer, scene, head.mesh);
-    for (const m of [head.mesh.material].flat()) m.clippingPlanes = [cut];
-    before = head.mesh;
-    after = new THREE.Mesh(head.mesh.geometry.clone(), head.mesh.material);
-    after.frustumCulled = false;
-    const pos = after.geometry.getAttribute("position") as THREE.BufferAttribute;
-    writeMeters(demoChange(head.base), pos.array as Float32Array);
-    after.geometry.computeVertexNormals();
-    before.parent!.add(after);
-    after.position.copy(before.position); after.quaternion.copy(before.quaternion); after.scale.copy(before.scale);
-    let tip = 0;
-    for (let i = 0; i < head.base.length / 3; i++) if (head.base[3 * i + 2]! > head.base[3 * tip + 2]!) tip = i;
-    tipLocal = new THREE.Vector3().fromBufferAttribute(before.geometry.getAttribute("position") as THREE.BufferAttribute, tip);
-    const dist = (Math.max(size.y, size.z) * 0.72) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    camera.position.set(0, size.y * 0.04, dist);
-    camera.lookAt(0, 0, 0);
+  loadDemoHead().then((head) => {
+    if (stopped) return;
+    const b = head.make(), a = head.make();
+    a.setNose(DEMO_CHANGE);
+    [before, after] = [b, a];
+    tip = head.tip;
+    center.copy(pictureCenter(tip));
+    pivot.position.copy(center);
+    for (const c of [b, a]) { c.group.position.copy(center).negate(); c.clip([cut]); c.castShadows(false); pivot.add(c.group); }
+    [lo, hi] = scanRange(head.range);
+    const s = studio(renderer, scene, center);
+    key = s.key; keyHome = key.position.clone(); free = s.free;
+    camera.position.set(center.x, center.y + 40, center.z + 1340);
+    camera.lookAt(center.x, center.y - 4, center.z);
     stage.prepend(renderer.domElement);
     stage.append(curtain);
     observer.observe(stage);
@@ -214,8 +154,7 @@ export function showHead(stage: HTMLElement): () => void {
     stopped = true;
     cancelAnimationFrame(frame);
     observer.disconnect();
-    freeLook();
-    disposeTree(scene); // the two heads share one material; disposing it twice is harmless
+    before?.dispose(); after?.dispose(); free();
     renderer.dispose();
     renderer.forceContextLoss();
   };
@@ -249,29 +188,6 @@ export function withIcon(tag: string, svg: string, text: string): HTMLElement {
   return el;
 }
 
-/** The draft's picture studio: the head turned about a point 10 cm behind the nose tip, seen from 90 cm. */
-function studio(head: Head, renderer: THREE.WebGLRenderer, w: number, h: number) {
-  renderer.setSize(w, h, false);
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(20, w / h, 0.05, 5);
-  const key = new THREE.DirectionalLight(0xffffff, 1);
-  key.position.set(-1, 1, 1);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1), key);
-  let tip = 0;
-  for (let i = 0; i < head.base.length / 3; i++) if (head.base[3 * i + 2]! > head.base[3 * tip + 2]!) tip = i;
-  head.scene.updateMatrixWorld(true);
-  const P = head.mesh.localToWorld(new THREE.Vector3().fromBufferAttribute(head.mesh.geometry.getAttribute("position") as THREE.BufferAttribute, tip));
-  const c = new THREE.Vector3(P.x, P.y + 0.008, P.z - 0.1);
-  const pivot = new THREE.Group();
-  pivot.position.copy(c);
-  head.scene.position.sub(c);
-  pivot.add(head.scene);
-  scene.add(pivot);
-  const free = applyLook(renderer, scene, head.mesh);
-  camera.position.set(c.x, c.y + 0.02, c.z + 0.9);
-  camera.lookAt(c.x, c.y - 0.014, c.z);
-  return { scene, camera, pivot, free };
-}
-
 /** Each picture fades out below the chin, so the neck cut of the template does not show (the draft, MC 5 Dec). */
 function faded(src: HTMLCanvasElement, fade: HTMLCanvasElement): string {
   const g = fade.getContext("2d")!, { width: w, height: h } = fade;
@@ -286,10 +202,10 @@ function faded(src: HTMLCanvasElement, fade: HTMLCanvasElement): string {
 
 /** Renders the demo head once per yaw into PNG data URLs, then frees the GPU. */
 export async function stepPictures(yaws: number[], w = 480, h = 600): Promise<Record<number, string>> {
-  const head = await loadHead(DEMO + "head.glb");
+  const head = await loadDemoHead();
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(1);
-  const s = studio(head, renderer, w, h), fade = document.createElement("canvas"), out: Record<number, string> = {};
+  const s = pictureStudio(head, renderer, w, h), fade = document.createElement("canvas"), out: Record<number, string> = {};
   fade.width = w; fade.height = h;
   try {
     for (const y of yaws) {
@@ -298,7 +214,7 @@ export async function stepPictures(yaws: number[], w = 480, h = 600): Promise<Re
       out[y] = faded(renderer.domElement, fade);
     }
   } finally {
-    s.free(); disposeTree(s.scene); renderer.dispose(); renderer.forceContextLoss();
+    s.free(); renderer.dispose(); renderer.forceContextLoss();
   }
   return out;
 }
@@ -330,13 +246,12 @@ export function fillSpan(v: number, { min, max } = HUMP): [number, number] {
 
 /** Puts the live profile into `box`. Draws only when the value changes. Returns a cleanup that frees the GPU. */
 async function liveEdit(box: HTMLElement, tool: string, labels: [string, string]): Promise<() => void> {
-  const head = await loadHead(DEMO + "head.glb"), W = 480, H = 600;
+  const head = await loadDemoHead(), W = 480, H = 600;
   const canvas = h("canvas", { width: String(W), height: String(H), "aria-hidden": "true" }) as HTMLCanvasElement;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  const s = studio(head, renderer, W, H);
+  const s = pictureStudio(head, renderer, W, H);
   s.pivot.rotation.y = Math.PI / 2;
-  const pos = head.mesh.geometry.getAttribute("position") as THREE.BufferAttribute;
   const input = h("input", { type: "range", min: String(HUMP.min), max: String(HUMP.max), step: String(HUMP.step),
     value: String(HUMP.start), "aria-label": tool }) as HTMLInputElement;
   const out = h("b"), row = h("div", { class: "row hint" }, h("div", {}, h("span", {}, tool), out), input);
@@ -346,9 +261,7 @@ async function liveEdit(box: HTMLElement, tool: string, labels: [string, string]
   const draw = () => {
     queued = 0;
     const v = onGrid(+input.value), shown = shownValue(after, v), [lo, hi] = fillSpan(v);
-    writeMeters(demoChange(head.base, { dorsal_hump: shown, tip_rotation: 0, tip_projection: 0 }), pos.array as Float32Array);
-    pos.needsUpdate = true;
-    head.mesh.geometry.computeVertexNormals();
+    s.copy.setNose({ dorsal_hump: shown });
     renderer.render(s.scene, s.camera);
     out.textContent = mmLabel(shown);
     input.setAttribute("aria-valuetext", mmLabel(v));
@@ -367,7 +280,7 @@ async function liveEdit(box: HTMLElement, tool: string, labels: [string, string]
   });
   chips.forEach((c, i) => c.addEventListener("click", () => { after = i === 1; draw(); }));
   draw();
-  return () => { cancelAnimationFrame(queued); s.free(); disposeTree(s.scene); renderer.dispose(); renderer.forceContextLoss(); };
+  return () => { cancelAnimationFrame(queued); s.free(); renderer.dispose(); renderer.forceContextLoss(); };
 }
 
 /** Fills the three picture boxes of how it works. Without a head or WebGL they stay plain tiles. Returns a cleanup. */

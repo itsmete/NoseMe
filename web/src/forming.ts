@@ -1,12 +1,10 @@
 // The forming head on the processing screen (MC's draft in #184): a clay face silhouette with a fine scan grid on
 // its skin and strand bundles and particles around it (#273); it breathes and turns a little, and the grid turns ink from the nose
-// out as the job progresses. The mesh is the demo head of GET /api/v1/demo/head.glb (decision 20), never the
-// person's. No head there (404, no WebGL): the screen keeps only the title and the bar.
+// out as the job progresses. The mesh is the skin of the CC0 demo head (DECISIONS row 27, demo-head.ts) without
+// its eyes and hair cards, never the person's. No head there (404, no WebGL): the screen keeps only the title and the bar.
 import * as THREE from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { DEMO_GLB, loadDemoHead } from "./demo-head";
 import type { Job } from "./types";
-
-export const DEMO_HEAD = "/api/v1/demo/head.glb";
 
 /**
  * Per vertex, from positions in mm in the head frame (+Y up, the face looks toward +Z):
@@ -92,17 +90,10 @@ function smooth(a: number, b: number, x: number): number {
 export interface Forming { setJob(job: Job): void; stop(): void }
 
 /** Starts the forming head in `stage`; resolves to null (and draws nothing) when there is no demo head or no WebGL. */
-export async function formingHead(stage: HTMLElement, url = DEMO_HEAD): Promise<Forming | null> {
-  let geo: THREE.BufferGeometry | undefined;
-  try {
-    const gltf = await new GLTFLoader().loadAsync(url);
-    gltf.scene.traverse((o) => { if (!geo && o instanceof THREE.Mesh) geo = o.geometry as THREE.BufferGeometry; });
-    disposeTree(gltf.scene); // only the positions are kept, copied below; the texture is never needed
-  } catch { return null; }
-  if (!geo) return null;
-  const m = geo.getAttribute("position").array;
-  const mm = new Float32Array(m.length);
-  for (let i = 0; i < m.length; i++) mm[i] = m[i]! * 1000;
+export async function formingHead(stage: HTMLElement, url = DEMO_GLB): Promise<Forming | null> {
+  let geo: THREE.BufferGeometry;
+  try { geo = (await loadDemoHead(url)).skin; } catch { return null; }
+  const mm = Float32Array.from(geo.getAttribute("position").array); // already mm; a copy, the shared head stays as it is
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(mm, 3));
   if (geo.index) g.setIndex(geo.index.clone());
