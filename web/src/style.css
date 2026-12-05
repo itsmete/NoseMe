@@ -64,3 +64,16 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   .slots { grid-template-columns: 1fr; }
   .thumb { flex-basis: 72px; height: 96px; }
 }
+
+/* Guided webcam: a full screen layer, so the view never squeezes into a slot card. */
+.ask img { display: block; max-width: 100%; max-height: 240px; margin: 0 0 8px; border-radius: 8px; }
+.camera { position: fixed; inset: 0; z-index: 10; margin: 0; border-radius: 0; background: rgba(15, 18, 22, .92);
+  color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; }
+.camera h3 { font-size: 1.2rem; }
+.camera .hint { color: #c9d0d8; margin: 0; }
+.camera-view, .camera .camera-shot { width: min(100%, 720px); max-height: 65vh; max-width: 100%; object-fit: contain;
+  border-radius: var(--radius); background: #000; margin: 0; }
+.camera-view { transform: scaleX(-1); } /* a mirror, as people expect; the shot itself is not mirrored */
+.camera-guide { font-size: 1.15rem; font-weight: 600; margin: 0; text-align: center; }
+.camera-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.camera button.ghost { color: #fff; border-color: #fff; }

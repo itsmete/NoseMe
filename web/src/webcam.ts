@@ -32,13 +32,14 @@ export const nextStreak = (streak: number, good: boolean) => (good ? streak + 1 
  * The camera box. `keep` gets the chosen shot; `close` is called after the camera has stopped.
  * `analyze` measures one frame. The box stops the camera by itself once it leaves the page.
  */
-export function cameraBox(slot: PhotoSlot, analyze: (image: Blob) => Promise<Analysis | null>,
+export function cameraBox(slot: PhotoSlot, title: { label: string; hint: string }, analyze: (image: Blob) => Promise<Analysis | null>,
   keep: (file: File) => void, close: () => void): HTMLElement {
   const video = h("video", { class: "camera-view", autoplay: true, muted: true, playsinline: true }) as HTMLVideoElement;
   const text = h("p", { class: "camera-guide", role: "status" }, t.camStarting);
   const shotImg = h("img", { class: "camera-shot", alt: "", hidden: true }) as HTMLImageElement;
   const buttons = h("div", { class: "camera-actions" });
-  const box = h("div", { class: "ask camera" }, video, shotImg, text, buttons);
+  const box = h("div", { class: "ask camera", role: "dialog", "aria-label": title.label },
+    h("h3", {}, title.label), h("p", { class: "hint" }, title.hint), video, shotImg, text, buttons);
   let stream: MediaStream | null = null;
   let shot: Blob | null = null;
   let streak = 0;

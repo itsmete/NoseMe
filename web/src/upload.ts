@@ -170,7 +170,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
 
   function openCamera(slot: PhotoSlot) {
     const done = () => { camera = null; render(); };
-    camera = { slot, box: cameraBox(slot, analyze, (file) => { camera = null; upload(slot, file); }, done) };
+    camera = { slot, box: cameraBox(slot, slotText[slot], analyze, (file) => { camera = null; upload(slot, file); }, done) };
     render();
   }
 
