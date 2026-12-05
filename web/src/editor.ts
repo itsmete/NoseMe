@@ -7,7 +7,7 @@ import { h } from "./dom";
 import { analyse, type LandmarksFile, MEASURES, type MeasureId, pointsAt } from "./measure";
 import { measureLines } from "./measure-lines";
 import { measurePanel } from "./measure-panel";
-import { canUndo, changes, commit, type Change, type EditorState, initial, preview, reset, setValue, undo } from "./editor-state";
+import { canUndo, changes, commit, type Change, type EditorState, initial, isUndoKey, preview, reset, setValue, undo } from "./editor-state";
 import { splitLevels, toolsCheck } from "./panel";
 import { drawSheet, sheetChanges, sheetPanel } from "./sheet";
 import { t } from "./strings";
@@ -241,11 +241,18 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   fit.observe(controls);
   const el = h("section", { class: "editor" }, stage,
     h("div", { class: "panel" }, analysis?.el ?? null, ...body));
+  // Ctrl+Z is "Geri al" from the keyboard, except in a text field, which keeps its own undo.
+  const onKey = (e: KeyboardEvent) => {
+    if (!el.isConnected || !canUndo(state) || !isUndoKey(e, fieldOf(document.activeElement))) return;
+    e.preventDefault();
+    set(undo(state));
+  };
+  document.addEventListener("keydown", onKey);
   return {
     el,
     state: () => state,
     changes: () => changes(state, tools),
-    dispose() { cancelAnimationFrame(frame); clearTimeout(intent); fit.disconnect(); lines?.dispose(); viewer.dispose(); el.remove(); },
+    dispose() { document.removeEventListener("keydown", onKey); cancelAnimationFrame(frame); clearTimeout(intent); fit.disconnect(); lines?.dispose(); viewer.dispose(); el.remove(); },
   };
 }
 
@@ -274,6 +281,13 @@ function icon(paths: string): SVGElement {
   svg.setAttribute("aria-hidden", "true");
   svg.innerHTML = `<g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${paths}</g>`;
   return svg;
+}
+
+/** The focused element as isUndoKey reads it: "input:text", "textarea", "editable", "button", ... */
+function fieldOf(a: Element | null): string {
+  if (!a) return "";
+  if ((a as HTMLElement).isContentEditable) return "editable";
+  return a instanceof HTMLInputElement ? `input:${a.type}` : a.tagName.toLowerCase();
 }
 
 /** A switch per components.css `.toggle`: a small track with a knob, its label next to it. */
