@@ -31,6 +31,10 @@ class Pipeline(Protocol):
 
     def warmup(self) -> None: ...
 
+    def fill_demo(self, demo_dir: Path) -> None:
+        """Write the missing demo files (docs/API.md section 3.7), never half. Called once after warmup."""
+        ...
+
     def check_photos(self, inputs: Inputs) -> dict:
         """The QC report (qc.schema.json). An empty required slot gives a `missing_photo` error."""
         ...
