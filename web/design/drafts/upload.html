@@ -378,11 +378,12 @@ const SIL = {
 const SIL_YAWS = Object.keys(SIL).map(Number);
 function pose(yaw) {
   const want = yaw ?? 0, y = SIL_YAWS.reduce((b, k) => (Math.abs(k - want) < Math.abs(b - want) ? k : b));
-  return `<svg class="sil" viewBox="0 0 360 440" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs>
-    <linearGradient id="sil-fade" gradientUnits="userSpaceOnUse" x1="0" y1="308" x2="0" y2="414"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-    <mask id="sil-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="360" height="440"><rect width="360" height="440" fill="url(#sil-fade)"/></mask></defs>
-    <path d="${SIL[y]}" mask="url(#sil-mask)"/></svg>`;
+  return `<svg class="sil" viewBox="0 0 360 440" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><path d="${SIL[y]}" mask="url(#sil-mask)"/></svg>`;
 }
+// The neck fade, once for the page (ids must be unique, so the tiles share these defs).
+document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="sil-fade" gradientUnits="userSpaceOnUse" x1="0" y1="308" x2="0" y2="414"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  <mask id="sil-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="360" height="440"><rect width="360" height="440" fill="url(#sil-fade)"/></mask></defs></svg>`);
 
 // The video tile's turn arrow (MC, 6 Dec): only the near half of the orbit, drawn as a solid band around the head with
 // a thickness toward the viewer (+z), arrowhead included. Seen from a little above, so the band's top shows as a
