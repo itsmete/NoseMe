@@ -437,7 +437,7 @@ function renderEd(state) {
 tabs($('#ed-tabs'), [['proc', '1 İlerleme'], ['open', '2 Model açılıyor'], ['first', '3 İlk kare']], 'proc', renderEd);
 
 // Swap the glyphs for rendered FLAME heads once they are drawn (about half a second after the head loads).
-renderYaws(new URLSearchParams(location.search).get('head') || '../../../outputs/design/flame_head.json', [...new Set([...FR, 45, -45, 0, 14, 2, -30])])
+renderYaws(new URLSearchParams(location.search).get('head') || '../../../outputs/design/cc0_head.glb', [...new Set([...FR, 45, -45, 0, 14, 2, -30])])
   .then(r => { IMG = r; if (fvState !== 'search') renderFV(fvState); $('#retry').innerHTML = slotRow(retryState); renderCam(camState); renderEd(edState); })
   .catch(e => console.warn('demo head not found, keeping the glyphs', e));
 </script>
