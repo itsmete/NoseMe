@@ -1,5 +1,6 @@
 // Start: read the limits once, resume a capture from this tab's session, then show the right screen.
 import { api, ApiError } from "./api";
+import { captureScreen, type Shots } from "./capture";
 import { h } from "./dom";
 import { homeScreen } from "./home";
 import { editorClock, loadEditorModule } from "./prefetch";
@@ -9,6 +10,7 @@ import { t } from "./strings";
 import { wipeOutcome } from "./wipe";
 import type { Capture, Job, Limits } from "./types";
 import { uploadScreen } from "./upload";
+import { cameraAvailable } from "./webcam";
 
 const root = document.getElementById("app")!;
 const KEY = "noseme.capture"; // sessionStorage: gone when the tab closes, so a shared device keeps nothing
@@ -39,16 +41,24 @@ function showWipeError(message: string) {
   scrollTo({ top: 0 });
 }
 
-/** The landing page (decision 20): only when there is nothing to resume. "Başla" opens the upload screen. */
+/**
+ * The landing page (decision 20): only when there is nothing to resume. "Başla" opens the capture guide where the
+ * browser gives a camera, otherwise the upload screen.
+ */
 function showHome() {
   stop();
-  stop = homeScreen(root, () => showUpload());
+  stop = homeScreen(root, () => (cameraAvailable() ? showCapture() : showUpload()));
 }
 
-function showUpload(notice?: string) {
+function showCapture() {
+  stop();
+  stop = captureScreen(root, (shots) => showUpload(undefined, shots));
+}
+
+function showUpload(notice?: string, shots?: Shots) {
   stop();
   stop = () => {};
-  uploadScreen(root, { limits, setCapture, startJob: showProgress, wipe, notice, get capture() { return capture; } });
+  uploadScreen(root, { limits, setCapture, startJob: showProgress, wipe, notice, shots, get capture() { return capture; } });
 }
 
 function showProgress(job: Job) {

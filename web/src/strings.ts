@@ -202,6 +202,19 @@ export const t = {
   useShot: "Kullan",
   retake: "Yeniden çek",
   camDenied: "Bu tarayıcı kameraya erişemiyor. Dosyadan seçebilirsiniz.",
+  // Capture guide, web/design/strings.tr.json capture.* (retake, use and cancel are above).
+  capShot: (n: number, total: number) => `${n} / ${total}`,
+  capGuides: { front: "Telefona düz bakın. Yüzünüz çerçeveyi doldursun.",
+    right45: "Başınızı yavaşça sola çevirin, sağ yanağınız görünsün.",
+    left45: "Başınızı yavaşça sağa çevirin, sol yanağınız görünsün." } as Record<string, string>,
+  capViews: { front: "Ön", right45: "Sağ 45°", left45: "Sol 45°" } as Record<string, string>, // strings.tr.json views
+  capLight: "Işık eşit",
+  capCenter: "Yüz ortada",
+  capAngle: (now: string, target: number) => `Açı ${now}°, hedef ${target}°`,
+  capOne: "Tek kişi", // not in strings.tr.json: the draft's "Gözlük yok" has no detector; this is the one-face check
+  capShutter: "Çek",
+  capGallery: "Galeriden seç",
+  capCamera: "Kamera görüntüsü",
   networkError: "Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.",
   unexpectedError: "Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin.",
   // Aesthetic analysis (#110), word for word from web/design/strings.tr.json "analysis" and "compare".

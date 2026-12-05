@@ -38,6 +38,8 @@ export interface UploadCtx {
   /** Asks, deletes the person's data on the server, and returns to an empty upload screen. */
   wipe(): void;
   notice?: string;
+  /** Shots kept on the capture guide: uploaded as the screen opens, as if picked here. */
+  shots?: Partial<Record<PhotoSlot, File>>;
   /** Replaced in tests; the default measures the head angle in the browser. */
   analyze?: typeof analyzePhoto;
 }
@@ -403,4 +405,5 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
   };
   window.addEventListener("online", online);
   render();
+  for (const [slot, file] of Object.entries(ctx.shots ?? {})) void picked(slot as Slot, file);
 }
