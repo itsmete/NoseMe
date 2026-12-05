@@ -37,35 +37,35 @@ test('a value of 0, or no value, changes nothing and base is never modified', ()
   near(base, copy, 'base');
 });
 
-// Rotation about +x through pivot (0,30,100): (y,z) offset (a,b) becomes (a cos - b sin, a sin + b cos).
-test('tip_rotation = 90 deg turns v4 (weight 1) about the pivot to [0,14,92]', () => {
-  // offset (-8,16) -> (-16,-8) -> position (30-16, 100-8)
-  near(at(applyTools(base, tools, { tip_rotation: 90 }), 4), [0, 14, 92], 'v4');
+// Rotation about -x through pivot (0,30,100) (positive = tip up, ML_INTERFACE §5): (y,z) offset (a,b) becomes (a cos + b sin, b cos - a sin).
+test('tip_rotation = 90 deg turns v4 (weight 1) up about the pivot to [0,46,108]', () => {
+  // offset (-8,16) -> (16,8) -> position (30+16, 100+8)
+  near(at(applyTools(base, tools, { tip_rotation: 90 }), 4), [0, 46, 108], 'v4');
 });
 
-test('tip_rotation = 90 deg turns v5 (weight 1) to [0,20,84]', () => {
-  // offset (-16,10) -> (-10,-16) -> position (20, 84)
-  near(at(applyTools(base, tools, { tip_rotation: 90 }), 5), [0, 20, 84], 'v5');
+test('tip_rotation = 90 deg turns v5 (weight 1) to [0,40,116]', () => {
+  // offset (-16,10) -> (10,16) -> position (40, 116)
+  near(at(applyTools(base, tools, { tip_rotation: 90 }), 5), [0, 40, 116], 'v5');
 });
 
-test('weight 0.5 halves the angle: v3 turns 45 deg to [0, 30-8*sqrt2, 100+4*sqrt2]', () => {
-  // offset (-4,12); cos45 = sin45 = sqrt2/2: (-4-12)*sqrt2/2 = -8*sqrt2, (-4+12)*sqrt2/2 = 4*sqrt2
-  near(at(applyTools(base, tools, { tip_rotation: 90 }), 3), [0, 30 - 8 * Math.SQRT2, 100 + 4 * Math.SQRT2], 'v3');
+test('weight 0.5 halves the angle: v3 turns 45 deg to [0, 30+4*sqrt2, 100+8*sqrt2]', () => {
+  // offset (-4,12); cos45 = sin45 = sqrt2/2: (-4+12)*sqrt2/2 = 4*sqrt2, (12+4)*sqrt2/2 = 8*sqrt2
+  near(at(applyTools(base, tools, { tip_rotation: 90 }), 3), [0, 30 + 4 * Math.SQRT2, 100 + 8 * Math.SQRT2], 'v3');
 });
 
 test('weight 0.3 turns v6 by 27 deg; it stays at its distance from the pivot and keeps x', () => {
-  // offset (-20,0): y = 30 - 20 cos27, z = 100 - 20 sin27
-  const expected = [0, 30 - 20 * Math.cos(rad(27)), 100 - 20 * Math.sin(rad(27))];
+  // offset (-20,0): y = 30 - 20 cos27, z = 100 + 20 sin27
+  const expected = [0, 30 - 20 * Math.cos(rad(27)), 100 + 20 * Math.sin(rad(27))];
   near(at(applyTools(base, tools, { tip_rotation: 90 }), 6), expected, 'v6');
 });
 
 test('two tools add their deltas from the base position, not one after the other', () => {
   const out = applyTools(base, tools, { tip_projection: 2, tip_rotation: 90 });
-  // v4: base [0,22,116] + [0,0,2] + rotation delta [0,-8,-24] = [0,14,94].
-  // Rotating the already moved point instead would give [0,12,92].
-  near(at(out, 4), [0, 14, 94], 'v4');
-  // v3: y = 30 - 8*sqrt2 from the rotation alone, z = 100 + 4*sqrt2 + 0.8 from rotation plus projection.
-  near(at(out, 3), [0, 30 - 8 * Math.SQRT2, 100 + 4 * Math.SQRT2 + 0.8], 'v3');
+  // v4: base [0,22,116] + [0,0,2] + rotation delta [0,24,-8] = [0,46,110].
+  // Rotating the already moved point instead would give [0,48,108].
+  near(at(out, 4), [0, 46, 110], 'v4');
+  // v3: y = 30 + 4*sqrt2 from the rotation alone, z = 100 + 8*sqrt2 + 0.8 from rotation plus projection.
+  near(at(out, 3), [0, 30 + 4 * Math.SQRT2, 100 + 8 * Math.SQRT2 + 0.8], 'v3');
 });
 
 test('the order of the tools does not change the result', () => {
