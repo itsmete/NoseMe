@@ -66,8 +66,10 @@ export function undo(s: EditorState): EditorState {
   return { values: prev, committed: prev, past: s.past.slice(0, -1) };
 }
 
+export interface Change { id: string; value: number; unit: Tool["unit"] }
+
 /** The changes list of changes.schema.json: tools away from their default, in tools.json order. */
-export function changes(s: EditorState, tools: Tool[]) {
+export function changes(s: EditorState, tools: Tool[]): Change[] {
   return tools
     .filter((t) => s.values[t.id] !== snap(t, t.default))
     .map((t) => ({ id: t.id, value: s.values[t.id], unit: t.unit }));
