@@ -10,12 +10,15 @@ const face = (slot: PhotoSlot | null, sharpness: number, faceCount = 1): Analysi
 const atYaw = (yaw: number): Analysis => ({ ...face(null, 10), angles: { yaw, pitch: 0, roll: 0 } } as Analysis);
 
 describe("frameWanted", () => {
-  it("offers a frame for an empty photo slot", () => expect(frameWanted("left90", false, [])).toBe(true));
-  it("offers a frame for a blurry photo", () => expect(frameWanted("front", true, ["blurry"])).toBe(true));
-  it("does not offer one for a good photo", () => expect(frameWanted("front", true, ["too_dark"])).toBe(false));
+  it("offers a frame for an empty required slot", () => expect(frameWanted("right45", false, [])).toBe(true));
+  it("offers a frame for a required photo with any warning", () =>
+    expect([frameWanted("front", true, ["blurry"]), frameWanted("front", true, ["too_dark"])]).toEqual([true, true]));
+  it("does not offer one for a good required photo", () => expect(frameWanted("front", true, [])).toBe(false));
+  it("does not offer one for an optional slot, empty or not (drafts/upload.html)", () =>
+    expect([frameWanted("left90", false, []), frameWanted("right90", true, ["blurry"])]).toEqual([false, false]));
   it("never offers one for the video slot", () => expect(frameWanted("video", false, [])).toBe(false));
-  it("offers a frame for any photo marked unusable", () => expect(frameWanted("left45", true, ["wrong_pose"], true)).toBe(true));
-  it("does not offer the same video twice", () => expect(frameWanted("left90", false, [], false, true)).toBe(false));
+  it("offers a frame for any required photo marked unusable", () => expect(frameWanted("left45", true, ["wrong_pose"], true)).toBe(true));
+  it("does not offer the same video twice", () => expect(frameWanted("front", false, [], false, true)).toBe(false));
 });
 
 describe("frameTimes", () => {
