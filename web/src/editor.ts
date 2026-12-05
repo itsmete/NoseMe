@@ -5,7 +5,7 @@ import { canUndo, commit, type EditorState, initial, preview, reset, undo } from
 import { formatValue, splitLevels, toolsCheck } from "./panel";
 import { t } from "./strings";
 import { applyTools } from "./tools";
-import type { Tool, ToolsFile, ViewsFile } from "./types";
+import type { Tool, ToolsFile, ViewId, ViewsFile } from "./types";
 import { createViewer, type Head } from "./viewer";
 
 export interface Editor {
@@ -16,7 +16,16 @@ export interface Editor {
 
 export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile): Editor {
   const viewer = createViewer(head, views.fov_deg);
-  viewer.setView(views.views.find((v) => v.id === "front") ?? views.views[0]);
+  const viewButtons = new Map<ViewId, HTMLElement>();
+  let current: ViewId | null = null; // the standard view on screen, null once the user turns the head
+
+  function show(id: ViewId | null, fly = true) {
+    const view = views.views.find((v) => v.id === id);
+    if (view) fly ? viewer.flyTo(view) : viewer.setView(view);
+    current = view ? view.id : null;
+    for (const [vid, b] of viewButtons) b.setAttribute("aria-pressed", String(vid === current));
+  }
+  viewer.controls.addEventListener("start", () => show(null));
   const check = toolsCheck(head.base.length / 3, toolsFile);
   const tools = check === "ok" ? toolsFile.tools : [];
   let state = initial(tools);
@@ -55,6 +64,9 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile)
     const input = h("input", {
       id, type: "range", min: String(tool.min), max: String(tool.max), step: String(tool.step),
       value: String(state.values[tool.id]),
+      // Picking a tool shows it from its reference view (F7), once, not on every move.
+      onpointerdown: () => { if (current !== tool.reference_view) show(tool.reference_view); },
+      onfocus: () => { if (current !== tool.reference_view) show(tool.reference_view); },
       oninput: () => set(preview(state, tool, input.valueAsNumber)),
       onchange: () => set(commit(state)),
     }) as HTMLInputElement;
@@ -72,7 +84,16 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile)
     : [h("p", { class: "status warning", role: "status" }, check === "empty" ? t.toolsEmpty : t.toolsMismatch)];
   undoBtn.disabled = true;
 
-  const el = h("section", { class: "editor" }, viewer.el, h("div", { class: "panel" }, ...body));
+  const viewBar = h("div", { class: "views", role: "group", "aria-label": t.views },
+    ...views.views.map((v) => {
+      const b = h("button", { type: "button", class: "ghost", "aria-pressed": "false", onclick: () => show(v.id) }, v.label.tr);
+      viewButtons.set(v.id, b);
+      return b;
+    }));
+  show("front", false);
+
+  const el = h("section", { class: "editor" },
+    h("div", { class: "stage" }, viewer.el, viewBar), h("div", { class: "panel" }, ...body));
   return {
     el,
     state: () => state,
