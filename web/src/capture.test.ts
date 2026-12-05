@@ -60,6 +60,7 @@ describe("sharpOk", () => {
   it("passes the server's limit of 10 on a sharp camera", () => expect([sharpOk(10, 25), sharpOk(9.9, 25)]).toEqual([true, false]));
   it("passes a soft webcam held still: 6.3 when its best is 6.4", () => expect(sharpOk(6.3, 6.4)).toBe(true));
   it("still catches motion blur on a soft webcam: under 80 % of its best", () => expect(sharpOk(5, 6.4)).toBe(false));
+  it("never passes a steadily blurry camera: under the floor of 5", () => expect([sharpOk(4.9, 4.9), sharpOk(3, 3)]).toEqual([false, false]));
   it("compares with the last 2 s only, so a sharper front view earlier does not block a 45° turn", () => {
     const recent: { at: number; s: number }[] = [];
     recentBest(recent, 0, 8.5); // front
