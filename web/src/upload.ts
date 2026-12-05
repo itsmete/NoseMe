@@ -14,7 +14,7 @@ import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, video
 import { hasError, warningsFor } from "./qc";
 import { startOutcome } from "./start";
 import { topbar } from "./topbar";
-import { barText, busyIcon, EXAMPLE, fileMeta, finalPlacement, limitChips, menuStep, poseGlyph, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon, stripText, tipIcon, tooBigView, TURN, turnNext, type Work, workView } from "./upload-view";
+import { barText, busyIcon, EXAMPLE, fileMeta, finalPlacement, limitChips, menuStep, poseSilhouette, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon, stripText, tipIcon, tooBigView, TURN, turnNext, type Work, workView } from "./upload-view";
 import { slotText, t } from "./strings";
 import type { Capture, Job, Limits, QcWarning, Slot } from "./types";
 import { REQUIRED_SLOTS, SLOTS } from "./types";
@@ -107,7 +107,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   let starting = false;
   let closed = false; // set by the cleanup: since the screen uploads shots by itself, nothing may land after it
   let menuOpen: Slot | null = null; // the slot whose "Yönet" menu is open
-  // Stills of the demo head (#183), made once after the first render; null keeps the glyphs.
+  // Stills of the demo head (#183), made once after the first render; null keeps the silhouettes (#242).
   let stills: Record<number, string> | null = null;
   let turn: [number, 1 | -1] = [4, 1], shot = 0;
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -395,7 +395,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     const file = h("input", { type: "file", accept: [...types, ...(isVideo ? [] : [".heic", ".heif"])].join(","), hidden: true,
       onchange: (e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) picked(slot, f); } }) as HTMLInputElement;
     const preview = previews.get(slot);
-    const glyph = () => poseGlyph(YAW[slot]);
+    const glyph = () => poseSilhouette(YAW[slot]); // breathes until the still replaces it (#242)
     const chip = slotStatus(st, look);
     const status = chip === "lost" ? h("span", { class: "status failed" }, statusIcon("warning"), t.netLost)
       : chip === "search" ? h("span", { class: "status" }, statusIcon("running"), t.searching)
@@ -414,7 +414,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         const f = (e as DragEvent).dataTransfer?.files?.[0];
         if (f && !st.busy && !st.ask && !st.frames && !st.search) picked(slot, f);
       } },
-      h("div", { class: "pose" }, preview ? h("img", { class: "face", src: preview, alt: "", onerror: (e) => (e.target as HTMLElement).replaceWith(glyph()) })
+      h("div", { class: "pose" }, preview ? h("img", { class: "face", src: preview, alt: "", onerror: (e) => (e.target as HTMLElement).replaceWith(poseSilhouette(YAW[slot], true)) }) // e.g. HEIC outside Apple: in, but not shown
         : !stills ? glyph()
         : slot === "video" ? h("span", { class: "turning" }, turnArc("far"), h("img", { class: "face guide", "data-turn": "", src: stills[TURN[turn[0]]!]!, alt: "" }), turnArc("near"))
         : h("img", { class: "face guide", src: stills[YAW[slot]!]!, alt: "" })),
@@ -618,7 +618,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
           { add: addExtras, remove: removeExtra }) : null),
       h("aside", { class: tipsIn ? "tips intro" : "tips" },
         h("div", { class: "example", "aria-hidden": "true" },
-          ...(stills ? EXAMPLE.map((y, i) => h("img", { class: i === shot ? "on" : "", src: stills![y]!, alt: "" })) : [poseGlyph(0)]),
+          ...(stills ? EXAMPLE.map((y, i) => h("img", { class: i === shot ? "on" : "", src: stills![y]!, alt: "" })) : []), // nothing but the frame and level line until the stills arrive (#242)
           h("span", { class: "level" }),
           h("span", { class: "frame", style: `animation-delay: -${Math.round(performance.now() - shownAt)}ms` }, h("i"), h("i"), h("i"), h("i"))),
         h("h2", { class: "h3" }, t.tipsTitle),
