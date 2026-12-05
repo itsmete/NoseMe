@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Capture, QcWarning, Slot } from "./types";
-import { barText, fileMeta, slotActionKinds, slotLook, slotStatus } from "./upload-view";
+import { barText, fileMeta, searchSpent, slotActionKinds, slotLook, slotStatus } from "./upload-view";
 
 const input = { type: "image/jpeg", bytes: 2_483_021, uploaded_at: "" };
 function capture(filled: Slot[], warnings: QcWarning[] = [], ready = true): Capture {
@@ -51,4 +51,15 @@ describe("barText", () => {
 describe("fileMeta", () => {
   it("shows the type and the size with a decimal comma", () => expect(fileMeta(input)).toBe("JPEG · 2,4 MB"));
   it("names a QuickTime video MOV", () => expect(fileMeta({ ...input, type: "video/quicktime", bytes: 31_457_280 })).toBe("MOV · 30 MB"));
+});
+
+describe("searchSpent", () => {
+  it("hides the offer after nothing was found", () => {
+    expect(searchSpent({ noFrame: "none" })).toBe(true);
+    expect(searchSpent({ noFrame: "unreadable" })).toBe(true);
+  });
+  it("keeps the offer after a cancel or a found frame", () => {
+    expect(searchSpent({})).toBe(false);
+    expect(searchSpent({ frames: { list: [], pick: 0, best: 0 } } as { noFrame?: unknown })).toBe(false);
+  });
 });
