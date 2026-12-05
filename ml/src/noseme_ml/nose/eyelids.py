@@ -24,10 +24,11 @@ MIN_OPEN = 0.18  # lid opening over eye width in the photo; below it the eye is 
 BALL_GAP_MM = 0.2  # the lid margin rests this far above the eyeball
 FAR_MM = 2.5  # a lid point farther than this from the eyeball is not held on it
 FRONT = 0.75  # nor one whose direction from the ball's center has a smaller forward (+Z) part than this
-# MediaPipe's lower lid line is where the eyeball ends: the lid's inner rim. The mesh carries those points on
-# the lid's front, 1 mm under its edge, and a real lid has its lashes about 2 mm under the inner rim. So the
-# lower lid then slides this far down around the eyeball, which puts its edge between the two.
-LOWER_RIM_MM = 2.0
+# MediaPipe's lower lid line is the lid's inner rim, where the eyeball ends (within 0.7 mm on five heads).
+# The mesh carries those points on the lid's front, 1 mm under its edge, so the fitted edge stood above the
+# inner rim and over the iris, and the lashes were painted 3 mm under it. The lower lid slides this far
+# down around the eyeball: its edge comes to the inner rim, the lashes 1 to 1.5 mm under it, as on a lid.
+LOWER_RIM_MM = 1.5
 LOWER_FADE_MM = 9.0  # the slide fades out over this distance below the lid line
 NEAR_MM = 32.0  # and it reaches no point farther than this from the eyeball's center
 
