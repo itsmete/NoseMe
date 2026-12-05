@@ -1,17 +1,6 @@
 // All UI text in one place (docs/DECISIONS.md row 10). Turkish. Messages from the API are shown as they come.
 import type { DropReason } from "./analysis/drop";
-import type { Slot, Stage } from "./types";
-
-// Stage names for the list on the progress screen. The line under the bar is the API's own `message`.
-export const stageText: Record<Stage, string> = { // web/design/strings.tr.json processing.stages
-  qc: "Fotoğraflar kontrol ediliyor",
-  landmarks: "Yüz noktaları bulunuyor",
-  fit: "Kafa modeli oturtuluyor",
-  nose: "Burun kişiye uyarlanıyor",
-  texture: "Ten dokusu giydiriliyor",
-  tools: "Burun araçları hazırlanıyor",
-  export: "Model kaydediliyor",
-};
+import type { Slot } from "./types";
 
 export const slotText: Record<Slot, { label: string; hint: string }> = { // web/design/strings.tr.json upload.slots
   front: { label: "Ön", hint: "Yüz kameraya dönük" },
@@ -85,6 +74,7 @@ export const t = {
   clipFailed: "Bu video tarayıcıda kesilemedi. Daha kısa bir video seçin ya da videosuz devam edin; video isteğe bağlı.",
   wrongType: (types: string) => `Bu dosya türü desteklenmiyor. ${types} yükleyin.`,
   progressTitle: "Model hazırlanıyor",
+  modelReady: "Model hazır", // processing.done without the period, as the #184 draft shows it
   keepOpen: "Bu sayfayı kapatmayın. Hazır olunca model açılır.",
   // Home (web/design/strings.tr.json "home")
   home: {
@@ -112,9 +102,6 @@ export const t = {
     "disclaimer": "Bu bir görsel simülasyondur, ameliyat sonucunun tahmini değildir. Şişlik ve iyileşme modelde yoktur."
   },
   steps: { photos: "Fotoğraflar", model: "Model", edit: "Düzenle", compare: "Karşılaştır" },
-  // Two clocks (DECISIONS row 18), from web/design/strings.tr.json processing.clock.
-  clockUpload: "Yüklemeden beri",
-  clockModel: (time: string) => `Model ${time}`,
   // The clock chip on the editor until the first frame (web/design/drafts/tm-requests.html #115, handoff.*).
   handoffOpening: "Model açılıyor",
   handoffReady: "Düzenlemeye hazır",
@@ -154,12 +141,17 @@ export const t = {
   } as Record<string, { min: string; max: string }>,
   views: "Standart görünümler",
   sheetTitle: "Pafta: öncesi ve sonrası",
-  sheetBefore: "Öncesi",
-  sheetAfter: "Sonrası",
   sheetPng: "PNG indir",
   sheetPdf: "PDF (yazdır)",
   sheetNoChanges: "Değişiklik yok.",
-  sheetFooter: "NoseMe görsel simülasyonudur, ameliyat sonucunun tahmini değildir.", // strings.tr.json sheet.footer, first sentence
+  sheetPageTitle: "Öncesi ve sonrası", // strings.tr.json sheet.*
+  sheetCase: "Vaka",
+  sheetDate: "Tarih",
+  sheetChanges: "Değişiklikler",
+  sheetMeasures: "Ölçümler",
+  sheetIdeal: "İdeal", // the measure table's column over the ideal range
+  sheetCaveat: "İdeal aralıklar yaşa, cinsiyete ve kökene göre değişir.", // the first sentence of measureCaveat
+  sheetFooter: "NoseMe görsel simülasyonudur, ameliyat sonucunun tahmini değildir. Ölçümler modelden alınmıştır.",
   sheetPopupBlocked: "Yazdırma penceresi açılamadı. Tarayıcının açılır pencere iznini verin.",
   diffMap: "Fark haritası", // strings.tr.json compare.diffMap
   diffLegend: "Değişim, mm",

@@ -57,7 +57,8 @@ export interface UploadCtx {
   analyze?: typeof analyzePhoto;
 }
 
-export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
+/** Draws the upload screen into `root`. Returns a cleanup: late answers then change nothing, and the previews are freed. */
+export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   const state = Object.fromEntries(SLOTS.map((s) => [s, {}])) as Record<Slot, SlotState>;
   const previews = new Map<Slot, string>();
   // Files and measured slots live only in this tab's memory: after a reload there is nothing to suggest.
@@ -71,6 +72,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
   let drop: { files: File[]; plan: DropPlan } | "busy" | null = null;
   let queue = Promise.resolve();
   let starting = false;
+  let closed = false; // set by the cleanup: since the screen uploads shots by itself, nothing may land after it
   let menuOpen: Slot | null = null; // the slot whose "Yönet" menu is open
   let topError = ctx.notice ?? "";
 
@@ -139,7 +141,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
       const key = Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
       items.push({ key, photo, analysis: photo ? await analyze(file) : null });
     }
-    if (!screen?.isConnected) return; // the job started meanwhile
+    if (closed || !screen?.isConnected) return; // the job started meanwhile
     drop = { files: list, plan: placeDrops(items, (slot) => !ctx.capture?.inputs[slot] && !state[slot].busy) };
     render();
   }
@@ -171,7 +173,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
 
   async function takeFrame(slot: PhotoSlot, from: File) {
     const search: Search = { n: 0, total: 0 };
-    const mine = () => state[slot].search === search && !!screen?.isConnected; // Vazgeç drops the search
+    const mine = () => state[slot].search === search && !closed && !!screen?.isConnected; // Vazgeç drops the search
     // Only a search that found nothing hides the offer for this video; Vazgeç keeps it (MC, #150).
     const end = (st: SlotState) => { if (searchSpent(st)) tried.set(slot, from); set(slot, st); };
     set(slot, { search });
@@ -249,11 +251,14 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
     set(slot, { busy });
     render();
     queue = queue.then(async () => {
+      if (closed) return;
       try {
         const c = await work();
+        if (closed) return;
         if (c) ctx.setCapture(c);
         set(slot, {});
       } catch (e) {
+        if (closed) return;
         // A lost connection keeps the file: "Tekrar dene" uploads it again, and so does the connection coming back, once.
         set(slot, retryable(e) ? { error: t.netLostText, lost: true, retry: () => run(slot, busy, work) }
           : { error: e instanceof ApiError ? e.message : t.unexpectedError });
@@ -272,6 +277,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
   async function picked(slot: Slot, file: File) {
     const { limits } = ctx;
     const seconds = slot === "video" ? await videoSeconds(file) : null;
+    if (closed) return;
     const check = checkFile(file, slot, limits, seconds);
     const types = (slot === "video" ? limits.video : limits.photo).types.map((x) => x.split("/")[1].toUpperCase());
     if (check.kind === "wrong_type") set(slot, { error: t.wrongType(types.join(", ").replace("QUICKTIME", "MOV")) });
@@ -301,6 +307,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
   function accept(ask: NonNullable<SlotState["ask"]>, slot: Slot) {
     run(slot, ask.busy, async () => {
       const file = await ask.run();
+      if (closed) return;
       set(slot, { busy: t.uploading });
       render();
       const c = await api.upload((await capture()).id, slot, file, file.name);
@@ -430,6 +437,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
     topError = "";
     render();
     const result = await startOutcome(ctx.capture!.id, api);
+    if (closed) return;
     if (result.kind === "job") return ctx.startJob(result.job);
     topError = result.message; // the button works again: a failed start never leaves it locked
     starting = false;
@@ -437,6 +445,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
   }
 
   function render() {
+    if (closed) return;
     const c = ctx.capture;
     const busy = SLOTS.some((s) => state[s].busy);
     root.replaceChildren(topbar("photos", ctx.wipe), screen = h("div", { class: "upload" },
@@ -474,4 +483,10 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
   window.addEventListener("online", online);
   render();
   for (const [slot, file] of Object.entries(ctx.shots ?? {})) void picked(slot as Slot, file);
+  return () => {
+    closed = true;
+    window.removeEventListener("online", online);
+    for (const slot of SLOTS) set(slot, {}); // frees the frame strips
+    previews.forEach((url) => URL.revokeObjectURL(url));
+  };
 }
