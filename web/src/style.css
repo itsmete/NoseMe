@@ -701,12 +701,14 @@ main > .capture, .guide-over > .capture { position: fixed; inset: 0; z-index: 10
 .capture .finder .tk { stroke: var(--panel); stroke-opacity: .22; stroke-width: 2; stroke-linecap: round; transition: stroke-opacity .25s var(--ease); }
 .capture .finder .tk.cue { stroke-opacity: 1; stroke-width: 3; animation: tick-breathe 1.2s var(--ease) infinite; }
 .capture .finder.ready .tk { stroke-opacity: .6; animation: none; }
-.capture .finder.sweep .tk { animation: tick-fill 1ms linear forwards; animation-delay: calc(var(--i) * 25ms); } /* 60 × 25 ms = 1.5 s */
+/* The sweep fills the ticks one by one, and the ring's colour runs red, yellow, green as the hold completes (TM). */
+.capture .finder.sweep .tk { animation: tick-fill 1ms linear calc(var(--i) * 25ms) forwards, tick-hue 1.5s linear forwards; } /* 60 × 25 ms = 1.5 s */
 @keyframes tick-fill { to { stroke-opacity: 1; } }
+@keyframes tick-hue { 0% { stroke: #E5484D; } 50% { stroke: #F5C33B; } 100% { stroke: #30A46C; } }
 @keyframes tick-breathe { 50% { stroke-opacity: .55; } }
 .capture .finder.review .dim { fill-opacity: 0; }
 .capture .finder.review .tk { stroke-opacity: 0; }
-@media (prefers-reduced-motion: reduce) { .capture .finder .tk.cue { animation: none; } .capture .finder.sweep .tk { animation: none; stroke-opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .capture .finder .tk.cue { animation: none; } .capture .finder.sweep .tk { animation: none; stroke-opacity: 1; stroke: #30A46C; } }
 .capture .flash { position: absolute; inset: 0; background: var(--panel); opacity: 0; pointer-events: none; }
 .capture .flash.go { animation: capture-flash .38s var(--ease); }
 @keyframes capture-flash { from { opacity: .85; } to { opacity: 0; } }
