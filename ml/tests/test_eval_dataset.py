@@ -1,6 +1,7 @@
 """The synthetic set on a toy head: no assets and no real faces. Expected numbers are worked out by hand."""
 
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -13,6 +14,7 @@ from noseme_ml.eval.dataset import (
     load,
     make_scene,
     nose_distance,
+    report_path,
     run,
     save,
     write_csv,
@@ -287,3 +289,8 @@ def test_a_head_fitted_5_percent_too_big_has_a_size_error_of_5_percent_and_none_
     assert row["face_size_known"] == pytest.approx(0.0, abs=1e-9)
     assert row["nose_size_known"] == pytest.approx(0.0, abs=1e-9)
     assert row["scale"] == pytest.approx(row["size"] * 1.05)
+
+
+def test_each_csv_has_its_own_report_file_so_the_mean_head_run_does_not_overwrite_the_fit_run():
+    assert report_path(Path("outputs/synth/v1/errors.csv")) == Path("outputs/synth/v1/errors.md")
+    assert report_path(Path("outputs/synth/v1/mean.csv")) == Path("outputs/synth/v1/mean.md")

@@ -317,6 +317,11 @@ def _device(name: str) -> str:
     return ("cuda" if torch.cuda.is_available() else "cpu") if name == "auto" else name
 
 
+def report_path(csv_path: Path) -> Path:
+    """Where the report text goes: next to the CSV, named after it, so two runs never share a file."""
+    return csv_path.with_suffix(".md")
+
+
 def run_command(world: World, args: argparse.Namespace) -> None:
     from noseme_ml.eval.fitters import make_fit, release
     from noseme_ml.eval.report import read_errors, report
@@ -332,7 +337,7 @@ def run_command(world: World, args: argparse.Namespace) -> None:
     m = data.manifest
     text = f"Fitter: {name}. Set: {args.path} (seed {m['seed']}, code {m['code_version']}).\n\n"
     text += report(read_errors(csv_path), rank_by=args.rank_by)
-    csv_path.with_name("report.md").write_text(text + "\n")
+    report_path(csv_path).write_text(text + "\n")
     print(text)
 
 
