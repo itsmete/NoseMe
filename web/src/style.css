@@ -901,5 +901,9 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
 @media (prefers-reduced-motion: reduce) { .views .ghost { transition: none; } }
 /* The diff legend stays inside the stage, so hidden it never widens a phone page (main-rev2 at 320 px, #367). */
 .legend { max-width: calc(100% - 2 * var(--s-16)); }
-.legend .scale { flex-wrap: wrap; }
+.legend .scale { min-width: 0; } /* one row (#393 review): the swatches shrink on a narrow stage */
+.legend { width: max-content; } /* as wide as its content, capped to the stage above */
+.legend .side { min-width: 0; flex: 1 1 auto; }
+.legend .steps-row { min-width: 0; }
+.legend .sw { flex: 0 1 26px; min-width: 6px; }
 @media (max-width: 760px) { .stage { overflow-x: clip; } }
