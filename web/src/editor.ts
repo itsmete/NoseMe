@@ -2,7 +2,7 @@
 // and after side by side or under a curtain, with the same camera.
 // The sliders change the model live; a drag is one undo step (editor-state.ts).
 import { type CompareMode, keepInside, labelsShown, splitAt, splitKey } from "./compare";
-import { legend, moveSizes } from "./diffmap";
+import { legend, signedMove } from "./diffmap";
 import { h } from "./dom";
 import { analyse, type LandmarksFile, MEASURES, type MeasureId, pointsAt } from "./measure";
 import { measureLines } from "./measure-lines";
@@ -12,7 +12,7 @@ import { splitLevels, toolsCheck } from "./panel";
 import { drawSheet, sheetChanges, sheetPanel } from "./sheet";
 import { t } from "./strings";
 import { hoverDelay, shownRow, toolRow } from "./tool-row";
-import { applyTools } from "./tools";
+import { applyTools, computeNormals, weldGroups } from "./tools";
 import type { Tool, ToolsFile, ViewId, ViewsFile } from "./types";
 import { createViewer, type Head } from "./viewer";
 
@@ -55,18 +55,20 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   };
 
   // Difference map (F16): off by default; while on, it follows every slider move.
-  let diff: Float32Array | null = null; // the move of each vertex in mm
+  let diff: { normals: Float32Array; moves: Float32Array } | null = null; // the signed move of each vertex in mm
   const diffLegend = legend();
   diffLegend.hidden = true;
   function paintDiff() {
-    viewer.setDiff(moveSizes(head.base, out, diff!));
+    viewer.setDiff(signedMove(head.base, out, diff!.normals, diff!.moves));
   }
   const diffToggle = toggle(t.diffMap, false, (on) => {
     if (!on) {
       diff = null;
       viewer.setDiff(null);
     } else {
-      diff = new Float32Array(head.base.length / 3);
+      const n = head.base.length / 3;
+      const index = head.mesh.geometry.index?.array ?? Uint32Array.from({ length: n }, (_, i) => i);
+      diff = { normals: computeNormals(head.base, index, weldGroups(head.base)), moves: new Float32Array(n) };
       applyTools(head.base, tools, state.values, out);
       paintDiff();
     }

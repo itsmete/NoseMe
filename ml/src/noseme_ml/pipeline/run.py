@@ -96,7 +96,7 @@ def _texture(job: Job):
 
     from noseme_ml.export.mesh import vertex_normals
     from noseme_ml.texture.bake import TextureBaker
-    from noseme_ml.texture.hair import grow_hair, hair_thickness
+    from noseme_ml.texture.hair import grow_hair, hair_thickness, hair_zone
 
     models, vertices = job.models, job.fit.vertices_mm
     mesh, steps = models.mesh, len(cameras) + 2
@@ -107,16 +107,21 @@ def _texture(job: Job):
     masks = {k: np.asarray(v.cpu() if hasattr(v, "cpu") else v) for k, v in models.masks.items()}
     regions = {}
     if masks:
-        eyes = masks["eye_region"] | masks["left_eyeball"] | masks["right_eyeball"]
-        regions = {"scalp": mesh.split(masks["scalp"].astype(float)), "eyes": mesh.split(eyes.astype(float))}
+        eyeballs, ears = (
+            masks["left_eyeball"] | masks["right_eyeball"],
+            masks["left_ear"] | masks["right_ear"],
+        )
+        scalp = hair_zone(vertices, masks["scalp"], ears)
+        named = {"scalp": scalp, "eyes": masks["eye_region"] | eyeballs, "eyeballs": eyeballs, "ears": ears}
+        regions = {name: mesh.split(mask.astype(float)) for name, mask in named.items()}
         if models.segmenter is not None:
             seen = [(classes[view], camera) for view, camera in zip(job.views, cameras, strict=True)]
-            thickness = hair_thickness(vertices, mesh.flame_faces, masks["scalp"], seen)
+            thickness = hair_thickness(vertices, mesh.flame_faces, scalp, seen)
             vertices = grow_hair(vertices, mesh.flame_faces, thickness)
     job.vertices_mm = vertices
     device = "cuda" if torch.cuda.is_available() else "cpu"
     baker = TextureBaker(
-        models.texels, mesh.split(vertices), vertex_normals(vertices, mesh), device, regions=regions
+        models.texels, mesh, mesh.split(vertices), vertex_normals(vertices, mesh), device, regions=regions
     )
     for i, (view, camera) in enumerate(zip(job.views, cameras, strict=True)):  # the front photo comes first
         yield (i + 1) / steps

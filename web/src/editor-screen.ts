@@ -63,7 +63,7 @@ export function editorScreen(root: HTMLElement, ctx: EditorCtx): () => void {
       icon.textContent = "✓";
       label.textContent = t.handoffReady;
       chip.classList.add("ready");
-      shrink = window.setTimeout(() => chip.classList.add("small"), 4000);
+      shrink = window.setTimeout(() => chip.classList.add("shrunk"), 4000);
     };
     requestAnimationFrame(stopClock);
     setTimeout(stopClock, 100);

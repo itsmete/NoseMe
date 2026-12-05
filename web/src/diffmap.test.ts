@@ -1,14 +1,12 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { bandGlsl, diffMaterial, moveSizes, STEPS, stepOf, tickLabels } from "./diffmap";
+import { bandGlsl, diffMaterial, signedMove, STEPS, stepOf, tickLabels } from "./diffmap";
 import { INSIDE } from "./look";
 
 
-describe("moveSizes", () => {
-  it("is the whole distance, sideways moves too, and 0 where nothing moved", () => {
-    const s = moveSizes([0, 0, 0, 10, 0, 0, 1, 1, 1], [3, 0, 4, 10, -1.5, 0, 1, 1, 1]);
-    expect(Array.from(s)).toEqual([5, 1.5, 0]);
-  });
+describe("signedMove", () => {
+  it("is the whole distance, signed by the base normal, and 0 where nothing moved", () => expect(Array.from(
+    signedMove([0, 0, 0, 10, 0, 0, 1, 1, 1], [3, 0, 4, 10, 0, -1.5, 1, 1, 1], [0, 0, 1, 0, 0, 1, 0, 0, 1]))).toEqual([5, -1.5, 0]));
 });
 
 describe("stepOf", () => {
@@ -20,19 +18,21 @@ describe("stepOf", () => {
 });
 
 describe("STEPS", () => {
-  it("has five rising floors with the accent on top", () => {
+  it("has five rising floors, lavender inward and warm up to the accent outward", () => {
     expect(STEPS.map((s) => s.mm)).toEqual([0.1, 0.5, 1, 1.5, 2]);
-    expect(STEPS[4].color).toBe("#E8472C");
+    expect([STEPS[0].color, STEPS[3].out, STEPS[4].out]).toEqual(["#C8D0DE", "#E8472C", "#A32913"]);
   });
 });
 
 describe("bandGlsl", () => {
   const src = bandGlsl();
   it("blends each floor in over about a pixel, so band edges are smooth", () => {
-    for (const s of STEPS) expect(src).toContain(`smoothstep(${s.mm.toFixed(2)} - w, ${s.mm.toFixed(2)} + w, vD)`);
+    for (const s of STEPS) expect(src).toContain(`smoothstep(${s.mm.toFixed(2)} - w, ${s.mm.toFixed(2)} + w, a)`);
   });
-  it("draws a thin line on each floor", () => expect(src.match(/abs\(vD - /g)).toHaveLength(STEPS.length));
-  it("never divides by a zero width where the move is flat", () => expect(src).toContain("max(fwidth(vD) * .8, 1e-4)"));
+  it("cuts the bands by the size of the move", () => expect(src).toContain("float a = abs(vD)"));
+  it("takes the inward hue for a negative move and the outward hue otherwise", () => expect(src).toContain("vec3 band = vD < 0. ? bIn : bOut;"));
+  it("draws a thin line on each floor", () => expect(src.match(/abs\(a - /g)).toHaveLength(STEPS.length));
+  it("never divides by a zero width where the move is flat", () => expect(src).toContain("max(fwidth(a) * .8, 1e-4)"));
 });
 
 describe("diffMaterial", () => {
