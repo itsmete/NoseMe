@@ -391,7 +391,7 @@ main:has(.upload) > :not(.topbar) { max-width: 1240px; }
 .menu button small { grid-column: 2; font: var(--t-small); color: var(--muted); }
 @keyframes menu-in { from { opacity: 0; transform: translateY(6px) scale(.97); } }
 @media (prefers-reduced-motion: reduce) { .status .up, .tips li, .tips .example .frame, .menu { animation: none; } }
-.actionbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; background: var(--bg); }
+.actionbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; background: var(--panel); box-shadow: 0 -1px 0 var(--row), 0 -10px 28px rgba(18, 18, 18, .05); } /* lighter than the page (design #269) */
 .actionbar .in { max-width: 1240px; margin: 0 auto; display: flex; align-items: center; gap: var(--s-16); padding: var(--s-16) var(--s-24) var(--s-20); }
 .actionbar .state { display: grid; gap: 2px; }
 .actionbar .btn-primary { margin-left: auto; height: 56px; padding: 0 var(--s-32); }
@@ -418,7 +418,11 @@ main:has(.upload) > :not(.topbar) { max-width: 1240px; }
 .many.over p { color: var(--panel); }
 .many.over .btn { visibility: hidden; }
 .many svg, .suggest svg, .btn-frame svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.btn-frame svg { width: 16px; height: 16px; }
+.btn-cam svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.btn-cam svg, .btn-frame svg { width: 16px; height: 16px; flex: none; }
+/* Choose and take side by side (design #269): two equal buttons in one row, the label shrinks before it wraps. */
+.slot .pair { display: flex; gap: var(--s-8); width: 100%; min-width: 0; }
+.slot .pair .btn { flex: 1 1 0; min-width: 0; justify-content: center; gap: 6px; padding: 0 var(--s-8); }
 .place { display: grid; gap: 2px; padding: var(--s-12); border-radius: var(--r-panel); background: var(--panel); }
 .place > h2 { margin: var(--s-4) var(--s-8) 0; }
 .place > h2:focus { outline: none; }
@@ -455,7 +459,10 @@ main:has(.upload) > :not(.topbar) { max-width: 1240px; }
   .upload .slots { grid-template-columns: 1fr; gap: var(--s-8); }
   .slot, .slot.compact { min-height: 0; flex-direction: row; gap: var(--s-16); padding: var(--s-12); border-radius: var(--r-row); align-items: center; }
   .slot .pose, .slot.compact .pose { width: 76px; height: 92px; border-radius: var(--r-chip); }
-  .slot .meta { padding: 0; }
+  .slot .meta { padding: 0; min-width: 0; }
+  .slot .pair { gap: var(--s-4); }
+  .slot .pair .btn { height: 36px; padding: 0 6px; gap: 4px; font-size: 13px; }
+  .slot .pair .btn svg { width: 14px; height: 14px; }
   .slot .actions { padding-top: var(--s-4); }
   .slot .menu { left: var(--s-8); right: var(--s-8); bottom: calc(100% - 8px); }
   .slot .pose svg, .slot.compact .pose svg { width: 56px; }

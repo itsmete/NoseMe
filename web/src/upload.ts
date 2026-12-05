@@ -43,6 +43,8 @@ const MENU = {
 const STACK = '<rect x="6" y="5" width="11" height="14" rx="2"/><path d="M4 16V5a2 2 0 0 1 2-2h8"/><circle cx="11.5" cy="10.5" r="2"/><path d="M8.5 16.5c.6-1.6 1.6-2.4 3-2.4s2.4.8 3 2.4"/>';
 const ARROW = '<path d="M2.5 8h10M9 4.5L12.5 8 9 11.5"/>';
 const PICT = '<rect x="3" y="4" width="16" height="14" rx="2.5"/><circle cx="8" cy="9" r="1.6"/><path d="M3.5 16l5-4.5 3.5 3 2.5-2 4 3.5"/>';
+const FILE = '<path d="M4 1.8h5.2L12.5 5v9.2H4z"/><path d="M9 1.8V5.3h3.5"/>';
+const CAM = '<path d="M2 5.5h2.6L6 3.5h4l1.4 2H14v7H2z"/><circle cx="8" cy="9" r="2.3"/>';
 const FILM = '<rect x="2" y="3" width="12" height="10" rx="2"/><path d="M5 3v10M11 3v10M2 6.5h3M2 9.5h3M11 6.5h3M11 9.5h3"/>';
 function svgIcon(markup: string, viewBox = "0 0 18 18"): SVGElement {
   const el = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -451,8 +453,10 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       filled && hasError(ctx.capture!.qc, slot), tried.get(slot) === video)
       ? h("button", { class: "btn btn-small btn-frame", onclick: () => takeFrame(slot as PhotoSlot, video!) }, svgIcon(FILM, "0 0 16 16"), t.fromVideo) : null;
     const cam = !camera && !isVideo && cameraAvailable()
-      ? h("button", { class: "link", onclick: () => openCamera(slot as PhotoSlot) }, t.fromCamera) : null;
-    if (kind === "empty") return [h("button", { class: "btn btn-small", onclick: choose }, isVideo ? t.pickVideo : t.pick), cam, frame];
+      ? h("button", { class: "btn btn-small btn-cam", onclick: () => openCamera(slot as PhotoSlot) }, svgIcon(CAM, "0 0 16 16"), t.takePhoto) : null;
+    // Choose and take side by side (design #269): two equal buttons in one row.
+    if (kind === "empty") return [h("span", { class: "pair" }, h("button", { class: "btn btn-small btn-cam", onclick: choose },
+      svgIcon(FILE, "0 0 16 16"), isVideo ? t.pickVideo : t.pick), cam), frame];
     return [input ? h("span", { class: "tiny muted" }, fileMeta(input)) : null, h("span", { class: "grow" }),
       h("button", { class: "link", onclick: choose }, t.replace),
       h("button", { class: "link", onclick: () => clear(slot) }, t.remove), frame];
@@ -574,7 +578,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
           h("div", { class: "row-l" }, h("span", {}, r.title), h("div", { class: "chips" },
             ...r.chips.map((c) => h("span", { class: c.soft ? "chip soft" : "chip" }, c.text))))))),
       h("footer", { class: "actionbar" }, h("div", { class: "in" },
-        h("div", { class: "state" }, h("span", { class: "h3" }, barText(c)), h("span", { class: "small muted" }, t.privacy)),
+        h("div", { class: "state" }, h("span", { class: "h3" }, barText(c))),
         h("button", { class: "btn btn-primary", disabled: !c?.ready || busy || starting || retryPending(SLOTS.map((s) => state[s])), onclick: start },
           starting ? t.checking : t.start))),
     ));

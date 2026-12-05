@@ -16,7 +16,6 @@ export const slotText: Record<Slot, { label: string; hint: string }> = { // web/
 
 export const t = {
   title: "NoseMe",
-  privacy: "Fotoğraflar ve model bu bilgisayardan çıkmaz.",
   // Upload screen, web/design/strings.tr.json upload.*
   uploadTitle: "Üç fotoğraf yükleyin",
   uploadLead: "Önden ve iki yandan çekilmiş üç fotoğraf yeter. Profil fotoğrafları ve kısa bir video sonucu iyileştirir.",
@@ -30,7 +29,7 @@ export const t = {
   limitVideo: "Video",
   maxSize: (mb: number) => `Maks ${mb} MB`,
   maxLen: (s: number) => `Maks ${s} sn`,
-  missing: (n: number) => `${n} zorunlu fotoğraf eksik`,
+  missing: (done: number, total: number) => `${done}/${total} zorunlu fotoğraf`,
   fix: "Kırmızı işaretli fotoğrafı değiştirin",
   ready: "Hazır. Fotoğraflar tamam.", // no time promise (DECISIONS row 22, design #226)
   connecting: "Sunucuya bağlanılıyor…",
@@ -235,7 +234,7 @@ export const t = {
   noFrame: (slot: string) => `Videoda ${midSentence(slot)} açısına uyan net bir kare bulunamadı. Bir fotoğraf seçin.`,
   videoUnreadableTitle: "Video açılamadı",
   videoUnreadable: "Video bu tarayıcıda açılamadı. Bir fotoğraf seçin.",
-  fromCamera: "Kamerayla çek",
+  takePhoto: "Fotoğraf çek", // strings.tr.json upload.takePhoto
   camStarting: "Kamera açılıyor",
   camNoFace: "Yüzünüz görünmüyor. Kameraya dönün ve biraz yaklaşın.",
   camOneFace: "Kadrajda yalnızca siz olun.",

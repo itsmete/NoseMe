@@ -42,7 +42,7 @@ export function slotActionKinds(st: { retry?: unknown; failed?: unknown; ask?: u
 /** The line above "Modeli oluştur": what is missing, what to fix, or that it is ready. */
 export function barText(capture: Capture | null): string {
   const missing = REQUIRED_SLOTS.filter((s) => !capture?.inputs[s]).length;
-  if (missing) return t.missing(missing);
+  if (missing) return t.missing(REQUIRED_SLOTS.length - missing, REQUIRED_SLOTS.length);
   return SLOTS.some((s) => hasError(capture!.qc, s)) ? t.fix : t.ready;
 }
 
