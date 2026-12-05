@@ -81,15 +81,18 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
   });
   resize.observe(el);
 
+  function setPositions(mm: Float64Array) {
+    writeMeters(mm, pos.array as Float32Array);
+    computeNormals(mm, index, group, normal.array as Float32Array);
+    pos.needsUpdate = true;
+    normal.needsUpdate = true;
+    render();
+  }
+  // Our own normals from the start, so the first slider move does not change the shading.
+  setPositions(head.base);
+
   return {
-    el, camera, controls, render,
-    setPositions(mm) {
-      writeMeters(mm, pos.array as Float32Array);
-      computeNormals(mm, index, group, normal.array as Float32Array);
-      pos.needsUpdate = true;
-      normal.needsUpdate = true;
-      render();
-    },
+    el, camera, controls, render, setPositions,
     setView(view) {
       camera.up.copy(m(view.up).normalize());
       camera.position.copy(m(view.position));
