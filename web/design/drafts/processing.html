@@ -15,6 +15,8 @@
 .clock { display: grid; gap: var(--s-4); }
 .clock .time { font: 600 96px/1 var(--font); letter-spacing: -4px; color: var(--ink); font-variant-numeric: tabular-nums; }
 .clock .time small { font-size: .5em; letter-spacing: -1px; color: var(--muted); }
+/* Running clock: digits keep a fixed width so it does not jitter; the colon and comma stay narrow. */
+.sep { font-variant-numeric: normal; }
 .clock .part { font: var(--t-small); color: var(--mid); font-variant-numeric: tabular-nums; }
 .bar { height: 6px; border-radius: 3px; background: var(--row); overflow: hidden; }
 .bar i { display: block; height: 100%; width: 0; background: var(--ink); border-radius: 3px; transition: width .5s var(--ease); }
@@ -76,7 +78,8 @@ const ICON = {
   failed: '<svg viewBox="0 0 16 16"><path d="M8 1.8l6.2 6.2L8 14.2 1.8 8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
 };
 const clock = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-const tenth = ms => `${clock(ms)}<small>,${Math.floor(ms / 100) % 10}</small>`;
+const sep = t => t.replace(/[:,]/g, c => `<span class="sep">${c}</span>`);
+const tenth = ms => `${sep(clock(ms))}<small>${sep(',')}${Math.floor(ms / 100) % 10}</small>`;
 // F18 clock, two candidates for MC (?clock=job|upload|both):
 //   job:    API elapsed_ms, from the job's created_at (contract today)
 //   upload: from the capture's first uploaded_at, as the jury times it (no contract change; the web adds the gap)
@@ -117,7 +120,7 @@ function job(now) {
 function render(j) {
   const shown = CLOCK === 'job' ? j.elapsed_ms : j.elapsed_ms + UPLOAD_LEAD;
   $('#time').innerHTML = tenth(shown);
-  if (CLOCK === 'both') $('#part').textContent = fill(S.processing.clock.modelPart, { time: clock(j.elapsed_ms) + ',' + Math.floor(j.elapsed_ms / 100) % 10 });
+  if (CLOCK === 'both') $('#part').innerHTML = sep(fill(S.processing.clock.modelPart, { time: clock(j.elapsed_ms) + ',' + Math.floor(j.elapsed_ms / 100) % 10 }));
   $('#bar i').style.width = (j.progress * 100) + '%';
   $('#bar').setAttribute('aria-valuenow', Math.round(j.progress * 100));
   $('#pct').textContent = '%' + Math.round(j.progress * 100);
