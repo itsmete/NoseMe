@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { angleChip, extraFromQc, extraStatus } from "./extras";
+import { angleChip, extraFromQc, extraStatus, extrasWired, sendExtras, setSendExtras } from "./extras";
 import type { QcReport } from "./types";
 
 describe("the angle chip of an extra", () => {
@@ -38,4 +38,15 @@ describe("an extra read from qc.json", () => {
   it("takes the yaw of a found face", () => expect(extraFromQc(qc, 0)).toEqual({ code: null, yaw_deg: -30 }));
   it("puts no face before a near copy", () => expect(extraFromQc(qc, 1)).toEqual({ code: "extra_no_face", yaw_deg: null }));
   it("knows nothing without a report", () => expect(extraFromQc(null, 0)).toEqual({ code: null, yaw_deg: null }));
+});
+
+describe("the seam for the API", () => {
+  it("keeps the area hidden and sends nothing until wired, then hands over the list", () => {
+    expect(extrasWired()).toBe(false);
+    const seen: number[] = [];
+    setSendExtras((list) => seen.push(list.length));
+    sendExtras([{ key: "x0", file: null, state: "checking" }]);
+    expect(extrasWired()).toBe(true);
+    expect(seen).toEqual([1]);
+  });
 });

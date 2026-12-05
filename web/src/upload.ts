@@ -6,6 +6,8 @@ import { placeDrops, type DropPlan } from "./analysis/drop";
 import type { PhotoSlot } from "./analysis/pose";
 import { applyMove, suggestMove, type Suggestion } from "./analysis/relocate";
 import { api, ApiError } from "./api";
+import { type Extra, extrasWired, sendExtras } from "./extras";
+import { extrasSection } from "./extras-view";
 import { cameraAvailable, cameraBox } from "./webcam";
 import { h } from "./dom";
 import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, videoSeconds } from "./media";
@@ -67,6 +69,8 @@ export interface UploadCtx {
 export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   const state = Object.fromEntries(SLOTS.map((s) => [s, {}])) as Record<Slot, SlotState>;
   const previews = new Map<Slot, string>();
+  const extras: Extra[] = [], extraPics = new Map<string, string>(); // row 25: any number, from any angle (#249)
+  let extraKeys = 0;
   // Files and measured slots live only in this tab's memory: after a reload there is nothing to suggest.
   const files = new Map<Slot, File>();
   const measured = new Map<Slot, PhotoSlot | null>();
@@ -527,6 +531,25 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     render();
   }
 
+  function addExtras(files: File[]) {
+    for (const file of files) {
+      const key = `x${extraKeys++}`;
+      extraPics.set(key, URL.createObjectURL(file));
+      extras.push({ key, file, state: "checking" });
+    }
+    sendExtras(extras);
+    render();
+  }
+  function removeExtra(key: string) {
+    const i = extras.findIndex((x) => x.key === key);
+    if (i < 0) return;
+    extras.splice(i, 1);
+    URL.revokeObjectURL(extraPics.get(key)!);
+    extraPics.delete(key);
+    sendExtras(extras);
+    render();
+  }
+
   function render() {
     if (closed) return;
     const c = ctx.capture;
@@ -543,7 +566,9 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
           h("div", { class: "slots" }, ...REQUIRED_SLOTS.map(slotCard), ...pickers(REQUIRED_SLOTS))),
         h("section", { class: "group" }, h("p", { class: "kicker" }, t.optional),
           h("div", { class: "slots" }, ...SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s)).map(slotCard),
-            ...pickers(SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s)))))),
+            ...pickers(SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s))))),
+        extrasWired() ? extrasSection(extras, extraPics, [...ctx.limits.photo.types, ".heic", ".heif"].join(","),
+          { add: addExtras, remove: removeExtra }) : null),
       h("aside", { class: tipsIn ? "tips intro" : "tips" },
         h("div", { class: "example", "aria-hidden": "true" }, poseGlyph(0), h("span", { class: "level" }),
           h("span", { class: "frame", style: `animation-delay: -${Math.round(performance.now() - shownAt)}ms` }, h("i"), h("i"), h("i"), h("i"))),
@@ -579,5 +604,6 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     freeThumbs();
     for (const slot of SLOTS) set(slot, {}); // frees the frame strips
     previews.forEach((url) => URL.revokeObjectURL(url));
+    extraPics.forEach((url) => URL.revokeObjectURL(url));
   };
 }

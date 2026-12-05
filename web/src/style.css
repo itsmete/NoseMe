@@ -328,6 +328,32 @@ main:has(.upload) > :not(.topbar) { max-width: 1240px; }
 @keyframes up-nudge { 0%, 100% { transform: translateY(1px); } 50% { transform: translateY(-1.5px); } }
 .slot .actions { display: flex; align-items: center; gap: var(--s-4); margin-top: auto; padding-top: var(--s-8); flex-wrap: wrap; }
 .slot .actions .grow { flex: 1; }
+/* Extra photos (DECISIONS row 25, drafts/upload.html #254): any angle, any number, each with its measured angle. */
+.upload .g-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-12); }
+.upload .x-lead { margin: 0; }
+.xs { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: var(--s-12); }
+.xt { position: relative; display: grid; gap: var(--s-8); align-content: start; padding: var(--s-8) var(--s-8) var(--s-12); border-radius: var(--r-row); background: var(--panel); }
+.xt .pic { position: relative; overflow: hidden; aspect-ratio: 4 / 5; display: grid; place-items: center; border-radius: 16px; background: var(--sage); color: var(--muted); }
+.xt .pic img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
+.xt .pic svg { width: 22px; height: 22px; }
+.xt .st { display: flex; align-items: center; gap: 6px; min-height: 20px; padding: 0 var(--s-4); font: var(--t-small); color: var(--ink); }
+.xt .st svg { flex: none; width: 14px; height: 14px; }
+.xt.bad .st { color: var(--accent-dark); }
+.xt .why { margin: 0; padding: 0 var(--s-4); font: var(--t-small); color: var(--body); }
+.xt .bar { height: 4px; margin: 0 var(--s-4); border-radius: 2px; background: var(--line); overflow: hidden; }
+.xt .bar i { display: block; height: 100%; background: var(--ink); }
+.xt .x { position: absolute; top: 14px; right: 14px; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 50%; cursor: pointer;
+  background: color-mix(in srgb, var(--panel) 78%, transparent); backdrop-filter: blur(8px); color: var(--ink); }
+.xt .x svg { width: 12px; height: 12px; }
+.xt .x:hover { background: var(--panel); }
+.xadd { display: grid; align-content: center; justify-items: center; gap: var(--s-4); min-height: 260px; padding: var(--s-12) var(--s-8); border-radius: var(--r-row);
+  border: 1.5px dashed var(--row-hover); transition: background var(--t-fast), border-color var(--t-fast); }
+.xadd.over { background: var(--row); border-color: var(--ink); }
+.xadd .add { display: grid; justify-items: center; gap: var(--s-8); padding: var(--s-8); border: 0; background: none; font: var(--t-label); color: var(--ink); cursor: pointer; }
+.xadd .add i { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--panel); transition: background var(--t-fast); }
+.xadd .add:hover i { background: var(--row-hover); }
+.xadd .add svg { width: 16px; height: 16px; }
+@media (max-width: 760px) { .xs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-8); } .xadd { min-height: 0; } }
 .msg { margin: var(--s-4) 0 0; font: var(--t-small); color: var(--body); } /* slot messages and the capture-wide QC lines */
 .msg.error { color: var(--accent-dark); }
 .slot .msg { margin: 0; } /* the tile spaces its lines with its gap */

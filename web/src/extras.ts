@@ -58,5 +58,8 @@ export function extraFromQc(qc: QcReport | null, i: number): { code: string | nu
  * Until it is wired nothing is sent; the screen keeps the list and shows it.
  */
 export type SendExtras = (extras: readonly Extra[]) => void;
-export let sendExtras: SendExtras = () => {};
-export const setSendExtras = (fn: SendExtras) => { sendExtras = fn; };
+let send: SendExtras | null = null;
+export const setSendExtras = (fn: SendExtras) => { send = fn; };
+export const sendExtras: SendExtras = (extras) => send?.(extras);
+/** The "Ek fotoğraflar" area shows only once the API is wired, so no one adds photos that go nowhere. */
+export const extrasWired = () => send !== null;
