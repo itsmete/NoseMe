@@ -4,4 +4,17 @@ Add a row the same day you add a model, checkpoint, dataset or large library. Fl
 
 | Name | Used for | Code license | Weights or data license | Commercial use | Fetched by |
 |---|---|---|---|---|---|
-| (none yet) | | | | | |
+| PyTorch `torch 2.10.0`, `torchvision 0.25.0` | Fitting, tensors, GPU kernels | BSD-3-Clause | none (library only) | Yes | `uv sync` (PyTorch wheel index, CUDA 13.0 or CPU) |
+| MediaPipe `0.10.35` | Face landmarks, head pose (Tasks API) | Apache-2.0 | none (the model is the next row) | Yes | `uv sync` |
+| `face_landmarker.task` (MediaPipe Face Landmarker, float16) | 478 landmarks, 52 blendshapes, head transform | Apache-2.0 | Apache-2.0 | Yes | `scripts/fetch_assets.sh` |
+| OpenCV `opencv-contrib-python` (comes with MediaPipe) | PnP, image ops, multi-band texture blend | Apache-2.0 (wheel packaging MIT) | none | Yes | `uv sync`. Install no other OpenCV package. |
+| trimesh | Mesh loading, OBJ and GLB export | MIT | none | Yes | `uv sync` |
+| pygltflib | Writing the GLB | MIT | none | Yes | `uv sync` |
+| pillow-heif | HEIC photos (iPhone) | BSD-3-Clause. The wheels bundle libheif and libde265 (LGPL-3.0, dynamically linked). | none | Yes. Keep the LGPL notice. HEVC decoding may carry patent terms. | `uv sync` |
+| numpy, scipy, pydantic, pillow | Arrays, solvers, schemas, images | BSD-3-Clause, BSD-3-Clause, MIT, MIT-CMU | none | Yes | `uv sync` |
+| uv, ruff, pytest, jsonschema | Dev tools only, not shipped | MIT or Apache-2.0 | none | Yes | `uv sync` (group `dev`) |
+| FLAME 2023 Open `flame2023_Open.pkl` | The head model (5023 vertices, 300 shape and 100 expression components) | n/a | CC-BY-4.0. Credit the FLAME authors (README, app). No defamatory or fake use of a real person. | Yes, with credit | By hand: log in at https://flame.is.tue.mpg.de/ (MC). See README Setup. |
+| `FLAME_masks.pkl` (nose, face, lips, eye region masks) | Choose the nose vertices to edit | SMIRK repo MIT (`georgeretsi/smirk`) | MPI, derived from FLAME. **Flag: terms unclear, treat as non-commercial.** | Unclear | `scripts/fetch_assets.sh` (SMIRK, pinned commit) |
+| `head_template.obj` (FLAME template with UVs) | UV layout and texture bake | SMIRK repo MIT | MPI, derived from FLAME. **Flag: terms unclear, treat as non-commercial.** | Unclear | `scripts/fetch_assets.sh` (SMIRK, pinned commit) |
+| `mediapipe_landmark_embedding.npz` (105 MediaPipe points on FLAME) | Landmark fitting in v1 | SMIRK repo MIT | MPI. **Flag: non-commercial.** The dense replacement in `docs/RESEARCH.md` section 4 drops it. | No | `scripts/fetch_assets.sh` (SMIRK, pinned commit) |
+| Face parsing BiSeNet `resnet34_v2.pt` (`yakhyo/face-parsing`) | Skin, hair, glasses, brow and lip masks for the texture | MIT | Trained on CelebAMask-HQ. **Flag: non-commercial.** | No | `scripts/fetch_assets.sh` |
