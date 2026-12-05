@@ -7,6 +7,11 @@ import { t } from "./strings";
 
 /** Good readings in a row before the automatic shot. */
 export const STREAK = 3;
+// The server's QC limits (ml/src/noseme_ml/qc/settings.py): min_face_fraction, min_face_px, min_blur_score.
+// The browser measures a little differently, so these only steer; the server stays the judge.
+const MIN_FACE_FRACTION = 0.25;
+const MIN_FACE_PX = 400;
+const MIN_SHARPNESS = 10;
 const TARGET: Record<PhotoSlot, number> = { front: 0, right45: -45, left45: 45, right90: -90, left90: 90 };
 
 /** Off where the browser gives no camera (no API, or a page without https other than localhost). */
@@ -16,13 +21,18 @@ export function cameraAvailable(nav: Partial<Navigator> = navigator, secure = wi
 
 /** What to tell the person about one frame, and whether it is good enough to count. */
 export function guide(a: Analysis | null, slot: PhotoSlot): { good: boolean; text: string } {
-  if (!a || !("slot" in a)) return { good: false, text: t.camNoFace };
+  // MediaPipe loses a face turned about 80 degrees or more, so on a profile that is expected.
+  if (!a || !("slot" in a)) return { good: false, text: slot.endsWith("90") ? t.camProfile : t.camNoFace };
   if (a.faceCount > 1) return { good: false, text: t.camOneFace };
+  if (a.faceFraction < MIN_FACE_FRACTION || a.facePx < MIN_FACE_PX) return { good: false, text: t.camCloser };
   if (a.brightness < 0.25) return { good: false, text: t.camDark };
   if (a.brightness > 0.85) return { good: false, text: t.camBright };
-  if (slotForYaw(a.angles.yaw) === slot) return { good: true, text: t.camHold };
-  // Negative yaw: the right cheek shows, the person turned to their left. Too far right? Turn left.
-  return { good: false, text: a.angles.yaw > TARGET[slot] ? t.camTurnLeft : t.camTurnRight };
+  if (slotForYaw(a.angles.yaw) !== slot) {
+    // Negative yaw: the right cheek shows, the person turned to their left. Too far right? Turn left.
+    return { good: false, text: a.angles.yaw > TARGET[slot] ? t.camTurnLeft : t.camTurnRight };
+  }
+  if (a.sharpness < MIN_SHARPNESS) return { good: false, text: t.camSteady };
+  return { good: true, text: t.camHold };
 }
 
 /** The next count of good readings in a row. */
@@ -95,7 +105,7 @@ export function cameraBox(slot: PhotoSlot, title: { label: string; hint: string 
   }
 
   live();
-  navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 } }, audio: false })
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
     .then((s) => {
       stream = s;
       if (stopped) return stop();

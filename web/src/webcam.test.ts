@@ -3,8 +3,9 @@ import type { Analysis } from "./analysis/analyze";
 import { cameraAvailable, guide, nextStreak, STREAK } from "./webcam";
 import { t } from "./strings";
 
-const face = (yaw: number, extra: Partial<{ faceCount: number; brightness: number }> = {}): Analysis =>
-  ({ faceCount: 1, angles: { yaw, pitch: 0, roll: 0 }, slot: null, sharpness: 10, brightness: 0.5, ...extra });
+type Extra = Partial<{ faceCount: number; brightness: number; sharpness: number; faceFraction: number; facePx: number }>;
+const face = (yaw: number, extra: Extra = {}): Analysis =>
+  ({ faceCount: 1, angles: { yaw, pitch: 0, roll: 0 }, slot: null, sharpness: 20, brightness: 0.5, faceFraction: 0.5, facePx: 600, ...extra });
 const withCamera = { mediaDevices: { getUserMedia: async () => new MediaStream() } } as unknown as Navigator;
 
 describe("cameraAvailable", () => {
@@ -27,6 +28,14 @@ describe("guide", () => {
   it("says turn right when the head is turned too far to the left for front", () =>
     expect(guide(face(-30), "front").text).toBe(t.camTurnRight));
   it("says turn right for left90 when the head faces the camera", () => expect(guide(face(0), "left90").text).toBe(t.camTurnRight));
+  it("asks to come closer when the face is under a quarter of the picture", () =>
+    expect(guide(face(0, { faceFraction: 0.2 }), "front")).toEqual({ good: false, text: t.camCloser }));
+  it("asks to come closer when the face is under 400 pixels high", () =>
+    expect(guide(face(0, { facePx: 390 }), "front").text).toBe(t.camCloser));
+  it("asks to hold still when the frame is soft", () =>
+    expect(guide(face(0, { sharpness: 9 }), "front")).toEqual({ good: false, text: t.camSteady }));
+  it("tells how to shoot a profile, where the face is often not found", () =>
+    expect(guide({ faceCount: 0 }, "right90").text).toBe(t.camProfile));
 });
 
 describe("nextStreak", () => {
