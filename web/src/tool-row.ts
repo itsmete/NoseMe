@@ -65,9 +65,9 @@ export function toolRow(tool: Tool, on: RowEvents) {
   input.addEventListener("change", on.change);
   let current = tool.default;
   const ends = t.toolEnds[tool.id] ?? { min: "−", max: "+" };
-  const neg = h("button", { type: "button", class: "step", "aria-label": ends.min, title: ends.min,
+  const neg = h("button", { type: "button", class: "step", "aria-label": `${ends.min}, ${stepLabel(tool, -1)}`, title: ends.min,
     onclick: () => on.set(stepFrom(tool, current, -1)) }, stepLabel(tool, -1)) as HTMLButtonElement;
-  const pos = h("button", { type: "button", class: "step", "aria-label": ends.max, title: ends.max,
+  const pos = h("button", { type: "button", class: "step", "aria-label": `${ends.max}, ${stepLabel(tool, 1)}`, title: ends.max,
     onclick: () => on.set(stepFrom(tool, current, 1)) }, stepLabel(tool, 1)) as HTMLButtonElement;
   const resetOne = h("button", { type: "button", class: "reset-one", onclick: () => on.set(tool.default) }, t.resetOne);
   const el = h("div", { class: "tool", "data-id": tool.id }, head,

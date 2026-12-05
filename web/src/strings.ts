@@ -181,7 +181,6 @@ export const t = {
   exporting: "Dosya hazırlanıyor…",
   exported: "İndirme başladı.",
   compare: "Öncesi ve sonrası",
-  editMode: "Düzenle",
   sideBySide: "Yan yana",
   curtainMode: "Perde",
   before: "Öncesi",
