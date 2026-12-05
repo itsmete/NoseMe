@@ -36,6 +36,18 @@ export function formingWeights(mm: ArrayLike<number>): { region: Float32Array; o
   return { region, order };
 }
 
+/** Frees the geometry, materials and textures under `root`. */
+function disposeTree(root: THREE.Object3D) {
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh || o instanceof THREE.Line)) return;
+    o.geometry.dispose();
+    for (const m of [o.material].flat()) {
+      for (const v of Object.values(m)) if (v instanceof THREE.Texture) v.dispose();
+      m.dispose();
+    }
+  });
+}
+
 function smooth(a: number, b: number, x: number): number {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -49,6 +61,7 @@ export async function formingHead(stage: HTMLElement, url = DEMO_HEAD): Promise<
   try {
     const gltf = await new GLTFLoader().loadAsync(url);
     gltf.scene.traverse((o) => { if (!geo && o instanceof THREE.Mesh) geo = o.geometry as THREE.BufferGeometry; });
+    disposeTree(gltf.scene); // only the positions are kept, copied below; the texture is never needed
   } catch { return null; }
   if (!geo) return null;
   const m = geo.getAttribute("position").array;
@@ -56,7 +69,7 @@ export async function formingHead(stage: HTMLElement, url = DEMO_HEAD): Promise<
   for (let i = 0; i < m.length; i++) mm[i] = m[i]! * 1000;
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(mm, 3));
-  if (geo.index) g.setIndex(geo.index);
+  if (geo.index) g.setIndex(geo.index.clone());
   const { region, order } = formingWeights(mm);
   g.setAttribute("aRegion", new THREE.BufferAttribute(region, 1));
   g.setAttribute("aOrder", new THREE.BufferAttribute(order, 1));
@@ -160,6 +173,6 @@ export async function formingHead(stage: HTMLElement, url = DEMO_HEAD): Promise<
   raf = requestAnimationFrame(frame);
   return {
     setJob(j) { job = j; },
-    stop() { cancelAnimationFrame(raf); ro.disconnect(); renderer.dispose(); g.dispose(); canvas.remove(); },
+    stop() { cancelAnimationFrame(raf); ro.disconnect(); disposeTree(scene); renderer.dispose(); renderer.forceContextLoss(); canvas.remove(); },
   };
 }
