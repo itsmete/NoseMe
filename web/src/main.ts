@@ -1,7 +1,7 @@
 // Start: read the limits once, resume a capture from this tab's session, then show the right screen.
 import { api, ApiError } from "./api";
 import { h } from "./dom";
-import { clockAtDone, loadEditorModule, stopwatch } from "./prefetch";
+import { editorClock, loadEditorModule } from "./prefetch";
 import { progressScreen } from "./progress";
 import { resumeTarget } from "./resume";
 import { t } from "./strings";
@@ -46,12 +46,12 @@ function showUpload(notice?: string) {
 function showProgress(job: Job) {
   stop();
   loadEditorModule().catch(() => {}); // #115: three.js loads while the job runs; a failure is retried on open
-  stop = progressScreen(root, { pollMs: limits.poll_ms, job, done: showEditor, back: showUpload, wipe });
+  stop = progressScreen(root, { pollMs: limits.poll_ms, job, done: (j) => showEditor(j, true), back: showUpload, wipe });
 }
 
-// The model is ready: the editor opens by itself (#115), with the clock running until its first frame (F18).
-// three.js is not in the first download: it comes with the editor module.
-async function showEditor(job: Job) {
+// The model is ready: the editor opens by itself (#115). Straight from the progress screen (`live`) the clock
+// runs until the first frame (F18); it starts here, before the module wait. three.js comes with the editor module.
+async function showEditor(job: Job, live = false, clock = editorClock(job, live, () => performance.now())) {
   stop();
   let cancelled = false;
   stop = () => { cancelled = true; };
@@ -62,10 +62,10 @@ async function showEditor(job: Job) {
   } catch {
     if (cancelled) return;
     root.replaceChildren(h("p", { class: "status error", role: "alert" }, t.networkError),
-      h("button", { onclick: () => showEditor(job) }, t.tryAgain));
+      h("button", { onclick: () => showEditor(job, live, clock) }, t.tryAgain));
     return;
   }
-  if (!cancelled) stop = mod.editorScreen(root, { job, wipe, clock: stopwatch(clockAtDone(job), () => performance.now()) });
+  if (!cancelled) stop = mod.editorScreen(root, { job, wipe, clock });
 }
 
 async function boot() {

@@ -37,3 +37,13 @@ export function stopwatch(baseMs: number, now: () => number) {
     get running() { return stopped === null; },
   };
 }
+
+/**
+ * The editor's clock. Only when the job was just seen finishing on the progress screen (`live`): then it runs on
+ * from the job's time until the first frame. A done job resumed after a reload gets none: its elapsed_ms is
+ * frozen at finished_at, so a running clock would add the reload to it and show a time that never happened.
+ * Make it before any await, so a slow editor module load is counted too.
+ */
+export function editorClock(job: Job, live: boolean, now: () => number) {
+  return live ? stopwatch(clockAtDone(job), now) : undefined;
+}

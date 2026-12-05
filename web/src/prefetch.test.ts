@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { clockAtDone, loadEditorModule, resetEditorModule, stopwatch } from "./prefetch";
+import { clockAtDone, editorClock, loadEditorModule, resetEditorModule, stopwatch } from "./prefetch";
 import type { Job } from "./types";
 
 type Mod = Awaited<ReturnType<typeof loadEditorModule>>;
@@ -59,5 +59,21 @@ describe("stopwatch", () => {
     w.stop();
     now = 900;
     expect(w.stop()).toBe(100);
+  });
+});
+
+describe("editorClock", () => {
+  const job = { id: "J", status: "done", elapsed_ms: 8000 } as Job;
+
+  it("runs on from the job's time when the job was just seen finishing", () => {
+    let now = 100;
+    const clock = editorClock(job, true, () => now)!;
+    now = 1300;
+    expect(clock.read()).toBe(9200);
+    expect(clock.running).toBe(true);
+  });
+
+  it("gives no clock for a done job resumed after a reload", () => {
+    expect(editorClock(job, false, () => 0)).toBeUndefined();
   });
 });
