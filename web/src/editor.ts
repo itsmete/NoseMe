@@ -1,7 +1,7 @@
 // Editor body (F5, F6, F10, F11): the viewer and one slider per tool, with undo and reset.
 // The sliders change the model live; a drag is one undo step (editor-state.ts).
 import { h } from "./dom";
-import { canUndo, commit, type EditorState, initial, preview, reset, undo } from "./editor-state";
+import { canUndo, changes, commit, type Change, type EditorState, initial, preview, reset, undo } from "./editor-state";
 import { formatValue, splitLevels, toolsCheck } from "./panel";
 import { t } from "./strings";
 import { applyTools } from "./tools";
@@ -11,6 +11,8 @@ import { createViewer, type Head } from "./viewer";
 export interface Editor {
   el: HTMLElement;
   state(): EditorState;
+  /** The changes list for the export (changes.schema.json). */
+  changes(): Change[];
   dispose(): void;
 }
 
@@ -97,6 +99,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile)
   return {
     el,
     state: () => state,
+    changes: () => changes(state, tools),
     dispose() { cancelAnimationFrame(frame); viewer.dispose(); el.remove(); },
   };
 }
