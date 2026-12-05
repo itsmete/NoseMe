@@ -57,7 +57,9 @@ function addTile(accept: string, on: ExtrasOn, choose: (open: () => void) => HTM
       e.preventDefault(); e.stopPropagation(); el.classList.remove("over");
       const f = [...((e as DragEvent).dataTransfer?.files ?? [])]; if (f.length) on.add(f);
     } },
-  h("div", { class: "pose" }, h("span", { class: "plus" }, glyph(PLUS, "0 0 16 16", "2"))),
+  // The + area is a button too, the same choose as Fotoğraf seç (design #355).
+  h("button", { type: "button", class: "pose", "aria-label": `${t.extras.add}, ${t.pick}`, onclick: () => input.click() },
+    h("span", { class: "plus" }, glyph(PLUS, "0 0 16 16", "2"))),
   h("div", { class: "meta" }, h("div", { class: "name" }, h("h3", { class: "h3" }, t.extras.add)),
     h("p", { class: "small muted" }, t.extras.addHint),
     h("div", { class: "actions" }, h("span", { class: "pair" }, choose(() => input.click()), take), input)));
