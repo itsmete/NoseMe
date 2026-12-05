@@ -5,7 +5,7 @@ import { t } from "./strings";
 
 type Extra = Partial<{ faceCount: number; brightness: number; sharpness: number; faceFraction: number; facePx: number }>;
 const face = (yaw: number, extra: Extra = {}): Analysis =>
-  ({ faceCount: 1, angles: { yaw, pitch: 0, roll: 0 }, slot: null, sharpness: 20, brightness: 0.5, faceFraction: 0.5, facePx: 600, centerX: 0.5, ...extra });
+  ({ faceCount: 1, angles: { yaw, pitch: 0, roll: 0 }, slot: null, sharpness: 20, brightness: 0.5, faceFraction: 0.5, facePx: 600, ...extra });
 const withCamera = { mediaDevices: { getUserMedia: async () => new MediaStream() } } as unknown as Navigator;
 
 describe("cameraAvailable", () => {

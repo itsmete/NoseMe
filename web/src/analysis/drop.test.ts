@@ -4,7 +4,7 @@ import { placeDrops, type DropItem } from "./drop";
 import type { PhotoSlot } from "./pose";
 
 const angles = { yaw: 0, pitch: 0, roll: 0 };
-const face = (slot: PhotoSlot | null, sharpness = 10): Analysis => ({ faceCount: 1, angles, slot, sharpness, brightness: 0.5, faceFraction: 0.5, facePx: 800, centerX: 0.5 });
+const face = (slot: PhotoSlot | null, sharpness = 10): Analysis => ({ faceCount: 1, angles, slot, sharpness, brightness: 0.5, faceFraction: 0.5, facePx: 800 });
 let n = 0;
 const item = (analysis: Analysis | null, key = `k${n++}`, photo = true): DropItem => ({ key, photo, analysis });
 const allEmpty = () => true;
