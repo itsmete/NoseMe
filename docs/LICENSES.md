@@ -7,6 +7,7 @@ Add a row the same day you add a model, checkpoint, dataset or large library. Fl
 | PyTorch `torch 2.10.0`, `torchvision 0.25.0` | Fitting, tensors, GPU kernels | BSD-3-Clause | none (library only) | Yes | `uv sync` (PyTorch wheel index, CUDA 13.0 or CPU) |
 | MediaPipe `0.10.35` | Face landmarks, head pose (Tasks API) | Apache-2.0 | none (the model is the next row) | Yes | `uv sync` |
 | `face_landmarker.task` (MediaPipe Face Landmarker, float16) | 478 landmarks, 52 blendshapes, head transform | Apache-2.0 | Apache-2.0 | Yes | `scripts/fetch_assets.sh` |
+| MediaPipe Tasks Vision for the web (`@mediapipe/tasks-vision` 0.10) | Face check in the browser before upload (#99): head angle, sharpness, slot hint. Runs locally, nothing is sent | Apache-2.0 | `face_landmarker.task`, Apache-2.0 (row above) | Yes | `npm ci`, `npm run vision` in `web/` |
 | OpenCV `opencv-contrib-python` (comes with MediaPipe) | PnP, image ops, multi-band texture blend | Apache-2.0 (wheel packaging MIT) | none | Yes | `uv sync`. Install no other OpenCV package. |
 | trimesh | Mesh loading, OBJ and GLB export | MIT | none | Yes | `uv sync` |
 | pygltflib | Writing the GLB | MIT | none | Yes | `uv sync` |
