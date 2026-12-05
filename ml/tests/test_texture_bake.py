@@ -9,7 +9,7 @@ from noseme_ml.doctor import assets_dir
 from noseme_ml.export.mesh import UVMesh
 from noseme_ml.texture import build_texel_map
 from noseme_ml.texture.bake import TextureBaker, push_pull
-from noseme_ml.texture.segment import BACKGROUND, FACE_SKIN
+from noseme_ml.texture.segment import BACKGROUND, FACE_SKIN, OTHER
 
 RED, GREEN, BLUE = (220, 30, 30), (30, 200, 30), (30, 30, 220)
 # Camera on +Z looking back at the origin (OpenCV axes: x right, y down, z forward).
@@ -41,7 +41,7 @@ def pixel(x_mm: float, z_mm: float = 0.0) -> float:
 
 
 def bake(mesh, points, normals, photo, size=64, classes=None):
-    baker = TextureBaker(build_texel_map(mesh, size), points, normals, "cpu")
+    baker = TextureBaker(build_texel_map(mesh, size), mesh, points, normals, "cpu")
     seen = baker.add(photo, FLIP, np.array([0.0, 0.0, DISTANCE]), FOCAL, (PHOTO / 2, PHOTO / 2), classes)
     return baker.finish(), seen
 
@@ -101,6 +101,17 @@ def test_what_the_segmenter_calls_background_gives_no_color():
     classes[:, : PHOTO // 2] = BACKGROUND
     texture, _ = bake(*scene(square(50, 0, 0, 1)), photo, classes=classes)
     np.testing.assert_allclose(texel(texture, 0.3, 0.5), RED, atol=3)  # filled from the skin next to it
+
+
+def test_an_accessory_such_as_an_earring_gives_no_color():
+    photo = np.zeros((PHOTO, PHOTO, 3), np.uint8)
+    photo[:] = RED
+    photo[:, 60:90] = GREEN  # an earring on the left of the square
+    classes = np.full((PHOTO, PHOTO), FACE_SKIN, np.uint8)
+    classes[:, 60:90] = OTHER
+    texture, _ = bake(*scene(square(50, 0, 0, 1)), photo, classes=classes)
+    behind = texel(texture, 0.25, 0.5)  # under the earring: filled from the skin around
+    assert behind[0] > 150 and behind[1] < 100, behind
 
 
 @pytest.mark.assets
