@@ -51,7 +51,9 @@ describe("a full profile (design #342)", () => {
     expect(checkRows(captureChecks(face(-70), "right90"), "right90")).toEqual([{ state: "ok", text: t.capLight },
       { state: "ok", text: t.capCenter }, { state: "info", text: t.capFullProfile }]));
   it("never starts the automatic hold, even when every check passes", () => expect(aimState(captureChecks(face(-70), "right90"), true, "right90").ready).toBe(false));
-  it("has no turn cue", () => expect(turnCue(face(0), "left90").half).toBe(0));
+  it("lights the turn side while the face is not read: left for right90, right for left90", () =>
+    expect([turnCue(null, "right90"), turnCue({ faceCount: 0 }, "left90")]).toEqual([{ at: 270, half: 45 }, { at: 90, half: 45 }]));
+  it("narrows the arc as a read profile closes in", () => expect(turnCue(face(-58), "right90")).toEqual({ at: 270, half: 30 }));
 });
 
 describe("turnCue", () => {
