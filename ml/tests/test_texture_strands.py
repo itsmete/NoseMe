@@ -41,3 +41,24 @@ def test_the_same_point_gets_the_same_strand_whatever_else_is_asked():
     part, _ = strand_detail(points[:500], torch.zeros(3))
     # Each layer is scaled by the spread of the points asked for, so only the pattern must agree.
     assert together(fine[:500], part) > 0.98
+
+
+def test_the_noise_has_no_seam_on_the_map_lines_through_the_crown():
+    from noseme_ml.texture.strands import _tiled
+
+    n = 64
+    pattern = torch.rand(n, n, generator=torch.Generator().manual_seed(0)) * 2 - 1
+    pattern = torch.nn.functional.pad(pattern[None], (1, 1, 1, 1), mode="circular")[0]
+    along = torch.linspace(-150.0, 150.0, 4001)
+    for axis in (0, 1):  # across x = 0, then across y = 0, where the tile wraps
+        for side in (1e-3, 0.25):
+            before, after = torch.zeros(len(along), 2), torch.zeros(len(along), 2)
+            before[:, 1 - axis], after[:, 1 - axis] = along, along
+            before[:, axis], after[:, axis] = -side, side
+            a, b = _tiled(pattern, before), _tiled(pattern, after)
+            assert float((a - b).abs().max()) < 4.1 * side  # no jump: neighbors differ by 2 at most
+            far = before.clone()
+            far[:, axis] = 20.3  # in the middle of a tile
+            assert abs(float(a.std() / _tiled(pattern, far).std()) - 1) < 0.15  # and as strong as elsewhere
+    cells = torch.rand(5000, 2, generator=torch.Generator().manual_seed(1)) * 400 - 200
+    assert torch.allclose(_tiled(pattern, cells), _tiled(pattern, cells + n), atol=1e-4)  # it tiles

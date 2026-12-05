@@ -50,7 +50,8 @@ def strand_detail(
     strand = (max(cfg.strand[0], 2.2 * texel_mm), cfg.strand[1])
     dev = points.device
     gen = torch.Generator().manual_seed(seed)
-    patterns = torch.rand(4, 1, cfg.noise_cells, cfg.noise_cells, generator=gen).to(dev) * 2 - 1
+    patterns = torch.rand(4, cfg.noise_cells, cfg.noise_cells, generator=gen).to(dev) * 2 - 1
+    patterns = F.pad(patterns[None], (1, 1, 1, 1), mode="circular")[0]  # a tile ends in its neighbor
 
     axis = F.normalize(torch.tensor(CROWN, device=dev), dim=0)
     e1 = torch.tensor([1.0, 0.0, 0.0], device=dev)
@@ -63,11 +64,7 @@ def strand_detail(
     start = torch.stack([from_crown * turn.cos(), from_crown * turn.sin()], 1)  # (N, 2) on the map, mm
 
     def noise(layer: int, at: torch.Tensor, grain: float) -> torch.Tensor:
-        cells = at / grain / cfg.noise_cells  # in tiles
-        grid = ((cells - cells.floor()) * 2 - 1)[None, :, None]
-        return F.grid_sample(patterns[layer : layer + 1], grid, mode="bilinear", align_corners=False)[
-            0, 0, :, 0
-        ]
+        return _tiled(patterns[layer], at / grain)
 
     def flow(at: torch.Tensor) -> torch.Tensor:
         """(N, 2) unit direction of the hair at map positions: outward, turned by the whorl and the wander."""
@@ -94,3 +91,13 @@ def strand_detail(
     fine = fine / fine.std().clamp_min(1e-6)
     fine = fine + cfg.shine * (fine**2 - 1)  # a few bright strands on darker hair
     return fine / fine.std().clamp_min(1e-6), smeared(2, *cfg.lock)
+
+
+def _tiled(pattern: torch.Tensor, cells: torch.Tensor) -> torch.Tensor:
+    """(N,) a noise pattern read at ``cells`` (N, 2), in its cells, between the cells' centers. The pattern
+    (n + 2, n + 2) is a tile of n cells with one cell of its neighbors around it (circular padding), so it
+    repeats every n cells with no seam: not on the map's lines x = 0 and y = 0 either."""
+    n = pattern.shape[-1] - 2
+    inside = cells - (cells / n).floor() * n  # 0..n along the tile
+    grid = ((inside + 1) / (n + 2) * 2 - 1)[None, :, None]
+    return F.grid_sample(pattern[None, None], grid, mode="bilinear", align_corners=False)[0, 0, :, 0]
