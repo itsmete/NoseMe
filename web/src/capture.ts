@@ -76,10 +76,18 @@ export function aimState(c: Checks, sharp: boolean, aim: Aim): { ready: boolean;
 
 /**
  * Sharp enough for the automatic shot (row 23): the server's limit, or, on a camera that is soft by itself (a laptop
- * webcam reads about 6 when perfectly still), 80 % of the best this camera gave in this guide. Motion blur still drops
+ * webcam reads about 6 when perfectly still), 80 % of the best this camera gave in the last 2 s. Only recent frames
+ * count, because sharpness changes with the pose (a front view reads higher than a 45° turn). Motion blur still drops
  * below that; the camera's own softness no longer blocks the shot. The server's QC stays the judge of the photo.
  */
 export const sharpOk = (sharpness: number, best: number) => sharpness >= Math.min(MIN_SHARPNESS, 0.8 * best);
+
+/** The best sharpness of the readings in the last `ms`, keeping only those in `recent` (oldest first). */
+export function recentBest(recent: { at: number; s: number }[], now: number, s: number, ms = 2000): number {
+  recent.push({ at: now, s });
+  while (recent.length && recent[0]!.at < now - ms) recent.shift();
+  return Math.max(...recent.map((r) => r.s));
+}
 
 /** The shot after `i` of `total`, or null after the last one (then the upload screen opens). */
 export const nextShot = (i: number, total = SHOTS.length) => (i + 1 < total ? i + 1 : null);
@@ -122,7 +130,8 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
   const slots = shotList(only);
   unlockSound(); // runs inside the tap on Başla, so iOS lets the shutter sound play later
   const shots: Shots = {};
-  let auto = IDLE, holding = false, best = 0; // the sharpest reading of this camera so far
+  let auto = IDLE, holding = false;
+  const recent: { at: number; s: number }[] = []; // sharpness of the last 2 s of readings
   let i = 0, shot: File | null = null, checks = captureChecks(null, slots[0]!), sharp = false, stopped = false, stream: MediaStream | null = null;
   let lastUrl = "", stillUrl = "", seen: Analysis | null = null, drawn = "";
   const video = h("video", { autoplay: true, muted: true, playsinline: true }) as HTMLVideoElement;
@@ -240,8 +249,7 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
         if (!stopped && !shot && slot === slots[i]) {
           checks = captureChecks(a, slot);
           seen = a;
-          if (a && "slot" in a) best = Math.max(best, a.sharpness);
-          sharp = !!a && "slot" in a && sharpOk(a.sharpness, best); // not on the draft's list, but row 23 asks for it
+          sharp = !!a && "slot" in a && sharpOk(a.sharpness, recentBest(recent, performance.now(), a.sharpness)); // row 23
           const step = autoStep(auto, reading(a, aimState(checks, sharp, slot).ready), performance.now());
           if (step.act.kind === "hold" && step.act.since !== auto.holdSince) { // a new hold, or one restarted
             playTick();
