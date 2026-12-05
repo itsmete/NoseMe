@@ -576,8 +576,6 @@ a.link:hover { color: var(--ink); text-decoration: underline; text-underline-off
 .home .walk .step { font: var(--t-label); color: var(--muted); }
 .home .walk h3 { margin: 0; font: 600 40px/44px var(--font); letter-spacing: -1.2px; color: var(--ink); }
 .home .walk p { margin: 0; }
-.home .tags { display: flex; gap: var(--s-8); flex-wrap: wrap; margin: var(--s-4) 0 0; padding: 0; list-style: none; }
-.home .tags li { height: 32px; display: inline-flex; align-items: center; padding: 0 var(--s-12); border-radius: 16px; background: var(--panel); font: var(--t-small); color: var(--body); }
 .home .vis { position: relative; aspect-ratio: 4 / 3; border-radius: 36px; overflow: hidden;
   background: radial-gradient(80% 70% at 42% 30%, #FBFBFA 0%, #F2F2F0 48%, #E6E6E3 100%); }
 .home .vis .wait { position: absolute; inset: 0; background: var(--sage); animation: home-breathe 1.4s var(--ease) infinite; }

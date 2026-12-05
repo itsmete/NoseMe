@@ -80,8 +80,12 @@ export function demoChange(mm: ArrayLike<number>, d = DEMO_CHANGE): Float64Array
   return out;
 }
 
-/** The scan-in on first load (2.2 s): the height in [lo, hi] above which the head shows, from the top down; null when done. */
-export function scanCut(ms: number, lo: number, hi: number, total = 2200): number | null {
+/** The scan-in runs on wall time from the moment the head is ready, 1.5 s at most (design #266): a slow machine or a
+ * hidden tab skips ahead and shows the head at once instead of playing the scan late. */
+export const SCAN_MS = 1500;
+
+/** The scan-in on first load: the height in [lo, hi] above which the head shows, from the top down; null when done. */
+export function scanCut(ms: number, lo: number, hi: number, total = SCAN_MS): number | null {
   if (ms >= total) return null;
   const r = Math.max(0, ms) / total;
   return hi - (hi - lo) * (1 - Math.pow(1 - r, 2.2));
@@ -132,7 +136,7 @@ export function showHead(stage: HTMLElement): () => void {
   const curtain = document.createElement("div");
   curtain.className = "curtain";
   const cut = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0); // keeps what lies above the scan line
-  let frame = 0, last = 0, freeLook = () => {}, stopped = false, t0 = -1, W = 1, H = 1, span: [number, number] = [0, 0];
+  let frame = 0, last = 0, freeLook = () => {}, stopped = false, t0 = 0, W = 1, H = 1, span: [number, number] = [0, 0];
   let before: THREE.Mesh | null = null, after: THREE.Mesh | null = null, tipLocal = new THREE.Vector3(), lo = 0, hi = 0;
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const resize = () => {
@@ -160,7 +164,7 @@ export function showHead(stage: HTMLElement): () => void {
     const y = calm ? null : scanCut(ms, lo, hi);
     cut.constant = y === null ? -lo + 1 : -y;
     curtain.classList.toggle("on", y === null);
-    const t = calm || y !== null ? 0 : (ms - 2200) / 1000;
+    const t = calm || y !== null ? 0 : (ms - SCAN_MS) / 1000;
     key.position.copy(keyHome).applyAxisAngle(up, Math.sin(t * 0.35) * 0.16); // the light moves, not the head
     const x = y !== null ? W : span[0] + (span[1] - span[0]) * (calm ? 0.5 : sweep(t));
     curtain.style.setProperty("--x", `${x}px`);
@@ -173,8 +177,7 @@ export function showHead(stage: HTMLElement): () => void {
     frame = requestAnimationFrame(tick);
     if (!frameDue(now, last)) return;
     last = now;
-    if (t0 < 0) t0 = now;
-    render(now - t0);
+    render(performance.now() - t0);
   };
   loadHead(DEMO + "head.glb").then((head) => {
     if (stopped) return disposeTree(head.scene);
@@ -204,6 +207,7 @@ export function showHead(stage: HTMLElement): () => void {
     stage.append(curtain);
     observer.observe(stage);
     resize();
+    t0 = performance.now();
     if (!calm) frame = requestAnimationFrame(tick);
   }).catch(() => { if (!stopped) still(stage); });
   return () => {

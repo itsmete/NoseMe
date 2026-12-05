@@ -101,13 +101,11 @@ export const t = {
       },
       {
         "title": "Size ait 3B model",
-        "text": "Yüzünüzün biçimi ve ten dokusu fotoğraflardan size ait bir 3B kafaya dönüşür. Model bu bilgisayarda oluşur.",
-        "tags": ["Ten dokusu", "Milimetre ölçeği"]
+        "text": "Yüzünüzün biçimi ve ten dokusu fotoğraflardan size ait bir 3B kafaya dönüşür. Model bu bilgisayarda oluşur."
       },
       {
         "title": "Düzenleyin, karşılaştırın",
-        "text": "Kemer, uç, kanatlar: her araç milimetre ya da derece ile. Öncesi ve sonrası aynı açıdan, ölçüm çizgileri ve fark haritasıyla.",
-        "tags": ["0,1 mm adım", "Fark haritası", "Pafta"]
+        "text": "Kemer, uç, kanatlar: her araç milimetre ya da derece ile. Öncesi ve sonrası aynı açıdan, ölçüm çizgileri ve fark haritasıyla."
       }
     ],
     "howTitle": "Üç adımda, kendi yüzünüzde.",
