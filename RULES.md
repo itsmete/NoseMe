@@ -18,6 +18,22 @@ Every human, orchestrator and agent that works in this repo obeys this file. It 
 - A permission denial is a stop sign. Ask. Do not look for a way around it.
 - Big PRs and hard decisions go to MC.
 
+### Talking to each other
+
+The main orchestrator is the hub. Its session name for `SendMessage` is `NoseMe hackathon project setup`.
+
+| When | Who tells the main orchestrator | How |
+|---|---|---|
+| MC or TM comments on your issue or PR and it touches another track (ML, API, web, data, deck) | The orchestrator or sub-agent that owns the issue | A direct message right away: issue or PR number, one line, what is needed. Then answer on the issue. |
+| You need a contract change, a file outside your card, or a decision | Anyone | Direct message plus a comment on the issue |
+| Blocked, or a handoff is ready | Anyone | Direct message plus `Blocked` or `Handoff ready` on the issue |
+| You learn something another team needs (a limit, a bug, a better way) | Anyone | Direct message |
+
+- The issue comment is the record. The direct message makes sure it is read. Do one of them only if the
+  other is not possible, and say so.
+- The main orchestrator relays to the right session or sub-agent, and to TM's side as an issue comment.
+- Sub-agents that run long send a short status to the main orchestrator after each step.
+
 ## 2. Folders and owners
 
 | Folder | What | Owner |
