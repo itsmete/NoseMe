@@ -96,6 +96,25 @@ def test_landmarks_widen_the_flanks_and_leave_the_crest_to_the_profile():
     assert np.abs(offsets[crest]).max() < 0.5  # no landmark is trusted on the midline
 
 
+def test_a_view_can_count_only_the_x_pixel_of_some_landmarks():
+    flat, faces, mask, crest = ridge()
+    truth = ridge(wide=2.0)[0]
+    corners = faces[mask[faces].all(1)][::3]
+    weights = np.full((len(corners), 3), 1 / 3)
+    pixels = project(FRONT, truth[corners].mean(1))[0]
+    pixels[:, 1] += 10.0  # 4 mm off in y: must not count
+    left_side = flat[corners].mean(1)[:, 0] > 0
+    each = np.stack([left_side, np.zeros(len(corners), bool)], 1).astype(float)  # x of the left flank only
+    config = OffsetConfig(lateral_mm=None)
+    offsets = region_offsets(
+        flat, faces, mask, crest, [], (corners, weights, [(FRONT, pixels, each)]), config
+    )
+    left, right = (np.flatnonzero((flat[:, 0] == side) & (flat[:, 1] == 0)) for side in (8, -8))
+    assert 1.0 < offsets[left, 0].item() < 2.3  # the truth is 2 mm out on each side
+    assert abs(offsets[right, 0].item()) < 0.3  # the right flank's landmarks were left out
+    assert np.abs(offsets[:, 1]).max() < 0.3  # and no y pixel pulled anything
+
+
 def test_the_camera_of_a_profile_photo_is_found_from_its_line_alone():
     shape, _, _, crest = ridge(bump=4.0)
     turn = np.radians(6.0)
