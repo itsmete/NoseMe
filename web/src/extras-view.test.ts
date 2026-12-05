@@ -1,6 +1,6 @@
 // What an extra tile in the İsteğe bağlı grid says (design #331).
 import { describe, expect, it } from "vitest";
-import { extraLook } from "./extras-view";
+import { extraLook, extraOrder } from "./extras-view";
 import { t } from "./strings";
 
 describe("an extra photo as a slot tile (#331)", () => {
@@ -27,5 +27,12 @@ describe("an extra photo as a slot tile (#331)", () => {
   });
   it("uses the design's words for the grid", () => {
     expect([t.optional, t.suggested, t.extras.add, t.extras.addHint]).toEqual(["İsteğe bağlı", "Hazır poz", "Fotoğraf ekle", "Her açı işe yarar. Birden çok seçebilirsiniz."]);
+  });
+});
+
+describe("the phone order of the optional grid (#825)", () => {
+  it("puts every extra after the video and its picker (0 to 11), and the add tile last", () => {
+    expect(extraOrder(0)).toBe(12); // video tile 10, its frame picker 11
+    expect([extraOrder(1), extraOrder(2)]).toEqual([13, 14]);
   });
 });
