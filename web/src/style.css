@@ -186,6 +186,7 @@ button:disabled { opacity: .4; cursor: default; }
 .slider input:active::-webkit-slider-thumb { transform: scale(1.12); border-width: 5px; }
 .slider input:focus-visible { outline: none; }
 .slider input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--accent); }
+.slider input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--accent); } /* Firefox */
 .tool .steps { display: flex; align-items: center; justify-content: space-between; gap: var(--s-8); margin: 4px 0 0; padding: 0; }
 .tool .step { height: 40px; min-height: 0; padding: 0 var(--s-16); border-radius: var(--r-chip); background: var(--sage); color: var(--body); font: var(--t-label); }
 .tool .step:not(:disabled):hover { background: var(--sage-hover); }
