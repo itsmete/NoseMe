@@ -33,6 +33,10 @@ class OffsetConfig:
     lateral_mm: tuple[float, float] | None = (3.0, 10.0)
     facing: float = 0.2  # a landmark counts in a view when its surface faces the camera at least this much
 
+    def __post_init__(self):
+        if self.fade_rings > self.grow_rings:  # the fade would reach into the mask and damp its data
+            raise ValueError("fade_rings must not be larger than grow_rings")
+
 
 def _neighbors(faces: np.ndarray, n: int) -> sparse.csr_matrix:
     a, b = faces[:, [0, 1, 2]].ravel(), faces[:, [1, 2, 0]].ravel()
@@ -40,7 +44,8 @@ def _neighbors(faces: np.ndarray, n: int) -> sparse.csr_matrix:
 
 
 def region_of(mask: np.ndarray, faces: np.ndarray, config: OffsetConfig) -> tuple[np.ndarray, np.ndarray]:
-    """The vertices that may move, and each one's fade (0 at the border, 1 from ``fade_rings`` inside)."""
+    """The vertices that may move, and each one's fade: a smooth step over the hop count from outside the
+    region. It is 0 only outside, small on the region's outermost ring, and 1 beyond ``fade_rings`` rings."""
     near = _neighbors(faces, len(mask))
     inside = mask.astype(bool)
     for _ in range(config.grow_rings):
