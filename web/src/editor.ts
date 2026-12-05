@@ -2,7 +2,7 @@
 // and after side by side or under a curtain, with the same camera.
 // The sliders change the model live; a drag is one undo step (editor-state.ts).
 import { type CompareMode, keepInside, labelsShown, splitAt, splitKey } from "./compare";
-import { diffColors, largest, legend, signedMove } from "./diffmap";
+import { diffColors, largest, legend, moveSizes, noseMask } from "./diffmap";
 import { h } from "./dom";
 import { type LandmarksFile, MEASURES, type MeasureId } from "./measure";
 import { measureLines } from "./measure-lines";
@@ -12,7 +12,7 @@ import { splitLevels, toolsCheck } from "./panel";
 import { drawSheet, sheetNotes, sheetPanel } from "./sheet";
 import { t } from "./strings";
 import { toolRow } from "./tool-row";
-import { applyTools, computeNormals, weldGroups } from "./tools";
+import { applyTools } from "./tools";
 import type { Tool, ToolsFile, ViewId, ViewsFile } from "./types";
 import { createViewer, type Head } from "./viewer";
 
@@ -54,28 +54,26 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   };
 
   // Difference map (F16): off by default; while on, it follows every slider move.
-  let diff: { normals: Float32Array; moves: Float32Array; colors: Float32Array } | null = null;
+  let diff: { sizes: Float32Array; colors: Float32Array; nose: Uint8Array } | null = null;
   const diffLegend = legend();
   diffLegend.el.hidden = true;
   function paintDiff() {
-    signedMove(head.base, out, diff!.normals, diff!.moves);
-    viewer.setColors(diffColors(diff!.moves, diff!.colors));
-    diffLegend.setLargest(largest(diff!.moves));
+    moveSizes(head.base, out, diff!.sizes);
+    viewer.setColors(diffColors(diff!.sizes, diff!.colors));
+    diffLegend.setOutside(largest(diff!.sizes, diff!.nose));
   }
-  const diffBtn = h("button", { type: "button", class: "ghost", "aria-pressed": "false", onclick: () => {
-    if (diff) {
+  const diffToggle = toggle(t.diffMap, false, (on) => {
+    if (!on) {
       diff = null;
       viewer.setColors(null);
     } else {
       const n = head.base.length / 3;
-      const index = head.mesh.geometry.index?.array ?? Uint32Array.from({ length: n }, (_, i) => i);
-      diff = { normals: computeNormals(head.base, index, weldGroups(head.base)), moves: new Float32Array(n), colors: new Float32Array(3 * n) };
+      diff = { sizes: new Float32Array(n), colors: new Float32Array(3 * n), nose: noseMask(n, tools) };
       applyTools(head.base, tools, state.values, out);
       paintDiff();
     }
-    diffBtn.setAttribute("aria-pressed", String(!!diff));
     diffLegend.el.hidden = !diff;
-  } }, t.diffMap);
+  });
 
   // The tool panel of MC's draft (#139, drafts/tool-panel.html): one row open at a time, buttons in a footer.
   const rows = new Map<string, ReturnType<typeof toolRow>>();
@@ -124,7 +122,6 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
         h("p", { class: "kicker" }, t.coreTools), ...core.map(row),
         ...(extra.length ? [h("p", { class: "kicker" }, t.extraTools), ...extra.map(row)] : [])),
       h("footer", { class: "panel-foot" }, undoBtn, resetBtn, compareBtn),
-      h("div", { class: "tools" }, diffBtn, diffLegend.el),
       sheetPanel(() => { // F17, always with the texture: the diff map is taken off for the sheet and put back
         if (diff) viewer.setColors(null);
         try {
@@ -141,20 +138,15 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   // Aesthetic analysis (F15): only while comparing, and only with landmarks.json.
   const analysis = landmarks && measurePanel(landmarks, () => setMode("single"), focusMeasure);
   const lines = landmarks && measureLines(viewer, head.mesh, landmarks, views.fov_deg, () => ({ before: head.base, after: out }));
-  if (analysis && lines) {
-    const linesBtn = h("button", { type: "button", class: "ghost", "aria-pressed": "true", onclick: () => {
-      const on = linesBtn.getAttribute("aria-pressed") !== "true";
-      linesBtn.setAttribute("aria-pressed", String(on));
-      lines.show(on);
-    } }, t.measureLines);
-    const balanceBtn = h("button", { type: "button", class: "ghost", "aria-pressed": "false", onclick: () => {
-      const on = balanceBtn.getAttribute("aria-pressed") !== "true";
-      balanceBtn.setAttribute("aria-pressed", String(on));
+  // The toggles over the stage (drafts/compare.html): lines and balance only while comparing, the diff map always.
+  const compareOnly = analysis && lines ? [
+    toggle(t.measureLines, true, (on) => lines.show(on)),
+    toggle(t.balance, false, (on) => {
       lines.balance(on);
       if (on && current !== "right90") show("right90"); // the balance lines are profile lines
-    } }, t.balance);
-    analysis.el.querySelector("h2")!.after(h("div", { class: "row" }, linesBtn, balanceBtn));
-  }
+    }),
+  ] : [];
+  const toggles = h("div", { class: "toggles" }, compareOnly[0] ?? null, diffToggle, compareOnly[1] ?? null);
   // A focused row shows only its lines and flies to its view; losing the focus flies back to where it was.
   let back: ViewId | null | undefined;
   function focusMeasure(id: MeasureId | null) {
@@ -178,7 +170,9 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   const tags = [h("span", { class: "tag before" }, t.before), h("span", { class: "tag after" }, t.after)];
   const handle = h("div", {
     class: "curtain", role: "slider", tabindex: "0", "aria-label": t.curtain, "aria-valuemin": "0", "aria-valuemax": "100",
-  });
+  }, h("span", { class: "knob", "aria-hidden": "true" }));
+  handle.firstElementChild!.innerHTML = // the knob's two chevrons, a fixed string
+    '<svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 8l-5 5 5 5M16 8l5 5-5 5"/></svg>';
   handle.addEventListener("pointerdown", (e) => { handle.setPointerCapture(e.pointerId); drag(e); });
   handle.addEventListener("pointermove", (e) => { if (handle.hasPointerCapture(e.pointerId)) drag(e); });
   handle.addEventListener("keydown", (e) => {
@@ -208,31 +202,40 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     for (const [m, b] of modeButtons) b.setAttribute("aria-pressed", String(m === mode));
     moveSplit(split);
     if (analysis) analysis.el.hidden = mode === "single";
+    for (const el of compareOnly) el.hidden = mode === "single";
     measure();
   }
   viewer.el.append(...tags, handle);
-  const compareBar = h("div", { class: "views compare", role: "group", "aria-label": t.compare },
+  const compareBar = h("div", { class: "tabs", role: "group", "aria-label": t.compare },
     ...([["single", t.editMode], ["side", t.sideBySide], ["curtain", t.curtainMode]] as const).map(([m, label]) => {
-      const b = h("button", { type: "button", class: "ghost", "aria-pressed": "false", onclick: () => setMode(m) }, label);
+      const b = h("button", { type: "button", "aria-pressed": "false", onclick: () => setMode(m) }, label);
       modeButtons.set(m, b);
       return b;
     }));
   setMode("single");
 
-  const viewBar = h("div", { class: "views", role: "group", "aria-label": t.views },
+  const viewBar = h("div", { class: "tabs views", role: "group", "aria-label": t.views },
     ...views.views.map((v) => {
-      const b = h("button", { type: "button", class: "ghost", "aria-pressed": "false", onclick: () => show(v.id) }, v.label.tr);
+      const b = h("button", { type: "button", "aria-pressed": "false", onclick: () => show(v.id) }, v.label.tr);
       viewButtons.set(v.id, b);
       return b;
     }));
   show("front", false);
 
   const el = h("section", { class: "editor" },
-    h("div", { class: "stage" }, compareBar, viewer.el, viewBar), h("div", { class: "panel" }, analysis?.el ?? null, ...body));
+    h("div", { class: "stage" }, h("div", { class: "controls" }, compareBar, toggles), viewer.el, diffLegend.el, viewBar),
+    h("div", { class: "panel" }, analysis?.el ?? null, ...body));
   return {
     el,
     state: () => state,
     changes: () => changes(state, tools),
     dispose() { cancelAnimationFrame(frame); lines?.dispose(); viewer.dispose(); el.remove(); },
   };
+}
+
+/** A switch per components.css `.toggle`: a small track with a knob, its label next to it. */
+function toggle(label: string, on: boolean, change: (on: boolean) => void): HTMLElement {
+  const input = h("input", { type: "checkbox", role: "switch", onchange: () => change(input.checked) }) as HTMLInputElement;
+  input.checked = on;
+  return h("label", { class: "toggle" }, input, h("span", {}, label));
 }
