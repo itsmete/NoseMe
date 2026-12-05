@@ -142,9 +142,8 @@ export function loadDemoHead(url = DEMO_GLB): Promise<DemoHead> {
   return shared;
 }
 
-/** The design's studio (#323) around `center`, in mm: neutral tone mapping at .88, the room light, a warm key from the
- *  upper left with soft shadows, a cool fill and two rims. The lights stay in the world while the head turns.
- *  Returns the key (home lets it drift) and a function that frees the room light. */
+/** The design's studio (#323) around `center`, in mm: tone map .88, room light, warm key with soft shadows, cool fill,
+ *  two rims; lights stay in the world. Returns the key (home lets it drift) and a function freeing the room light. */
 export function studio(renderer: THREE.WebGLRenderer, scene: THREE.Scene, center: THREE.Vector3) {
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 0.88;

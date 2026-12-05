@@ -79,8 +79,7 @@ describe("live dorsal hump slider (#255)", () => {
 });
 
 describe("scanRange (#333 review)", () => {
-  // The hero as showHead places it: the pivot at the centre, turned to the pose, the head at minus the centre. The
-  // CC0 head stands about 1,4 to 1,85 m up; the clipping plane works in world space, so the span must be that height.
+  // Placed as showHead does (pivot at the centre, head at minus it), the CC0 head ~1,4–1,85 m up: world space counts.
   const range: [number, number] = [1400, 1850], tip = new THREE.Vector3(0, 1650, 110);
   const center = new THREE.Vector3(0, tip.y + 8, tip.z - 100), pivot = new THREE.Group(), head = new THREE.Group();
   pivot.position.copy(center); pivot.rotation.set(0.02, -1.12, 0); head.position.copy(center).negate(); pivot.add(head);
