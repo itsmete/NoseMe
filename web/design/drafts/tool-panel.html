@@ -340,7 +340,7 @@ async function loadHead() {
     hatch(mesh);
     scene.add(mesh);
     controls.target.copy(rig.target);
-    camera.position.copy(rig.target).addScaledVector(V(...VIEW_DIR[view]), 470);
+    camera.position.copy(rig.target).addScaledVector(V(...VIEW_DIR[view]), 530);   // brow to chin in frame (row 22 polish)
     $('#state').remove();
     deform(); paint();
   } catch (e) {
