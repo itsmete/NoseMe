@@ -70,6 +70,31 @@ export const t = {
   wrongType: (types: string) => `Bu dosya türü desteklenmiyor. ${types} yükleyin.`,
   progressTitle: "Model hazırlanıyor",
   keepOpen: "Bu sayfayı kapatmayın. Hazır olunca model açılır.",
+  // Home (web/design/strings.tr.json "home")
+  home: {
+    "kicker": "Burun estetiği simülasyonu",
+    "title": "Ameliyattan önce, kendi yüzünüzde görün.",
+    "lead": "Telefonla çekilmiş üç fotoğraftan yaklaşık bir dakikada size ait 3B bir kafa oluşur. Burnu milimetreyle düzenleyin, öncesini ve sonrasını aynı açılardan karşılaştırın.",
+    "start": "Başla",
+    "how": "Nasıl çalışır",
+    "steps": [
+      {
+        "title": "Üç fotoğraf",
+        "text": "Önden ve iki yandan. Profil ve kısa bir video isteğe bağlı."
+      },
+      {
+        "title": "Yaklaşık bir dakika",
+        "text": "Yüzünüz ve ten dokunuz 3B bir modele dönüşür."
+      },
+      {
+        "title": "Düzenle ve karşılaştır",
+        "text": "Kemer, uç, kanatlar. Her değişiklik mm ya da derece olarak."
+      }
+    ],
+    "privacyTitle": "Fotoğraflarınız bu bilgisayarda kalır",
+    "privacy": "Hiçbir fotoğraf ya da model internete gönderilmez. İşiniz bitince tek tıkla silinir, en geç 12 saat sonra kendiliğinden silinir.",
+    "disclaimer": "Bu bir görsel simülasyondur, ameliyat sonucunun tahmini değildir. Şişlik ve iyileşme modelde yoktur."
+  },
   steps: { photos: "Fotoğraflar", model: "Model", edit: "Düzenle", compare: "Karşılaştır" },
   // Two clocks (DECISIONS row 18), from web/design/strings.tr.json processing.clock.
   clockUpload: "Yüklemeden beri",
