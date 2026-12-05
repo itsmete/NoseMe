@@ -60,28 +60,15 @@
 .x-lead { margin: 0; }
 .x-hint { display: flex; align-items: center; gap: var(--s-8); margin: 0; }
 .x-hint svg { flex: none; width: 16px; height: 16px; }
-.xs { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: var(--s-12); }
-.xt { position: relative; display: grid; gap: var(--s-8); align-content: start; padding: var(--s-8) var(--s-8) var(--s-12); border-radius: var(--r-row); background: var(--panel); }
-.xt .pic { position: relative; overflow: hidden; aspect-ratio: 4 / 5; display: grid; place-items: center; border-radius: 16px; background: var(--sage); color: var(--muted); }
-.xt .pic img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
-.xt .pic .sil { width: 72%; height: auto; }
-.xt .st { display: flex; align-items: center; gap: 6px; min-height: 20px; padding: 0 var(--s-4); font: var(--t-small); color: var(--ink); }
-.xt .st svg { flex: none; width: 14px; height: 14px; }
-.xt.bad .st { color: var(--accent-dark); }
-.xt .why { margin: 0; padding: 0 var(--s-4); font: var(--t-small); color: var(--body); }
-.xt .bar { height: 4px; margin: 0 var(--s-4); border-radius: 2px; background: var(--line); overflow: hidden; }
-.xt .bar i { display: block; height: 100%; background: var(--ink); }
-.xt .x { position: absolute; top: 14px; right: 14px; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 50%; cursor: pointer;
-  background: color-mix(in srgb, var(--panel) 78%, transparent); backdrop-filter: blur(8px); color: var(--ink);  transition: background var(--t-fast);}
-.xt .x svg { width: 12px; height: 12px; }
-.xt .x:hover { background: var(--panel); }
-.xadd { display: grid; align-content: center; justify-items: center; gap: var(--s-4); min-height: 260px; padding: var(--s-12) var(--s-8); border-radius: var(--r-row);
-  border: 1.5px dashed var(--row-hover); transition: background var(--t-fast), border-color var(--t-fast); }
-.xadd.over { background: var(--row); border-color: var(--ink); }
-.xadd .add { display: grid; justify-items: center; gap: var(--s-8); padding: var(--s-8); border: 0; background: none; font: var(--t-label); color: var(--ink); cursor: pointer; }
-.xadd .add i { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--panel); transition: background var(--t-fast); }
-.xadd .add:hover i { background: var(--row-hover); }
-.xadd .add svg { width: 16px; height: 16px; }
+/* İsteğe bağlı is one grid (MC, 6 Dec): the profiles and the video are ready poses, the extra photos sit beside them as
+   the same tiles, and the last tile adds more with the same two buttons as an empty slot. */
+.slot .pose .sug { position: absolute; left: 10px; top: 10px; height: 24px; padding: 0 10px; font: var(--t-tiny); letter-spacing: .02em;
+  background: color-mix(in srgb, var(--panel) 82%, transparent); backdrop-filter: blur(8px); color: var(--mid); }
+.slot .pose .pict { color: var(--muted); }
+.slot.add .pose { background: none; box-shadow: inset 0 0 0 1.5px var(--row-hover); transition: background var(--t-fast), box-shadow var(--t-fast); }
+.slot.add.over .pose { background: var(--row); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.slot.add .plus { width: 52px; height: 52px; display: grid; place-items: center; border-radius: 50%; background: var(--sage); color: var(--ink); }
+.slot.add .plus svg { width: 18px; height: 18px; }
 .x-video { display: flex; align-items: center; gap: var(--s-8); margin: 0; }
 .x-video svg { flex: none; width: 16px; height: 16px; }
 .slot .pose .ang { position: absolute; left: 10px; bottom: 10px; height: 26px; padding: 0 10px; background: color-mix(in srgb, var(--panel) 82%, transparent); backdrop-filter: blur(8px); color: var(--ink); }
@@ -235,9 +222,8 @@
   .slot .pose, .slot.small .pose { flex: none; width: 76px; height: 92px; border-radius: var(--r-chip); }
   .slot .pose svg, .slot.small .pose svg { width: 56px; }
   .slot .pose .turn { width: 72px; height: 24px; }
-  .slot .pose .len, .slot .pose .ang { display: none; }
-  .xs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-8); }
-  .xadd { min-height: 0; }
+  .slot .pose .len, .slot .pose .ang, .slot .pose .sug { display: none; }
+  .slot.add .plus { width: 36px; height: 36px; }
   .slot .meta { padding: 0; min-width: 0; }
   .slot .pair { gap: var(--s-4); }
   .slot .pair .btn { height: 36px; padding: 0 6px; gap: 4px; font-size: 13px; }
@@ -267,15 +253,11 @@
       <p class="kicker" id="k-required"></p>
       <div class="slots" id="required"></div>
     </section>
-    <section class="group">
-      <p class="kicker" id="k-optional"></p>
-      <div class="slots" id="optional"></div>
-    </section>
-    <section class="group" id="extras-g" data-slot="extra">
-      <div class="g-head"><p class="kicker" id="k-extras"></p><span class="small muted" id="x-count"></span></div>
+    <section class="group" id="extras-g">
+      <div class="g-head"><p class="kicker" id="k-optional"></p><span class="small muted" id="x-count"></span></div>
       <p class="small muted x-lead" id="x-lead"></p>
+      <div class="slots" id="optional"></div>
       <p class="small muted x-hint" id="x-hint"></p>
-      <div class="xs" id="extras"></div>
       <p class="small muted x-video" id="x-video"></p>
     </section>
   </div>
@@ -508,6 +490,7 @@ function slot(id, small) {
     + `<img class="face" data-turn src="${IMG[0]}" alt=""><svg class="turn" viewBox="0 0 120 40" aria-hidden="true"><path d="M108.9 24.1A52 12 0 0 1 11.1 24.1"/><path d="M13.8 30.6L11.1 24.1 18.1 23.8"/></svg>`
     + (filled && d.seconds ? `<span class="chip len">${d.seconds} sn</span>` : '');
   if (filled && !isVideo && d.yaw_deg !== undefined && IMG) pic += `<span class="chip ang">${ang(d.yaw_deg)}</span>`;
+  if (d.state === 'empty' && (id === 'right90' || id === 'left90')) pic += `<span class="chip sug">${S.upload.suggested}</span>`;   // a ready pose
   return `<article class="${cls}" data-slot="${id}">
     <div class="pose">${pic}</div>
     <div class="meta">
@@ -529,41 +512,55 @@ const chipOf = x => x.pitch_deg >= 25 && Math.abs(x.yaw_deg) <= 30 ? X.below : a
 const BELOW = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13.5V5M4.5 8.5L8 5l3.5 3.5"/><path d="M3 2.5h10" opacity=".5"/></svg>';
 const near = y => Object.keys(IMG).map(Number).reduce((b, k) => (Math.abs(k - y) < Math.abs(b - y) ? k : b));
 const PLUS = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 2.5v11M2.5 8h11"/></svg>';
-function xtile(x, i) {
-  const bad = x.state === 'noFace';   // no angle and duplicate: a dash, not red
-  const pic = x.pic === null ? PICT : IMG ? `<img src="${IMG[near(x.pic)]}" alt="">` : pose(x.pic);
-  const st = x.state === 'uploading' ? `${ICON.uploading}${S.upload.uploading} %${Math.round(x.progress * 100)}`
-    : x.state === 'checking' ? `${ICON.checking}${X.measuring}` : x.state === 'ok' ? `${ICON.ok}${chipOf(x)}`
-    : `${x.state === 'noFace' ? ICON.notOk : ICON.usable}${X[x.state]}`;
-  return `<div class="xt${bad ? ' bad' : ''}"><div class="pic">${pic}</div>
-    <button class="x" data-x-remove="${i}" aria-label="${fill(X.removeOne, { name: `${X.asExtra} ${i + 1}` })}">${ICON.notOk}</button>
-    ${x.state === 'uploading' ? `<div class="bar"><i style="width:${x.progress * 100}%"></i></div>` : ''}
-    <span class="st" role="status">${st}</span>${x.state === 'noFace' || x.state === 'duplicate' ? `<p class="why">${X.unused}</p>` : ''}</div>`;
+// An extra photo as a tile of the same grid: its photo, the measured angle on it, the state, and Kaldır.
+function xslot(x, i) {
+  const bad = x.state === 'noFace', name = `${X.asExtra} ${i + 1}`;
+  const pic = x.preview ? `<img class="face" src="${x.preview}" alt="">` : x.pic === null ? `<span class="pict">${PICT}</span>`
+    : IMG ? `<img class="face" src="${IMG[near(x.pic)]}" alt="">` : pose(x.pic);
+  const status = x.state === 'uploading' ? `<span class="status">${ICON.uploading}${S.upload.uploading} %${Math.round(x.progress * 100)}</span>`
+    : x.state === 'checking' ? `<span class="status">${ICON.checking}${X.measuring}</span>`
+    : x.state === 'ok' ? `<span class="status">${ICON.ok}${S.upload.ok}</span>`
+    : `<span class="status${bad ? ' failed' : ''}">${bad ? ICON.notOk : ICON.usable}${X[x.state]}</span>`;
+  const extra = (x.state === 'uploading' ? `<div class="bar"><i style="width:${x.progress * 100}%"></i></div>` : '')
+    + (bad || x.state === 'duplicate' ? `<p class="msg">${X.unused}</p>` : '');
+  return `<article class="slot small filled${bad ? ' error' : ''}" data-slot="extra">
+    <div class="pose">${pic}${x.state === 'ok' ? `<span class="chip ang">${chipOf(x)}</span>` : ''}</div>
+    <div class="meta"><div class="name"><h3 class="h3">${name}</h3>${status}</div>${extra}
+      <div class="actions"><span style="flex:1"></span><button class="link" data-x-remove="${i}" aria-label="${fill(X.removeOne, { name })}">${S.upload.remove}</button></div>
+    </div></article>`;
 }
+// The last tile adds extras: the same two buttons as an empty slot (MC, 6 Dec), several files at once, or a drop.
+const addTile = () => `<article class="slot small add" id="x-drop" data-slot="extra">
+    <div class="pose"><span class="plus">${PLUS}</span></div>
+    <div class="meta"><div class="name"><h3 class="h3">${X.add}</h3></div><p class="small muted" style="margin:0">${X.addHint}</p>
+      <div class="actions"><span class="pair"><button class="btn btn-small btn-cam" data-x-add>${FILE_ICON}${S.upload.choose}</button>`
+    + (HAS_CAM ? `<button class="btn btn-small btn-cam" data-act="camera">${CAM_ICON}${S.upload.takePhoto}</button>` : '') + `</span></div>
+    </div></article>`;
 function renderExtras() {
-  $('#k-extras').textContent = X.title;
   $('#x-count').textContent = extras.length ? fill(X.count, { n: extras.length }) : '';
-  $('#x-lead').textContent = X.lead;
+  $('#x-lead').textContent = S.upload.optionalLead;
   $('#x-hint').innerHTML = BELOW + `<span>${X.belowHint}</span>`;
-  $('#extras').innerHTML = extras.map(xtile).join('') + `<div class="xadd" id="x-drop"><button class="add" data-x-add><i>${PLUS}</i>${X.add}</button>
-    ${HAS_CAM ? `<button class="link" data-act="camera">${S.upload.takePhoto}</button>` : ''}</div>`;
   $('#x-video').innerHTML = FILM + `<span>${X.video}</span>`;
 }
 // The draft: an added file uploads, then the QC measures its angle. The app sends it to the extras endpoint.
-function addExtra(pic) {
-  const x = { state: 'uploading', pic, progress: .2 }; extras.push(x); render();
+function addExtra(pic, file) {
+  const k = extras.length, preview = file && /^image\/(jpeg|png|webp)$/.test(file.type) ? URL.createObjectURL(file) : null;
+  const x = { state: 'uploading', pic: file ? null : pic, preview, progress: .2 }; extras.push(x); render();
   setTimeout(() => { x.progress = .7; render(); }, 400);
   setTimeout(() => { x.state = 'checking'; render(); }, 800);
-  setTimeout(() => { x.state = 'ok'; x.yaw_deg = -pic - 2; render(); }, 1700);
+  setTimeout(() => { x.state = 'ok'; x.yaw_deg = file ? [-18, 30, -60, 54, -42][k % 5] : -pic - 2; render(); }, 1700);
 }
 document.addEventListener('click', e => {
   const r = e.target.closest('[data-x-remove]'); if (r) { extras.splice(+r.dataset.xRemove, 1); render(); }
-  if (e.target.closest('[data-x-add]')) addExtra([18, -30, 60, -54, 42][extras.length % 5]);   // the app opens the file picker, multiple
+  if (e.target.closest('[data-x-add]')) xpicker.click();   // several files at once; each one is uploaded and measured
 });
 document.addEventListener('dragover', e => { const z = e.target.closest?.('#x-drop'); if (z) { e.preventDefault(); z.classList.add('over'); } });
 document.addEventListener('dragleave', e => e.target.closest?.('#x-drop')?.classList.remove('over'));
-document.addEventListener('drop', e => { const z = e.target.closest?.('#x-drop'); if (!z) return; e.preventDefault();
-  [...e.dataTransfer.files].forEach((f, k) => addExtra([18, -30, 60, -54, 42][(extras.length + k) % 5])); });
+document.addEventListener('drop', e => { const z = e.target.closest?.('#x-drop'); if (!z) return; e.preventDefault(); z.classList.remove('over');
+  [...e.dataTransfer.files].forEach(f => addExtra(null, f)); });
+const xpicker = Object.assign(document.createElement('input'), { type: 'file', multiple: true, hidden: true, accept: 'image/jpeg,image/png,image/heic,.heic' });
+document.body.append(xpicker);
+xpicker.onchange = () => { [...xpicker.files].forEach(f => addExtra(null, f)); xpicker.value = ''; };
 
 // Tip icons, in the order of upload.tips: light, neutral face, no glasses, fill the frame, phone at eye level.
 const TIP = [
@@ -577,7 +574,8 @@ const TIP = [
 const seen = {};
 function settle() {
   for (const el of document.querySelectorAll('.slot[data-slot]')) {
-    const id = el.dataset.slot, d = scene[id], pic = (d.preview || '') + '|' + (d.yaw ?? ''), meta = d.state + '|' + (d.message || '');
+    const id = el.dataset.slot, d = scene[id]; if (!d) continue;   // extra tiles keep still
+    const pic = (d.preview || '') + '|' + (d.yaw ?? ''), meta = d.state + '|' + (d.message || '');
     if (seen[id]) { if (seen[id].pic !== pic) el.classList.add('enter-pic'); if (seen[id].meta !== meta) el.classList.add('enter-meta'); }
     seen[id] = { pic, meta };
   }
@@ -593,7 +591,7 @@ function render() {
   $('#k-optional').textContent = S.upload.optional;
   $('#many').innerHTML = `<span class="ic">${STACK}</span><p>${S.upload.many.strip}</p><button class="btn btn-small" data-act="many">${S.upload.many.pick}</button>`;
   $('#required').innerHTML = REQUIRED.map(id => slot(id)).join('');
-  $('#optional').innerHTML = OPTIONAL.map(id => slot(id, true)).join('');
+  $('#optional').innerHTML = OPTIONAL.map(id => slot(id, true)).join('') + extras.map(xslot).join('') + addTile();
   settle();
   renderExtras();
   $('#tips-title').textContent = S.upload.tipsTitle;

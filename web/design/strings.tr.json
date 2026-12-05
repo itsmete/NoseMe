@@ -73,6 +73,8 @@
     "lead": "Önden ve iki yandan çekilmiş üç fotoğraf yeter. Profil fotoğrafları ve kısa bir video sonucu iyileştirir.",
     "required": "Zorunlu",
     "optional": "İsteğe bağlı",
+    "optionalLead": "Hazır pozlar, kısa bir video ya da her açıdan istediğiniz kadar fotoğraf. Açılarını ölçer, en farklı açıları modelde kullanırız.",
+    "suggested": "Hazır poz",
     "slots": {
       "front": {
         "name": "Ön",
@@ -200,6 +202,7 @@
       "belowHint": "Alttan, burun deliklerini gösteren bir fotoğraf burnun alt şeklini iyileştirebilir.",
       "count": "{n} ek fotoğraf",
       "add": "Fotoğraf ekle",
+    "addHint": "Her açı işe yarar. Birden çok seçebilirsiniz.",
       "measuring": "Açı ölçülüyor",
       "front": "Önden",
       "right": "Yaklaşık {d}° sağ",
