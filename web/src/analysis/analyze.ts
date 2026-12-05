@@ -18,13 +18,23 @@ export type Analysis =
       centerX: number };
 
 let landmarker: Promise<FaceLandmarker> | null = null;
+const MODEL = "/vision/face_landmarker.task";
+
+/** The model answer is the model: a success that is not a web page (a dev server answers index.html for a missing file). */
+export const modelServed = (status: number, type: string | null) => status >= 200 && status < 300 && !/text\/html/i.test(type ?? "");
 
 function load(): Promise<FaceLandmarker> {
   landmarker ??= (async () => {
+    const head = await fetch(MODEL, { method: "HEAD" });
+    if (!modelServed(head.status, head.headers.get("content-type"))) {
+      const error = new Error(`${MODEL} is missing (HTTP ${head.status}); run \`npm run vision\` in web/ (web/README.md)`);
+      console.error(error.message);
+      throw error;
+    }
     const vision = await import("@mediapipe/tasks-vision");
     const files = await vision.FilesetResolver.forVisionTasks("/vision/wasm");
     return vision.FaceLandmarker.createFromOptions(files, {
-      baseOptions: { modelAssetPath: "/vision/face_landmarker.task" },
+      baseOptions: { modelAssetPath: MODEL },
       runningMode: "IMAGE",
       numFaces: 4,
       outputFacialTransformationMatrixes: true,
