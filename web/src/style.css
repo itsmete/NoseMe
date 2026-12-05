@@ -866,3 +866,26 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
   .controls .tabs { max-width: 100%; }
   .stage > .controls { min-width: 0; max-width: 100%; }
 }
+/* The export sheet (#367, drafts/compare.html, components.css .choice): format choice, contents, then Pafta. */
+.export-sheet .part + .part { margin-top: var(--s-24); padding-top: var(--s-24); border-top: 1px solid var(--line); }
+.export-sheet .part > p { margin: var(--s-4) 0 0; }
+.export-sheet .kicker { margin: var(--s-16) 0 0; }
+.choices { display: grid; gap: var(--s-4); margin-top: var(--s-16); }
+.choice { display: flex; align-items: flex-start; gap: var(--s-12); padding: var(--s-16); border-radius: var(--r-row); cursor: pointer; transition: background var(--t-fast); }
+.choice:hover { background: var(--sage); }
+.choice input { appearance: none; -webkit-appearance: none; flex: none; width: 22px; height: 22px; margin: 1px 0 0; border-radius: 50%; border: 2px solid var(--mid);
+  transition: border-width var(--t-med) var(--ease), border-color var(--t-fast); }
+.choice input:checked { border-width: 7px; border-color: var(--deep); }
+.choice:has(input:checked) { background: var(--row); }
+.choice > span { display: grid; gap: 2px; font: var(--t-small); color: var(--mid); }
+.choice b { font: var(--t-label); color: var(--ink); }
+.export-sheet .contents li span:first-child { flex: 1; }
+.export-sheet .contents li::before { content: none; } /* no bullet dots here (#382 review) */
+.export-sheet .contents li span:last-child { color: var(--mid); }
+.row-inline { display: flex; align-items: center; gap: var(--s-12); flex-wrap: wrap; margin-top: var(--s-16); }
+.export-sheet .btn .ic, .compare-foot .ic { width: 18px; height: 18px; flex: none; }
+.compare-foot button { display: inline-flex; align-items: center; gap: var(--s-8); }
+@media (prefers-reduced-motion: reduce) { .choice, .choice input { transition: none; } }
+
+/* On a phone the compare footer stays at the bottom of the screen (drafts/compare.html, #382 review). */
+@media (max-width: 860px) { .panel-foot.compare-foot { position: sticky; bottom: 0; z-index: 3; background: var(--panel); } }
