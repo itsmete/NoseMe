@@ -182,10 +182,9 @@
   },
   "processing": {
     "title": "Model hazırlanıyor",
-    "elapsed": "Geçen süre",
+    "failed": "Model hazırlanamadı",
     "queued": "Sırada",
     "done": "Model hazır.",
-    "doneIn": "Model {seconds} saniyede hazırlandı.",
     "open": "Modeli aç",
     "retry": "Tekrar dene",
     "backToPhotos": "Fotoğraflara dön",
@@ -198,13 +197,7 @@
       "texture": "Ten dokusu giydiriliyor",
       "tools": "Burun araçları hazırlanıyor",
       "export": "Model kaydediliyor"
-    },
-    "clock": {
-      "upload": "Yüklemeden beri",
-      "job": "Geçen süre",
-      "modelPart": "Model {time}"
-    },
-    "doneSinceUpload": "İlk fotoğraftan bu yana {seconds} saniyede hazır."
+    }
   },
   "editor": {
     "title": "Burun araçları",
@@ -287,6 +280,8 @@
     "diffMap": "Fark haritası",
     "balance": "Profil dengesi",
     "diffLegend": "Değişim, mm",
+    "diffIn": "İçeri",
+    "diffOut": "Dışarı",
     "noChange": "Henüz değişiklik yok. Düzenleme ekranında bir araç kullanın.",
     "backToEdit": "Düzenlemeye dön",
     "sheet": "Pafta indir",
@@ -398,7 +393,7 @@
       "light": "Işık eşit",
       "center": "Yüz ortada",
       "angle": "Açı {now}°, hedef {target}°",
-      "glasses": "Gözlük yok"
+      "oneFace": "Tek kişi"
     },
     "shutter": "Çek",
     "gallery": "Galeriden seç",
@@ -450,8 +445,6 @@
     "videoUnreadable": "Video bu tarayıcıda açılamadı. Bir fotoğraf seçin."
   },
   "handoff": {
-    "opening": "Model açılıyor",
-    "ready": "Düzenlemeye hazır",
-    "since": "Yüklemeden beri"
+    "opening": "Model açılıyor"
   }
 }

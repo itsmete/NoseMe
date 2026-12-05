@@ -59,9 +59,9 @@ export function measurePanel(landmarks: LandmarksFile, backToEdit: () => void, o
   let last: { base: ArrayLike<number>; after: ArrayLike<number>; changed: boolean } | null = null;
   const body = h("div", { class: "analysis-body" });
   const tabs = new Map<BandSet, HTMLElement>();
-  const tabBar = h("div", { class: "views", role: "group", "aria-label": t.band },
+  const tabBar = h("div", { class: "tabs tabs-small", role: "group", "aria-label": t.band },
     ...(["general", "female", "male"] as const).map((s) => {
-      const b = h("button", { type: "button", class: "ghost", "aria-pressed": String(s === set), onclick: () => {
+      const b = h("button", { type: "button", "aria-pressed": String(s === set), onclick: () => {
         set = s;
         for (const [k, el] of tabs) el.setAttribute("aria-pressed", String(k === set));
         draw();
@@ -97,5 +97,5 @@ export function measurePanel(landmarks: LandmarksFile, backToEdit: () => void, o
 
   const el = h("section", { class: "analysis", "aria-label": t.analysisTitle },
     h("h2", {}, t.analysisTitle), body, h("p", { class: "hint" }, t.measureCaveat));
-  return { el, update(base: ArrayLike<number>, after: ArrayLike<number>, changed: boolean) { last = { base, after, changed }; draw(); } };
+  return { el, band: () => set, update(base: ArrayLike<number>, after: ArrayLike<number>, changed: boolean) { last = { base, after, changed }; draw(); } };
 }

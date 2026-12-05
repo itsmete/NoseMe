@@ -13,7 +13,9 @@ export type Analysis =
   | { faceCount: 0 }
   | { faceCount: number; angles: HeadAngles; slot: PhotoSlot | null; sharpness: number; brightness: number;
       /** Face height over image height, and in pixels of the original photo: the server's face_fraction and face_px. */
-      faceFraction: number; facePx: number };
+      faceFraction: number; facePx: number;
+      /** The face box's middle across the image, 0 (left) to 1; the capture guide's "Yüz ortada". */
+      centerX: number };
 
 let landmarker: Promise<FaceLandmarker> | null = null;
 
@@ -88,6 +90,6 @@ function describe(image: HTMLCanvasElement, scale: number, faces: Point[][], tra
   const angles = headAngles(transform);
   const faceHeight = box.y1 - box.y0;
   return { faceCount: faces.length, angles, slot: slotForYaw(angles.yaw),
-    faceFraction: faceHeight / image.height, facePx: faceHeight / scale,
+    faceFraction: faceHeight / image.height, facePx: faceHeight / scale, centerX: (box.x0 + box.x1) / 2 / image.width,
     ...faceQuality(gray, crop.canvas.width, CROP_HEIGHT, mask) };
 }

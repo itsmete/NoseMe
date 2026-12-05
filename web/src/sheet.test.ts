@@ -1,32 +1,40 @@
 // Sheet layout and the error path: drawing needs WebGL and is checked by hand.
 import { describe, expect, it } from "vitest";
-import { CELL, sheetLayout, sheetNotes, sheetOrError } from "./sheet";
+import { MEASURES } from "./measure";
+import { CELL_ASPECT, PAGE, sheetChanges, sheetLayout, sheetOrError } from "./sheet";
 import { t } from "./strings";
 import type { Tool } from "./types";
 
-describe("sheetNotes", () => {
+describe("sheetChanges", () => {
   const tool = (id: string, tr: string, unit: Tool["unit"], step: number) => ({ id, label: { tr }, unit, step }) as Tool;
   const tools = [tool("dorsal_hump", "Burun sırtı kemeri", "mm", 0.1), tool("tip_rotation", "Burun ucu kalkıklığı", "deg", 1)];
 
-  it("writes one line per change with the label and the value in its unit", () => {
-    expect(sheetNotes([{ id: "dorsal_hump", value: -2 }, { id: "tip_rotation", value: 5 }], tools))
-      .toEqual(["Burun sırtı kemeri: −2,0 mm", "Burun ucu kalkıklığı: +5°"]);
+  it("writes one row per change: the label, the verb of its direction and the value in its unit", () => {
+    expect(sheetChanges([{ id: "dorsal_hump", value: -2 }, { id: "tip_rotation", value: 5 }], tools)).toEqual([
+      { name: "Burun sırtı kemeri", verb: "Azalt", value: "−2,0 mm" },
+      { name: "Burun ucu kalkıklığı", verb: "Kaldır", value: "+5°" }]);
   });
 
   it("is empty when nothing changed", () => {
-    expect(sheetNotes([], tools)).toEqual([]);
+    expect(sheetChanges([], tools)).toEqual([]);
   });
 
   it("skips a change for a tool it does not know", () => {
-    expect(sheetNotes([{ id: "nope", value: 1 }], tools)).toEqual([]);
+    expect(sheetChanges([{ id: "nope", value: 1 }], tools)).toEqual([]);
   });
+
+  it("leaves the verb empty for a tool without direction words", () => expect(sheetChanges([{ id: "x", value: 1 }], [tool("x", "Yeni", "mm", 0.1)])[0].verb).toBe(""));
 });
 
 const overlap = (a: { x: number; y: number; w: number; h: number }, b: typeof a) =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 describe("sheetLayout", () => {
-  const L = sheetLayout(6, 3);
+  const L = sheetLayout(6);
+
+  it("is an A4 landscape page", () => {
+    expect(PAGE).toEqual({ w: 297, h: 210 });
+  });
 
   it("has a before and an after cell for each of the 6 views", () => {
     expect(L.cells).toHaveLength(12);
@@ -51,8 +59,9 @@ describe("sheetLayout", () => {
     }
   });
 
-  it("draws square cells of the set size", () => {
-    expect(L.cells.every((c) => c.rect.w === CELL && c.rect.h === CELL)).toBe(true);
+  it("draws cells of the draft's 420:520", () => {
+    for (const c of L.cells) expect(c.rect.w / c.rect.h).toBeCloseTo(CELL_ASPECT, 9);
+    expect(CELL_ASPECT).toBeCloseTo(420 / 520, 9);
   });
 
   it("never overlaps two cells", () => {
@@ -60,39 +69,44 @@ describe("sheetLayout", () => {
       for (let j = i + 1; j < L.cells.length; j++) expect(overlap(L.cells[i].rect, L.cells[j].rect)).toBe(false);
   });
 
-  it("keeps every cell inside the page", () => {
+  it("keeps every cell inside the page margins", () => {
     for (const c of L.cells) {
-      expect(c.rect.x).toBeGreaterThan(0);
-      expect(c.rect.x + c.rect.w).toBeLessThan(L.width);
-      expect(c.rect.y + c.rect.h).toBeLessThan(L.height);
+      expect(c.rect.x).toBeGreaterThanOrEqual(L.pad.x);
+      expect(c.rect.x + c.rect.w).toBeLessThanOrEqual(PAGE.w - L.pad.x + 1e-9);
+      expect(c.rect.y).toBeGreaterThan(L.pad.top);
     }
   });
 
   it("puts each view name over its own column", () => {
     L.columns.forEach((col, v) => {
       const cell = L.cells.find((c) => c.view === v)!.rect;
-      expect(col.x).toBe(cell.x + cell.w / 2);
+      expect(col.x).toBeCloseTo(cell.x + cell.w / 2, 9);
       expect(col.y).toBeLessThan(cell.y);
     });
   });
 
-  it("puts the changes below the grid and grows the page for more lines", () => {
+  it("puts the changes and the measures side by side below the grid", () => {
     const lowest = Math.max(...L.cells.map((c) => c.rect.y + c.rect.h));
-    expect(L.notes.y).toBeGreaterThan(lowest);
-    expect(sheetLayout(6, 10).height).toBeGreaterThan(L.height);
+    expect(L.changes.y).toBeGreaterThan(lowest);
+    expect(L.measures.y).toBe(L.changes.y);
+    expect(L.measures.x).toBeGreaterThan(L.changes.x + L.changes.w);
+    expect(L.measures.x + L.measures.w).toBeCloseTo(PAGE.w - L.pad.x, 9);
   });
 
-  it("leaves room for one line when nothing changed", () => {
-    expect(sheetLayout(6, 0).height).toBe(sheetLayout(6, 1).height);
+  it("fits the measure table (header and all 8 measures) and a line for each of the 12 tools above the footer", () => {
+    expect(L.rowsFit).toBeGreaterThanOrEqual(MEASURES.length + 1);
+    expect(L.changes.top + 12 * L.changeRow(12)).toBeLessThanOrEqual(L.changes.bottom + 1e-9);
+    expect(L.changeRow(12)).toBeGreaterThanOrEqual(14 * 25.4 / 96); // still a 14 px line
+    expect([L.changeRow(0), L.changeRow(L.rowsFit)]).toEqual([5, 5]); // the draft's 5 mm while they fit
   });
 
-  it("puts the disclaimer below the notes and inside the page, however many notes", () => {
-    for (const n of [0, 1, 10]) {
-      const S = sheetLayout(6, n);
-      expect(S.footer.y).toBeGreaterThan(S.notes.y + (Math.max(1, n) - 1) * 26);
-      expect(S.footer.y).toBeLessThan(S.height);
-      expect(S.footer.x).toBeGreaterThanOrEqual(0);
-    }
+  it("puts the disclaimer last, inside the page", () => {
+    expect(L.footer.y).toBeGreaterThan(L.changes.y);
+    expect(L.footer.y).toBeLessThan(PAGE.h);
+  });
+
+  it("ends the disclaimer with the measures sentence", () => {
+    expect(t.sheetFooter.endsWith("Ölçümler modelden alınmıştır.")).toBe(true);
   });
 });
 
