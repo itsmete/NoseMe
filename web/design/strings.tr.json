@@ -246,6 +246,8 @@
     "undo": "Geri al",
     "resetAll": "Tümünü sıfırla",
     "resetOne": "Sıfırla",
+    "peek": "Orijinal",
+    "peekHint": "Basılı tutun, orijinal burun görünür.",
     "compare": "Karşılaştır",
     "loading": "Model yükleniyor"
   },
