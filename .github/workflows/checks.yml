@@ -1,0 +1,71 @@
+name: checks
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  size:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with: { fetch-depth: 0 }
+      - name: Size under 300 lines (label big-pr-ok overrides, set by MC or main orchestrator)
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          BIG_OK: ${{ contains(github.event.pull_request.labels.*.name, 'big-pr-ok') }}
+        run: |
+          n=$(git diff --numstat "$BASE...$HEAD" -- . ':!*.lock' ':!**/package-lock.json' ':!shared/contracts/fixtures/**' \
+              | awk '$1 != "-" { s += $1 + $2 } END { print s + 0 }')
+          echo "Lines changed: $n"
+          if [ "$n" -gt 300 ] && [ "$BIG_OK" != "true" ]; then
+            echo "::error::$n lines changed. Split the PR, or ask for the big-pr-ok label."; exit 1
+          fi
+
+  template:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: PR template is filled
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          for h in "## What" "## Why" "## How to check" "## Size"; do
+            grep -qF "$h" <<<"$BODY" || { echo "::error::Missing heading: $h"; exit 1; }
+          done
+          for p in "One or two lines. What this change does." "Closes #N." "Numbered steps that anyone can follow." "Lines changed. Under 300."; do
+            if grep -qF "$p" <<<"$BODY"; then echo "::error::Placeholder still in the body: $p"; exit 1; fi
+          done
+
+  python:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        if: hashFiles('pyproject.toml') != ''
+      - name: Lint and tests (CPU only, no real faces, no model downloads)
+        if: hashFiles('pyproject.toml') != ''
+        run: |
+          uv sync --frozen --all-packages --group dev
+          uv run ruff check .
+          uv run pytest -q -m "not gpu and not assets"
+
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        if: hashFiles('web/package.json') != ''
+        with: { node-version: 24 }
+      - name: Lint, tests and build
+        if: hashFiles('web/package.json') != ''
+        working-directory: web
+        run: |
+          npm ci
+          npm run lint --if-present
+          npm test --if-present
+          npm run build --if-present

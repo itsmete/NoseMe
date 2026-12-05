@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Soft protection for master. GitHub cannot protect a private repo on the free plan.
+# A direct push to master may only change docs (docs/**, *.md). Everything else needs a PR.
+# Never bypass this with --no-verify. CI (guard-master.yml) flags it anyway.
+set -euo pipefail
+zero=0000000000000000000000000000000000000000
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$remote_ref" = "refs/heads/master" ] || continue
+  if [ "$local_sha" = "$zero" ]; then
+    echo "pre-push: deleting master is blocked." >&2; exit 1
+  fi
+  [ "$remote_sha" = "$zero" ] && continue
+  if ! git cat-file -e "$remote_sha" 2>/dev/null; then
+    echo "pre-push: remote master is ahead of you. Run 'git fetch' first." >&2; exit 1
+  fi
+  if ! git merge-base --is-ancestor "$remote_sha" "$local_sha"; then
+    echo "pre-push: force push to master is blocked." >&2; exit 1
+  fi
+  bad=$(git diff --name-only "$remote_sha" "$local_sha" | grep -Ev '^docs/|\.md$' || true)
+  if [ -n "$bad" ]; then
+    echo "pre-push: a direct push to master may only change docs (docs/**, *.md)." >&2
+    echo "Open a pull request for these files:" >&2
+    echo "$bad" | sed 's/^/  /' >&2
+    exit 1
+  fi
+done

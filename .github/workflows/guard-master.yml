@@ -1,0 +1,33 @@
+name: guard-master
+# GitHub cannot protect master on this plan. This job turns red when master
+# changes without a PR and the change touches more than docs (docs/**, *.md).
+on:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with: { fetch-depth: 0 }
+      - name: Direct pushes may only change docs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+        run: |
+          merged=$(gh api "repos/$REPO/commits/$AFTER/pulls" --jq '[.[] | select(.merged_at != null)] | length')
+          if [ "$merged" -gt 0 ]; then echo "Merged through a pull request."; exit 0; fi
+          if [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then exit 0; fi
+          bad=$(git diff --name-only "$BEFORE" "$AFTER" | grep -Ev '^docs/|\.md$' || true)
+          if [ -n "$bad" ]; then
+            echo "::error::Direct push to master changed non-doc files without a PR:"
+            echo "$bad"; exit 1
+          fi
+          echo "Docs-only direct push. Allowed."
