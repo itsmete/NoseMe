@@ -69,9 +69,11 @@ button:disabled { opacity: .4; cursor: default; }
 .controls { display: flex; align-items: center; gap: var(--s-16); flex-wrap: wrap; }
 /* Back to the editor (#246): inside the stage, first in the top row, on the same glass as the bars. */
 .controls .back { display: inline-flex; align-items: center; gap: var(--s-8); height: 52px; min-height: 0; padding: 0 var(--s-20) 0 var(--s-16); border-radius: var(--r-pill);
-  font: var(--t-label); color: var(--ink); transition: background var(--t-fast);
-  background: color-mix(in srgb, var(--panel) 62%, transparent); backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1); }
-.controls .back:not(:disabled):hover { background: var(--panel); }
+  font: var(--t-label); transition: background var(--t-fast), transform var(--t-fast);
+  background: var(--deep); color: var(--panel); } /* dark, so it is not missed on the glass (#308) */
+.controls .back:not(:disabled):hover { background: var(--deep-hover); }
+.controls .back:active { transform: translateY(1px); }
+.controls .back:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .controls .back svg { width: 18px; height: 18px; flex: none; }
 .controls .back[hidden] { display: none; }
 .toggles { display: flex; gap: var(--s-20); margin-left: auto; padding: 0 var(--s-20) 0 var(--s-16); border-radius: var(--r-pill); min-height: 52px; align-items: center; }
