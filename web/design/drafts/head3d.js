@@ -238,7 +238,13 @@ function buildRig(pos, masks, faces) {
       const a = full[faces[f]] > T, b = full[faces[f + 1]] > T, c = full[faces[f + 2]] > T;
       if (a !== b || b !== c) cross.push(f);
     }
-    for (const a of spec.arrows) a.surf = nearestIndex(pos, idx, a.arc ? P : a.at);
+    for (const a of spec.arrows) {
+      a.surf = nearestIndex(pos, idx, a.arc ? P : a.at);
+      // The double arrow is 2 × 9 mm round its anchor: at 12 mm out, its inner tip stops about 3 mm off the skin
+      // instead of floating a centimetre away (row 22 polish).
+      if (!a.arc) { const S = V(pos[3 * a.surf], pos[3 * a.surf + 1], pos[3 * a.surf + 2]), d = a.at.clone().sub(S);
+        if (d.length() > 12) a.at = S.addScaledVector(d.normalize(), 12); }
+    }
     weights[id] = { idx, w, full, cross };
   }
   return { rig, weights };
