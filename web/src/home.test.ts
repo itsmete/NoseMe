@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { curtainSpan, demoChange, frameDue, mmLabel, prints, scanCut, STEP_YAWS, sweep } from "./home-head";
+import { curtainSpan, demoChange, fillSpan, frameDue, HUMP, mmLabel, onGrid, pressed, prints, scanCut, shownValue, STEP_YAWS, sweep } from "./home-head";
 import { stepCount, titleTones } from "./home";
 
 describe("home head", () => {
@@ -58,9 +58,34 @@ describe("how it works (#252)", () => {
   it("counts the steps as the draft does", () => expect(stepCount(0, 3)).toBe("1 / 3"));
   it("lays the prints down front, right, left with their tags", () =>
     expect(prints(["Ön", "Sağ çapraz", "Sol çapraz"])).toEqual([[0, "Ön"], [45, "Sağ çapraz"], [-45, "Sol çapraz"]]));
-  it("draws every print, the mesh and the profile from the same set of turns", () =>
-    expect(STEP_YAWS).toEqual(expect.arrayContaining([0, 45, -45, 30, 90])));
+  it("draws every print and the mesh from the same set of turns", () =>
+    expect(STEP_YAWS).toEqual(expect.arrayContaining([0, 45, -45, 30])));
   it("writes a negative value with a real minus and a comma", () => expect(mmLabel(-2)).toBe("−2,0 mm"));
   it("writes a positive value with a plus", () => expect(mmLabel(1.5)).toBe("+1,5 mm"));
   it("writes zero without a sign, also for a float just off zero", () => expect(mmLabel(-0.0000001)).toBe("0,0 mm"));
+});
+
+describe("live dorsal hump slider (#255)", () => {
+  it("uses the editor's range and starts at −2 mm", () => expect(HUMP).toEqual({ min: -4, max: 2, step: 0.1, start: -2 }));
+  it("keeps a value below the range at −4 mm", () => expect(onGrid(-4.3)).toBe(-4));
+  it("keeps a value above the range at +2 mm", () => expect(onGrid(2.25)).toBe(2));
+  it("rounds to 0,1 mm steps without float dust", () => {
+    expect(onGrid(-1.234)).toBe(-1.2);
+    expect(onGrid(0.1 + 0.2)).toBe(0.3);
+  });
+  it("shows the value with Sonrası pressed", () => expect(shownValue(true, -2.5)).toBe(-2.5));
+  it("shows the head as it is with Öncesi pressed", () => expect(shownValue(false, -2.5)).toBe(0));
+  it("presses exactly one of Öncesi and Sonrası", () => {
+    expect(pressed(true)).toEqual([false, true]);
+    expect(pressed(false)).toEqual([true, false]);
+  });
+  it("fills from the value up to 0 mm for a smaller hump", () => {
+    const [a, b] = fillSpan(-4);
+    expect(a).toBe(0); expect(b).toBeCloseTo(200 / 3, 9);
+  });
+  it("fills from 0 mm up to the value for a bigger hump", () => {
+    const [a, b] = fillSpan(2);
+    expect(a).toBeCloseTo(200 / 3, 9); expect(b).toBe(100);
+  });
+  it("fills nothing at 0 mm", () => { const [a, b] = fillSpan(0); expect(a).toBe(b); });
 });

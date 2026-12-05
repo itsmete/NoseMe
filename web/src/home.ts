@@ -70,12 +70,13 @@ export function homeScreen(root: HTMLElement, start: () => void): () => void {
   walk.forEach((li) => io.observe(li));
   let stop = () => {};
   let gone = false;
-  let later = 0;
+  let later = 0, stopSteps = () => {};
   import("./home-head").then((m) => {
     if (gone) return;
     stop = m.showHead(stage);
     // The step pictures come from the same demo head, drawn once after the hero is running (the draft waits 1,2 s).
-    later = window.setTimeout(() => void m.drawSteps(vis, H.steps[0]!.tags, H.demoTool, t.before, t.after), 1200);
+    later = window.setTimeout(() => void m.drawSteps(vis, H.steps[0]!.tags, H.demoTool, t.before, t.after)
+      .then((f) => { if (gone) f(); else stopSteps = f; }), 1200);
   }).catch(() => stage.remove());
-  return () => { gone = true; clearTimeout(later); io.disconnect(); stop(); };
+  return () => { gone = true; clearTimeout(later); io.disconnect(); stop(); stopSteps(); };
 }
