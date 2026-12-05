@@ -24,14 +24,9 @@ function burst(ms: number, level: number, hz: number) {
   const buffer = audio.createBuffer(1, length, audio.sampleRate);
   const data = buffer.getChannelData(0);
   for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 3;
-  const source = audio.createBufferSource();
-  const filter = audio.createBiquadFilter();
-  const gain = audio.createGain();
-  source.buffer = buffer;
-  filter.type = "bandpass";
-  filter.frequency.value = hz;
-  gain.gain.value = level;
-  source.connect(filter).connect(gain).connect(audio.destination);
+  const source = new AudioBufferSourceNode(audio, { buffer });
+  const gain = new GainNode(audio, { gain: level });
+  source.connect(new BiquadFilterNode(audio, { type: "bandpass", frequency: hz })).connect(gain).connect(audio.destination);
   source.start();
 }
 
