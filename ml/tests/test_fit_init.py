@@ -4,8 +4,9 @@ import numpy as np
 import pytest
 import torch
 
+from noseme_ml.fit import init
 from noseme_ml.fit.camera import focal_px, look_at, project
-from noseme_ml.fit.init import azimuth_of, candidate_azimuths, initial_pose
+from noseme_ml.fit.init import PoseGuess, azimuth_of, candidate_azimuths, initial_pose
 from noseme_ml.fit.synthetic import toy_head
 
 SIZE = (1000, 1333)
@@ -58,3 +59,42 @@ def test_scrambled_landmarks_score_far_worse_than_real_ones(mean_head):
     good = initial_pose(points, normals, real, np.ones(len(points)), F, 500.0, 666.5)
     bad = initial_pose(points, normals, junk, np.ones(len(points)), F, 500.0, 666.5)
     assert bad is None or bad.score > 10 * good.score
+
+
+@pytest.mark.parametrize(
+    ("true", "hint"), [(-45.0, 45.0), (45.0, -45.0), (-90.0, 90.0), (50.0, 45.0), (-38.0, -45.0)]
+)
+def test_a_wrong_hint_is_not_trusted_a_swapped_slot_and_a_few_degrees_off_are_both_found(
+    mean_head, true, hint
+):
+    points, normals = mean_head
+    guess = initial_pose(points, normals, photo(points, true), np.ones(len(points)), F, 500.0, 666.5, hint)
+    assert guess is not None
+    assert azimuth_of(guess.rotation, guess.translation) == pytest.approx(true, abs=2.0)
+
+
+def fake_search(true: float, tried: list[float]):
+    """Stands in for one PnP try: good only within 10 degrees of the true azimuth, bad elsewhere."""
+
+    def try_azimuth(azimuth, *_):
+        tried.append(azimuth)
+        return PoseGuess(np.eye(3), np.zeros(3), azimuth, 0.001 if abs(azimuth - true) <= 10 else 0.4)
+
+    return try_azimuth
+
+
+def test_a_hint_that_scores_badly_makes_the_search_cover_the_whole_half_circle(monkeypatch):
+    tried: list[float] = []
+    monkeypatch.setattr(init, "_try_azimuth", fake_search(true=-45.0, tried=tried))
+    guess = initial_pose(
+        np.zeros((9, 3)), np.zeros((9, 3)), np.ones((9, 2)), np.ones(9), F, 500.0, 666.5, 45.0
+    )
+    assert guess is not None and guess.azimuth_deg == -45.0
+    assert set(candidate_azimuths(45.0)) <= set(tried) and -45.0 in tried  # hinted window first, then all
+
+
+def test_a_hint_that_scores_well_is_not_second_guessed(monkeypatch):
+    tried: list[float] = []
+    monkeypatch.setattr(init, "_try_azimuth", fake_search(true=45.0, tried=tried))
+    initial_pose(np.zeros((9, 3)), np.zeros((9, 3)), np.ones((9, 2)), np.ones(9), F, 500.0, 666.5, 45.0)
+    assert sorted(tried) == sorted(candidate_azimuths(45.0))
