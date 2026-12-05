@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NoseMe</title>
+<script src="theme.js"></script>
 <!-- Our own copies (web/package-lock.json, pinned and hash-checked): no third-party request on a page that can hold a face. -->
 <link rel="stylesheet" href="../../node_modules/@fontsource/schibsted-grotesk/400.css">
 <link rel="stylesheet" href="../../node_modules/@fontsource/schibsted-grotesk/500.css">
@@ -19,9 +20,9 @@ html { scroll-behavior: smooth; }
 
 /* The stage: a shop-window tile. Light falls from the upper left, the floor of the tile is a shade darker. */
 .stage3d { position: relative; height: min(82vh, 800px); border-radius: 36px; overflow: hidden;
-  background: radial-gradient(80% 70% at 42% 30%, #FBFBFA 0%, #F2F2F0 48%, #E6E6E3 100%); }
+  background: radial-gradient(80% 70% at 42% 30%, var(--stage-1) 0%, var(--stage-2) 48%, var(--stage-3) 100%); }
 .stage3d::after { content: ""; position: absolute; left: 22%; right: 22%; bottom: 7%; height: 26px; border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(18, 18, 18, .10), transparent); }     /* contact shadow under the bust */
+  background: radial-gradient(closest-side, rgba(var(--shadow), .10), transparent); }     /* contact shadow under the bust */
 .stage3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 1;
   -webkit-mask-image: linear-gradient(to bottom, #000 64%, transparent 86%); mask-image: linear-gradient(to bottom, #000 64%, transparent 86%); }   /* ends above the inside of the neck cut */
 /* Curtain: a fine light line that moves over the nose by itself; left of it the face as it is, right of it changed. */
@@ -59,13 +60,13 @@ html { scroll-behavior: smooth; }
 .walk h3 { margin: 0; font: 600 40px/44px var(--font); letter-spacing: -1.2px; color: var(--ink); }
 .walk p { margin: 0; }
 .vis { position: relative; aspect-ratio: 4 / 3; border-radius: 36px; overflow: hidden;
-  background: radial-gradient(80% 70% at 42% 30%, #FBFBFA 0%, #F2F2F0 48%, #E6E6E3 100%); }
+  background: radial-gradient(80% 70% at 42% 30%, var(--stage-1) 0%, var(--stage-2) 48%, var(--stage-3) 100%); }
 .vis .wait { position: absolute; inset: 0; background: var(--sage); animation: breathe 1.4s var(--ease) infinite; }
 @keyframes breathe { 50% { opacity: .55; } }
 /* 1: three photos laid down like prints */
 .prints { position: absolute; inset: 0; }
 .print { position: absolute; top: 22%; width: 30%; aspect-ratio: 3 / 4; border-radius: 18px; overflow: hidden; background: var(--sage);
-  box-shadow: 0 1px 2px rgba(18, 18, 18, .06), 0 14px 32px rgba(18, 18, 18, .10); }
+  box-shadow: 0 1px 2px rgba(var(--shadow), .06), 0 14px 32px rgba(var(--shadow), .10); }
 .print img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 32%; display: block; }
 .print span { white-space: nowrap; position: absolute; left: 10px; bottom: 10px; height: 26px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 13px;
   background: color-mix(in srgb, var(--panel) 82%, transparent); backdrop-filter: blur(8px); font: var(--t-tiny); color: var(--ink); }
