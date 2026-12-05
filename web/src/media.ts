@@ -76,16 +76,54 @@ export function canClip(): boolean {
     && "captureStream" in HTMLVideoElement.prototype;
 }
 
-/** The first `seconds` of the video as MP4, recorded in real time, so it takes `seconds` to run. */
-export async function clipVideo(file: File, seconds: number, maxBytes: number): Promise<File> {
+/**
+ * How to bring a too big video under the limits. Short enough but too big: compress and keep every second.
+ * Too long, or length unknown: clip to the limit (that also shrinks it). `seconds` is what clipVideo records.
+ */
+export function videoFix(seconds: number, maxSeconds: number): { mode: "compress" | "clip"; seconds: number } {
+  // clipVideo stops 0.2 s early, so add it back to keep the whole video.
+  if (seconds > 0 && seconds <= maxSeconds) return { mode: "compress", seconds: seconds + 0.2 };
+  return { mode: "clip", seconds: maxSeconds };
+}
+
+/** Bits per second that should keep `seconds` of video safely under `maxBytes`. */
+export function clipBitrate(maxBytes: number, seconds: number): number {
+  return Math.min(8_000_000, Math.floor((maxBytes * 8 * 0.85) / seconds));
+}
+
+/**
+ * The first `seconds` of the video as MP4, recorded in real time, so it takes `seconds` to run. The recorder
+ * only aims at a bitrate, so a result over `maxBytes` is recorded once more, lower. Throws if that fails too.
+ */
+export async function clipVideo(
+  file: File, seconds: number, maxBytes: number, onProgress: (done: number) => void = () => {},
+): Promise<File> {
+  // Stop a little early: the recorder runs a few frames past the timer.
+  const length = Math.max(1, seconds - 0.2);
+  const bits = clipBitrate(maxBytes, seconds);
+  let out = await record(file, length, bits, onProgress);
+  if (out.size > maxBytes) out = await record(file, length, Math.floor((bits * maxBytes * 0.85) / out.size), onProgress);
+  if (out.size > maxBytes) throw new Error("clip");
+  return out;
+}
+
+/** Rejects when a browser stalls (play or the recorder never answers), so the person is never left waiting. */
+export function within<T>(work: Promise<T>, ms: number): Promise<T> {
+  return new Promise((ok, fail) => {
+    const timer = setTimeout(() => fail(new Error("timeout")), ms);
+    work.then(ok, fail).finally(() => clearTimeout(timer));
+  });
+}
+
+async function record(file: File, seconds: number, bits: number, onProgress: (done: number) => void): Promise<File> {
   const video = document.createElement("video") as CaptureVideo;
   const url = URL.createObjectURL(file);
   video.src = url;
   video.muted = true;
   video.playsInline = true;
+  video.ontimeupdate = () => onProgress(Math.min(seconds, video.currentTime));
   try {
-    await video.play();
-    const bits = Math.min(8_000_000, Math.floor((maxBytes * 8 * 0.85) / seconds));
+    await within(video.play(), 8000);
     const stream = video.captureStream!();
     stream.getAudioTracks().forEach((track) => stream.removeTrack(track)); // no sound: voices can carry names
     const recorder = new MediaRecorder(stream, { mimeType: "video/mp4", videoBitsPerSecond: bits });
@@ -94,8 +132,9 @@ export async function clipVideo(file: File, seconds: number, maxBytes: number): 
     const stopped = new Promise((ok) => (recorder.onstop = ok));
     recorder.start();
     await new Promise((ok) => { setTimeout(ok, seconds * 1000); video.onended = ok; });
+    if (video.currentTime === 0) throw new Error("stalled"); // nothing played, the recording would be empty
     recorder.stop();
-    await stopped;
+    await within(stopped, 8000);
     return new File(chunks, "video.mp4", { type: "video/mp4" });
   } finally {
     video.pause();
