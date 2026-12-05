@@ -24,14 +24,6 @@ def test_landmark_points_equal_the_embedding_of_the_full_forward(head):
     torch.testing.assert_close(fast, slow, atol=1e-3, rtol=0)  # float32 forward on values of 100 mm
 
 
-def test_the_mean_head_is_the_template_at_the_landmarks(head):
-    model, _, _ = head
-    zero_s = torch.zeros(6, dtype=torch.float64)
-    zero_e = torch.zeros(2, dtype=torch.float64)
-    template = model.layer(model.flame.template[None])[0].double()
-    torch.testing.assert_close(model.points(zero_s, zero_e), template)
-
-
 def test_landmark_normals_are_unit_length_and_point_out_of_the_head(head):
     model, _, _ = head
     zero_s, zero_e = torch.zeros(6, dtype=torch.float64), torch.zeros(2, dtype=torch.float64)

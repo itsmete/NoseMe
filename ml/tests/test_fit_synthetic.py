@@ -52,3 +52,24 @@ def test_a_fixed_offset_moves_the_landmarks_the_same_way_in_every_view(head):
     ]
     np.testing.assert_allclose(shift[0], shift[1], atol=1e-3)
     assert np.abs(shift[0]).mean() > 1.0  # 2 mm at 400 mm is several pixels
+
+
+def test_every_landmark_goes_into_its_own_mediapipe_row_even_with_gaps_in_the_embedding():
+    rows = np.arange(0, 400, 2)  # like the 105-point seed: row numbers with gaps
+    model, _, eyeballs = toy_head(landmark_ids=rows)
+    scene = render_scene(model, eyeballs, np.random.default_rng(0), distance=400.0, **CLEAN)
+
+    px = scene.views[0].landmarks_px
+    x, y, z = model.points(scene.shape, scene.expression).T.numpy()
+    f = focal_px(26.0, 1000, 1333)
+    np.testing.assert_allclose(px[rows, 0], 500 + f * x / (400 - z), atol=1e-3)
+    np.testing.assert_allclose(px[rows, 1], 666.5 - f * y / (400 - z), atol=1e-3)
+    assert not px[1:400:2, :2].any()  # the odd rows, which no landmark owns, stay empty
+
+
+def test_a_landmark_row_that_is_an_iris_row_is_refused():
+    model, _, eyeballs = toy_head(
+        landmark_ids=np.arange(100, 100 + 300) + 100
+    )  # rows 200..499 hold 469 to 472
+    with pytest.raises(ValueError, match="iris"):
+        render_scene(model, eyeballs, np.random.default_rng(0), **CLEAN)
