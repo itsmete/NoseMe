@@ -1,0 +1,9 @@
+{
+  "error": {
+    "code": "file_too_large",
+    "message": "Dosya çok büyük. En fazla 20 MB yükleyebilirsiniz.",
+    "params": {
+      "max_mb": 20
+    }
+  }
+}

@@ -1,0 +1,26 @@
+"""Head angles in degrees from MediaPipe's 4x4 facial transformation matrix.
+
+MediaPipe camera space: x to the right of the photo, y up, z toward the viewer. The matrix turns the
+canonical face (nose along +z, up along +y) into that space. Sign rules, the same as ``views.json``:
+
+- ``yaw_deg`` is the view's azimuth. Negative: the person's right side faces the camera, the nose points
+  to the right of the photo (``right45`` is about -45, ``right90`` about -90). Positive: the left side
+  (``left45`` about +45). ``front`` is about 0.
+- ``pitch_deg`` is positive when the nose points up (chin down), negative when the head looks down.
+- ``roll_deg`` is positive when the head is tilted counterclockwise in the photo (the top of the head
+  moves to the left of the photo).
+"""
+
+from __future__ import annotations
+
+import numpy as np
+from scipy.spatial.transform import Rotation
+
+
+def head_angles(transform: np.ndarray) -> tuple[float, float, float]:
+    """``(yaw_deg, pitch_deg, roll_deg)`` of a 4x4 transform. The uniform scale in it is ignored."""
+    rotation = np.asarray(transform, dtype=np.float64)[:3, :3]
+    rotation = rotation / np.cbrt(abs(np.linalg.det(rotation)))
+    # Intrinsic z, x, y: R = Rz(roll) Rx(pitch) Ry(yaw) with the right-hand rule about each camera axis.
+    rz, rx, ry = Rotation.from_matrix(rotation).as_euler("ZXY", degrees=True)
+    return float(-ry), float(-rx), float(rz)
