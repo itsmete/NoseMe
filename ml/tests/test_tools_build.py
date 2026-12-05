@@ -196,6 +196,22 @@ def test_deviation_fix_puts_a_bent_nose_on_the_face_midline_at_100_percent():
     assert moved_by(tools["deviation_fix"], vertices, anchors, 50) == pytest.approx(50, abs=1)
 
 
+@pytest.mark.parametrize("bend_mm", [4.5, 6.0])
+def test_deviation_fix_straightens_the_nose_base_and_leaves_the_lip_and_eyes(bend_mm):
+    vertices, faces, anchors, tools = built(bend_mm)
+    out = apply_tools(vertices, [tools["deviation_fix"]], {"deviation_fix": 100})
+    corners = [anchors["endocanthion_left"], anchors["endocanthion_right"]]
+    face_x = np.mean([vertices[anchors[n], 0] for n in FACE_MIDLINE] + [vertices[corners, 0].mean()])
+    for name in ("pronasale", "columella", "subnasale"):  # the tip and the base both come onto the midline
+        before, after = vertices[anchors[name], 0] - face_x, out[anchors[name], 0] - face_x
+        assert abs(after) < 0.05 * abs(before), name
+    moved = np.linalg.norm(out - vertices, axis=1)
+    lip = vertices[:, 1] < vertices[anchors["subnasale"], 1] - 8  # the upper lip, 8 mm under the nose
+    assert moved[lip].max() < 0.01
+    assert moved[corners].max() < 0.01
+    assert flipped(vertices, out, faces) == 0
+
+
 def test_a_bent_nose_keeps_its_own_midline_still_under_the_width_tools():
     vertices, _, anchors, tools = built(bend_mm=4.0)
     for tool_id in ("tip_width", "dorsum_width"):
