@@ -6,8 +6,10 @@ writes and prints Markdown, so the same text is the console report and the table
 Per head the CSV holds ``id``, ``failed`` (1 when the fitter refused the head), ``error`` (its message), the
 conditions of the head (``CONDITIONS``) and its errors in mm: the vertex errors of the face and nose regions
 and the nose measurements after a rigid alignment on the face (``MEASURES``), ``face_frame`` and
-``nose_frame`` in the head frame with no alignment, and ``v3_<measure>`` for a 5-view head fitted again with
-its first 3 views only. A failed head has no errors and is left out of every percentile.
+``nose_frame`` in the head frame with no alignment, ``size_error_pct`` (the fitted head size against the true
+one) with the face and nose errors if that size were right (``SIZE_MEASURES``), and ``v3_<measure>`` for a
+5-view head fitted again with its first 3 views only. A failed head has no errors and is left out of every
+percentile.
 """
 
 from __future__ import annotations
@@ -20,8 +22,20 @@ import numpy as np
 
 MEASURES = ("face", "nose", "pronasale", "tip_projection", "alar_base_width")  # rigid alignment on the face
 FRAME_MEASURES = ("face_frame", "nose_frame")  # the head frame as delivered, no alignment
-SHOWN = ("face", "nose", "tip_projection", "alar_base_width")  # the measures of the breakdown tables
+SIZE_MEASURES = (
+    "size_error_pct",
+    "face_size_known",
+    "nose_size_known",
+)  # the size of the head, and the errors if it were known
+SHOWN = (
+    "face",
+    "nose",
+    "tip_projection",
+    "alar_base_width",
+    "size_error_pct",
+)  # the measures of the breakdown tables
 CONDITIONS = ("noise_px", "bias_mm", "pass_focal", "n_views", "size", "shape_sigma", "nose_distance_mm")
+PAIRED = tuple(m for m in SHOWN if m in MEASURES)  # the measures that have a ``v3_`` twin
 TEXT = ("error",)
 PERCENTILES = (50, 90, 99)
 
@@ -108,7 +122,7 @@ def _fitted(table: Table, mask: np.ndarray | None = None) -> np.ndarray:
 def headline(table: Table) -> str:
     ok = _fitted(table)
     lines = ["| Measure (mm) | mean | p50 | p90 | p99 | max |", "|---|---|---|---|---|---|"]
-    for name in (*MEASURES, *FRAME_MEASURES):
+    for name in (*MEASURES, *FRAME_MEASURES, *SIZE_MEASURES):
         s = stats(table[name][ok])
         lines.append(
             f"| {name} | " + " | ".join(f"{s[k]:.3f}" for k in ("mean", "p50", "p90", "p99", "max")) + " |"
@@ -126,6 +140,22 @@ def breakdown(table: Table, split: Split) -> str:
         ok = _fitted(table, mask)
         cells = " | ".join(_cell(table[m][ok]) for m in SHOWN)
         lines.append(f"| {label} | {int(mask.sum())} | {int((mask & ~ok).sum())} | {cells} |")
+    return "\n".join(lines)
+
+
+def views_pair(table: Table) -> str | None:
+    """The same 5-view heads fitted with their first 3 views and with all 5 (``None`` if there are none)."""
+    both = _fitted(table) & (table["n_views"] == 5) & np.isfinite(table["v3_face"])
+    if not both.any():
+        return None
+    lines = [
+        f"| {int(both.sum())} heads with 5 views | views | " + " | ".join(PAIRED) + " | 5 views better |",
+        "|---|---|" + "---|" * (len(PAIRED) + 1),
+    ]
+    for label, prefix in (("first 3 of the 5", "v3_"), ("all 5", "")):
+        lines.append(f"| | {label} | " + " | ".join(_cell(table[prefix + m][both]) for m in PAIRED) + " | |")
+    better = " | ".join(f"{100 * np.mean(table[m][both] < table['v3_' + m][both]):.0f}%" for m in PAIRED)
+    lines.append(f"| share of heads where 5 views have the smaller error | | {better} | |")
     return "\n".join(lines)
 
 
@@ -170,6 +200,8 @@ def report(table: Table, k: int = 20, rank_by: str = "nose") -> str:
         "## All heads\n\n" + headline(table),
         *(f"## {s.title}\n\n" + breakdown(table, s) for s in SPLITS),
     ]
+    if pair := views_pair(table):
+        parts.append("## 3 views against 5 views, same heads\n\n" + pair)
     parts += [
         f"## Failed fits\n\n{failures(table)}",
         f"## The {k} worst heads by {rank_by}\n\n" + worst(table, k, rank_by),

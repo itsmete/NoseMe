@@ -7,6 +7,7 @@ from noseme_ml.eval.report import (
     CONDITIONS,
     FRAME_MEASURES,
     MEASURES,
+    SIZE_MEASURES,
     SPLITS,
     Split,
     breakdown,
@@ -15,6 +16,7 @@ from noseme_ml.eval.report import (
     read_errors,
     report,
     stats,
+    views_pair,
     worst,
 )
 
@@ -27,7 +29,7 @@ def table(n: int, **columns) -> dict:
         "error": np.array([""] * n, dtype=object),
         "seconds": np.full(n, 0.04),
     }
-    base |= {c: np.ones(n) for c in (*MEASURES, *FRAME_MEASURES)}
+    base |= {c: np.ones(n) for c in (*MEASURES, *FRAME_MEASURES, *SIZE_MEASURES)}
     base |= {f"v3_{m}": np.full(n, np.nan) for m in MEASURES}
     base |= {c: np.ones(n) for c in CONDITIONS} | {"n_views": np.full(n, 3.0), "pass_focal": np.ones(n)}
     return base | {k: np.asarray(v, dtype=base[k].dtype) for k, v in columns.items()}
@@ -103,6 +105,24 @@ def test_the_worst_heads_are_the_largest_nose_errors_in_order_and_a_failed_head_
     ]  # 4.0, 3.0, 2.0; head 3 (9.0) failed
 
 
+def test_three_views_against_five_compares_only_heads_with_five_views_and_counts_the_better_ones():
+    t = table(
+        4,
+        n_views=[3, 5, 5, 5],
+        face=[1.0, 0.5, 2.0, 1.0],
+        v3_face=[np.nan, 1.0, 1.0, 1.0],  # 5 views are better for head 1, worse for head 2, equal for head 3
+        tip_projection=[1.0, 0.2, 0.2, 0.2],
+        v3_tip_projection=[np.nan, 1.0, 1.0, 1.0],
+    )
+    lines = views_pair(t).splitlines()
+    assert lines[0].startswith("| 3 heads with 5 views")
+    assert (
+        "| share of heads where 5 views have the smaller error | | 33% |" in lines[-1]
+    )  # 1 of 3 for the face
+    assert lines[-1].split("|")[5].strip() == "100%"  # tip projection: all three better
+    assert views_pair(table(2)) is None
+
+
 def test_the_csv_reads_back_as_columns_with_empty_cells_as_nan(tmp_path):
     path = tmp_path / "errors.csv"
     path.write_text("id,failed,error,face,v3_face\n0,0,,0.5,\n1,1,no head fits,,\n")
@@ -119,3 +139,9 @@ def test_the_report_has_every_section_and_its_headline_percentiles_are_the_table
         assert title in text
     assert "30 heads, 0 failed fits" in text
     assert "| nose | 1.450 | 1.450 | 2.610 | 2.871 | 2.900 |" in text  # 0, 0.1, ..., 2.9: mean and p50 1.45
+
+
+def test_the_report_has_the_three_against_five_views_section_when_there_are_five_view_heads():
+    t = table(3, n_views=[5, 5, 3], v3_face=[2.0, 2.0, np.nan])
+    assert "## 3 views against 5 views, same heads" in report(t)
+    assert "## 3 views against 5 views" not in report(table(3))
