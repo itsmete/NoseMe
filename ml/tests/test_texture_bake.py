@@ -235,6 +235,32 @@ def test_the_eyeball_is_shaded_under_its_upper_lid_and_the_lid_along_its_edge():
     assert at(20, 2.3, on_lid=True) < 0.85 < 0.95 < at(20, 8, on_lid=True)  # the lash line on the lid's edge
 
 
+def test_the_white_of_the_eye_is_not_greyed_by_the_lids_shade():
+    import torch
+
+    # The same eyeball, all of it white, with a lid over its upper part (y above 2) and one over its
+    # lower part (y below -2): an opening of 4 mm, all of it in the lids' shade.
+    ball, upper, lower = square(10, 0, 0, 0.4), square(10, 3, 0.4, 0.7), square(10, 3, 0.7, 1)
+    mesh, points, normals = scene(ball, upper, lower)
+    points = points + np.repeat([[20.0, 0, 0], [20.0, 12, 0], [20.0, -12, 0]], 4, axis=0)
+    regions = {"eyeballs": np.r_[np.ones(4), np.zeros(8)], "eyes": np.ones(12)}
+    baker = TextureBaker(build_texel_map(mesh, 256), mesh, points, normals, "cpu", regions=regions)
+    on_ball = baker.regions["eyeballs"]
+    lids = baker.regions["eyes"] & ~on_ball
+    axes = [torch.tensor(a) for a in ([20.0, 0, -12], [0.0, 0, 1], [1.0, 0, 0], [0.0, -1, 0])]
+
+    def shaded(white):  # the ball's brightness (0..1) at x = 20 and y mm
+        out = torch.ones(len(baker.index), 3)
+        baker._shade_under_lids(out, on_ball, lids, *axes, white)
+        image = (baker._image(out).mean(0).clamp(0, 1).numpy() * 255).astype(np.uint8)[..., None]
+        return lambda y_mm: texel(image, 0.2, (y_mm + 10) / 20)[0] / 255
+
+    grey, white = shaded(None), shaded(torch.ones(int(on_ball.sum())))
+    assert grey(0) < 0.93 < 0.97 < white(0)  # the middle of the opening is the white itself again
+    assert white(1.7) < white(1.0) < white(0)  # and the shade under the upper lid is still there
+    assert white(1.9) < 0.6 < white(7) < white(0)  # far under the lid it is the white, a little dimmer
+
+
 def test_the_lower_lids_margin_is_a_dim_crease_and_never_a_pale_band():
     import torch
 

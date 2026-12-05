@@ -90,6 +90,8 @@ class BakeSettings:
     lid_margin_mm: float = 3.2  # the lower lid's margin darkens toward the eye from this far off its opening
     lid_margin_dark: float = 0.5  # the margin's brightness against the eyeball, of the lid skin's below it
     lid_contact: float = 0.4  # how much darker the eyeball is right at the lower lid
+    hidden_shade: float = 0.7  # the eyeball's brightness under the lids, away from the opening's edge
+    white_lift: float = 1.5  # at most this much brighter is the white made, to undo the lids' shade on it
     lid_rim_mm: float = 3.0  # lid texels this close to an eyeball never read inside the photo's eye opening
     # Blending.
     full_weight: float = 0.3  # summed weight at which a texel is fully photo; below it, mixed with the fill
@@ -589,6 +591,10 @@ class TextureBaker:
             mix = ((rings - 0.95) / 0.15).clamp(0, 1)[None, :, None]
             base = (1 - mix) * inner + mix * outer
             detail, have = (color - base) * clean, clean | (rings >= 1.1)[:, None]  # the white: no copies
+            # On the white the detail fades toward the clean cells' border: that border is the photo's own
+            # lid edge, and it drew its outline, a wedge at each corner, on the white the fitted lids show.
+            inside = -F.max_pool2d(-clean.float()[None, None], 9, 1, 4)
+            detail = detail * torch.where((rings >= 1.1)[:, None], _gauss(inside, 2.0)[0, 0], 1.0)
             for order in mirrors:
                 take = ~have & clean[:, order]
                 detail[:, take] = (color - base)[:, :, order][:, take]
@@ -626,7 +632,8 @@ class TextureBaker:
             out[texels] = read[0, :, :, 0].T
             lids = self.regions["eyes"] & ~self.regions["eyeballs"] & (sign * self.points[:, 0] > 0)
             if self.cfg.lid_shade and lids.sum() > 50:
-                self._shade_under_lids(out, texels, lids, middle, gaze, e1, e2)
+                white = ((ring - 1.0) / 0.3).clamp(0, 1)  # 1 on the white, 0 on the iris
+                self._shade_under_lids(out, texels, lids, middle, gaze, e1, e2, white)
         return out
 
     def _gaze(self, which: int, middle: torch.Tensor, radius: torch.Tensor, camera: torch.Tensor):
@@ -676,14 +683,15 @@ class TextureBaker:
             return None
         return F.normalize(back + (-b - inside.sqrt()) * ray, dim=0)
 
-    def _shade_under_lids(self, out, ball, lids, middle, gaze, e1, e2) -> None:
+    def _shade_under_lids(self, out, ball, lids, middle, gaze, e1, e2, white=None) -> None:
         """Shade one eye (in place) by where the fitted lids are, so the built eyeball sits in them and is not
         pasted on. Seen along the gaze, the lids leave an opening on the ball. On the ball: a soft shadow
         under the upper lid, deeper toward the corners; a thin dark wet line right at the upper lid; a
         fainter shadow at the lower lid; pink toward the corners and the lower rim. On the lids: the lash
         line along the upper edge and the dim wet margin along the lower one, so color does not jump at
         the edge. All of it per texel, from distances on a 0.2 mm grid: it follows whatever lids the fit
-        gives."""
+        gives. With ``white`` (per ball texel: 1 on the white, 0 on the iris) the white is lifted back to
+        the photo's own brightness after the shading."""
         import cv2
 
         dev, cell, half = self.dev, 0.2, 110  # 0.2 mm cells, 22 mm each way from the ball's middle
@@ -737,17 +745,31 @@ class TextureBaker:
 
         cfg = self.cfg
         pink = torch.tensor(cfg.eye_pink, device=dev)
-        upper, lower, corner, _, _ = read(ball_at[0], ball_at[1], ball_at[3])
+        upper, lower, corner, hidden, _ = read(ball_at[0], ball_at[1], ball_at[3])
         near_corner = torch.exp(-corner / 4.0)
         shadow = cfg.lid_shadow * (1 + 0.6 * near_corner) * torch.exp(-upper / cfg.lid_shadow_mm)
         shadow = 1 - shadow.clamp(max=0.85)
         shadow = shadow * (1 - 0.6 * torch.exp(-((upper / 0.5) ** 2)))  # the lashes' line under the upper lid
         shadow = shadow * (1 - cfg.lid_contact * torch.exp(-lower / 0.8))
+        # All of that belongs to the opening's edge. The lids do not lie on the ball, and from below or from
+        # the side one sees under them: further in, the ball is its own white again, a little dimmer.
+        at_edge = torch.exp(-((hidden / cfg.lid_shadow_mm) ** 2))
+        shadow = at_edge * shadow + (1 - at_edge) * cfg.hidden_shade
         color = out[ball]
-        tint = (0.45 * torch.exp(-corner / 2.5) + 0.15 * torch.exp(-lower / 0.5)).clamp(max=0.7)
+        tint = (0.45 * torch.exp(-corner / 2.5) + 0.15 * torch.exp(-lower / 0.5)).clamp(max=0.7) * at_edge
         brightness = color.mean(1, keepdim=True)
         color = (1 - tint[:, None]) * color + tint[:, None] * pink * brightness / pink.mean()
-        out[ball] = color * shadow[:, None]
+        shaded = color * shadow[:, None]
+        # The white was read at the photo's brightest white, and the shades above grey nearly all of what
+        # the lids leave open of it. It is lifted until its middle is that white again: the shades stay,
+        # as a difference between its parts.
+        white = torch.zeros_like(upper) if white is None else white  # (N,) 1 on the white, 0 on the iris
+        open_white = (white > 0.99) & (upper > 0.4) & (lower > 0.4) & (ball_at[2] > 0)
+        if open_white.sum() > 50:
+            luma = torch.tensor(LUMA, device=dev)
+            lift = (out[ball][open_white] @ luma).median() / (shaded[open_white] @ luma).median()
+            shaded = shaded * (1 + (lift.clamp(1, cfg.white_lift) - 1) * white[:, None])
+        out[ball] = shaded
 
         _, _, _, edge, is_upper = read(lid_at[0], lid_at[1], lid_at[3])
         near = torch.exp(-((edge / 0.6) ** 2)) * lid_at[3]
