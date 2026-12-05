@@ -854,8 +854,12 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
 /* A photo stays hidden until it has loaded, so a file the browser cannot draw never shows the broken icon (#361). */
 .slot .pose img.face.loading { visibility: hidden; }
 
-/* Compare on a phone (#367): the three toggles wrap instead of pushing the stage to 488 px and the page sideways. */
+/* Compare on a phone (#367, as the draft): the toggles stay in one row that scrolls sideways inside its own bar, and
+   the bar never widens the stage, so the page does not scroll sideways. */
 @media (max-width: 760px) {
-  .controls .toggles { flex-wrap: wrap; row-gap: var(--s-8); margin-left: 0; padding: var(--s-8) var(--s-16); border-radius: var(--r-row); }
+  .controls .toggles { flex-wrap: nowrap; max-width: 100%; min-width: 0; margin-left: 0; overflow-x: auto; scrollbar-width: none; }
+  .controls .toggles::-webkit-scrollbar { display: none; }
+  .controls .toggles > * { flex: none; }
   .controls .tabs { max-width: 100%; }
+  .stage > .controls { min-width: 0; max-width: 100%; }
 }
