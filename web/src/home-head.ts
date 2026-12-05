@@ -53,22 +53,24 @@ export function scanCut(ms: number, lo: number, hi: number, total = SCAN_MS): nu
   return hi - (hi - lo) * (1 - Math.pow(1 - r, 2.2));
 }
 
-function still(stage: HTMLElement) {
+/** hero.png where there is no 3D head; `none` once that is missing too, so home can drop the empty card. */
+function still(stage: HTMLElement, none: () => void) {
   const img = new Image();
   img.alt = "";
   img.className = "hero-still";
-  img.onerror = () => img.remove();
+  img.onerror = () => { img.remove(); none(); };
   img.src = DEMO + "hero.png";
   stage.append(img);
 }
 
-/** Puts the head into `stage`. Returns a cleanup that stops the loop and frees the GPU memory. */
-export function showHead(stage: HTMLElement): () => void {
+/** Puts the head into `stage`; `none` runs when neither the head nor its still can be shown. Returns a cleanup that
+ * stops the loop and frees the GPU memory. */
+export function showHead(stage: HTMLElement, none: () => void = () => {}): () => void {
   let renderer: THREE.WebGLRenderer;
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   } catch {
-    still(stage);
+    still(stage, none);
     return () => {};
   }
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -149,7 +151,7 @@ export function showHead(stage: HTMLElement): () => void {
     resize();
     t0 = performance.now();
     if (!calm) frame = requestAnimationFrame(tick);
-  }).catch(() => { if (!stopped) still(stage); });
+  }).catch(() => { if (!stopped) still(stage, none); });
   return () => {
     stopped = true;
     cancelAnimationFrame(frame);
