@@ -32,7 +32,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from scipy import sparse
-from scipy.ndimage import distance_transform_edt
+from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
 from scipy.sparse.linalg import spsolve
 
 from noseme_ml.export.mesh import UVMesh
@@ -69,6 +69,7 @@ class BakeSettings:
     edge_jump_mm: float = 12.0  # a surface this much nearer, close by in the photo, is an occluding edge
     edge_cells: int = 10  # the weight rises from 0 at such an edge to full this many cells away
     mask_cells: tuple[int, int] = (2, 8)  # the same ramp away from background, clothes and accessories
+    eye_margin_mm: float = 5.0  # around the eyes, the other photos' detail comes back over about this far
     ear_margin_mm: float = 8.0  # around the ear, about 2.3x this far, the scalp takes hair pixels only
     # Lining each photo up with the head by its landmarks.
     shift_facing: tuple[float, float] = (-0.05, 0.2)  # a landmark counts from this facing, fully from that
@@ -170,6 +171,11 @@ class TextureBaker:
             lobe = float(self.vertices[ears > 0.5, 1].min())
             self.below_ears = ((self.points[:, 1] < lobe + 5.0) & ~self.regions["ears"]).float()
 
+        self.near_eyes = torch.zeros_like(self.near_ear)  # (T,) 1 around the eyes, fading out beyond
+        if "eyes" in self.regions:
+            near = self._solve(self.vertex_regions["eyes"], np.ones((n, 1)), 0.0, self.cfg.eye_margin_mm)
+            near = ((self._on_texels(near)[:, 0] - 0.1) / 0.9).clamp(0, 1)
+            self.near_eyes = torch.maximum(near, self.regions["eyes"].float())
         self.lid_rims = torch.zeros_like(self.near_ear, dtype=torch.bool)  # (T,) lids right at an eyeball
         if "eyeballs" in self.regions and "eyes" in self.regions:
             on_ball = self.vertex_regions["eyeballs"] > 0.5
@@ -286,10 +292,14 @@ class TextureBaker:
             if len(rows) and hit.any():
                 top, left = max(rows.min() - 4, 0), max(cols.min() - 4, 0)
                 part = wide[top : rows.max() + 5, left : cols.max() + 5]
-                lid_row, lid_col = distance_transform_edt(part, return_distances=False, return_indices=True)
-                at = pixel[0][hit] - top, pixel[1][hit] - left
-                v[hit] = torch.as_tensor(lid_row + top, dtype=v.dtype, device=dev)[at] + 0.5
-                u[hit] = torch.as_tensor(lid_col + left, dtype=u.dtype, device=dev)[at] + 0.5
+                # Smoothly: the nearest pixel jumps from one photo pixel to the next, and a small photo's
+                # pixels are a mm wide on the head, so the rim came out in stair steps.
+                near = distance_transform_edt(part, return_distances=False, return_indices=True)
+                near = [gaussian_filter(x.astype(float), 2.0) for x in near]
+                at = np.stack([(v[hit] - top).cpu().numpy() - 0.5, (u[hit] - left).cpu().numpy() - 0.5])
+                lid_row, lid_col = (map_coordinates(x, at, order=1, mode="nearest") for x in near)
+                v[hit] = torch.as_tensor(lid_row + top, dtype=v.dtype, device=dev) + 0.5
+                u[hit] = torch.as_tensor(lid_col + left, dtype=u.dtype, device=dev) + 0.5
                 on_lid_edge = hit
             if (
                 self.eye_view is None and len(landmarks_px) >= 478
@@ -383,7 +393,9 @@ class TextureBaker:
             weights[1:, self.regions["eyeballs"] & front] = 0
         detail = weights.clone()
         if "eyes" in self.regions:  # the lids' and lashes' detail from the front photo too
-            detail[1:, self.regions["eyes"] & front] = 0
+            # Softly: the region ends along mesh triangles, and a hard switch there between the front
+            # photo's detail and another's is a row of saw teeth wherever the two photos differ.
+            detail[1:] *= 1 - self.near_eyes * (weights[0] / cfg.full_weight).clamp(0, 1)
         total = weights.sum(0)
         hair = (weights * torch.stack(self.hair)).sum(0) / total.clamp_min(1e-8)
         seen = (total / cfg.full_weight).clamp(0, 1)
