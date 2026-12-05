@@ -5,6 +5,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { ease, type Pose, poseAt } from "./camera";
 import { type CompareMode, layout, paneFov } from "./compare";
+import { applyLook } from "./look";
 import { mmFromMeters, writeMeters } from "./mesh";
 import { computeNormals, weldGroups } from "./tools";
 import type { View } from "./types";
@@ -90,6 +91,7 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
   light.position.set(0.3, 0.4, 1);
   camera.add(light);
   scene.add(camera);
+  const unlook = applyLook(renderer, scene, head.mesh); // #114: skin material, room light, tone curve
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.minDistance = 0.15;
@@ -254,6 +256,7 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
       cancelAnimationFrame(swing);
       resize.disconnect();
       frameListeners.clear();
+      unlook();
       controls.dispose();
       // Free the GPU copies of the head too, or every reopened editor keeps one more.
       head.mesh.material = textured;
