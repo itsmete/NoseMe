@@ -80,23 +80,29 @@ button:disabled { opacity: .4; cursor: default; }
 .viewer .tag[hidden] { display: none; }
 /* Aesthetic analysis (#110): track with the ideal band as a tone, before as a ring, after as a dot */
 .analysis[hidden] { display: none; }
-.analysis h2, .analysis h3 { margin: 0; font-size: 1rem; }
-.analysis .summary { margin: 0; color: var(--muted); }
-.analysis .big { display: block; font-size: 1.8rem; color: var(--text); font-variant-numeric: tabular-nums; }
-.measures { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.measure { display: grid; grid-template-columns: 1.2em 1fr auto; gap: 2px 6px; align-items: center; font-size: .9rem; }
+.analysis { background: var(--panel); border-radius: var(--r-panel); padding: var(--s-16) var(--s-12); }
+.analysis h2 { margin: 0 var(--s-8); font: var(--t-h2); color: var(--ink); }
+.analysis h3 { margin: var(--s-16) var(--s-12) 0; font: var(--t-kicker); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.analysis .summary { margin: var(--s-8); font: var(--t-small); color: var(--muted); }
+.analysis .big { display: block; font: var(--t-h1); letter-spacing: -.5px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.analysis .hint, .analysis .row, .analysis .views { margin: var(--s-8); }
+.measures { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.measure { display: grid; grid-template-columns: 18px 1fr auto; gap: var(--s-8); align-items: baseline; padding: var(--s-12); border-radius: var(--r-row); }
+.measure[data-id]:hover, .measure.focused { background: var(--sage); outline: none; }
 .measure.raw { grid-template-columns: 1fr auto; }
-.measure .check { color: var(--accent); font-weight: 700; }
-.measure .values { font-variant-numeric: tabular-nums; color: var(--muted); }
-.measure .values strong { color: var(--text); }
+.measure .check { color: var(--mid); font-weight: 700; align-self: center; }
+.measure .name { font: var(--t-label); color: var(--ink); }
+.measure .values { font: var(--t-small); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.measure .values strong { font: var(--t-h3); font-variant-numeric: tabular-nums; color: var(--ink); }
 .measure .track, .measure .ideal, .measure .note { grid-column: 2 / -1; }
-.measure .track { position: relative; height: 10px; margin: 4px 0; border-radius: 5px; background: var(--bg); }
-.measure .band { position: absolute; top: 0; bottom: 0; border-radius: 5px; background: color-mix(in srgb, var(--accent) 25%, transparent); }
-.measure .ring, .measure .dot { position: absolute; top: 50%; width: 10px; height: 10px; border-radius: 50%; transform: translate(-50%, -50%); }
-.measure .ring { border: 2px solid var(--muted); box-sizing: border-box; background: var(--card); }
-.measure .dot { background: var(--text); }
-.measure .ideal { font-size: .8rem; color: var(--muted); }
-.measure .note { font-size: .8rem; color: var(--warn); }
+.measure .track { position: relative; height: 14px; margin: 2px 0; }
+.measure .track::before { content: ""; position: absolute; left: 0; right: 0; top: 6px; height: 2px; background: var(--line); }
+.measure .band { position: absolute; top: 3px; height: 8px; border-radius: 4px; background: var(--row-hover); }
+.measure .ring, .measure .dot { position: absolute; top: 7px; width: 10px; height: 10px; border-radius: 50%; transform: translate(-50%, -50%); }
+.measure .ring { border: 2px solid var(--mid); box-sizing: border-box; background: var(--panel); }
+.measure .dot { background: var(--deep); }
+.measure .ideal { font: var(--t-tiny); color: var(--muted); }
+.measure .note { font: var(--t-tiny); color: var(--accent-dark); } /* a triangle and text, never colour alone */
 /* Measurement lines over the heads (#110): before dashed, after solid, text with a halo */
 .viewer .lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .lines polyline { fill: none; stroke-linejoin: round; stroke-linecap: round; }
@@ -106,8 +112,7 @@ button:disabled { opacity: .4; cursor: default; }
 .lines .before text { fill: var(--muted); }
 .lines .balance polyline { stroke: var(--info); stroke-dasharray: 6 4; }
 .lines .focus polyline { stroke-width: 2.2; }
-.measure[data-id] { cursor: pointer; border-radius: 8px; }
-.measure.focused { outline: 2px solid var(--line); outline-offset: 3px; }
+.measure[data-id] { cursor: pointer; }
 .panel { display: grid; gap: var(--gap); align-content: start; }
 .tools { display: grid; gap: 10px; background: var(--card); border-radius: var(--radius); padding: 12px; }
 .tools summary { cursor: pointer; color: var(--muted); font-weight: 600; }

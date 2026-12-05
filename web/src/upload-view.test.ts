@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Capture, Limits, QcWarning, Slot } from "./types";
-import { barText, busyIcon, fileMeta, limitChips, menuStep, slotActionKinds, slotLook, slotStatus, tooBigView } from "./upload-view";
+import { barText, busyIcon, fileMeta, limitChips, menuStep, searchSpent, slotActionKinds, slotLook, slotStatus, tooBigView } from "./upload-view";
 
 const input = { type: "image/jpeg", bytes: 2_483_021, uploaded_at: "" };
 function capture(filled: Slot[], warnings: QcWarning[] = [], ready = true): Capture {
@@ -88,4 +88,15 @@ describe("menuStep", () => {
   it("moves down and wraps to the first item", () => expect([menuStep(0, 3, "ArrowDown"), menuStep(2, 3, "ArrowDown")]).toEqual([1, 0]));
   it("moves up and wraps to the last item", () => expect(menuStep(0, 3, "ArrowUp")).toBe(2));
   it("stays on other keys", () => expect(menuStep(1, 3, "Tab")).toBe(1));
+});
+
+describe("searchSpent", () => {
+  it("hides the offer after nothing was found", () => {
+    expect(searchSpent({ noFrame: "none" })).toBe(true);
+    expect(searchSpent({ noFrame: "unreadable" })).toBe(true);
+  });
+  it("keeps the offer after a cancel or a found frame", () => {
+    expect(searchSpent({})).toBe(false);
+    expect(searchSpent({ frames: { list: [], pick: 0, best: 0 } } as { noFrame?: unknown })).toBe(false);
+  });
 });

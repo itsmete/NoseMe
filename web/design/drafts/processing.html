@@ -9,34 +9,33 @@
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../tokens.css">
 <link rel="stylesheet" href="../components.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }
+</script>
 <style>
-.wrap { max-width: 560px; margin: 0 auto; padding: var(--s-40) var(--s-24) var(--s-80); display: grid; gap: var(--s-32); }
-.head { display: grid; gap: var(--s-8); }
-.clock { display: grid; gap: var(--s-4); }
-.clock .time { font: 600 96px/1 var(--font); letter-spacing: -4px; color: var(--ink); font-variant-numeric: tabular-nums; }
-.clock .time small { font-size: .5em; letter-spacing: -1px; color: var(--muted); }
-/* Running clock: digits keep a fixed width so it does not jitter; the colon and comma stay narrow. */
-.sep { font-variant-numeric: normal; }
-.clock .part { font: var(--t-small); color: var(--mid); font-variant-numeric: tabular-nums; }
-.bar { height: 6px; border-radius: 3px; background: var(--row); overflow: hidden; }
-.bar i { display: block; height: 100%; width: 0; background: var(--ink); border-radius: 3px; transition: width .5s var(--ease); }
-.bar-row { display: grid; gap: var(--s-8); }
-.bar-row .small { display: flex; justify-content: space-between; }
-.stages { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
-.stages li { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: var(--s-12); min-height: 44px; padding: 0 var(--s-16); border-radius: var(--r-row); color: var(--muted); font: var(--t-body); }
-.stages li svg { width: 16px; height: 16px; }
-.stages li.done { color: var(--mid); }
-.stages li.running { color: var(--ink); background: var(--panel); font-weight: 500; }
-.stages li .t { font: var(--t-small); font-variant-numeric: tabular-nums; }
-.result { display: grid; gap: var(--s-16); }
-.result .msg { display: flex; gap: var(--s-12); align-items: flex-start; font: var(--t-lead); color: var(--ink); }
-.result.failed .msg { color: var(--accent-dark); }
-.result .msg svg { flex: none; width: 20px; height: 20px; margin-top: 4px; }
-.result .acts { display: flex; gap: var(--s-8); flex-wrap: wrap; }
+/* MC, 5 Dec: the forming head is the screen. No clock, no step list; one line of state and a thin bar. */
+.page { max-width: 880px; margin: 0 auto; padding: 0 var(--s-24) var(--s-56); display: grid; justify-items: center; gap: var(--s-16); text-align: center; }
+.stage { position: relative; width: 100%; height: min(66vh, 640px); }
+.stage::before { content: ""; position: absolute; inset: 6% 14% 4%; border-radius: 50%; background: radial-gradient(closest-side, #FAFAF8 0%, #F2F2F0 50%, transparent 100%); }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 1.2s var(--ease); }
+.stage.ready canvas { opacity: 1; }
+.info { display: grid; justify-items: center; gap: var(--s-12); width: min(420px, 100%); }
+.info .lead { margin: 0; color: var(--mid); min-height: 28px; }
+.bar { width: 100%; height: 4px; border-radius: 2px; background: var(--row); overflow: hidden; margin-top: var(--s-8); }
+.bar i { display: block; height: 100%; width: 0; background: var(--ink); border-radius: 2px; transition: width .6s linear; }
+.result { display: grid; justify-items: center; gap: var(--s-16); margin-top: var(--s-8); }
+.result[hidden] { display: none; }
+.result .msg { margin: 0; display: flex; gap: var(--s-8); align-items: flex-start; font: var(--t-body); color: var(--accent-dark); text-align: left; }
+.result .msg svg { flex: none; width: 16px; height: 16px; margin-top: 4px; }
+.result .acts { display: flex; gap: var(--s-8); flex-wrap: wrap; justify-content: center; }
+.done .bar, .failed .bar { visibility: hidden; }
 @media (max-width: 760px) {
-  .wrap { padding: var(--s-16) var(--s-16) var(--s-56); gap: var(--s-24); }
-  .clock .time { font-size: 72px; letter-spacing: -3px; }
-  .result .acts .btn { flex: 1; }
+  .page { padding: 0 var(--s-16) var(--s-40); }
+  .stage { height: min(54vh, 460px); }
+  .result .acts { width: 100%; } .result .acts .btn { flex: 1; }
 }
 </style>
 </head>
@@ -46,107 +45,182 @@
   <ol class="steps" id="steps"></ol>
   <button class="link" id="delete"></button>
 </header>
-<main class="wrap">
-  <section class="head">
-    <h1 class="h1" id="title"></h1>
+<main class="page" id="page">
+  <figure class="stage" id="stage" aria-hidden="true" style="margin:0"><canvas id="net"></canvas></figure>
+  <section class="info">
+    <h1 class="h1" id="title" style="margin:0"></h1>
     <p class="lead" id="message" aria-live="polite"></p>
-  </section>
-  <section class="clock">
-    <span class="kicker" id="elapsed-label"></span>
-    <span class="time" id="time">0:00</span>
-    <span class="part" id="part" hidden></span>
-  </section>
-  <section class="bar-row">
     <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="bar"><i></i></div>
-    <div class="small muted"><span id="pct">%0</span><span id="keep"></span></div>
+    <section class="result" id="result" hidden></section>
   </section>
-  <ol class="stages" id="stages"></ol>
-  <section class="result" id="result" hidden></section>
 </main>
 
 <script type="module">
 const S = await (await fetch('../strings.tr.json')).json();
 const $ = s => document.querySelector(s);
 const fill = (t, p) => t.replace(/\{(\w+)\}/g, (_, k) => p[k]);
-
-// Stage ids and weights from docs/API.md 3.3. The job's own `message` is shown as it comes.
-const STAGES = [['qc', .05], ['landmarks', .05], ['fit', .35], ['nose', .20], ['texture', .20], ['tools', .10], ['export', .05]];
-const ICON = {
-  done: '<svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  running: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg>',
-  waiting: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
-  failed: '<svg viewBox="0 0 16 16"><path d="M8 1.8l6.2 6.2L8 14.2 1.8 8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
-};
-const clock = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-const sep = t => t.replace(/[:,]/g, c => `<span class="sep">${c}</span>`);
-const tenth = ms => `${sep(clock(ms))}<small>${sep(',')}${Math.floor(ms / 100) % 10}</small>`;
-// F18 clock, two candidates for MC (?clock=job|upload|both):
-//   job:    API elapsed_ms, from the job's created_at (contract today)
-//   upload: from the capture's first uploaded_at, as the jury times it (no contract change; the web adds the gap)
-//   both:   since upload, big; the model's own share small under it
-const CLOCK = new URLSearchParams(location.search).get('clock') || 'both';   // MC's pick, 5 Dec
-const UPLOAD_LEAD = 11000;   // mock: first photo 12:31:09, job created 12:31:20 (docs/API.md examples)
-const sec = ms => (ms / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 1 }) + ' sn';
+const DIAMOND = '<svg viewBox="0 0 16 16"><path d="M8 1.8l6.2 6.2L8 14.2 1.8 8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
 
 $('#steps').innerHTML = Object.entries(S.app.steps).map(([k, v], i) =>
   `<li class="${k === 'photos' ? 'done' : ''}" ${k === 'model' ? 'aria-current="step"' : ''}><span class="num">${i + 1}</span><span class="step-name">${v}</span></li>`).join('');
 $('#delete').textContent = S.app.deleteData;
 $('#delete').onclick = () => { location.href = 'states.html?s=confirm'; };   // the app opens the confirm sheet in place
-$('#title').textContent = S.processing.title;
-$('#elapsed-label').textContent = CLOCK === 'job' ? S.processing.clock.job : S.processing.clock.upload;
-$('#part').hidden = CLOCK !== 'both';
-$('#keep').textContent = S.processing.keepOpen;
 
-// Mock job: what GET /api/v1/jobs/{id} returns every poll_ms. Durations are a plausible 38 s run.
-const DUR = { qc: 900, landmarks: 1100, fit: 14000, nose: 8000, texture: 9000, tools: 3000, export: 1200 };
+// Mock job: what GET /api/v1/jobs/{id} returns every poll_ms (docs/API.md 3.3). The stage names stay in the API;
+// the screen only uses progress and status. ?state=running|queued|failed|done
+const STAGES = [['qc', .05, 900], ['landmarks', .05, 1100], ['fit', .35, 14000], ['nose', .2, 8000], ['texture', .2, 9000], ['tools', .1, 3000], ['export', .05, 1200]];
 const mode = new URLSearchParams(location.search).get('state') || 'running';
-const t0 = performance.now(), queueMs = mode === 'queued' ? 1e9 : 0;
-const stageDone = {};
-
+const t0 = performance.now() - (mode === 'done' ? 1e6 : 0);
 function job(now) {
-  let t = now - t0;
-  if (t < queueMs) return { status: 'queued', queue_position: 2, elapsed_ms: t, progress: 0 };
-  t -= queueMs;
+  const t = now - t0;
+  if (mode === 'queued') return { status: 'queued', queue_position: 2, progress: 0 };
   let acc = 0, progress = 0;
-  for (const [id, w] of STAGES) {
-    if (mode === 'failed' && id === 'nose' && t >= acc) return { status: 'failed', stage: id, elapsed_ms: t, progress,
+  for (const [id, w, ms] of STAGES) {
+    if (mode === 'failed' && id === 'nose' && t >= acc) return { status: 'failed', progress,
       error: { code: 'reconstruction_failed', message: 'Burun bölgesi fotoğraflarda yeterince net görünmüyor. Ön fotoğrafı daha yakından çekin.' } };
-    if (t < acc + DUR[id]) { const f = (t - acc) / DUR[id]; return { status: 'running', stage: id, stage_progress: f, progress: progress + w * f, elapsed_ms: t, message: S.processing.stages[id] }; }
-    acc += DUR[id]; progress += w; stageDone[id] = DUR[id];
+    if (t < acc + ms) return { status: 'running', progress: progress + w * (t - acc) / ms };
+    acc += ms; progress += w;
   }
-  return { status: 'done', progress: 1, elapsed_ms: acc, message: S.processing.done };
+  return { status: 'done', progress: 1 };
 }
-
 function render(j) {
-  const shown = CLOCK === 'job' ? j.elapsed_ms : j.elapsed_ms + UPLOAD_LEAD;
-  $('#time').innerHTML = tenth(shown);
-  if (CLOCK === 'both') $('#part').innerHTML = sep(fill(S.processing.clock.modelPart, { time: clock(j.elapsed_ms) + ',' + Math.floor(j.elapsed_ms / 100) % 10 }));
+  $('#page').className = 'page ' + j.status;
+  $('#title').textContent = j.status === 'done' ? S.processing.done.replace(/\.$/, '') : S.processing.title;
   $('#bar i').style.width = (j.progress * 100) + '%';
   $('#bar').setAttribute('aria-valuenow', Math.round(j.progress * 100));
-  $('#pct').textContent = '%' + Math.round(j.progress * 100);
-  $('#message').textContent = j.status === 'queued' ? fill('Sırada bekliyor. Sıranız: {n}.', { n: j.queue_position }) : j.status === 'failed' ? '' : j.message;
-  let seen = false;
-  $('#stages').innerHTML = STAGES.map(([id]) => {
-    let st = 'waiting';
-    if (j.status === 'done' || stageDone[id]) st = 'done';
-    if (j.stage === id) st = j.status === 'failed' ? 'failed' : 'running';
-    const time = st === 'done' && stageDone[id] ? sec(stageDone[id]) : '';
-    return `<li class="${st}">${ICON[st]}<span>${S.processing.stages[id]}</span><span class="t">${time}</span></li>`;
-  }).join('');
+  $('#message').textContent = j.status === 'queued' ? fill('Sırada bekliyor. Sıranız: {n}.', { n: j.queue_position }) : j.status === 'running' ? S.processing.keepOpen : '';
   const r = $('#result');
-  if (j.status === 'done') {
-    r.hidden = false; r.className = 'result';
-    r.innerHTML = `<p class="msg">${ICON.done}${(CLOCK === 'job' ? fill(S.processing.doneIn, { seconds: Math.round(j.elapsed_ms / 1000) }) : fill(S.processing.doneSinceUpload, { seconds: Math.round((j.elapsed_ms + UPLOAD_LEAD) / 1000) }))}</p>
-      <div class="acts"><a class="btn btn-primary" href="tool-panel.html">${S.processing.open}</a></div>`;
-  } else if (j.status === 'failed') {
-    r.hidden = false; r.className = 'result failed';
-    r.innerHTML = `<p class="msg">${ICON.failed}${j.error.message}</p>
-      <div class="acts"><a class="btn" href="upload.html">${S.processing.backToPhotos}</a><button class="btn btn-primary">${S.processing.retry}</button></div>`;
-  } else r.hidden = true;
+  if (j.status === 'done') { r.hidden = false; r.innerHTML = `<div class="acts"><a class="btn btn-primary" href="tool-panel.html">${S.processing.open}</a></div>`; }
+  else if (j.status === 'failed') { r.hidden = false; r.innerHTML = `<p class="msg">${DIAMOND}${j.error.message}</p>
+      <div class="acts"><a class="btn" href="upload.html">${S.processing.backToPhotos}</a><button class="btn btn-primary">${S.processing.retry}</button></div>`; }
+  else r.hidden = true;
+  window.__job = j;   // the stage below reads it
   return j.status === 'queued' || j.status === 'running';
 }
-function tick(now) { if (render(job(now))) setTimeout(() => requestAnimationFrame(tick), 100); }   // tenths need 10 Hz
+function tick(now) { if (render(job(now))) setTimeout(() => requestAnimationFrame(tick), 250); }
 requestAnimationFrame(tick);
+</script>
+
+<script type="module">
+// The forming head: a generic face silhouette (the FLAME mean shape, never the person) with a fine scan grid on its
+// skin, and thin orbit rings turning around it. The grid is drawn in the shader: contour lines across the head and
+// lines around it, crisp at any size. Its strength differs by region (face strong, back of the head faint) and a
+// slow light wave runs through it. As the job progresses the grid turns from cool grey to ink, from the nose out.
+// Design placeholder: the product would ship this silhouette as a small bundled asset, not the 6 MB design file.
+import * as THREE from 'three';
+const stage = document.getElementById('stage'), canvas = document.getElementById('net');
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const d = await (await fetch('../../../outputs/design/flame_head.json')).json();
+const P = d.positions_mm, n = P.length / 3;
+
+const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], P[3 * i + a]); hi[a] = Math.max(hi[a], P[3 * i + a]); }
+let tip = d.masks.nose[0]; for (const i of d.masks.nose) if (P[3 * i + 2] > P[3 * tip + 2]) tip = i;
+const T = new THREE.Vector3(P[3 * tip], P[3 * tip + 1], P[3 * tip + 2]);
+const C = new THREE.Vector3((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2 + 12, (lo[2] + hi[2]) / 2 - 6);
+
+// Region weight per vertex, smoothed over the surface so regions fade into each other.
+const region = new Float32Array(n).fill(.5);
+const set = (m, v) => { for (const i of d.masks[m]) region[i] = v; };
+set('scalp', .16); set('neck', .1); set('left_ear', .28); set('right_ear', .28); set('forehead', .62);
+set('left_eye_region', .85); set('right_eye_region', .85); set('lips', .85); set('nose', 1);
+set('left_eyeball', 0); set('right_eyeball', 0);
+const nb = Array.from({ length: n }, () => []);
+for (let k = 0; k < d.faces.length; k += 3) for (let e = 0; e < 3; e++) { const a = d.faces[k + e], b = d.faces[k + (e + 1) % 3]; nb[a].push(b); nb[b].push(a); }
+let rg = region;
+for (let it = 0; it < 12; it++) { const o = new Float32Array(n); for (let i = 0; i < n; i++) { let s = rg[i]; for (const j of nb[i]) s += rg[j]; o[i] = s / (nb[i].length + 1); } rg = o; }
+const order = new Float32Array(n); let far = 0;
+for (let i = 0; i < n; i++) { order[i] = Math.hypot(P[3*i]-T.x, P[3*i+1]-T.y, P[3*i+2]-T.z); far = Math.max(far, order[i]); }
+for (let i = 0; i < n; i++) order[i] /= far;
+
+const geo = new THREE.BufferGeometry();
+geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3));
+geo.setAttribute('aRegion', new THREE.BufferAttribute(rg, 1));
+geo.setAttribute('aOrder', new THREE.BufferAttribute(order, 1));
+geo.setIndex(d.faces); geo.computeVertexNormals();
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(22, 1, 50, 5000);
+const pivot = new THREE.Group(); pivot.position.copy(C); scene.add(pivot);
+const U = { uTime: { value: 0 }, uProg: { value: 0 }, uLive: { value: 1 }, uScan: { value: 0 }, uC: { value: C }, uLo: { value: lo[1] }, uHi: { value: hi[1] } };
+
+const skin = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+  uniforms: U, transparent: true, side: THREE.FrontSide,
+  vertexShader: `attribute float aRegion, aOrder; varying float vR, vO, vRim; varying vec3 vObj, vN;
+    void main() { vec4 mv = modelViewMatrix * vec4(position, 1.); vec3 nn = normalize(normalMatrix * normal);
+      vRim = 1. - abs(dot(nn, normalize(-mv.xyz))); vR = aRegion; vO = aOrder; vObj = position; vN = nn; gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `uniform float uTime, uProg, uLive, uScan, uLo, uHi; uniform vec3 uC; varying float vR, vO, vRim; varying vec3 vObj, vN;
+    float grid(float v) { float w = fwidth(v); return 1. - smoothstep(.0, w * 1.15, abs(fract(v - .5) - .5)); }
+    void main() {
+      vec3 p = vObj - uC;
+      float lat = grid(p.y / 5.5);                                   // contour lines, 5.5 mm apart
+      float lon = grid(atan(p.x, p.z) / (6.2831853 / 64.));          // 64 lines around the head
+      float line = max(lat, lon * smoothstep(.98, .82, abs(p.y) / 120.));   // around-lines fade near the crown
+      float wave = .55 + .45 * sin(dot(p, vec3(.026, .05, .018)) - uTime * 1.1);
+      float y = (vObj.y - uLo) / (uHi - uLo), scan = exp(-pow((y - uScan) / .028, 2.)) * uLive;
+      float locked = smoothstep(vO - .03, vO + .03, uProg * 1.1);
+      float strength = vR * mix(.35 + .65 * wave * uLive + .3 * (1. - uLive), 1., locked * .6) + scan * .8 * vR;
+      vec3 lav = vec3(.46, .53, .66), ink = vec3(.11, .11, .12);
+      vec3 lineCol = mix(lav, ink, locked);
+      float key = clamp(dot(vN, normalize(vec3(-.75, .45, .45))) * .6 + .45, 0., 1.);
+      vec3 base = mix(vec3(.62, .63, .67), vec3(.96, .96, .95), key);              // soft clay with a form light
+      base = mix(base, vec3(.72, .77, .86), pow(vRim, 2.) * .7);                      // cool at the rim
+      float neck = smoothstep(uLo + 16., uLo + 72., vObj.y);                          // the neck fades out
+      float aBase = ((.5 + .3 * (1. - key)) * (.55 + .45 * vR) + .3 * pow(vRim, 3.)) * neck;
+      float aLine = line * clamp(strength, 0., 1.) * .9 * neck;
+      vec3 col = mix(base, lineCol, aLine / max(aLine + aBase * (1. - aLine), 1e-3));
+      gl_FragColor = vec4(col, clamp(aBase + aLine, 0., 1.));
+    }`,
+}));
+skin.position.copy(C).negate(); pivot.add(skin);
+
+// Orbit rings: thin circles at different tilts. Each carries a bright arc that runs along it, so they read as turning.
+function ring(rx, rz, tilt, speed, alpha, phase) {
+  const N = 256, pos = new Float32Array(3 * (N + 1)), u = new Float32Array(N + 1);
+  for (let i = 0; i <= N; i++) { const t = i / N * Math.PI * 2; pos[3*i] = Math.cos(t) * rx; pos[3*i+2] = Math.sin(t) * rz; u[i] = i / N; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aU', new THREE.BufferAttribute(u, 1));
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false,
+    uniforms: { uT: U.uTime, uA: { value: alpha }, uS: { value: speed }, uP: { value: phase } },
+    vertexShader: `attribute float aU; varying float vU, vF; void main() { vU = aU; vec4 mv = modelViewMatrix * vec4(position, 1.);
+      vec4 c = modelViewMatrix * vec4(0., 0., 0., 1.); vF = clamp((mv.z - c.z) / ${rz.toFixed(1)} * .5 + .5, 0., 1.); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform float uT, uA, uS, uP; varying float vU, vF;
+      void main() { float h = fract(vU - uT * uS + uP); float arc = smoothstep(.0, .3, h) * (1. - smoothstep(.3, .34, h));
+        gl_FragColor = vec4(mix(vec3(.46, .53, .66), vec3(.11, .11, .12), arc * .6), uA * (.25 + .75 * vF) * (.35 + .65 * arc)); }` });
+  const l = new THREE.Line(g, m); const grp = new THREE.Group(); grp.rotation.set(tilt[0], 0, tilt[1]); grp.add(l); return grp;
+}
+const R = Math.max(hi[0] - lo[0], hi[2] - lo[2]) / 2;
+const rings = [ring(R * 1.22, R * 1.22, [.18, .1], .05, .55, 0), ring(R * 1.4, R * 1.4, [-.32, -.22], -.035, .4, .5), ring(R * 1.08, R * 1.08, [1.25, .35], .07, .3, .2)];
+rings[0].position.y = 10; rings[1].position.y = -6; pivot.add(...rings);
+
+function size() {
+  const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h;
+  const fit = Math.max((hi[1] - lo[1]) * 1.16, R * 3.1 / camera.aspect);
+  camera.position.set(C.x, C.y + 24, C.z + fit / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))));
+  camera.lookAt(C.x, C.y - 6, C.z); camera.updateProjectionMatrix();
+}
+new ResizeObserver(size).observe(stage); size();
+
+let last = 0, t = 0, live = 1, settle = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (document.hidden || now - last < 1000 / 30) return;
+  const dt = Math.min(.1, (now - last) / 1000); last = now;
+  const j = window.__job || { status: 'queued', progress: 0 };
+  const running = j.status === 'running' || j.status === 'queued';
+  live += ((running ? 1 : 0) - live) * Math.min(1, dt * 2.2);
+  settle += ((j.status === 'done' ? 1 : 0) - settle) * Math.min(1, dt * 1.6);
+  t += dt * (still ? 0 : .25 + .75 * live);
+  U.uTime.value = t; U.uLive.value = still ? 0 : live;
+  U.uProg.value += ((j.status === 'done' ? 1.2 : j.progress) - U.uProg.value) * Math.min(1, dt * 2.5);
+  U.uScan.value = 1.15 - ((t * .2) % 1.3);
+  pivot.scale.setScalar(1 + .02 * Math.sin(t * 1.1) * live);
+  pivot.rotation.set(-.03 + Math.sin(t * .29) * .05 * live, -.42 + Math.sin(t * .37) * .38 * live + .1 * settle, 0);
+  rings.forEach((r, i) => { r.rotation.y += dt * [.18, -.12, .1][i] * (.3 + .7 * live); r.children[0].material.uniforms.uA.value = [.55, .4, .3][i] * (1 - .7 * settle) * (j.status === 'failed' ? .35 : 1); });
+  renderer.render(scene, camera);
+  stage.classList.add('ready');
+}
+requestAnimationFrame(frame);
 </script>
 </body>
 </html>
