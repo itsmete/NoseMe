@@ -37,9 +37,14 @@ export function cameraAvailable(nav: Partial<Navigator> = navigator, secure = wi
   return secure && !state.refused && typeof nav.mediaDevices?.getUserMedia === "function";
 }
 
-/** Asks for the camera; a refusal is remembered for this tab. */
+// Errors that will not go away in this tab: refused or blocked, no camera, or none that meets CAMERA. Others (another
+// app holds the camera, an abort) are temporary, so the take buttons stay and the person can try again.
+const LASTING = new Set(["NotAllowedError", "SecurityError", "NotFoundError", "OverconstrainedError"]);
+export const lastingRefusal = (e: unknown) => LASTING.has((e as { name?: string } | null)?.name ?? "");
+
+/** Asks for the camera; a lasting refusal is remembered for this tab. */
 export function requestCamera(constraints: MediaStreamConstraints, nav: Navigator = navigator, state = cameraState): Promise<MediaStream> {
-  return nav.mediaDevices.getUserMedia(constraints).catch((e: unknown) => { state.refused = true; throw e; });
+  return nav.mediaDevices.getUserMedia(constraints).catch((e: unknown) => { if (lastingRefusal(e)) state.refused = true; throw e; });
 }
 
 /** What to tell the person about one frame, and whether it is good enough to count. */

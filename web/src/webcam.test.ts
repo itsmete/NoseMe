@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Analysis } from "./analysis/analyze";
-import { aimLine, autoText, cameraAvailable, cameraKey, guide, requestCamera, shutterLeads } from "./webcam";
+import { aimLine, autoText, cameraAvailable, cameraKey, guide, lastingRefusal, requestCamera, shutterLeads } from "./webcam";
 import { t } from "./strings";
 
 type Extra = Partial<{ faceCount: number; brightness: number; sharpness: number; faceFraction: number; facePx: number }>;
@@ -18,6 +18,16 @@ describe("cameraAvailable", () => {
     await expect(requestCamera({ video: true }, refusing, state)).rejects.toThrow("denied");
     expect(cameraAvailable(withCamera, true, state)).toBe(false);
   });
+  it("stays on after a temporary error such as another app holding the camera", async () => {
+    const state = { refused: false };
+    const busy = { mediaDevices: { getUserMedia: () => Promise.reject(new DOMException("busy", "NotReadableError")) } } as unknown as Navigator;
+    await expect(requestCamera({ video: true }, busy, state)).rejects.toThrow("busy");
+    expect(cameraAvailable(withCamera, true, state)).toBe(true);
+  });
+  it.each(["NotAllowedError", "SecurityError", "NotFoundError", "OverconstrainedError"])("remembers %s as lasting", (name) =>
+    expect(lastingRefusal(new DOMException("x", name))).toBe(true));
+  it.each(["NotReadableError", "AbortError", "TypeError"])("does not remember %s", (name) =>
+    expect(lastingRefusal(new DOMException("x", name))).toBe(false));
   it("stays on when the camera was granted", async () => {
     const state = { refused: false };
     const granting = { mediaDevices: { getUserMedia: async () => ({}) as MediaStream } } as unknown as Navigator;
