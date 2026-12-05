@@ -24,16 +24,26 @@ import { REQUIRED_SLOTS, SLOTS } from "./types";
 // The pose sign's angle per slot; positive shows the person's right cheek (the draft's sign).
 const YAW: Record<Slot, number | null> = { front: 0, right45: 45, left45: -45, right90: 90, left90: -90, video: null };
 const PHOTO_SLOTS: PhotoSlot[] = ["front", "right45", "left45", "right90", "left90"]; // the placement row's slot menu
-// The video tile's orbit around the turning head, seen from a little above (#183 draft): the faint far half goes
-// behind the head, the near half with the arrow (right to left) in front of it.
-function turnArc(half: "far" | "near"): SVGElement {
+// The video tile's turn arrow (design #352): only the near half of the orbit, a solid band round the head with its
+// arrowhead, seen from a little above so its top shows as a lighter face (right to left). No far, dotted half.
+const TURN_MARKUP = (() => {
+  const cx = 60, cy = 17, k = 0.26, R = 54, T = 6, H = 6, Hh = 10.5, a0 = 18, a1 = 132, tip = 164;
+  const P = (r: number, a: number, dy: number) => [cx + r * Math.cos((a * Math.PI) / 180), cy + r * Math.sin((a * Math.PI) / 180) * k + dy];
+  const arc = (r: number, from: number, to: number, dy: (u: number) => number, n = 24) =>
+    Array.from({ length: n + 1 }, (_, i) => P(r, from + ((to - from) * i) / n, dy(i / n)));
+  const d = (pts: number[][]) => "M" + pts.map((q) => q[0]!.toFixed(1) + " " + q[1]!.toFixed(1)).join("L") + "Z";
+  const up = () => -H / 2, dn = () => H / 2, hu = (u: number) => -Hh * (1 - u), hl = (u: number) => Hh * u; // head edges, base to tip
+  return `<path class="side" d="${d([...arc(R, a0, a1, up), ...arc(R - T, a1, a0, up)])}"/>`
+    + `<path class="side" d="${d([...arc(R, a1, tip, hu, 12), ...arc(R - T, tip, a1, (u) => hu(1 - u), 12)])}"/>`
+    + `<path class="top" d="${d([...arc(R, a0, a1, up), ...arc(R, a1, a0, dn)])}"/>`
+    + `<path class="top" d="${d([...arc(R, a1, tip, hu, 12), ...arc(R, tip, a1, hl, 12)])}"/>`;
+})();
+function turnArrow(): SVGElement {
   const el = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   el.setAttribute("class", "turn");
   el.setAttribute("viewBox", "0 0 120 40");
   el.setAttribute("aria-hidden", "true");
-  el.innerHTML = half === "far" // fixed markup
-    ? '<path class="far" d="M11.1 15.9A52 12 0 0 1 108.9 15.9"/>'
-    : '<path d="M108.9 24.1A52 12 0 0 1 11.1 24.1"/><path d="M13.8 30.6L11.1 24.1 18.1 23.8"/>';
+  el.innerHTML = TURN_MARKUP; // fixed markup
   return el;
 }
 // The "Yönet" menu's 18 px line icons (#183 draft).
@@ -47,7 +57,8 @@ const MENU = {
 const STACK = '<rect x="6" y="5" width="11" height="14" rx="2"/><path d="M4 16V5a2 2 0 0 1 2-2h8"/><circle cx="11.5" cy="10.5" r="2"/><path d="M8.5 16.5c.6-1.6 1.6-2.4 3-2.4s2.4.8 3 2.4"/>';
 const ARROW = '<path d="M2.5 8h10M9 4.5L12.5 8 9 11.5"/>';
 const PICT = '<rect x="3" y="4" width="16" height="14" rx="2.5"/><circle cx="8" cy="9" r="1.6"/><path d="M3.5 16l5-4.5 3.5 3 2.5-2 4 3.5"/>';
-const FILE = '<path d="M4 1.8h5.2L12.5 5v9.2H4z"/><path d="M9 1.8V5.3h3.5"/>';
+// Fotoğraf seç: a folder, its front half open toward us (design #352).
+const FILE = '<path d="M2 12.6V3.4h4l1.5 1.6h5.1v2"/><path d="M2 12.6l2.2-5.6h10.2l-2.2 5.6z"/>';
 const CAM = '<path d="M2 5.5h2.6L6 3.5h4l1.4 2H14v7H2z"/><circle cx="8" cy="9" r="2.3"/>';
 const FILM = '<rect x="2" y="3" width="12" height="10" rx="2"/><path d="M5 3v10M11 3v10M2 6.5h3M2 9.5h3M11 6.5h3M11 9.5h3"/>';
 function svgIcon(markup: string, viewBox = "0 0 18 18"): SVGElement {
@@ -479,7 +490,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       } },
       h("div", { class: "pose" }, preview ? h("img", { class: "face", src: preview, alt: "", onerror: (e) => unreadable(slot, e.target as HTMLImageElement, preview) }) // e.g. HEIC outside Apple: decoded, else the still silhouette
         : !stills ? glyph()
-        : slot === "video" ? h("span", { class: "turning" }, turnArc("far"), h("img", { class: "face guide", "data-turn": "", src: stills[TURN[turn[0]]!]!, alt: "" }), turnArc("near"))
+        : slot === "video" ? h("span", { class: "turning" }, h("img", { class: "face guide", "data-turn": "", src: stills[TURN[turn[0]]!]!, alt: "" }), turnArrow())
         : h("img", { class: "face guide", src: stills[YAW[slot]!]!, alt: "" }),
         preview && filled && slotAngle(ctx.capture?.qc ?? null, slot) ? h("span", { class: "chip ang" }, slotAngle(ctx.capture!.qc, slot)!) : null,
         look === "empty" && (slot === "right90" || slot === "left90") ? h("span", { class: "chip sug" }, t.suggested) : null), // a ready pose (#331)

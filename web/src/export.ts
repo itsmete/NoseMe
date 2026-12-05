@@ -56,6 +56,11 @@ export function exportPanel(jobId: string, changes: () => Change[]): HTMLElement
   for (const [format, label] of [["glb", t.exportGlb], ["obj", t.exportObj]] as const) {
     buttons.push(h("button", { type: "button", class: "ghost", onclick: () => run(format) }, label) as HTMLButtonElement);
   }
-  return h("div", { class: "tools export" }, h("strong", {}, t.exportTitle), h("p", { class: "hint" }, t.exportHint),
+  const title = h("strong", { class: "with-ic" });
+  title.innerHTML = IC_EXPORT; // fixed markup: down into a tray (design #352)
+  title.append(t.exportTitle);
+  return h("div", { class: "tools export" }, title, h("p", { class: "hint" }, t.exportHint),
     h("div", { class: "row" }, ...buttons), status);
 }
+
+const IC_EXPORT = '<svg class="ic" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2.5v8.5M5.5 7.5L9 11l3.5-3.5"/><path d="M2.5 11.5v2a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-2"/></svg>';

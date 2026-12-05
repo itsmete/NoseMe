@@ -195,9 +195,15 @@ export function sheetPanel(make: () => HTMLCanvasElement): HTMLElement {
     img.onload = () => w.print();
     w.document.body.append(img);
   };
-  return h("div", { class: "tools" }, h("strong", {}, t.sheetTitle),
+  const title = h("strong", { class: "with-ic" });
+  title.innerHTML = IC_SHEET; // fixed markup
+  title.append(t.sheetTitle);
+  return h("div", { class: "tools" }, title,
     h("div", { class: "row" },
       h("button", { type: "button", class: "ghost", onclick: png }, t.sheetPng),
       h("button", { type: "button", class: "ghost", onclick: pdf }, t.sheetPdf)),
     status);
 }
+
+/** Pafta's icon (design #352): a page with the six views. Shared with the export panel's look. */
+export const IC_SHEET = '<svg class="ic" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3" width="13" height="12" rx="2"/><path d="M6.8 3v12M11.2 3v12M2.5 9h13"/></svg>';
