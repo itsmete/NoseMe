@@ -51,8 +51,9 @@ export interface OpenDeps<M> {
   /** Otherwise (a reload on a done job, Tekrar dene after no connection) this shows "Model açılıyor" meanwhile. */
   notice(): void;
   load(): Promise<M>;
-  /** Draws the editor; returns its stop. */
-  open(mod: M): () => void;
+  /** Draws the editor; returns its stop. It calls `release` once it shows, which stops the screen before then, so the
+   *  processing head stays until the editor can draw (no blink). */
+  open(mod: M, release: () => void): () => void;
   /** The editor module did not load and nobody left meanwhile. */
   failed(): void;
 }
@@ -67,8 +68,10 @@ export function openEditor<M>(d: OpenDeps<M>): () => void {
   if (!d.keep) { d.prev(); d.notice(); current = () => {}; }
   d.load().then((mod) => {
     if (closed) return;
-    current();
-    current = d.open(mod);
+    let released = false;
+    const prev = current, release = () => { if (!released) { released = true; prev(); } };
+    const stopEditor = d.open(mod, release);
+    current = () => { release(); stopEditor(); };
   }, () => { if (!closed) d.failed(); });
   return () => { closed = true; current(); };
 }
