@@ -6,13 +6,16 @@ import { placeDrops, type DropPlan } from "./analysis/drop";
 import type { PhotoSlot } from "./analysis/pose";
 import { applyMove, suggestMove, type Suggestion } from "./analysis/relocate";
 import { api, ApiError } from "./api";
+import { applyCapture, type Extra, extrasApi, newExtraId, setExtrasApi, slotAngle } from "./extras";
+import { extrasSection } from "./extras-view";
 import { cameraAvailable, cameraBox } from "./webcam";
 import { h } from "./dom";
+import { heicPreview, isHeic } from "./heic";
 import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, videoSeconds } from "./media";
 import { hasError, warningsFor } from "./qc";
 import { startOutcome } from "./start";
 import { topbar } from "./topbar";
-import { barText, busyIcon, EXAMPLE, fileMeta, finalPlacement, limitChips, menuStep, poseGlyph, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon, stripText, tipIcon, tooBigView, TURN, turnNext, type Work, workView } from "./upload-view";
+import { barText, busyIcon, EXAMPLE, fileMeta, finalPlacement, limitChips, menuStep, poseSilhouette, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon, stripText, tipIcon, tooBigView, TURN, turnNext, type Work, workView } from "./upload-view";
 import { slotText, t } from "./strings";
 import type { Capture, Job, Limits, QcWarning, Slot } from "./types";
 import { REQUIRED_SLOTS, SLOTS } from "./types";
@@ -43,6 +46,8 @@ const MENU = {
 const STACK = '<rect x="6" y="5" width="11" height="14" rx="2"/><path d="M4 16V5a2 2 0 0 1 2-2h8"/><circle cx="11.5" cy="10.5" r="2"/><path d="M8.5 16.5c.6-1.6 1.6-2.4 3-2.4s2.4.8 3 2.4"/>';
 const ARROW = '<path d="M2.5 8h10M9 4.5L12.5 8 9 11.5"/>';
 const PICT = '<rect x="3" y="4" width="16" height="14" rx="2.5"/><circle cx="8" cy="9" r="1.6"/><path d="M3.5 16l5-4.5 3.5 3 2.5-2 4 3.5"/>';
+const FILE = '<path d="M4 1.8h5.2L12.5 5v9.2H4z"/><path d="M9 1.8V5.3h3.5"/>';
+const CAM = '<path d="M2 5.5h2.6L6 3.5h4l1.4 2H14v7H2z"/><circle cx="8" cy="9" r="2.3"/>';
 const FILM = '<rect x="2" y="3" width="12" height="10" rx="2"/><path d="M5 3v10M11 3v10M2 6.5h3M2 9.5h3M11 6.5h3M11 9.5h3"/>';
 function svgIcon(markup: string, viewBox = "0 0 18 18"): SVGElement {
   const el = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -79,6 +84,15 @@ export interface UploadCtx {
 export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   const state = Object.fromEntries(SLOTS.map((s) => [s, {}])) as Record<Slot, SlotState>;
   const previews = new Map<Slot, string>();
+  let extras: Extra[] = [];
+  const extraPics = new Map<string, string>(); // row 25: any number, from any angle (#249)
+  let extraKeys = 0;
+  setExtrasApi({ // docs/API.md (#265): one photo per request, on this screen's capture
+    add: async (file) => api.addExtra((await capture()).id, file, file.name),
+    remove: async (id) => api.removeExtra((await capture()).id, id),
+  });
+  const previewFiles = new Map<Slot, File>(); // the file behind each preview, so a HEIC one can be decoded (#139)
+  const jpegs = new Set<string>(); // previews already decoded from HEIC: if one fails too, the still silhouette stays
   // Files and measured slots live only in this tab's memory: after a reload there is nothing to suggest.
   const files = new Map<Slot, File>();
   const measured = new Map<Slot, PhotoSlot | null>();
@@ -102,7 +116,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   let starting = false;
   let closed = false; // set by the cleanup: since the screen uploads shots by itself, nothing may land after it
   let menuOpen: Slot | null = null; // the slot whose "Yönet" menu is open
-  // Stills of the demo head (#183), made once after the first render; null keeps the glyphs.
+  // Stills of the demo head (#183), made once after the first render; null keeps the silhouettes (#242).
   let stills: Record<number, string> | null = null;
   let turn: [number, 1 | -1] = [4, 1], shot = 0;
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -121,6 +135,25 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     if (old) URL.revokeObjectURL(old);
     if (file && slot !== "video") previews.set(slot, URL.createObjectURL(file));
     else previews.delete(slot);
+    if (file && slot !== "video") previewFiles.set(slot, file);
+    else previewFiles.delete(slot);
+  };
+
+  // The browser could not show a slot's preview. A HEIC photo is decoded to a JPEG for it (#139); otherwise, or when
+  // that fails too, the still silhouette (#260) stands in: nothing is loading any more.
+  const unreadable = (slot: Slot, img: HTMLImageElement, url: string) => {
+    const still = () => poseSilhouette(YAW[slot], true);
+    const file = previewFiles.get(slot);
+    if (!file || !isHeic(file) || img.src !== url || jpegs.has(url)) return void img.replaceWith(still());
+    heicPreview(file).then((jpeg) => {
+      if (closed || previewFiles.get(slot) !== file) return;
+      if (previews.get(slot) === url) {
+        URL.revokeObjectURL(url);
+        previews.set(slot, URL.createObjectURL(jpeg));
+        jpegs.add(previews.get(slot)!);
+      }
+      if (img.isConnected) img.src = previews.get(slot)!;
+    }, () => { if (img.isConnected) img.replaceWith(still()); });
   };
 
   function remember(slot: Slot, file: File | null) {
@@ -390,7 +423,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     const file = h("input", { type: "file", accept: [...types, ...(isVideo ? [] : [".heic", ".heif"])].join(","), hidden: true,
       onchange: (e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) picked(slot, f); } }) as HTMLInputElement;
     const preview = previews.get(slot);
-    const glyph = () => poseGlyph(YAW[slot]);
+    const glyph = () => poseSilhouette(YAW[slot]); // breathes until the still replaces it (#242)
     const chip = slotStatus(st, look);
     const status = chip === "lost" ? h("span", { class: "status failed" }, statusIcon("warning"), t.netLost)
       : chip === "search" ? h("span", { class: "status" }, statusIcon("running"), t.searching)
@@ -409,10 +442,11 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         const f = (e as DragEvent).dataTransfer?.files?.[0];
         if (f && !st.busy && !st.ask && !st.frames && !st.search) picked(slot, f);
       } },
-      h("div", { class: "pose" }, preview ? h("img", { class: "face", src: preview, alt: "", onerror: (e) => (e.target as HTMLElement).replaceWith(glyph()) })
+      h("div", { class: "pose" }, preview ? h("img", { class: "face", src: preview, alt: "", onerror: (e) => unreadable(slot, e.target as HTMLImageElement, preview) }) // e.g. HEIC outside Apple: decoded, else the still silhouette
         : !stills ? glyph()
         : slot === "video" ? h("span", { class: "turning" }, turnArc("far"), h("img", { class: "face guide", "data-turn": "", src: stills[TURN[turn[0]]!]!, alt: "" }), turnArc("near"))
-        : h("img", { class: "face guide", src: stills[YAW[slot]!]!, alt: "" })),
+        : h("img", { class: "face guide", src: stills[YAW[slot]!]!, alt: "" }),
+        preview && filled && slotAngle(ctx.capture?.qc ?? null, slot) ? h("span", { class: "chip ang" }, slotAngle(ctx.capture!.qc, slot)!) : null),
       h("div", { class: "meta" },
         h("div", { class: "name" }, h("h3", { class: "h3" }, slotText[slot].label), status),
         filled || st.search || st.noFrame || st.ask || st.failed ? null : h("p", { class: "small muted" }, slotText[slot].hint),
@@ -451,8 +485,10 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       filled && hasError(ctx.capture!.qc, slot), tried.get(slot) === video)
       ? h("button", { class: "btn btn-small btn-frame", onclick: () => takeFrame(slot as PhotoSlot, video!) }, svgIcon(FILM, "0 0 16 16"), t.fromVideo) : null;
     const cam = !camera && !isVideo && cameraAvailable()
-      ? h("button", { class: "link", onclick: () => openCamera(slot as PhotoSlot) }, t.fromCamera) : null;
-    if (kind === "empty") return [h("button", { class: "btn btn-small", onclick: choose }, isVideo ? t.pickVideo : t.pick), cam, frame];
+      ? h("button", { class: "btn btn-small btn-cam", onclick: () => openCamera(slot as PhotoSlot) }, svgIcon(CAM, "0 0 16 16"), t.takePhoto) : null;
+    // Choose and take side by side (design #269): two equal buttons in one row.
+    if (kind === "empty") return [h("span", { class: "pair" }, h("button", { class: "btn btn-small btn-cam", onclick: choose },
+      svgIcon(FILE, "0 0 16 16"), isVideo ? t.pickVideo : t.pick), cam), frame];
     return [input ? h("span", { class: "tiny muted" }, fileMeta(input)) : null, h("span", { class: "grow" }),
       h("button", { class: "link", onclick: choose }, t.replace),
       h("button", { class: "link", onclick: () => clear(slot) }, t.remove), frame];
@@ -546,6 +582,51 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     render();
   }
 
+  // Extras go one request each, in the same queue as the slots, so each answer is the newest capture and the new
+  // extra is the last one no tile holds. QC is matched by the server id (docs/API.md, #265), never the local order.
+  function extraCall(key: string, call: (x: Extra) => Promise<Capture | null>) {
+    queue = queue.then(async () => {
+      const x = extras.find((e) => e.key === key);
+      if (closed || !x) return;
+      try {
+        const c = await call(x);
+        if (closed || !c) return;
+        ctx.setCapture(c);
+        extras = applyCapture(extras, c);
+      } catch (e) {
+        if (closed) return;
+        topError = e instanceof ApiError ? e.message : t.netLostText;
+        if (!x.id) dropExtra(key); // an add that failed leaves nothing on the server
+      }
+      render();
+    });
+  }
+  function dropExtra(key: string) {
+    extras = extras.filter((x) => x.key !== key);
+    URL.revokeObjectURL(extraPics.get(key)!);
+    extraPics.delete(key);
+  }
+  function addExtras(files: File[]) {
+    for (const file of files) {
+      const key = `x${extraKeys++}`;
+      extraPics.set(key, URL.createObjectURL(file));
+      extras.push({ key, file, state: "checking" }); // the answer carries QC, so the tile says "Açı ölçülüyor"
+      extraCall(key, async (x) => {
+        const c = await extrasApi()!.add(file);
+        x.id = newExtraId(c, extras.map((e) => e.id)) ?? undefined;
+        if (!extras.includes(x) && x.id) return extrasApi()!.remove(x.id); // removed while it went up
+        return c;
+      });
+    }
+    render();
+  }
+  function removeExtra(key: string) {
+    const x = extras.find((e) => e.key === key);
+    if (!x) return;
+    if (x.id) { const id = x.id; extraCall(key, () => extrasApi()!.remove(id)); } // the answer drops the tile
+    else { dropExtra(key); render(); } // not on the server yet: its add finds no tile and sends nothing
+  }
+
   function render() {
     if (closed) return;
     const c = ctx.capture;
@@ -562,10 +643,12 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
           h("div", { class: "slots" }, ...REQUIRED_SLOTS.map(slotCard), ...pickers(REQUIRED_SLOTS))),
         h("section", { class: "group" }, h("p", { class: "kicker" }, t.optional),
           h("div", { class: "slots" }, ...SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s)).map(slotCard),
-            ...pickers(SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s)))))),
+            ...pickers(SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s))))),
+        extrasApi() ? extrasSection(extras, extraPics, [...ctx.limits.photo.types, ".heic", ".heif"].join(","),
+          { add: addExtras, remove: removeExtra }) : null),
       h("aside", { class: tipsIn ? "tips intro" : "tips" },
         h("div", { class: "example", "aria-hidden": "true" },
-          ...(stills ? EXAMPLE.map((y, i) => h("img", { class: i === shot ? "on" : "", src: stills![y]!, alt: "" })) : [poseGlyph(0)]),
+          ...(stills ? EXAMPLE.map((y, i) => h("img", { class: i === shot ? "on" : "", src: stills![y]!, alt: "" })) : []), // nothing but the frame and level line until the stills arrive (#242)
           h("span", { class: "level" }),
           h("span", { class: "frame", style: `animation-delay: -${Math.round(performance.now() - shownAt)}ms` }, h("i"), h("i"), h("i"), h("i"))),
         h("h2", { class: "h3" }, t.tipsTitle),
@@ -574,7 +657,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
           h("div", { class: "row-l" }, h("span", {}, r.title), h("div", { class: "chips" },
             ...r.chips.map((c) => h("span", { class: c.soft ? "chip soft" : "chip" }, c.text))))))),
       h("footer", { class: "actionbar" }, h("div", { class: "in" },
-        h("div", { class: "state" }, h("span", { class: "h3" }, barText(c)), h("span", { class: "small muted" }, t.privacy)),
+        h("div", { class: "state" }, h("span", { class: "h3" }, barText(c))),
         h("button", { class: "btn btn-primary", disabled: !c?.ready || busy || starting || retryPending(SLOTS.map((s) => state[s])), onclick: start },
           starting ? t.checking : t.start))),
     ));
@@ -619,5 +702,6 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     freeThumbs();
     for (const slot of SLOTS) set(slot, {}); // frees the frame strips
     previews.forEach((url) => URL.revokeObjectURL(url));
+    extraPics.forEach((url) => URL.revokeObjectURL(url));
   };
 }

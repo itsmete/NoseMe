@@ -4,6 +4,8 @@ import logging
 import pytest
 
 from noseme_api.errors import ApiError
+from noseme_api.guard import OVERHEAD
+from noseme_api.pipeline.base import SLOTS
 from noseme_api.routes.captures import receive
 from noseme_api.store import REQUIRED
 
@@ -16,20 +18,23 @@ VIDEO_TEXT = "Bu video açılamadı. MP4 ya da MOV yükleyin."
 
 
 class StubPipeline:
-    """Shaped like the interface of the card. `blurry` makes the report not ok, whatever is filled."""
+    """Shaped like the interface of the card. `blurry` makes the report not ok, whatever is filled.
+    `extras` keeps the file names of the extras the last QC got, in the order it got them."""
 
-    name, blurry = "fake", False
+    name, blurry, extras = "fake", False, None
 
     def warmup(self):
         pass
 
     def check_photos(self, inputs):
-        assert list(inputs) == ["front", "right45", "left45", "right90", "left90", "video"]
+        assert list(inputs) == [*SLOTS, "extras"]
         warnings = [{"code": "missing_photo", "severity": "error", "view": s, "message": f"Eksik: {s}."}
                     for s in REQUIRED if inputs[s] is None]  # fmt: skip
         if self.blurry:
             warnings.append({"code": "blurry", "severity": "error", "view": "front", "message": "Bulanık."})
-        photos = [{"view": s, "face_found": True} for s, path in inputs.items() if path]
+        photos = [{"view": s, "face_found": True} for s in SLOTS if inputs[s]]
+        self.extras = [path.name for path in inputs["extras"]]
+        photos += [{"view": "extra", "extra_index": i, "face_found": True} for i in range(len(self.extras))]
         return {"version": "1.0", "ok": not warnings, "photos": photos, "warnings": warnings}
 
 
@@ -50,6 +55,10 @@ def limit(client, **limits):  # the store is made on first use, so this works be
 
 def put(client, capture_id, slot, data=JPEG, name="photo.jpg", mime="image/jpeg"):
     return client.put(f"/api/v1/captures/{capture_id}/inputs/{slot}", files={"file": (name, data, mime)})
+
+
+def post_extra(client, capture_id, data=JPEG):
+    return client.post(f"/api/v1/captures/{capture_id}/extras", files={"file": ("x.jpg", data, "image/jpeg")})
 
 
 def files_of(client, capture_id):
@@ -146,6 +155,64 @@ def test_ready_needs_the_three_required_photos_and_an_ok_report(client, capture_
                [("front", JPEG), ("right45", PNG), ("left45", heic)]]  # fmt: skip
     assert [a["ready"] for a in answers] == [False, False, ready]
     assert answers[-1]["inputs"]["left45"]["type"] == "image/heic"
+
+
+def test_an_extra_answers_201_with_its_location_and_qc_gets_the_extras_in_the_order_they_came(
+    client, capture_id, check_schema, pipeline
+):
+    answers = [post_extra(client, capture_id, data) for data in (JPEG, PNG + b"x")]
+    body = answers[-1].json()
+    check_schema("api_capture", body)
+    ids = [x["id"] for x in body["extras"]]
+    url = f"/api/v1/captures/{capture_id}/extras/"
+    assert [a.status_code for a in answers] == [201, 201] and len(set(ids)) == 2
+    assert [a.headers["Location"] for a in answers] == [url + i for i in ids]
+    assert [(x["type"], x["bytes"]) for x in body["extras"]] == [("image/jpeg", 4), ("image/png", 9)]
+    assert pipeline.extras == [f"{ids[0]}.jpg", f"{ids[1]}.png"]
+    assert files_of(client, capture_id) == sorted(pipeline.extras)
+    assert [p["extra_index"] for p in body["qc"]["photos"]] == [0, 1] and body["ready"] is False
+
+
+def test_removing_an_extra_by_id_moves_the_later_ones_up_and_runs_qc_again(
+    client, capture_id, check_schema, pipeline
+):
+    ids = [post_extra(client, capture_id).headers["Location"].rsplit("/", 1)[1] for _ in range(3)]
+    r = client.delete(f"/api/v1/captures/{capture_id}/extras/{ids[0]}")
+    check_schema("api_capture", r.json())
+    assert (r.status_code, [x["id"] for x in r.json()["extras"]]) == (200, ids[1:])
+    assert pipeline.extras == [f"{i}.jpg" for i in ids[1:]]  # QC ran again: extra_index 0 is ids[1] now
+    assert files_of(client, capture_id) == sorted(pipeline.extras)
+    again = client.delete(f"/api/v1/captures/{capture_id}/extras/{ids[0]}")
+    assert (again.status_code, again.json()["error"]["code"]) == (404, "not_found")
+
+
+@pytest.mark.parametrize("extra_id", ["A" * 22, "short", "front", "..%2Ffront.jpg"])
+def test_an_extra_id_that_is_not_in_the_capture_is_404_and_touches_no_file(
+    client, capture_id, check_schema, extra_id
+):
+    put(client, capture_id, "front")
+    r = client.delete(f"/api/v1/captures/{capture_id}/extras/{extra_id}")
+    assert (r.status_code, r.json()["error"]["code"]) == (404, "not_found")
+    assert files_of(client, capture_id) == ["front.jpg"]
+    check_schema("api_error", r.json())
+
+
+@pytest.mark.parametrize(
+    ("data", "status", "text"),
+    [(MP4, 415, PHOTO_TEXT), (b"", 415, PHOTO_TEXT),
+     (JPEG.ljust(MB + OVERHEAD + 1, b"\0"), 413, "Dosya çok büyük. En fazla 1 MB yükleyebilirsiniz.")],
+    ids=["video", "empty", "over the photo limit at the door"],
+)  # fmt: skip
+def test_an_extra_is_a_photo_within_the_photo_limit_or_it_is_refused_and_not_kept(
+    client, capture_id, check_schema, data, status, text
+):
+    limit(client, photo_max_mb=1, video_max_mb=2)  # under the video limit, over the photo one
+    r = post_extra(client, capture_id, data)
+    check_schema("api_error", r.json())
+    assert (r.status_code, r.json()["error"]["message"]) == (status, text)
+    assert files_of(client, capture_id) == []
+    assert client.get(f"/api/v1/captures/{capture_id}").json()["extras"] == []
+    assert post_extra(client, "A" * 22).status_code == 404  # and an unknown capture
 
 
 def test_a_missing_pipeline_is_500_and_no_file_is_left(client, capture_id):  # the case before slice C merges

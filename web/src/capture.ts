@@ -4,13 +4,13 @@
 // kept shots go to the upload screen, which uploads them as if they were picked there.
 import { analyzePhoto, type Analysis } from "./analysis/analyze";
 import type { PhotoSlot } from "./analysis/pose";
-import { autoStep, HOLD_RING, IDLE, LOCK_MS, reading } from "./autoshot";
+import { autoStep, HOLD_RING, IDLE, reading, rearm } from "./autoshot";
 import { h } from "./dom";
 import { playShutter, playTick, unlockSound } from "./shutter";
 import { t } from "./strings";
 import { REQUIRED_SLOTS } from "./types";
 import { poseGlyph, statusIcon } from "./upload-view";
-import { bigEnough, CAMERA, grab, lightOk, TARGET } from "./webcam";
+import { bigEnough, CAMERA, grab, lightOk, requestCamera, sharpEnough, TARGET } from "./webcam";
 
 export const SHOTS = REQUIRED_SLOTS as readonly PhotoSlot[];
 export type Shots = Partial<Record<PhotoSlot, File>>;
@@ -29,6 +29,13 @@ export function captureChecks(a: Analysis | null, slot: PhotoSlot): Checks {
 /** The shutter fills white only when every check passes (it works either way). */
 export const allPass = (c: Checks) => c.light && c.center && c.angle && c.one;
 
+/** The finder, shutter and line for one reading: ready only when every row passes and the frame is sharp, since the
+ * automatic shot needs both (row 23). Every row passing on a blurred frame says so; otherwise the slot's guidance. */
+export function aimState(c: Checks, sharp: boolean, slot: PhotoSlot): { ready: boolean; line: string } {
+  const rows = allPass(c);
+  return { ready: rows && sharp, line: rows && !sharp ? t.camSteady : t.capGuides[slot]! };
+}
+
 /** The shot after `i`, or null after the last one (then the upload screen opens). */
 export const nextShot = (i: number) => (i + 1 < SHOTS.length ? i + 1 : null);
 
@@ -37,7 +44,7 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
   unlockSound(); // runs inside the tap on Başla, so iOS lets the shutter sound play later
   const shots: Shots = {};
   let auto = IDLE, holding = false;
-  let i = 0, shot: File | null = null, checks = captureChecks(null, SHOTS[0]!), stopped = false, stream: MediaStream | null = null;
+  let i = 0, shot: File | null = null, checks = captureChecks(null, SHOTS[0]!), sharp = false, stopped = false, stream: MediaStream | null = null;
   let lastUrl = "", stillUrl = "";
   const video = h("video", { autoplay: true, muted: true, playsinline: true }) as HTMLVideoElement;
   const still = h("img", { alt: "", hidden: true }) as HTMLImageElement;
@@ -54,7 +61,7 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
     file.value = "";
     if (f) review(f);
   } }) as HTMLInputElement;
-  const shutter = h("button", { type: "button", class: "shutter", "aria-label": t.capShutter, onclick: () => { unlockSound(); void take(false); } }, h("i"));
+  const shutter = h("button", { type: "button", class: "shutter", "aria-label": t.capShutter, onclick: () => { unlockSound(); void take(); } }, h("i"));
   shutter.insertAdjacentHTML("beforeend", HOLD_RING);
   const aim = h("div", { class: "bottom" }, file, h("button", { type: "button", class: "gallery", onclick: () => file.click() }, t.capGallery), shutter, last);
   const use = h("button", { type: "button", class: "btn btn-primary", onclick: () => keep() }, t.useShot);
@@ -70,10 +77,10 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
   };
 
   function render() {
-    const slot = SHOTS[i]!, ready = allPass(checks);
+    const slot = SHOTS[i]!, { ready, line } = aimState(checks, sharp, slot);
     count.textContent = t.capShot(i + 1, SHOTS.length);
     bars.replaceChildren(...SHOTS.map((_, k) => h("span", { class: k < i ? "done" : k === i ? "now" : "" })));
-    guideText.textContent = shot ? t.capViews[slot]! : holding ? t.camHold : t.capGuides[slot]!;
+    guideText.textContent = shot ? t.capViews[slot]! : holding ? t.camHold : line;
     finder.className = `finder${shot ? " review" : ready ? " ready" : ""}`;
     const glyph = poseGlyph(-TARGET[slot]); // the glyph's sign: positive shows the right cheek
     glyph.setAttribute("viewBox", "-80 -90 160 180");
@@ -94,14 +101,14 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
     stillUrl = f ? URL.createObjectURL(f) : "";
     if (f) still.src = stillUrl; else still.removeAttribute("src");
     shot = f;
-    auto = { ...IDLE, lockUntil: performance.now() + LOCK_MS }; // a new aim never shoots at once
+    auto = rearm(performance.now()); // a new aim never shoots at once
     holding = false;
     render();
     (f ? use : shutter).focus();
   }
 
-  // `hands` is the automatic shot of the frame that just passed: kept at once, as a person turned away cannot reach Kullan.
-  async function take(hands: boolean, ready?: Blob) {
+  // `ready` is the frame that just passed the automatic hold. Every shot, automatic or not, waits for Kullan (row 23).
+  async function take(ready?: Blob) {
     if (video.readyState < 2) return;
     const image = ready ?? await grab(video);
     if (!image || stopped || shot) return; // a gallery pick may have come first
@@ -109,10 +116,7 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
     void flash.offsetWidth; // restart the flash
     flash.classList.add("go");
     playShutter();
-    const f = new File([image], `${SHOTS[i]}-camera.jpg`, { type: "image/jpeg" });
-    if (!hands) return review(f);
-    shot = f;
-    keep();
+    review(new File([image], `${SHOTS[i]}-camera.jpg`, { type: "image/jpeg" }));
   }
 
   function keep() {
@@ -123,6 +127,7 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
     lastUrl = URL.createObjectURL(shot!);
     i = next;
     checks = captureChecks(null, SHOTS[i]!);
+    sharp = false;
     review(null);
   }
 
@@ -134,12 +139,17 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
         const a = image ? await analyze(image) : null;
         if (!stopped && !shot && slot === SHOTS[i]) {
           checks = captureChecks(a, slot);
-          const step = autoStep(auto, reading(a, slot, allPass(checks)), performance.now(), false);
-          if (step.act.kind === "hold" && auto.holdSince === null) playTick();
+          sharp = !!a && "slot" in a && sharpEnough(a); // not on the draft's list, but row 23 asks for it
+          const step = autoStep(auto, reading(a, aimState(checks, sharp, slot).ready), performance.now());
+          if (step.act.kind === "hold" && step.act.since !== auto.holdSince) { // a new hold, or one restarted
+            playTick();
+            shutter.classList.remove("holding");
+            void shutter.offsetWidth; // restart the ring
+          }
           auto = step.state;
           holding = step.act.kind === "hold";
           render();
-          if (step.act.kind === "shoot") await take(true, image ?? undefined);
+          if (step.act.kind === "shoot") await take(image ?? undefined);
         }
       }
       await new Promise((ok) => setTimeout(ok, holding ? 100 : 300)); // read faster while a hold runs
@@ -147,7 +157,7 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
   }
 
   render();
-  navigator.mediaDevices.getUserMedia(CAMERA)
+  requestCamera(CAMERA)
     .then((s) => {
       stream = s;
       if (stopped) return stop();

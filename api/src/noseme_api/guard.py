@@ -7,18 +7,21 @@ from noseme_api.pipeline.base import SLOTS
 from noseme_api.routes.health import MB
 
 UPLOAD = re.compile(r"/api/v1/captures/[^/]+/inputs/(?P<slot>[^/]+)")
+EXTRA = re.compile(r"/api/v1/captures/[^/]+/extras")
 OVERHEAD = 64 * 1024  # the multipart boundary and headers around the file
 
 
 async def guard_upload(request, call_next):
-    """`PUT .../inputs/{slot}` with a `Content-Length` over the slot's limit plus OVERHEAD: 413.
+    """`PUT .../inputs/{slot}` or `POST .../extras` with a `Content-Length` over the limit plus OVERHEAD: 413.
 
     DECISION: no `Connection: close` in the answer. A browser still sending would get a reset instead of it.
     """
-    found = UPLOAD.fullmatch(request.url.path) if request.method == "PUT" else None
-    if found and found["slot"] in SLOTS:  # CASE: an unknown slot goes on; the route answers it
+    path, method = request.url.path, request.method
+    found = UPLOAD.fullmatch(path) if method == "PUT" else None
+    slot = found["slot"] if found else "extra" if method == "POST" and EXTRA.fullmatch(path) else None
+    if slot in (*SLOTS, "extra"):  # CASE: an unknown slot goes on; the route answers it. An extra is a photo.
         settings = request.app.state.settings
-        max_mb = settings.video_max_mb if found["slot"] == "video" else settings.photo_max_mb
+        max_mb = settings.video_max_mb if slot == "video" else settings.photo_max_mb
         try:
             length = int(request.headers.get("content-length", ""))
         except ValueError:  # CASE: no Content-Length, or junk: goes on; `receive` in the route caps the file

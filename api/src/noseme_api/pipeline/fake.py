@@ -39,6 +39,8 @@ class FakePipeline:
 
     def check_photos(self, inputs: Inputs) -> dict:
         photos = [QCPhoto(view=slot, face_found=True) for slot in SLOTS if inputs.get(slot)]
+        extras = inputs.get("extras") or []
+        photos += [QCPhoto(view="extra", extra_index=i, face_found=True) for i in range(len(extras))]
         gaps = [make_warning("missing_photo", slot) for slot in REQUIRED if not inputs.get(slot)]
         return QCReport.build(photos, gaps).model_dump()
 

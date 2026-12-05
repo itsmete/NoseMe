@@ -3,7 +3,7 @@
   "$id": "https://github.com/itsmete/NoseMe/shared/contracts/api_capture.schema.json",
   "title": "NoseMe API capture v1.0",
   "type": "object",
-  "required": ["id", "created_at", "inputs", "qc", "ready", "job_id"],
+  "required": ["id", "created_at", "inputs", "extras", "qc", "ready", "job_id"],
   "properties": {
     "id": {"$ref": "#/$defs/id"},
     "created_at": {"type": "string", "format": "date-time"},
@@ -19,6 +19,21 @@
         "video": {"$ref": "#/$defs/input"}
       },
       "additionalProperties": false
+    },
+    "extras": {
+      "type": "array",
+      "description": "extra photos from any angle, in the order they were added; qc's extra_index is the place here",
+      "items": {
+        "type": "object",
+        "required": ["id", "type", "bytes", "uploaded_at"],
+        "properties": {
+          "id": {"$ref": "#/$defs/id"},
+          "type": {"enum": ["image/jpeg", "image/png", "image/heic"]},
+          "bytes": {"type": "integer", "minimum": 1},
+          "uploaded_at": {"type": "string", "format": "date-time"}
+        },
+        "additionalProperties": false
+      }
     },
     "qc": {"oneOf": [{"type": "null"}, {"$ref": "qc.schema.json"}]},
     "ready": {"type": "boolean"},

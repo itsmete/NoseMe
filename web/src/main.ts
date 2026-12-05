@@ -1,6 +1,7 @@
 // Start: read the limits once, resume a capture from this tab's session, then show the right screen.
 import { api, ApiError } from "./api";
 import { captureScreen, type Shots } from "./capture";
+import { confirmDelete } from "./confirm";
 import { h } from "./dom";
 import { homeScreen } from "./home";
 import { loadEditorModule } from "./prefetch";
@@ -26,7 +27,7 @@ function setCapture(c: Capture | null) {
 
 async function wipe() {
   if (capture) {
-    if (!confirm(t.deleteConfirm)) return;
+    if (!(await confirmDelete())) return;
     const result = await wipeOutcome(capture.id, api);
     if (result.kind === "error") return showWipeError(result.message); // keep the id: the photos may still be there
   }

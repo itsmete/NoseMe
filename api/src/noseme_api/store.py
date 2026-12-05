@@ -1,4 +1,5 @@
-"""Captures on disk: $NOSEME_DATA_DIR/captures/{id}/capture.json and inputs/{slot}.{ext}. No database.
+"""Captures on disk: $NOSEME_DATA_DIR/captures/{id}/capture.json and inputs/{slot}.{ext}, one file per input
+slot, plus inputs/{extra id}.{ext} for each extra photo. No database.
 
 Slice D (jobs): `get_store` is a FastAPI dependency. `store.get(id)` reads a record,
 `store.input_paths(record)` gives the `Inputs` for the pipeline, `store.set_job_id(id, job_id)` sets `job_id`.
@@ -112,24 +113,30 @@ class Store:
                 raise ApiError("queue_full", headers={"Retry-After": "30"})
             now, capture_id = _now(), secrets.token_urlsafe(16)  # 16 random bytes = 22 characters
             (self.root / capture_id / "inputs").mkdir(parents=True)
-            record = {"id": capture_id, "created_at": now, "inputs": dict.fromkeys(SLOTS), "qc": None,
-                      "ready": False, "job_id": None}  # fmt: skip
+            record = {"id": capture_id, "created_at": now, "inputs": dict.fromkeys(SLOTS), "extras": [],
+                      "qc": None, "ready": False, "job_id": None}  # fmt: skip
             self._save(record)
             return record
 
     def get(self, capture_id: str) -> dict:
         try:
-            return json.loads((self._dir(capture_id) / "capture.json").read_text("utf-8"))
+            record = json.loads((self._dir(capture_id) / "capture.json").read_text("utf-8"))
         except FileNotFoundError:
             raise ApiError("not_found") from None
+        record.setdefault("extras", [])  # CASE: a capture saved before extras existed
+        return record
 
     def inputs_dir(self, capture_id: str) -> Path:
         self.get(capture_id)  # 404 when there is no such capture
         return self._dir(capture_id) / "inputs"
 
     def input_paths(self, record: dict) -> Inputs:
+        """The pipeline's inputs. The extras keep the order of `record["extras"]`, so QC's `extra_index` is
+        the place there, for the capture answer and for the job's report.json alike."""
         folder = self._dir(record["id"]) / "inputs"
-        return {s: folder / f"{s}.{EXT[i['type']]}" if (i := record["inputs"][s]) else None for s in SLOTS}
+        paths: Inputs = {s: folder / f"{s}.{EXT[i['type']]}" if (i := record["inputs"][s]) else None
+                         for s in SLOTS}  # fmt: skip
+        return paths | {"extras": [folder / f"{x['id']}.{EXT[x['type']]}" for x in record["extras"]]}
 
     def put_input(self, capture_id: str, slot: str, part: Path, mime: str, check: Check) -> dict:
         """Move a received file (`part`, made in `inputs_dir`) into place, then run QC with `check`.
@@ -151,6 +158,28 @@ class Store:
                 return record
             self._drop(capture_id, slot)
             record["inputs"][slot] = None
+            return self._recheck(record, check)
+
+    def put_extra(self, capture_id: str, part: Path, mime: str, check: Check) -> tuple[dict, str]:
+        """Add a received photo at the end of `extras` under a new id, then run QC. Gives (record, id).
+        The caller removes `part` when this raises before the move."""
+        with self.lock(capture_id):
+            record = self.get(capture_id)
+            extra_id = secrets.token_urlsafe(16)  # never used again: random, like a capture id
+            size = part.stat().st_size
+            os.replace(part, self._dir(capture_id) / "inputs" / f"{extra_id}.{EXT[mime]}")
+            record["extras"].append({"id": extra_id, "type": mime, "bytes": size, "uploaded_at": _now()})
+            return self._recheck(record, check), extra_id
+
+    def remove_extra(self, capture_id: str, extra_id: str, check: Check) -> dict:
+        """Delete one extra; the ones after it move up one place. An id not in the record is 404."""
+        with self.lock(capture_id):
+            record = self.get(capture_id)
+            extra = next((x for x in record["extras"] if x["id"] == extra_id), None)
+            if extra is None:  # CASE: unknown, malformed or already removed; never reaches a file name
+                raise ApiError("not_found")
+            (self._dir(capture_id) / "inputs" / f"{extra_id}.{EXT[extra['type']]}").unlink(missing_ok=True)
+            record["extras"].remove(extra)
             return self._recheck(record, check)
 
     def set_job_id(self, capture_id: str, job_id: str | None) -> dict:

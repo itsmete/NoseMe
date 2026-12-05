@@ -51,6 +51,13 @@ def test_a_file_is_stored_as_slot_dot_extension_and_a_replacement_leaves_only_th
     assert [s for s, path in store.input_paths(second).items() if path] == ["front"]
 
 
+def test_a_capture_saved_before_extras_existed_reads_with_none(store):
+    capture_id = store.create(5)["id"]
+    path = store.root / capture_id / "capture.json"
+    path.write_text(json.dumps({k: v for k, v in json.loads(path.read_text()).items() if k != "extras"}))
+    assert store.get(capture_id)["extras"] == [] == store.input_paths(store.get(capture_id))["extras"]
+
+
 def test_when_qc_crashes_the_record_still_matches_the_files(store):
     capture_id = store.create(5)["id"]
 

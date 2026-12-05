@@ -20,6 +20,7 @@
   "dependencies": {
     "@fontsource/schibsted-grotesk": "5.3.0",
     "@mediapipe/tasks-vision": "0.10.35",
+    "heic2any": "0.0.4",
     "three": "0.187.0"
   }
 }

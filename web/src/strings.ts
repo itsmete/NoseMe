@@ -16,7 +16,6 @@ export const slotText: Record<Slot, { label: string; hint: string }> = { // web/
 
 export const t = {
   title: "NoseMe",
-  privacy: "Fotoğraflar ve model bu bilgisayardan çıkmaz.",
   // Upload screen, web/design/strings.tr.json upload.*
   uploadTitle: "Üç fotoğraf yükleyin",
   uploadLead: "Önden ve iki yandan çekilmiş üç fotoğraf yeter. Profil fotoğrafları ve kısa bir video sonucu iyileştirir.",
@@ -30,7 +29,7 @@ export const t = {
   limitVideo: "Video",
   maxSize: (mb: number) => `Maks ${mb} MB`,
   maxLen: (s: number) => `Maks ${s} sn`,
-  missing: (n: number) => `${n} zorunlu fotoğraf eksik`,
+  missing: (done: number, total: number) => `${done}/${total} zorunlu fotoğraf`,
   fix: "Kırmızı işaretli fotoğrafı değiştirin",
   ready: "Hazır. Fotoğraflar tamam.", // no time promise (DECISIONS row 22, design #226)
   connecting: "Sunucuya bağlanılıyor…",
@@ -46,6 +45,7 @@ export const t = {
   start: "Modeli oluştur",
   deleteAll: "Verilerimi sil",
   deleteConfirm: "Fotoğraflar, model ve tüm değişiklikler silinecek. Bu geri alınamaz.",
+  deleteDo: "Sil",
   deleted: "Verileriniz silindi.",
   tooBigPhoto: (mb: string) => `Bu fotoğraf ${mb} MB. Yüklemeden önce küçültelim mi?`,
   tooBigVideo: (sec: number, size: string, maxSec: number, maxMb: number) =>
@@ -95,21 +95,32 @@ export const t = {
     "how": "Nasıl çalışır",
     "steps": [
       {
-        "title": "Üç fotoğraf",
-        "text": "Önden ve iki yandan. Profil ve kısa bir video isteğe bağlı."
+        "title": "Üç fotoğraf çekin",
+        "text": "Önden ve iki yandan, telefonla, gün ışığında. Profil fotoğrafları burnu iyileştirir; ek fotoğraf ve kısa video isteğe bağlı.",
+        "tags": ["Ön", "Sağ çapraz", "Sol çapraz"]
       },
       {
         "title": "Size ait 3B model",
-        "text": "Yüzünüz ve ten dokunuz 3B bir modele dönüşür."
+        "text": "Yüzünüzün biçimi ve ten dokusu fotoğraflardan size ait bir 3B kafaya dönüşür. Model bu bilgisayarda oluşur."
       },
       {
-        "title": "Düzenle ve karşılaştır",
-        "text": "Kemer, uç, kanatlar. Her değişiklik mm ya da derece olarak."
+        "title": "Düzenleyin, karşılaştırın",
+        "text": "Kemer, uç, kanatlar: her araç milimetre ya da derece ile. Öncesi ve sonrası aynı açıdan, ölçüm çizgileri ve fark haritasıyla."
       }
     ],
-    "privacyTitle": "Fotoğraflarınız bu bilgisayarda kalır",
-    "privacy": "Hiçbir fotoğraf ya da model internete gönderilmez. İşiniz bitince tek tıkla silinir, en geç 12 saat sonra kendiliğinden silinir.",
-    "disclaimer": "Bu bir görsel simülasyondur, ameliyat sonucunun tahmini değildir. Şişlik ve iyileşme modelde yoktur."
+    "howTitle": "Üç adımda, kendi yüzünüzde.",
+    "demoTool": "Burun sırtı kemeri",
+    "notes": [
+      {
+        "title": "Bu bir simülasyondur",
+        "text": "Model ameliyat sonucunun tahmini değildir; şişlik ve iyileşme modelde yoktur. Gördüklerinizi cerrahınızla konuşun."
+      },
+      {
+        "title": "Fotoğraflarınız bu bilgisayarda kalır",
+        "text": "Hiçbir fotoğraf ya da model internete gönderilmez. İşiniz bitince tek tıkla silinir, en geç 12 saat sonra kendiliğinden silinir."
+      }
+    ],
+    "closing": "Kendi yüzünüzde görün."
   },
   steps: { photos: "Fotoğraflar", model: "Model", edit: "Düzenle", compare: "Karşılaştır" },
   failedTitle: "Model hazırlanamadı",
@@ -167,7 +178,6 @@ export const t = {
   exporting: "Dosya hazırlanıyor…",
   exported: "İndirme başladı.",
   compare: "Öncesi ve sonrası",
-  editMode: "Düzenle",
   sideBySide: "Yan yana",
   curtainMode: "Perde",
   before: "Öncesi",
@@ -222,14 +232,13 @@ export const t = {
   noFrame: (slot: string) => `Videoda ${midSentence(slot)} açısına uyan net bir kare bulunamadı. Bir fotoğraf seçin.`,
   videoUnreadableTitle: "Video açılamadı",
   videoUnreadable: "Video bu tarayıcıda açılamadı. Bir fotoğraf seçin.",
-  fromCamera: "Kamerayla çek",
+  takePhoto: "Fotoğraf çek", // strings.tr.json upload.takePhoto
   camStarting: "Kamera açılıyor",
   camNoFace: "Yüzünüz görünmüyor. Kameraya dönün ve biraz yaklaşın.",
   camOneFace: "Kadrajda yalnızca siz olun.",
   camCloser: "Biraz yaklaşın.",
   camSteady: "Kıpırdamadan durun, görüntü bulanık.",
-  camProfile: "Önce yarım dönün, sonra yavaşça tam yana. Yüz okunamazsa 3-2-1 sayıp kendiliğinden çeker.",
-  camCount: (n: number) => `Böyle kalın, ${n} saniye sonra çekiyor.`,
+  camProfile: "Yavaşça tam yana dönün. Yüz okunamazsa çekmek için “Şimdi çek”e basın.",
   camDark: "Çok karanlık. Daha aydınlık bir yere geçin.",
   camBright: "Çok parlak. Işığı biraz azaltın.",
   camHold: "Böyle kalın.",
@@ -280,4 +289,29 @@ export const t = {
   backToEdit: "Düzenlemeye dön",
   measureLines: "Ölçüm çizgileri",
   balance: "Profil dengesi",
+  // Extra photos from any angle (DECISIONS row 25, upload.extras in strings.tr.json, #249).
+  extras: {
+    title: "Ek fotoğraflar",
+    lead: "Her açıdan, istediğiniz kadar. Her fotoğrafın açısını ölçer, modelde kullanırız.",
+    count: (n: number) => `${n} ek fotoğraf`,
+    add: "Fotoğraf ekle",
+    measuring: "Açı ölçülüyor",
+    front: "Önden",
+    right: (d: number) => `Yaklaşık ${d}° sağ`,
+    left: (d: number) => `Yaklaşık ${d}° sol`,
+    below: "Alttan",
+    belowHint: "Alttan, burun deliklerini gösteren bir fotoğraf burnun alt şeklini iyileştirebilir.",
+    noFace: "Yüz bulunamadı",
+    noAngle: "Açı ölçülemedi",
+    duplicate: "Neredeyse aynısı var",
+    unused: "Bu fotoğraf modelde kullanılmaz.",
+    removeOne: (name: string) => `Kaldır: ${name}`,
+    asExtra: "Ek fotoğraf",
+    video: "Videonun her net karesi de kullanılır; açılarını biz ölçeriz.",
+    camTitle: "Ek fotoğraflar",
+    camLead: "Başınızı biraz çevirin, sonra çekin. Her açı işe yarar.",
+    camDone: "Gerekli fotoğraflar tamam. İsterseniz başka açılardan da çekin.",
+    camCount: (n: number) => `${n} ek`,
+    finish: "Bitti",
+  },
 };

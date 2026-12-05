@@ -74,7 +74,8 @@ def create_app(settings: Settings) -> FastAPI:
             allow_methods=["GET", "POST", "PUT", "DELETE"],
             allow_headers=["*"],
             allow_credentials=False,
-            expose_headers=["Content-Disposition", "Retry-After"],  # the export zip name, the 429 wait
+            # the export zip name, the 429 wait, the new extra photo
+            expose_headers=["Content-Disposition", "Retry-After", "Location"],
         )
     app.middleware("http")(log_request)
 

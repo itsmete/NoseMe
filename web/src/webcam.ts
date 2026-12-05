@@ -2,7 +2,7 @@
 // person keeps a shot, which then goes through the normal upload. The look lives in the camera-* CSS classes.
 import type { Analysis } from "./analysis/analyze";
 import { slotForYaw, type PhotoSlot } from "./analysis/pose";
-import { autoStep, HOLD_RING, IDLE, LOCK_MS, reading, type Act } from "./autoshot";
+import { autoStep, HOLD_RING, IDLE, reading, rearm, type Act } from "./autoshot";
 import { h } from "./dom";
 import { playShutter, playTick, unlockSound } from "./shutter";
 import { t } from "./strings";
@@ -16,6 +16,7 @@ export const TARGET: Record<PhotoSlot, number> = { front: 0, right45: -45, left4
 /** Shared with the capture guide (capture.ts): the face is large enough, and the light is even. */
 export const bigEnough = (a: { faceFraction: number; facePx: number }) => a.faceFraction >= MIN_FACE_FRACTION && a.facePx >= MIN_FACE_PX;
 const DARK = 0.25, BRIGHT = 0.85;
+export const sharpEnough = (a: { sharpness: number }) => a.sharpness >= MIN_SHARPNESS;
 export const lightOk = (brightness: number) => brightness >= DARK && brightness <= BRIGHT;
 export const CAMERA: MediaStreamConstraints = { video: { facingMode: "user", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false };
 
@@ -28,9 +29,22 @@ export function grab(video: HTMLVideoElement): Promise<Blob | null> {
   return new Promise((ok) => canvas.toBlob(ok, "image/jpeg", 0.92));
 }
 
-/** Off where the browser gives no camera (no API, or a page without https other than localhost). */
-export function cameraAvailable(nav: Partial<Navigator> = navigator, secure = window.isSecureContext): boolean {
-  return secure && typeof nav.mediaDevices?.getUserMedia === "function";
+/** Set once the browser refused the camera in this tab; the take buttons stay hidden from then on. */
+export const cameraState = { refused: false };
+
+/** Off where the browser gives no camera (no API, or a page without https other than localhost), or it was refused. */
+export function cameraAvailable(nav: Partial<Navigator> = navigator, secure = window.isSecureContext, state = cameraState): boolean {
+  return secure && !state.refused && typeof nav.mediaDevices?.getUserMedia === "function";
+}
+
+// Errors that will not go away in this tab: refused or blocked, no camera, or none that meets CAMERA. Others (another
+// app holds the camera, an abort) are temporary, so the take buttons stay and the person can try again.
+const LASTING = new Set(["NotAllowedError", "SecurityError", "NotFoundError", "OverconstrainedError"]);
+export const lastingRefusal = (e: unknown) => LASTING.has((e as { name?: string } | null)?.name ?? "");
+
+/** Asks for the camera; a lasting refusal is remembered for this tab. */
+export function requestCamera(constraints: MediaStreamConstraints, nav: Navigator = navigator, state = cameraState): Promise<MediaStream> {
+  return nav.mediaDevices.getUserMedia(constraints).catch((e: unknown) => { if (lastingRefusal(e)) state.refused = true; throw e; });
 }
 
 /** What to tell the person about one frame, and whether it is good enough to count. */
@@ -45,7 +59,7 @@ export function guide(a: Analysis | null, slot: PhotoSlot): { good: boolean; tex
     // Negative yaw: the right cheek shows, the person turned to their left. Too far right? Turn left.
     return { good: false, text: a.angles.yaw > TARGET[slot] ? t.camTurnLeft : t.camTurnRight };
   }
-  if (a.sharpness < MIN_SHARPNESS) return { good: false, text: t.camSteady };
+  if (!sharpEnough(a)) return { good: false, text: t.camSteady };
   return { good: true, text: t.camHold };
 }
 
@@ -58,9 +72,16 @@ export function cameraKey(key: string, open: { stopped: boolean; onPage: boolean
   return key === "Escape" && !open.stopped && open.onPage ? "close" : null;
 }
 
-/** The line under the view: the guidance, "Böyle kalın" while a pose is held, or the profile's 3-2-1. */
+/** The line under the view: the guidance, or "Böyle kalın" while a pose is held. */
 export const autoText = (reading: { good: boolean; text: string }, act: Act) =>
-  act.kind === "hold" ? t.camHold : act.kind === "count" ? t.camCount(act.left) : reading.text;
+  act.kind === "hold" ? t.camHold : reading.text;
+
+/** The line when aiming starts again (Yeniden çek): the last guidance, but never "Böyle kalın", as the hold starts
+ * over; before any reading, "Kamera açılıyor". */
+export const aimLine = (last: { good: boolean; text: string } | null) => (!last ? t.camStarting : last.good ? "" : last.text);
+
+/** On a profile view the reader cannot see, only the manual shutter shoots, so "Şimdi çek" leads (dark, focused). */
+export const shutterLeads = (a: Analysis | null, slot: PhotoSlot) => slot.endsWith("90") && (!a || !("slot" in a));
 
 export function cameraBox(slot: PhotoSlot, label: string, analyze: (image: Blob) => Promise<Analysis | null>,
   keep: (file: File) => void, close: () => void, pick: (file: File) => void): HTMLElement {
@@ -68,8 +89,7 @@ export function cameraBox(slot: PhotoSlot, label: string, analyze: (image: Blob)
   const text = h("p", { class: "camera-guide", role: "status" }, t.camStarting);
   const shotImg = h("img", { class: "camera-shot", alt: "", hidden: true }) as HTMLImageElement;
   const buttons = h("div", { class: "camera-actions" });
-  const count = h("b", {});
-  const ring = h("span", { class: "camera-hold", "aria-hidden": "true" }, count);
+  const ring = h("span", { class: "camera-hold", "aria-hidden": "true" });
   ring.insertAdjacentHTML("afterbegin", HOLD_RING);
   const flash = h("span", { class: "camera-flash" });
   const box = h("div", { class: "ask camera", role: "dialog", "aria-label": t.webcamTitle(label) },
@@ -85,7 +105,7 @@ export function cameraBox(slot: PhotoSlot, label: string, analyze: (image: Blob)
   document.addEventListener("keydown", onKey);
   let stream: MediaStream | null = null;
   let shot: Blob | null = null;
-  let auto = IDLE, shownLeft = 0;
+  let auto = IDLE, shoot: HTMLElement | null = null, last: { good: boolean; text: string } | null = null;
   let stopped = false;
 
   // Checked on its own clock, so leaving the page stops the camera at once, even during a slow first reading,
@@ -104,13 +124,15 @@ export function cameraBox(slot: PhotoSlot, label: string, analyze: (image: Blob)
   const fileButton = () => h("span", {}, file, button(t.orFile, () => file.click(), true));
   const live = () => {
     shot = null;
-    auto = { ...IDLE, lockUntil: performance.now() + LOCK_MS }; // a new aim never shoots at once
+    auto = rearm(performance.now()); // a new aim never shoots at once
     shotImg.hidden = true;
     video.hidden = false;
-    buttons.replaceChildren(button(t.camShoot, () => { unlockSound(); void take(false); }), fileButton(), closeButton());
+    text.textContent = aimLine(last); // not "Çekildi" until the next reading
+    shoot = button(t.camShoot, () => { unlockSound(); void take(); });
+    buttons.replaceChildren(shoot, fileButton(), closeButton());
   };
-  // `hands` is the automatic shot of the frame just read: kept after a moment, as a person turned away cannot reach a button.
-  async function take(hands: boolean, ready?: Blob) {
+  // `ready` is the frame that just passed the automatic hold. Every shot, automatic or not, waits for Kullan (row 23).
+  async function take(ready?: Blob) {
     if (video.readyState < 2) return void (text.textContent = t.camStarting); // no frame yet: say so
     text.textContent = t.shotIn;
     const image = ready ?? await frame();
@@ -126,10 +148,8 @@ export function cameraBox(slot: PhotoSlot, label: string, analyze: (image: Blob)
     shotImg.hidden = false;
     video.hidden = true;
     text.textContent = t.camTaken;
-    const kept = () => { stop(); keep(new File([image], `${slot}-camera.jpg`, { type: "image/jpeg" })); };
-    if (hands) return void setTimeout(() => { if (!stopped && shot === image) kept(); }, 700);
     buttons.replaceChildren(
-      button(t.useShot, kept),
+      button(t.useShot, () => { stop(); keep(new File([image], `${slot}-camera.jpg`, { type: "image/jpeg" })); }),
       button(t.retake, live, true),
       fileButton(), closeButton());
   }
@@ -139,24 +159,26 @@ export function cameraBox(slot: PhotoSlot, label: string, analyze: (image: Blob)
         const image = await frame();
         const a = image ? await analyze(image) : null;
         if (stopped || shot) continue;
-        const g = guide(a, slot);
-        const step = autoStep(auto, reading(a, slot, g.good), performance.now(), slot.endsWith("90"));
-        const act = step.act.kind;
-        const left = step.act.kind === "count" ? step.act.left : 0;
-        if ((act === "hold" && auto.holdSince === null) || (left && left !== shownLeft)) playTick(); // a tick each new second
-        shownLeft = left;
+        const g = last = guide(a, slot);
+        const step = autoStep(auto, reading(a, g.good), performance.now());
+        const fresh = step.act.kind === "hold" && step.act.since !== auto.holdSince; // a new hold, or one restarted
+        if (fresh) { playTick(); ring.className = "camera-hold"; void ring.offsetWidth; } // restart the ring
         auto = step.state;
         text.textContent = autoText(g, step.act);
-        ring.className = `camera-hold${act === "hold" ? " holding" : act === "count" ? " counting" : ""}`;
-        count.textContent = left ? String(left) : "";
-        if (act === "shoot") await take(true, image ?? undefined);
+        const lead = shutterLeads(a, slot);
+        if (shoot && lead !== shoot.classList.contains("btn-primary")) {
+          shoot.className = lead ? "btn btn-primary" : "";
+          if (lead) shoot.focus();
+        }
+        ring.className = `camera-hold${step.act.kind === "hold" ? " holding" : ""}`;
+        if (step.act.kind === "shoot") await take(image ?? undefined);
       }
-      await new Promise((ok) => setTimeout(ok, auto.holdSince !== null || auto.countSince !== null ? 100 : 300)); // read faster while a hold runs
+      await new Promise((ok) => setTimeout(ok, auto.holdSince !== null ? 100 : 300)); // read faster while a hold runs
     }
   }
 
   live();
-  navigator.mediaDevices.getUserMedia(CAMERA)
+  requestCamera(CAMERA)
     .then((s) => {
       stream = s;
       if (stopped) return stop();

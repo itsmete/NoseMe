@@ -3,6 +3,7 @@
 from dataclasses import dataclass, replace
 
 import numpy as np
+import pytest
 
 from noseme_ml.nose.profile import line_distance, midline, profile_camera, project, side_rotation
 from noseme_ml.nose.refine import OffsetConfig, region_of, region_offsets
@@ -41,9 +42,15 @@ FRONT = Camera(np.diag([1.0, -1.0, -1.0]), np.array([0.0, 0.0, 400.0]))
 
 def test_the_region_fades_from_its_border_inward_and_never_reaches_outside():
     _, faces, mask, _ = ridge()
-    region, fade = region_of(mask, faces, OffsetConfig(grow_rings=1, fade_rings=3))
-    assert mask[region].sum() == mask.sum() and len(region) > mask.sum()  # grown by a ring
+    region, fade = region_of(mask, faces, OffsetConfig(grow_rings=3, fade_rings=3))
+    assert mask[region].sum() == mask.sum() and len(region) > mask.sum()  # grown by three rings
     assert 0 < fade.min() < 0.3 and fade.max() == 1.0
+    assert (fade[mask[region]] == 1.0).all()  # the fade stays in the grown band
+
+
+def test_a_fade_wider_than_the_grown_band_is_refused():
+    with pytest.raises(ValueError):
+        OffsetConfig(grow_rings=1, fade_rings=3)
 
 
 def test_midline_is_the_template_vertices_on_the_symmetry_plane():
