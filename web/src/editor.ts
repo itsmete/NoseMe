@@ -11,6 +11,7 @@ import { canUndo, changes, commit, type Change, type EditorState, initial, isUnd
 import { splitLevels, toolsCheck } from "./panel";
 import { drawSheet, sheetChanges, sheetPanel } from "./sheet";
 import { t } from "./strings";
+import { toolRegion } from "./region";
 import { hoverDelay, shownRow, toolRow } from "./tool-row";
 import { applyTools, computeNormals, weldGroups } from "./tools";
 import type { Tool, ToolsFile, ViewId, ViewsFile } from "./types";
@@ -27,6 +28,8 @@ export interface Editor {
 /** `caseId` names the case on the sheet (the job id). */
 export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile, landmarks: LandmarksFile | null = null, caseId = ""): Editor {
   const viewer = createViewer(head, views.fov_deg);
+  const region = toolRegion(viewer, head.mesh); // the shown tool's region, hatched and outlined, while editing
+  let editing = true;
   const viewButtons = new Map<ViewId, HTMLElement>();
   let current: ViewId | null = null; // the standard view on screen, null once the user turns the head
 
@@ -99,6 +102,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   function sync() {
     const shown = shownRow(hoverId, openId);
     for (const tool of tools) rows.get(tool.id)?.sync(state.values[tool.id], tool.id === shown);
+    region.show(editing ? tools.find((x) => x.id === shown) ?? null : null);
     const n = changes(state, tools).length;
     undoBtn.disabled = !canUndo(state);
     resetBtn.disabled = n === 0;
@@ -210,6 +214,8 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   const modeButtons = new Map<CompareMode, HTMLElement>();
   function setMode(next: CompareMode) {
     mode = next;
+    editing = mode === "single";
+    sync();
     viewer.el.dataset.compare = mode;
     for (const [m, b] of modeButtons) b.setAttribute("aria-pressed", String(m === mode));
     moveSplit(split);
@@ -252,7 +258,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     el,
     state: () => state,
     changes: () => changes(state, tools),
-    dispose() { document.removeEventListener("keydown", onKey); cancelAnimationFrame(frame); clearTimeout(intent); fit.disconnect(); lines?.dispose(); viewer.dispose(); el.remove(); },
+    dispose() { document.removeEventListener("keydown", onKey); cancelAnimationFrame(frame); clearTimeout(intent); fit.disconnect(); lines?.dispose(); region.dispose(); viewer.dispose(); el.remove(); },
   };
 }
 
