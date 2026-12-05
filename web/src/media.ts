@@ -30,7 +30,11 @@ export function checkFile(
   return tooLong || file.size > lim.max_bytes ? { kind: "video_too_big", seconds: seconds ?? 0 } : { kind: "ok" };
 }
 
-/** JPEG under maxBytes: lower the quality first, then the size. Throws if the browser cannot decode the file. */
+/**
+ * JPEG under maxBytes: lower the quality first, then the size. Throws if the browser cannot decode the file.
+ * The re-encode drops all EXIF, including the focal length that the head fitter (#7) uses as its starting focal;
+ * without it the fitter falls back to 26 mm. That is fine: this runs only over the limit (20 MB), and phone photos are 2 to 8 MB.
+ */
 export async function compressPhoto(file: File, maxBytes: number): Promise<File> {
   const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
   let scale = Math.min(1, 4096 / Math.max(bitmap.width, bitmap.height));
@@ -82,7 +86,9 @@ export async function clipVideo(file: File, seconds: number, maxBytes: number): 
   try {
     await video.play();
     const bits = Math.min(8_000_000, Math.floor((maxBytes * 8 * 0.85) / seconds));
-    const recorder = new MediaRecorder(video.captureStream!(), { mimeType: "video/mp4", videoBitsPerSecond: bits });
+    const stream = video.captureStream!();
+    stream.getAudioTracks().forEach((track) => stream.removeTrack(track)); // no sound: voices can carry names
+    const recorder = new MediaRecorder(stream, { mimeType: "video/mp4", videoBitsPerSecond: bits });
     const chunks: Blob[] = [];
     recorder.ondataavailable = (e) => chunks.push(e.data);
     const stopped = new Promise((ok) => (recorder.onstop = ok));
