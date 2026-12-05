@@ -42,6 +42,11 @@ export const nextStreak = (streak: number, good: boolean) => (good ? streak + 1 
  * The camera box. `keep` gets the chosen shot; `close` is called after the camera has stopped.
  * `analyze` measures one frame. The box stops the camera by itself once it leaves the page.
  */
+/** What a key does in the camera layer: Esc closes it, but only while it is open and on the page. */
+export function cameraKey(key: string, open: { stopped: boolean; onPage: boolean }): "close" | null {
+  return key === "Escape" && !open.stopped && open.onPage ? "close" : null;
+}
+
 /** The line under the view: the guidance, or "İyi okuma n / 3" while the readings are good. */
 export const readingText = (reading: { good: boolean; text: string }, streak: number) =>
   reading.good ? t.reading(Math.min(streak, STREAK)) : reading.text;
@@ -58,15 +63,18 @@ export function cameraBox(slot: PhotoSlot, label: string, analyze: (image: Blob)
     const f = (e.target as HTMLInputElement).files?.[0];
     if (f) { stop(); pick(f); }
   } }) as HTMLInputElement;
-  const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { stop(); close(); } };
+  const onKey = (e: KeyboardEvent) => {
+    if (cameraKey(e.key, { stopped, onPage: box.isConnected }) === "close") { stop(); close(); }
+  };
   document.addEventListener("keydown", onKey);
   let stream: MediaStream | null = null;
   let shot: Blob | null = null;
   let streak = 0;
   let stopped = false;
 
-  // Checked on its own clock, so leaving the page stops the camera at once, even during a slow first reading.
-  const guard = setInterval(() => { if (!box.isConnected && stream) stop(); }, 200);
+  // Checked on its own clock, so leaving the page stops the camera at once, even during a slow first reading,
+  // and also when no stream ever opened (camera refused): then the Esc listener goes too.
+  const guard = setInterval(() => { if (!box.isConnected) stop(); }, 200);
   const stop = () => {
     stopped = true;
     clearInterval(guard);

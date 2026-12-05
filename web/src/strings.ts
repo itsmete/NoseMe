@@ -141,7 +141,7 @@ export const t = {
   camStarting: "Kamera açılıyor…",
   camNoFace: "Yüzünüz görünmüyor. Kameraya dönün ve biraz yaklaşın.",
   camOneFace: "Kadrajda yalnızca siz olun.",
-  camCloser: "Biraz yaklaşın: yüzünüz görüntünün en az dörtte biri kadar olsun.",
+  camCloser: "Biraz yaklaşın.",
   camSteady: "Kıpırdamadan durun, görüntü bulanık.",
   camProfile: "Tam yandan dönünce yüz her zaman bulunamaz. Hazır olduğunuzda “Şimdi çek”e basın.",
   camDark: "Çok karanlık. Daha aydınlık bir yere geçin.",

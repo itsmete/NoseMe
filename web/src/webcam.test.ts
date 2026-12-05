@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Analysis } from "./analysis/analyze";
-import { cameraAvailable, guide, nextStreak, readingText, STREAK } from "./webcam";
+import { cameraAvailable, cameraKey, guide, nextStreak, readingText, STREAK } from "./webcam";
 import { t } from "./strings";
 
 type Extra = Partial<{ faceCount: number; brightness: number; sharpness: number; faceFraction: number; facePx: number }>;
@@ -48,4 +48,12 @@ describe("readingText", () => {
   it("counts good readings as 'İyi okuma n / 3'", () => expect(readingText({ good: true, text: t.camHold }, 2)).toBe("İyi okuma 2 / 3"));
   it("never counts past 3", () => expect(readingText({ good: true, text: t.camHold }, 5)).toBe("İyi okuma 3 / 3"));
   it("shows the guidance after a bad reading", () => expect(readingText({ good: false, text: t.camCloser }, 0)).toBe(t.camCloser));
+});
+
+describe("cameraKey", () => {
+  it("closes the open camera on Esc", () => expect(cameraKey("Escape", { stopped: false, onPage: true })).toBe("close"));
+  it("ignores Esc once the camera stopped", () => expect(cameraKey("Escape", { stopped: true, onPage: true })).toBeNull());
+  it("ignores Esc after the layer left the page, even with no stream", () =>
+    expect(cameraKey("Escape", { stopped: false, onPage: false })).toBeNull());
+  it("ignores other keys", () => expect(cameraKey("Enter", { stopped: false, onPage: true })).toBeNull());
 });
