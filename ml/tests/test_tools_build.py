@@ -2,6 +2,7 @@
 core by the slider value, both sides alike, smoothly, without folding the surface."""
 
 import json
+import re
 from pathlib import Path
 
 import jsonschema
@@ -13,7 +14,8 @@ from noseme_ml.export.documents import tools_doc
 from noseme_ml.tools import apply_tools
 from noseme_ml.tools.build import CORE_TOOLS, build_tools
 
-SCHEMA = Path(__file__).resolve().parents[2] / "shared" / "contracts" / "tools.schema.json"
+ROOT = Path(__file__).resolve().parents[2]
+SCHEMA = ROOT / "shared" / "contracts" / "tools.schema.json"
 STEP = 1.5  # mm between grid points
 
 
@@ -98,6 +100,40 @@ def test_the_six_core_tools_match_the_contract_schema_and_table():
         assert tool["reference_view"] == view and tool["level"] == "core" and max(tool["weights"]) == 1
 
 
+def test_the_table_in_code_is_the_core_rows_of_the_contract_section_5():
+    doc = (ROOT / "docs" / "ML_INTERFACE.md").read_text("utf-8")
+    rows = re.findall(r"^\| `(\w+)` \| ([^|]+) \| (\w+) \| ([^|]+) \|[^|]+\| `(\w+)` \| core \|$", doc, re.M)
+    table = {}
+    for tool_id, tr, unit, span, view in rows:
+        both = span.startswith("±")
+        low, high = (-float(span[1:]), float(span[1:])) if both else map(float, span.split(" / "))
+        table[tool_id] = (tr.strip(), unit, low, high, view)
+    code = {k: (tr, unit, low, high, view) for k, (tr, _, unit, low, high, _, view) in CORE_TOOLS.items()}
+    assert table == code
+
+
+def test_a_positive_value_moves_the_way_the_contract_says():
+    vertices, _, anchors, tools = built()
+    tip, rh = anchors["pronasale"], anchors["rhinion"]
+
+    def moved(tool_id):
+        return apply_tools(vertices, [tools[tool_id]], {tool_id: 1.0}) - vertices
+
+    assert moved("dorsal_hump")[rh, 2] > 0.5  # the dorsum comes out of the face
+    assert moved("tip_projection")[tip, 2] == pytest.approx(1.0)  # forward
+    assert moved("tip_rotation")[tip, 1] > 0  # the tip turns up
+    for tool_id in ("tip_width", "alar_base_width", "dorsum_width"):
+        assert moved_by(tools[tool_id], vertices, anchors, 1.0) > 0.95  # wider
+
+
+@pytest.mark.parametrize("bend_mm", [0.0, 4.0])
+def test_all_six_at_once_at_their_min_or_at_their_max_fold_nothing(bend_mm):
+    vertices, faces, _, tools = built(bend_mm)
+    for end in ("min", "max"):
+        out = apply_tools(vertices, list(tools.values()), {k: t[end] for k, t in tools.items()})
+        assert flipped(vertices, out, faces) == 0
+
+
 @pytest.mark.parametrize("bend_mm", [0.0, 4.0])
 @pytest.mark.parametrize("tool_id", list(CORE_TOOLS))
 def test_each_tool_moves_its_core_by_the_value_at_both_ends_without_folding(tool_id, bend_mm):
@@ -132,26 +168,37 @@ def test_a_bent_nose_keeps_its_own_midline_still_under_the_width_tools():
 
 
 @pytest.mark.assets
-def test_on_the_flame_mean_head_the_tools_hit_their_values_and_leave_eyes_and_lips_alone():
+def test_on_the_flame_mean_head_the_tools_hit_their_values_and_stay_on_the_nose():
     from noseme_ml.doctor import assets_dir
 
     if not (assets_dir() / "flame" / "flame2023_Open.pkl").exists():
         pytest.skip("run scripts/fetch_assets.sh first")
+    from scipy.spatial import cKDTree
+
     from noseme_ml.export import load_uv_mesh
     from noseme_ml.export.vertices import LANDMARKS
     from noseme_ml.fit import Fitter
     from noseme_ml.flame import load_default
 
     _, masks = load_default("cpu")
+    masks = {k: np.asarray(v, dtype=bool) for k, v in masks.items()}
     head, mesh = np.asarray(Fitter.load().mean_head()), load_uv_mesh()
     base = mesh.split(head)
     first = mesh.first_copy(len(head))
     anchors = {name: int(first[i]) for name, (i, _) in LANDMARKS.items()}
-    keep = np.flatnonzero(np.asarray(masks["left_eyeball"] | masks["right_eyeball"] | masks["lips"]))
-    for tool in build_tools(head, mesh.flame_faces, mesh):
-        assert not np.isin(mesh.source[tool["indices"]], keep).any()
-        copies = np.isin(mesh.source, mesh.source[tool["indices"]])
-        assert copies.sum() == len(tool["indices"])  # every seam copy is listed
+    keep = np.flatnonzero(masks["left_eyeball"] | masks["right_eyeball"] | masks["lips"])
+    corners = head[[LANDMARKS["endocanthion_left"][0], LANDMARKS["endocanthion_right"][0]]]
+    nose = cKDTree(head[masks["nose"]])
+    tools = build_tools(head, mesh.flame_faces, mesh)
+    for tool in tools:
+        flame = mesh.source[tool["indices"]]
+        assert not np.isin(flame, keep).any()
+        assert np.linalg.norm(head[flame][:, None] - corners, axis=2).min() > 10  # eye corners: 10 mm off
+        assert nose.query(head[flame])[0].max() < 15  # no further onto the cheeks than 15 mm past the nose
+        assert np.isin(mesh.source, flame).sum() == len(tool["indices"])  # every seam copy is listed
         for value in (tool["min"], tool["max"]):
             assert moved_by(tool, base, anchors, value) == pytest.approx(value, rel=0.05)
             assert flipped(base, apply_tools(base, [tool], {tool["id"]: value}), mesh.faces) == 0
+    for end in ("min", "max"):
+        out = apply_tools(base, tools, {tool["id"]: tool[end] for tool in tools})
+        assert flipped(base, out, mesh.faces) == 0

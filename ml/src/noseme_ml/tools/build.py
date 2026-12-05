@@ -44,7 +44,7 @@ class ToolSettings:
     """Region sizes in mm along the surface: weight 1 out to the first number, 0 from the second on."""
 
     tip: tuple[float, float] = (3.0, 14.0)  # tip_projection, around the pronasale
-    rotation: tuple[float, float] = (5.0, 16.0)  # tip_rotation: the tip lobule turns, the lip stays
+    rotation: tuple[float, float] = (5.0, 22.0)  # tip_rotation: the lower nose turns along, not the lip
     tip_width: tuple[float, float] = (7.0, 15.0)  # weight 1 over the domes
     alar: tuple[float, float] = (4.0, 13.0)  # around the alae and their creases
     hump_across: tuple[float, float] = (2.0, 10.0)  # away from the dorsum's ridge line
@@ -124,6 +124,7 @@ def build_tools(
     along = _along(y, y[at["rhinion"]], y[at["nasion"]], y[at["supratip"]])
     # The dorsum moves as one along its normal at the rhinion: per-vertex normals would fold a sharp ridge.
     dorsum = vertex_normals(v, faces, np.arange(len(v)))[at["rhinion"]]
+    dorsum = dorsum if dorsum[2] >= 0 else -dorsum  # out of the face: +Z
     to_tip = distance("pronasale")
     creases = (v[at["alar_crease_left"]] + v[at["alar_crease_right"]]) / 2
     pivot = np.array([v[at["subnasale"], 0], creases[1], creases[2]])
