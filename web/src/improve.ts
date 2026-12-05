@@ -3,6 +3,8 @@
 // straight dorsal line. A deterministic coordinate descent over the tool values, not a learned model. Pure: the
 // unedited head in mm, tools.json, landmarks.json and the current values in; values and the counts out.
 import { type BandSet, type LandmarksFile, MEASURES, pointsAt } from "./measure";
+import { snap } from "./editor-state";
+import { t } from "./strings";
 import { applyTools } from "./tools";
 import type { Tool } from "./types";
 
@@ -87,3 +89,25 @@ export function idealValues(base: ArrayLike<number>, tools: Tool[], file: Landma
   const total = goal.filter((g) => !g.own && ok(measured(start)[g.id]!)).length;
   return { values: v, before: inBand(measured(start)), after: inBand(measured(v)), total, changed: tools.some((t) => v[t.id] !== (start[t.id] ?? 0)) };
 }
+
+/** The glide's values at eased time `e` (0 to 1) from `from` to `to`. */
+export const glideAt = (from: Values, to: Values, e: number): Values =>
+  Object.fromEntries(Object.keys(to).map((k) => [k, e >= 1 ? to[k]! : (from[k] ?? 0) + (to[k]! - (from[k] ?? 0)) * e]));
+
+/** The 650 ms glide's ease-out (cubic), from the time since it started; at once under reduced motion. */
+export const glideEase = (ms: number, reduced: boolean) => (reduced ? 1 : 1 - Math.pow(1 - Math.min(1, ms / 650), 3));
+
+/** The line under the title after a pick: done (before → after), nothing to do, or as near as the tools get. */
+export function improveNote(r: Pick<Ideal, "before" | "after" | "total" | "changed">, band: string): string {
+  if (r.changed) return t.improveDone(band, r.before, r.after, r.total);
+  return r.after === r.total ? t.improveNone(band) : t.improveStuck(band, r.after, r.total);
+}
+
+/** The menu's keys: up and down wrap, Home and End jump; the index to focus, or null for any other key. */
+export function menuKey(key: string, i: number, n: number): number | null {
+  const to: Record<string, number> = { ArrowDown: (i + 1) % n, ArrowUp: (i - 1 + n) % n, Home: 0, End: n - 1 };
+  return key in to ? to[key]! : null;
+}
+
+/** Every value on its tool's grid: a glide stopped by hand keeps the nearest step, never a value between steps. */
+export const snapValues = (tools: Tool[], v: Values): Values => Object.fromEntries(tools.map((tool) => [tool.id, snap(tool, v[tool.id] ?? 0)]));
