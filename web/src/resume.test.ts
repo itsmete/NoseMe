@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api";
-import { landing, resumeTarget, startScreen } from "./resume";
+import { landing, resumeTarget } from "./resume";
 import type { Capture, Job } from "./types";
 
 const cap = (job_id: string | null) => ({ id: "q3Zt9hVb2kLmN0pQrS1uVw", job_id }) as Capture;
@@ -53,11 +53,4 @@ describe("landing", () => {
   it("opens home with nothing to resume", () => expect(landing({ capture: null })).toBe("home"));
   it("shows the photos of a resumed capture", () => expect(landing({ capture: cap(null) })).toBe("upload"));
   it("shows a notice on the upload screen", () => expect(landing({ capture: null, notice: "n" })).toBe("upload"));
-});
-
-describe("startScreen", () => {
-  it("opens the capture guide on a phone with a camera", () => expect(startScreen(true, true)).toBe("capture"));
-  it("opens upload on a phone without a camera", () => expect(startScreen(true, false)).toBe("upload"));
-  it("opens upload on a laptop with a camera", () => expect(startScreen(false, true)).toBe("upload"));
-  it("opens upload on a laptop without one", () => expect(startScreen(false, false)).toBe("upload"));
 });

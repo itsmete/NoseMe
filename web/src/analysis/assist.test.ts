@@ -6,7 +6,7 @@ import type { PhotoSlot } from "./pose";
 
 const angles = { yaw: 0, pitch: 0, roll: 0 };
 const face = (slot: PhotoSlot | null, sharpness: number, faceCount = 1): Analysis =>
-  ({ faceCount, angles, slot, sharpness, brightness: 0.5, faceFraction: 0.5, facePx: 800, centerX: 0.5 });
+  ({ faceCount, angles, slot, sharpness, brightness: 0.5, faceFraction: 0.5, facePx: 800 });
 const atYaw = (yaw: number): Analysis => ({ ...face(null, 10), angles: { yaw, pitch: 0, roll: 0 } } as Analysis);
 
 describe("frameWanted", () => {

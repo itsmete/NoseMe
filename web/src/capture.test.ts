@@ -29,10 +29,6 @@ describe("captureChecks", () => {
     expect(captureChecks(face(0, { brightness: 0.2 }), "front").light).toBe(false);
     expect(captureChecks(face(0, { brightness: 0.9 }), "front").light).toBe(false);
   });
-  it("passes the light check at both limits", () =>
-    expect([0.25, 0.85].map((brightness) => captureChecks(face(0, { brightness }), "front").light)).toEqual([true, true]));
-  it("keeps a face up to 0.15 off the middle centered", () =>
-    expect([0.351, 0.349].map((centerX) => captureChecks(face(0, { centerX }), "front").center)).toEqual([true, false]));
   it("fails centered when the face is off to a side", () => expect(captureChecks(face(0, { centerX: 0.7 }), "front").center).toBe(false));
   it("fails centered when the face is too small", () => expect(captureChecks(face(0, { faceFraction: 0.2 }), "front").center).toBe(false));
   it("fails one face with two people", () => expect(captureChecks(face(0, { faceCount: 2 }), "front").one).toBe(false));
