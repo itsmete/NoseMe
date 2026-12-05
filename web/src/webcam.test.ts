@@ -40,8 +40,6 @@ describe("guide", () => {
 
 describe("autoText", () => {
   it("says hold still while a pose is held", () => expect(autoText({ good: true, text: t.camHold }, { kind: "hold", since: 0 })).toBe(t.camHold));
-  it("counts down the profile fallback", () =>
-    expect(autoText({ good: false, text: t.camProfile }, { kind: "count", left: 2 })).toBe("Böyle kalın, 2 saniye sonra çekiyor."));
   it("shows the guidance otherwise", () => expect(autoText({ good: false, text: t.camCloser }, { kind: "wait" })).toBe(t.camCloser));
 });
 

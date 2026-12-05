@@ -573,11 +573,10 @@ main > .capture { position: fixed; inset: 0; z-index: 10; max-width: none; overf
 .processing .result .acts { display: flex; gap: var(--s-8); flex-wrap: wrap; justify-content: center; }
 @media (max-width: 760px) { .processing .result .acts { width: 100%; } .processing .result .acts button { flex: 1; } }
 
-/* Hands-free shot (#139): a ring fills while the pose is held (or over the profile's 3-2-1), then a white flash. */
+/* Automatic shot (#139, row 23): a ring fills while a good pose is held, then a white flash and the review. */
 .hold { position: absolute; inset: -10px; width: calc(100% + 20px); height: calc(100% + 20px); transform: rotate(-90deg); pointer-events: none; }
 .hold circle { fill: none; stroke: var(--accent); stroke-width: 5; stroke-dasharray: 100; stroke-dashoffset: 100; opacity: 0; }
 .holding .hold circle { opacity: 1; animation: hold-fill var(--hold) linear forwards; }
-.counting .hold circle { opacity: 1; animation: hold-fill 3s linear forwards; }
 @keyframes hold-fill { to { stroke-dashoffset: 0; } }
 .capture .shutter { position: relative; }
 .camera-hold { position: relative; width: 72px; height: 72px; flex: none; display: grid; place-items: center; font: var(--t-h1); }
