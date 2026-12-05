@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { colorFor, diffColors, largest, moveSizes, noseMask, STEPS, stepOf, UNCHANGED } from "./diffmap";
+import { colorFor, diffColors, largest, mmText, moveSizes, noseMask, STEPS, stepOf, tickLabels, UNCHANGED } from "./diffmap";
 
 const lin = (hex: string) => new THREE.Color(hex).toArray();
 const close = (a: number[], b: number[]) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i], 6));
@@ -17,6 +17,7 @@ describe("stepOf", () => {
   it("puts a move on a floor into that floor's band", () => expect([0.1, 0.5, 1, 1.5, 2].map(stepOf)).toEqual([0, 1, 2, 3, 4]));
   it("keeps a move between floors in the lower band", () => expect([0.3, 0.99, 1.2, 1.7].map(stepOf)).toEqual([0, 1, 2, 3]));
   it("puts everything from 2 mm up into the top band", () => expect(stepOf(7)).toBe(STEPS.length - 1));
+  it("labels the floors with a decimal comma, the top one open", () => expect(tickLabels()).toEqual(["0,1", "0,5", "1", "1,5", "2+"]));
 });
 
 describe("colorFor", () => {
@@ -54,5 +55,8 @@ describe("largest", () => {
     const nose = noseMask(5, [{ indices: [1, 2], weights: [1, 0.1] }, { indices: [3], weights: [0.2] }]);
     expect(Array.from(nose)).toEqual([0, 1, 0, 1, 0]);
     expect(largest([0.2, 4, 0.6, 3, 0], nose)).toBe(0.6);
+    expect(Array.from(noseMask(2, [{ indices: [5], weights: [1] }]))).toEqual([0, 0]);
   });
+
+  it("goes into the caption to one decimal, with a comma", () => expect([0.6, 2, 1.04].map((v) => mmText(v, 1))).toEqual(["0,6", "2,0", "1,0"]));
 });

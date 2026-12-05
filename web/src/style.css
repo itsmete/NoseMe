@@ -98,8 +98,6 @@ button:disabled { opacity: .4; cursor: default; }
 .legend .sw { width: 36px; height: 10px; border-radius: 2px; }
 .legend .ticks { display: flex; justify-content: space-between; width: 190px; color: var(--mid); } /* no tabular-nums: wide comma */
 .status.warning { color: var(--warn); }
-/* Difference map legend (#109) */
-.tools button[aria-pressed="true"] { background: var(--deep); color: var(--panel); }
 /* Before and after (#19): the labels as headings in each pane, the curtain an ink line with a dark knob */
 .viewer .tag { position: absolute; top: var(--s-16); font: var(--t-h2); color: var(--ink); pointer-events: none; display: none; }
 .viewer .tag.before { left: var(--s-16); }
