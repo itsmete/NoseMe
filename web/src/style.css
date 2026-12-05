@@ -270,7 +270,6 @@ button.link:not(:disabled):hover { background: none; color: var(--ink); text-dec
 .btn:not(:disabled):active { transform: translateY(1px); }
 .btn-primary { --bg: var(--deep); color: var(--panel); --fill: var(--deep-hover); }
 .btn-small { height: 40px; padding: 0 var(--s-16); border-radius: var(--r-chip); }
-.btn-quiet { --bg: none; color: var(--mid); --fill: var(--sage); }
 /* Status is a shape. The old p.status lines of other screens keep their own rules above. */
 span.status { display: inline-flex; align-items: center; gap: var(--s-8); margin: 0; font: var(--t-small); color: var(--body); }
 span.status svg { flex: none; width: 16px; height: 16px; }
@@ -496,7 +495,7 @@ a.link:hover { color: var(--ink); text-decoration: underline; text-underline-off
 .home .facts span { font: var(--t-small); color: var(--mid); }
 .home .display .soft { color: var(--muted); }
 .stage3d canvas, .stage3d .hero-still { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; display: block; object-fit: contain;
-  -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent 92%); mask-image: linear-gradient(to bottom, #000 70%, transparent 92%); }
+  -webkit-mask-image: linear-gradient(to bottom, #000 64%, transparent 86%); mask-image: linear-gradient(to bottom, #000 64%, transparent 86%); } /* ends above the neck cut (#228) */
 .home .w { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: .08em; margin-bottom: -.08em; }
 .home .w > span { display: inline-block; transform: translateY(105%); animation: home-up .9s var(--ease) both; animation-delay: calc(120ms + var(--i) * 55ms); }
 .home .rise { animation: home-rise .9s var(--ease) both; animation-delay: 450ms; }

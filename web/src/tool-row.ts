@@ -1,6 +1,6 @@
 // One tool as a row of the tool panel (web/design/drafts/tool-panel.html, #139). Closed: the name and the value.
-// Open: the slider with a mark at "no change" and the span from there filled, the two step buttons named by the
-// tool's ends ("Geri çek" / "Öne çıkar"), and "Sıfırla" once it changed. One slider shows at a time: the row
+// Open: the slider with a mark at "no change" and the span from there filled, the two step buttons showing the step
+// itself ("−0,5 mm" / "+0,5 mm", MC on the editor draft) with the tool's ends as their names, and "Sıfırla" once it changed. One slider shows at a time: the row
 // under the pointer, else the chosen one (MC's notes in #186).
 import { h } from "./dom";
 import { snap } from "./editor-state";
@@ -13,6 +13,13 @@ export const STEP_BUTTON: Record<Tool["unit"], number> = { mm: 0.5, deg: 1, perc
 
 /** The value one step button press gives: one step toward that end, on the slider's grid, never past the end. */
 export const stepFrom = (tool: Tool, value: number, dir: 1 | -1) => snap(tool, value + dir * STEP_BUTTON[tool.unit]);
+
+/** What a step button shows: the step itself, "−0,5 mm", "+1°" or "−%10"; its accessible name stays the end's word. */
+export function stepLabel(tool: Tool, dir: 1 | -1): string {
+  const s = STEP_BUTTON[tool.unit];
+  if (tool.unit === "percent") return `${dir < 0 ? "−" : "+"}%${s}`;
+  return formatValue({ ...tool, step: s }, dir * s);
+}
 
 const pct = (tool: Tool, v: number) => ((v - tool.min) / (tool.max - tool.min)) * 100;
 
@@ -58,8 +65,10 @@ export function toolRow(tool: Tool, on: RowEvents) {
   input.addEventListener("change", on.change);
   let current = tool.default;
   const ends = t.toolEnds[tool.id] ?? { min: "−", max: "+" };
-  const neg = h("button", { type: "button", class: "step", onclick: () => on.set(stepFrom(tool, current, -1)) }, ends.min) as HTMLButtonElement;
-  const pos = h("button", { type: "button", class: "step", onclick: () => on.set(stepFrom(tool, current, 1)) }, ends.max) as HTMLButtonElement;
+  const neg = h("button", { type: "button", class: "step", "aria-label": ends.min, title: ends.min,
+    onclick: () => on.set(stepFrom(tool, current, -1)) }, stepLabel(tool, -1)) as HTMLButtonElement;
+  const pos = h("button", { type: "button", class: "step", "aria-label": ends.max, title: ends.max,
+    onclick: () => on.set(stepFrom(tool, current, 1)) }, stepLabel(tool, 1)) as HTMLButtonElement;
   const resetOne = h("button", { type: "button", class: "reset-one", onclick: () => on.set(tool.default) }, t.resetOne);
   const el = h("div", { class: "tool", "data-id": tool.id }, head,
     h("div", { class: "tool-body", id: `${id}-body` }, h("div", { class: "in" },

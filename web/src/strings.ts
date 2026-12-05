@@ -152,7 +152,7 @@ export const t = {
   sheetChanges: "Değişiklikler",
   sheetMeasures: "Ölçümler",
   sheetIdeal: "İdeal", // the measure table's column over the ideal range
-  sheetCaveat: "İdeal aralıklar yaşa, cinsiyete ve kökene göre değişir.", // the first sentence of measureCaveat
+  sheetCaveat: "İdeal aralıklar yaşa, cinsiyete ve kökene göre değişir.",
   sheetFooter: "NoseMe görsel simülasyonudur, ameliyat sonucunun tahmini değildir. Ölçümler modelden alınmıştır.",
   sheetPopupBlocked: "Yazdırma penceresi açılamadı. Tarayıcının açılır pencere iznini verin.",
   diffMap: "Fark haritası", // strings.tr.json compare.diffMap
@@ -262,7 +262,6 @@ export const t = {
   inRangeShort: "ideal aralıkta", // the summary after "3 / 8" (#186)
   beforeCount: (n: number) => `Öncesi ${n}`,
   ideal: (range: string) => `İdeal ${range}`,
-  measureCaveat: "İdeal aralıklar yaşa, cinsiyete ve kökene göre değişir. Bu bir simülasyondur, ameliyat sonucu tahmini değildir.",
   caveatShort: "Aralıklar kişiye göre değişir. Bu bir simülasyondur.", // under the compare panel (#186)
   measures: {
     nasofrontal: "Alın-burun açısı", nasolabial: "Burun-dudak açısı", nasofacial: "Burun-yüz açısı",

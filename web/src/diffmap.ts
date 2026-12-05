@@ -27,13 +27,6 @@ export function signedMove(base: ArrayLike<number>, after: ArrayLike<number>, no
   return out;
 }
 
-/** The band a move falls in: the highest floor at or under it, 0 to 4, or -1 under the first floor. */
-export function stepOf(mm: number): number {
-  let k = -1;
-  for (let i = 0; i < STEPS.length; i++) if (mm >= STEPS[i].mm - 1e-6) k = i;
-  return k;
-}
-
 const vec3 = (hex: string) => `vec3(${new THREE.Color(hex).toArray().map((v) => v.toFixed(4)).join(", ")})`; // linear light
 
 /**

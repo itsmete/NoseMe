@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hoverDelay, rowState, shownRow, stepFrom, trackFill } from "./tool-row";
+import { hoverDelay, rowState, shownRow, stepFrom, stepLabel, trackFill } from "./tool-row";
 import type { Tool } from "./types";
 
 const tool = (over: Partial<Tool>) =>
@@ -20,6 +20,14 @@ describe("stepFrom", () => {
   it("lands on the slider's grid", () => {
     expect(stepFrom(tool({ step: 0.25 }), 0.1, 1)).toBe(0.5);
   });
+});
+
+describe("stepLabel", () => {
+  it("shows the mm step itself, with the minus sign", () => expect([stepLabel(tool({}), -1), stepLabel(tool({}), 1)]).toEqual(["−0,5 mm", "+0,5 mm"]));
+  it("shows one degree for an angle tool, whatever its slider step", () =>
+    expect(stepLabel(tool({ unit: "deg", min: -15, max: 15, step: 0.5 }), 1)).toBe("+1°"));
+  it("shows ten percent the Turkish way with a sign", () =>
+    expect([stepLabel(tool({ unit: "percent", min: 0, max: 100, step: 1 }), -1), stepLabel(tool({ unit: "percent", min: 0, max: 100, step: 1 }), 1)]).toEqual(["−%10", "+%10"]));
 });
 
 describe("trackFill", () => {
