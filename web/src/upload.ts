@@ -15,7 +15,7 @@ import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, video
 import { hasError, warningsFor } from "./qc";
 import { startOutcome } from "./start";
 import { topbar } from "./topbar";
-import { barText, busyIcon, EXAMPLE, fileMeta, finalPlacement, limitChips, menuStep, poseSilhouette, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon, stripText, tipIcon, tooBigView, TURN, turnNext, type Work, workView } from "./upload-view";
+import { barText, busyIcon, EXAMPLE, fileMeta, finalPlacement, limitChips, menuStep, poseSilhouette, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon, stripText, tileEnter, tileKeys, tipIcon, tooBigView, TURN, turnNext, type Work, workView } from "./upload-view";
 import { slotText, t } from "./strings";
 import type { Capture, Job, Limits, QcWarning, Slot } from "./types";
 import { REQUIRED_SLOTS, SLOTS } from "./types";
@@ -84,6 +84,7 @@ export interface UploadCtx {
 export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   const state = Object.fromEntries(SLOTS.map((s) => [s, {}])) as Record<Slot, SlotState>;
   const previews = new Map<Slot, string>();
+  const tileSeen = new Map<Slot, { pic: string; meta: string }>(); // each tile's last picture and text (#319)
   let extras: Extra[] = [];
   const extraPics = new Map<string, string>(); // row 25: any number, from any angle (#249)
   let extraKeys = 0;
@@ -433,7 +434,9 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       : chip === "busy" ? h("span", { class: "status" }, statusIcon(busyIcon(st.busy!)), st.busy!)
       : chip ? h("span", { class: `status${chip === "notOk" ? " failed" : ""}` }, statusIcon(STATUS[chip][0]), STATUS[chip][1]) : null;
     const small = !REQUIRED_SLOTS.includes(slot);
-    const card = h("article", { class: `slot${small ? " compact" : ""}${filled ? " filled" : ""}`, style: `--o:${2 * SLOTS.indexOf(slot)}`,
+    const keys = tileKeys(preview, chip, st), enter = tileEnter(tileSeen.get(slot), keys);
+    tileSeen.set(slot, keys);
+    const card = h("article", { class: ["slot", ...(small ? ["compact"] : []), ...(filled ? ["filled"] : []), ...enter].join(" "), style: `--o:${2 * SLOTS.indexOf(slot)}`,
       ondragover: (e) => { e.preventDefault(); card.classList.add("drag"); },
       ondragleave: () => card.classList.remove("drag"),
       ondrop: (e) => {

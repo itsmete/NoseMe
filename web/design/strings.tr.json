@@ -196,7 +196,7 @@
     "start": "Modeli oluştur",
     "extras": {
       "title": "Ek fotoğraflar",
-      "lead": "Her açıdan, istediğiniz kadar. Her fotoğrafın açısını ölçer, modelde kullanırız.",
+      "lead": "Her açıdan, istediğiniz kadar. Açılarını ölçer, en farklı açıları modelde kullanırız.",
       "belowHint": "Alttan, burun deliklerini gösteren bir fotoğraf burnun alt şeklini iyileştirebilir.",
       "count": "{n} ek fotoğraf",
       "add": "Fotoğraf ekle",
@@ -211,7 +211,7 @@
       "unused": "Bu fotoğraf modelde kullanılmaz.",
       "removeOne": "Kaldır: {name}",
       "asExtra": "Ek fotoğraf",
-      "video": "Videonun her net karesi de kullanılır; açılarını biz ölçeriz.",
+      "video": "Videonun net karelerinden açısı farklı olanları da kullanırız.",
       "camTitle": "Ek fotoğraflar",
       "camLead": "Başınızı biraz çevirin, sonra çekin. Her açı işe yarar.",
       "camDone": "Gerekli fotoğraflar tamam. İsterseniz başka açılardan da çekin.",
