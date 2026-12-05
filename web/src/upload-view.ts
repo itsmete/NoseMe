@@ -174,3 +174,6 @@ export function workView(w: Work): { label: string; line: string | null; share: 
 
 /** The line in the several-photos strip (#196): reading first, then the call to drop while files are dragged over. */
 export const stripText = (reading: boolean, dragging: boolean) => (reading ? t.dropReading : dragging ? t.dropHere : t.dropTitle);
+
+/** What "Kaldır" deletes: the photo on the server when the slot has one, else only the tile's state. */
+export const removeKind = (hasInput: boolean): "server" | "local" => (hasInput ? "server" : "local");

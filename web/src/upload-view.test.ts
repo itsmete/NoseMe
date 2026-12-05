@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Capture, Limits, QcWarning, Slot } from "./types";
-import { barText, busyIcon, fileMeta, fileSize, limitChips, menuStep, searchSpent, slotActionKinds, slotLook, slotStatus, stripText, tooBigView, workView } from "./upload-view";
+import { barText, busyIcon, fileMeta, fileSize, limitChips, menuStep, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, stripText, tooBigView, workView } from "./upload-view";
 
 const input = { type: "image/jpeg", bytes: 2_483_021, uploaded_at: "" };
 function capture(filled: Slot[], warnings: QcWarning[] = [], ready = true): Capture {
@@ -123,4 +123,9 @@ describe("stripText", () => {
   it("invites several photos at rest", () => expect(stripText(false, false)).toBe("Birden çok fotoğrafınız mı var? Hepsini buraya bırakın, yerlerini baş açısına göre önerelim."));
   it("asks to drop while files are dragged over the page", () => expect(stripText(false, true)).toBe("Bırakın, yerlerini biz önerelim"));
   it("says it is reading, even during a drag", () => expect(stripText(true, true)).toBe("Fotoğraflar inceleniyor"));
+});
+
+describe("removeKind", () => {
+  it("deletes the photo on the server when the slot already has one, so it does not come back", () => expect(removeKind(true)).toBe("server"));
+  it("only clears the tile when nothing was uploaded", () => expect(removeKind(false)).toBe("local"));
 });
