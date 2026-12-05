@@ -86,6 +86,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .viewer .curtain::after { content: "⇔"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 32px; height: 32px; border-radius: 50%; background: #fff; color: #333; display: grid; place-items: center; box-shadow: 0 1px 4px #0005; }
 .viewer .curtain:focus-visible::after { outline: 3px solid var(--accent); }
 .viewer[data-compare="curtain"] .curtain { display: block; }
+.viewer .tag[hidden] { display: none; }
 .panel { display: grid; gap: var(--gap); align-content: start; }
 .tools { display: grid; gap: 10px; background: var(--card); border-radius: var(--radius); padding: 12px; }
 .tools summary { cursor: pointer; color: var(--muted); font-weight: 600; }
