@@ -8,8 +8,7 @@ from noseme_ml.fit.synthetic import toy_head
 
 @pytest.fixture(scope="module")
 def head():
-    model, ids, eyeballs = toy_head(n_landmarks=120)
-    return model, ids, eyeballs
+    return toy_head(n_landmarks=120)
 
 
 def test_landmark_points_equal_the_embedding_of_the_full_forward(head):
@@ -18,7 +17,6 @@ def test_landmark_points_equal_the_embedding_of_the_full_forward(head):
     expr = torch.tensor([0.7, -0.4], dtype=torch.float64)
 
     fast = model.points(shape, expr)
-
     full = model.flame(shape[None].float(), expr[None].float())
     slow = model.layer(full)[0].double()
     torch.testing.assert_close(fast, slow, atol=1e-3, rtol=0)  # float32 forward on values of 100 mm
