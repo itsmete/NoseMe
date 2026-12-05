@@ -1,5 +1,8 @@
 // Upload screen (F1, F2): three required photo slots with pose drawings, optional profiles and video,
 // QC warnings per slot, compress or clip before upload, start the job. docs/API.md 3.1 to 3.3.
+import { analyzePhoto } from "./analysis/analyze";
+import type { PhotoSlot } from "./analysis/pose";
+import { applyMove, suggestMove, type Suggestion } from "./analysis/relocate";
 import { api, ApiError } from "./api";
 import { h, poseIcon } from "./dom";
 import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, videoSeconds } from "./media";
@@ -23,11 +26,18 @@ export interface UploadCtx {
   /** Asks, deletes the person's data on the server, and returns to an empty upload screen. */
   wipe(): void;
   notice?: string;
+  /** Replaced in tests; the default measures the head angle in the browser. */
+  analyze?: typeof analyzePhoto;
 }
 
 export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
   const state = Object.fromEntries(SLOTS.map((s) => [s, {}])) as Record<Slot, SlotState>;
   const previews = new Map<Slot, string>();
+  // Files and measured slots live only in this tab's memory: after a reload there is nothing to suggest.
+  const files = new Map<Slot, File>();
+  const measured = new Map<Slot, PhotoSlot | null>();
+  const analyze = ctx.analyze ?? analyzePhoto;
+  let screen: HTMLElement | undefined;
   let queue = Promise.resolve();
   let starting = false;
   let topError = ctx.notice ?? "";
@@ -38,6 +48,46 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
     if (file && slot !== "video") previews.set(slot, URL.createObjectURL(file));
     else previews.delete(slot);
   };
+
+  function remember(slot: Slot, file: File | null) {
+    setPreview(slot, file);
+    measured.delete(slot);
+    if (!file || slot === "video") return void files.delete(slot);
+    files.set(slot, file);
+    // After the upload and in the background, so it never delays the person.
+    analyze(file).then((result) => {
+      // The person may have started the job meanwhile: never draw this screen over the next one.
+      if (!screen?.isConnected || files.get(slot) !== file || !result || !("slot" in result)) return;
+      measured.set(slot, result.slot);
+      render();
+    });
+  }
+
+  function move(suggestion: Suggestion) {
+    const put = async (slot: PhotoSlot, file: File) => {
+      ctx.setCapture(await api.upload((await capture()).id, slot, file, file.name));
+      remember(slot, file);
+    };
+    run(suggestion.from, t.moving, () => applyMove(suggestion, {
+      file: (slot) => files.get(slot),
+      upload: put,
+      remove: async (slot) => {
+        ctx.setCapture(await api.removeInput(ctx.capture!.id, slot));
+        remember(slot, null);
+      },
+    }));
+  }
+
+  function moveBox(slot: Slot) {
+    if (slot === "video") return null;
+    const s = suggestMove(slot, measured.get(slot), (to) => files.has(to) || !!ctx.capture?.inputs[to],
+      (to) => measured.get(to), (to) => files.has(to));
+    if (!s) return null;
+    const busy = !!state[s.from].busy || !!state[s.to].busy;
+    return h("div", { class: "ask" }, h("p", {}, (s.swap ? t.swapAsk : t.moveAsk)(slotText[s.to].label)),
+      h("button", { disabled: busy, onclick: () => move(s) }, s.swap ? t.swap : t.move),
+      h("button", { class: "ghost", onclick: () => { measured.delete(slot); render(); } }, t.keep));
+  }
 
   async function capture(): Promise<Capture> {
     if (!ctx.capture) ctx.setCapture(await api.createCapture());
@@ -63,7 +113,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
   const upload = (slot: Slot, file: File) =>
     run(slot, t.uploading, async () => {
       const c = await api.upload((await capture()).id, slot, file, file.name);
-      setPreview(slot, file);
+      remember(slot, file);
       return c;
     });
 
@@ -104,7 +154,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
       state[slot] = { busy: t.uploading };
       render();
       const c = await api.upload((await capture()).id, slot, file, file.name);
-      setPreview(slot, file);
+      remember(slot, file);
       return c;
     });
   }
@@ -135,11 +185,12 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
         st.ask ? h("div", { class: "ask" }, h("p", {}, st.ask.text),
           h("button", { onclick: () => accept(st.ask!, slot) }, st.ask.action),
           h("button", { class: "ghost", onclick: () => { state[slot] = {}; render(); } }, t.cancel)) : null,
+        filled ? moveBox(slot) : null,
         h("div", { class: "actions" }, file,
           h("button", { class: filled ? "ghost" : "", disabled: !!st.busy || !!st.ask, onclick: () => file.click() },
             filled ? t.replace : isVideo ? t.pickVideo : t.pick),
           filled ? h("button", { class: "ghost", onclick: () => run(slot, t.checking, async () => {
-            setPreview(slot, null);
+            remember(slot, null);
             return api.removeInput(ctx.capture!.id, slot);
           }) }, t.remove) : null)));
   }
@@ -158,7 +209,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
   function render() {
     const c = ctx.capture;
     const busy = SLOTS.some((s) => state[s].busy);
-    root.replaceChildren(h("div", { class: "screen" },
+    root.replaceChildren(screen = h("div", { class: "screen" },
       h("header", {}, h("h1", {}, t.title), h("p", {}, t.tagline)),
       h("p", { class: "privacy" }, t.privacy),
       topError ? h("p", { class: "notice", role: "status" }, topError) : null,
