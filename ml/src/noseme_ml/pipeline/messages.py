@@ -13,4 +13,4 @@ STAGE_FAILED = {
 STAGES = tuple(STAGE_FAILED)
 
 # {view} is the label of qc.messages.VIEW_LABEL with a capital first letter.
-FIT_PHOTO_UNUSABLE = "{view} fotoğrafı bir yüz olarak kullanılamadı. Bu fotoğrafı yeniden çekin."
+FIT_PHOTO_UNUSABLE = "{view} fotoğrafındaki yüz modele oturtulamadı. Bu fotoğrafı yeniden çekin."
