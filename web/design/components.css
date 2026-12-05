@@ -22,6 +22,11 @@ button { border: 0; background: none; cursor: pointer; padding: 0; }
 .kicker { font: var(--t-kicker); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0; }
 .num { font-variant-numeric: tabular-nums; }
 
+/* Moving between screens cross-fades instead of flashing a blank page (MC, 6 Dec: "yumuşat"). Same-origin page loads
+   only; the app itself changes screens in place. */
+@view-transition { navigation: auto; }
+@media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
+
 /* Top bar: brand, the four steps, one action */
 .topbar { display: flex; align-items: center; gap: var(--s-24); padding: var(--s-20) var(--s-24); }
 .brand { font: 600 22px/28px var(--font); letter-spacing: -.4px; color: var(--ink); text-decoration: none; }   /* MC, 6 Dec: larger */
