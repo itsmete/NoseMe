@@ -1,11 +1,14 @@
 """The harness on a toy head: every expected number is worked out by hand, no assets and no real faces."""
 
 import time
+import types
 
 import numpy as np
 import pytest
 
-from noseme_ml.eval.harness import PROFILE_VIEWS, World, evaluate, frame_mapper, make_scenes
+import noseme_ml.fit
+from noseme_ml.eval.fitters import make_fit, release
+from noseme_ml.eval.harness import PROFILE_VIEWS, Head, World, evaluate, frame_mapper, make_scenes
 from noseme_ml.eval.metrics import NoseLandmarks
 from noseme_ml.fit.frame import Anchors
 from noseme_ml.fit.init import azimuth_of
@@ -138,6 +141,65 @@ def test_the_contract_frame_puts_the_tragion_midpoint_at_the_origin_and_the_pers
     np.testing.assert_allclose(moved[right], [-half, 0.0, 0.0], atol=1e-9)
 
 
+def test_a_head_3_percent_too_big_is_off_as_delivered_and_exact_once_its_scale_is_taken_out(world, scenes):
+    true = fit_from(scenes, world)
+    result = evaluate(lambda views: Head(true(views) * 1.03, 1.03), scenes, world, warmup=False)
+    face = world.regions["face"]
+    radius = np.mean([np.linalg.norm(world.to_frame(s.vertices)[face], axis=1).mean() for s in scenes])
+    assert result.errors["none"]["face"].mean == pytest.approx(0.03 * radius)  # each vertex 3 percent farther
+    assert result.errors["rigid"]["face"].mean > 1.0  # a rigid alignment never removes a size error
+    assert result.errors_true_scale["none"]["face"].mean == pytest.approx(0.0, abs=1e-9)
+    assert result.errors_true_scale["rigid"]["nose"].mean == pytest.approx(0.0, abs=1e-9)
+    assert result.scale.mean == pytest.approx(1.03)
+
+
+def test_the_mean_head_baseline_gives_the_same_head_for_any_photos(world, scenes):
+    name, fit = make_fit("mean", world)
+    assert name == "mean"
+    np.testing.assert_array_equal(fit(scenes[0].views), world.model.flame()[0].numpy())
+    np.testing.assert_array_equal(fit(scenes[0].views), fit(scenes[1].views))
+
+
+def test_auto_is_the_mean_head_when_noseme_ml_fit_has_no_fitter(world, monkeypatch):
+    exports = {k: v for k, v in noseme_ml.fit._EXPORTS.items() if k != "Fitter"}
+    monkeypatch.setattr(noseme_ml.fit, "_EXPORTS", exports)
+    monkeypatch.delattr(noseme_ml.fit, "Fitter", raising=False)
+    assert make_fit("auto", world)[0] == "mean"
+    with pytest.raises(LookupError, match="not on master"):
+        make_fit("fitter", world)
+    release()  # nothing to unload: it must not fail
+
+
+def test_auto_is_the_fitter_when_there_is_one_and_its_result_gives_the_head_and_the_scale(
+    world, scenes, monkeypatch
+):
+    head, unloaded = np.full((5023, 3), 1.5), []
+
+    class FakeFitter:
+        @classmethod
+        def load(cls, device=None):
+            return cls()
+
+        def fit(self, views):
+            return types.SimpleNamespace(vertices_mm=head, scale=0.97)
+
+        @classmethod
+        def unload(cls):
+            unloaded.append(True)
+
+    monkeypatch.setattr(noseme_ml.fit, "Fitter", FakeFitter, raising=False)
+    name, fit = make_fit("auto", world)
+    got = fit(scenes[0].views)
+    assert (name, got.vertices is head, got.scale) == ("fitter", True, 0.97)
+    release()
+    assert unloaded == [True]
+
+
+def test_an_unknown_fitter_name_is_refused(world):
+    with pytest.raises(ValueError, match="unknown fitter"):
+        make_fit("magic", world)
+
+
 @pytest.mark.assets
 def test_the_real_head_has_the_contract_masks_and_frame_and_the_mean_head_misses_a_random_head_by_mm():
     from noseme_ml.eval.harness import load_world
@@ -151,3 +213,20 @@ def test_the_real_head_has_the_contract_masks_and_frame_and_the_mean_head_misses
     errors = evaluate(lambda views: mean, make_scenes(real, n=5), real, warmup=False).errors
     assert 1.5 < errors["rigid"]["face"].mean < 4.0  # 100 random shape components, 2.7 mm on 10 heads
     assert errors["none"]["face"].mean > errors["rigid"]["face"].mean
+
+
+@pytest.mark.assets
+def test_the_real_fitter_beats_the_mean_head_on_real_flame_scenes_in_the_same_frame():
+    from noseme_ml.eval.harness import load_world
+
+    real = load_world("cpu")
+    scenes = make_scenes(real, n=3)
+    try:
+        _, fit = make_fit("fitter", real, "cpu")
+        fitted = evaluate(fit, scenes, real)
+    finally:
+        release()
+    mean = evaluate(make_fit("mean", real)[1], scenes, real, warmup=False)
+    assert fitted.errors["rigid"]["face"].mean < 1.5 < mean.errors["rigid"]["face"].mean
+    assert fitted.errors["none"]["face"].mean < 3.0  # the head frames agree to a few mm
+    assert 0.9 < fitted.scale.mean < 1.1
