@@ -2,6 +2,9 @@
 import type { DropReason } from "./analysis/drop";
 import type { Slot } from "./types";
 
+/** A view name inside a sentence, lower case the Turkish way: "Kameraya ön açısıyla bakın", not "Ön". */
+export const midSentence = (label: string) => label.toLocaleLowerCase("tr-TR");
+
 export const slotText: Record<Slot, { label: string; hint: string }> = { // web/design/strings.tr.json upload.slots
   front: { label: "Ön", hint: "Yüz kameraya dönük" },
   right45: { label: "Sağ çapraz", hint: "Sağ yanak görünür, yaklaşık 45°" },
@@ -42,8 +45,8 @@ export const t = {
   deleteConfirm: "Bütün fotoğraflarınız ve model silinsin mi?",
   deleted: "Verileriniz silindi.",
   tooBigPhoto: (mb: string) => `Bu fotoğraf ${mb} MB. Yüklemeden önce küçültelim mi?`,
-  tooBigVideo: (sec: number, mb: number, maxSec: number, maxMb: number) =>
-    `Video ${sec > 0 ? `${sec} sn, ` : ""}${mb} MB. En fazla ${maxSec} sn ve ${maxMb} MB olabilir. İlk ${maxSec} saniyesini kesip yükleyelim mi?`,
+  tooBigVideo: (sec: number, size: string, maxSec: number, maxMb: number) =>
+    `Video ${sec > 0 ? `${sec} sn, ` : ""}${size}. En fazla ${maxSec} sn ve ${maxMb} MB olabilir. İlk ${maxSec} saniyesini kesip yükleyelim mi?`,
   compress: "Küçült ve yükle",
   compressVideo: "Sıkıştır ve yükle",
   bigVideo: (mb: number, maxMb: number) => `Video ${mb} MB, en fazla ${maxMb} MB olabilir. Süresini koruyarak sıkıştıralım mı?`,
@@ -177,14 +180,14 @@ export const t = {
   } satisfies Record<DropReason, string>,
   fromVideo: "Videodan kare seç", // strings.tr.json assist.*
   fromVideoTitle: (slot: string) => `Videodan kare seç: ${slot}`,
-  fromVideoLead: (slot: string) => `Videoda ${slot} açısına en yakın kare seçildi. Başka bir kareye dokunarak değiştirebilirsiniz.`,
+  fromVideoLead: (slot: string) => `Videoda ${midSentence(slot)} açısına en yakın kare seçildi. Başka bir kareye dokunarak değiştirebilirsiniz.`,
   nearest: "En yakın kare",
   frameAngle: (deg: number, target: number) => `Baş açısı ${deg}°, hedef ${target}°`,
   videoStays: "Video olduğu gibi yüklenir, bu kare ayrıca eklenir.",
   netLost: "Bağlantı koptu",
   netLostText: "Fotoğraf yüklenemedi. Dosya sizde duruyor, tekrar deneyebilirsiniz.",
   webcamTitle: (slot: string) => `Kamerayla çek: ${slot}`,
-  webcamLead: (slot: string) => `Kameraya ${slot} açısıyla bakın. Doğru açıda kısa bir an durunca kendiliğinden çeker.`,
+  webcamLead: (slot: string) => `Kameraya ${midSentence(slot)} açısıyla bakın. Doğru açıda kısa bir an durunca kendiliğinden çeker.`,
   shotIn: "Çekiliyor",
   closeCamera: "Kamerayı kapat",
   orFile: "Dosyadan seç",
@@ -192,7 +195,7 @@ export const t = {
   searchCount: (n: number, total: number) => `${n} / ${total} kare okundu`,
   useFrame: "Bu kareyi kullan",
   noFrameTitle: "Uygun kare yok",
-  noFrame: (slot: string) => `Videoda ${slot} açısına uyan net bir kare bulunamadı. Bir fotoğraf seçin.`,
+  noFrame: (slot: string) => `Videoda ${midSentence(slot)} açısına uyan net bir kare bulunamadı. Bir fotoğraf seçin.`,
   videoUnreadableTitle: "Video açılamadı",
   videoUnreadable: "Video bu tarayıcıda açılamadı. Bir fotoğraf seçin.",
   fromCamera: "Kamerayla çek",
