@@ -12,7 +12,7 @@ import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, video
 import { hasError, warningsFor } from "./qc";
 import { startOutcome } from "./start";
 import { topbar } from "./topbar";
-import { barText, fileMeta, mb, poseGlyph, slotLook, statusIcon } from "./upload-view";
+import { barText, fileMeta, mb, poseGlyph, slotActionKinds, slotLook, slotStatus, statusIcon } from "./upload-view";
 import { slotText, t } from "./strings";
 import type { Capture, Job, Limits, QcWarning, Slot } from "./types";
 import { REQUIRED_SLOTS, SLOTS } from "./types";
@@ -284,11 +284,12 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
       onchange: (e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) picked(slot, f); } }) as HTMLInputElement;
     const preview = previews.get(slot);
     const glyph = () => poseGlyph(YAW[slot]);
-    const status = st.lost ? h("span", { class: "status failed" }, statusIcon("warning"), t.netLost)
-      : look === "busy" ? h("span", { class: "status" }, statusIcon("running"), st.busy!)
-      : filled ? h("span", { class: `status${look === "notOk" ? " failed" : ""}` }, statusIcon(STATUS[look][0]), STATUS[look][1]) : null;
+    const chip = slotStatus(!!st.lost, look);
+    const status = chip === "lost" ? h("span", { class: "status failed" }, statusIcon("warning"), t.netLost)
+      : chip === "busy" ? h("span", { class: "status" }, statusIcon("running"), st.busy!)
+      : chip ? h("span", { class: `status${chip === "notOk" ? " failed" : ""}` }, statusIcon(STATUS[chip][0]), STATUS[chip][1]) : null;
     const small = !REQUIRED_SLOTS.includes(slot);
-    const card = h("article", { class: `slot${small ? " compact" : ""}${filled ? " filled" : ""}${look === "notOk" || st.error ? " error" : ""}`,
+    const card = h("article", { class: `slot${small ? " compact" : ""}${filled ? " filled" : ""}`,
       ondragover: (e) => { e.preventDefault(); card.classList.add("drag"); },
       ondragleave: () => card.classList.remove("drag"),
       ondrop: (e) => {
@@ -314,17 +315,18 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
   // Empty: choose, take or pull from the video. Asked: the fix or Vazgeç. Filled: type and size, Değiştir, Kaldır.
   function slotActions(slot: Slot, st: SlotState, filled: boolean, input: Capture["inputs"][Slot], choose: () => void) {
     const isVideo = slot === "video";
-    if (st.retry) return [h("button", { class: "btn btn-small", onclick: st.retry }, t.tryAgain),
+    const kind = slotActionKinds(st, filled);
+    if (kind === "retry") return [h("button", { class: "btn btn-small", onclick: st.retry! }, t.tryAgain),
       h("button", { class: "link", onclick: () => { state[slot] = {}; render(); } }, t.remove)];
-    if (st.ask) return [h("button", { class: "btn btn-small", onclick: () => accept(st.ask!, slot) }, st.ask.action),
+    if (kind === "ask") return [h("button", { class: "btn btn-small", onclick: () => accept(st.ask!, slot) }, st.ask!.action),
       h("button", { class: "link", onclick: () => { state[slot] = {}; render(); } }, t.cancel)];
-    if (st.busy || st.frames) return [];
+    if (kind === "none") return [];
     const frame = video && frameWanted(slot, filled, warningsFor(ctx.capture?.qc ?? null, slot).map((w) => w.code),
       filled && hasError(ctx.capture!.qc, slot))
       ? h("button", { class: "link", onclick: () => takeFrame(slot as PhotoSlot, video!) }, t.fromVideo) : null;
     const cam = !camera && !isVideo && cameraAvailable()
       ? h("button", { class: "link", onclick: () => openCamera(slot as PhotoSlot) }, t.fromCamera) : null;
-    if (!filled) return [h("button", { class: "btn btn-small", onclick: choose }, isVideo ? t.pickVideo : t.pick), cam, frame];
+    if (kind === "empty") return [h("button", { class: "btn btn-small", onclick: choose }, isVideo ? t.pickVideo : t.pick), cam, frame];
     return [input ? h("span", { class: "tiny muted" }, fileMeta(input)) : null, h("span", { class: "grow" }),
       h("button", { class: "link", onclick: choose }, t.replace),
       h("button", { class: "link", onclick: () => run(slot, t.checking, async () => {
