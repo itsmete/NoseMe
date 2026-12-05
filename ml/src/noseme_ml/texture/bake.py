@@ -32,6 +32,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from scipy import sparse
+from scipy.ndimage import distance_transform_edt
 from scipy.sparse.linalg import spsolve
 
 from noseme_ml.export.mesh import UVMesh
@@ -85,6 +86,8 @@ class BakeSettings:
     lid_shadow: float = 0.5  # how much darker the eyeball is right under the upper lid
     lid_shadow_mm: float = 2.0  # that shadow fades over this distance
     eye_pink: tuple[float, float, float] = (0.86, 0.6, 0.58)  # the corners' and the lower rim's tint
+    water_line_mm: float = 0.3  # half the width of the wet line painted on the lower lid's rim
+    lid_rim_mm: float = 3.0  # lid texels this close to an eyeball never read inside the photo's eye opening
     # Blending.
     full_weight: float = 0.3  # summed weight at which a texel is fully photo; below it, mixed with the fill
     gain_limits: tuple[float, float] = (0.7, 1.4)  # per-channel exposure correction of a photo
@@ -164,6 +167,19 @@ class TextureBaker:
             lobe = float(self.vertices[ears > 0.5, 1].min())
             self.below_ears = ((self.points[:, 1] < lobe + 5.0) & ~self.regions["ears"]).float()
 
+        self.lid_rims = torch.zeros_like(self.near_ear, dtype=torch.bool)  # (T,) lids right at an eyeball
+        if "eyeballs" in self.regions and "eyes" in self.regions:
+            on_ball = self.vertex_regions["eyeballs"] > 0.5
+            for sign in (1.0, -1.0):
+                ball = self.vertices[on_ball & (sign * self.vertices[:, 0] > 0)]
+                if len(ball) < 10:
+                    continue
+                middle = ball.mean(0)
+                reach = float(np.linalg.norm(ball - middle, axis=1).mean()) + self.cfg.lid_rim_mm
+                middle = torch.as_tensor(middle, dtype=torch.float32, device=dev)
+                self.lid_rims |= (self.points - middle).norm(dim=1) < reach
+            self.lid_rims &= self.regions["eyes"] & ~self.regions["eyeballs"]
+
         self.colors: list[torch.Tensor] = []  # (T, 3) in 0..1, per photo
         self.photos: list[torch.Tensor] = []  # (1, 3, H, W) in 0..1
         self.places: list[torch.Tensor] = []  # (T, 2) where each texel lands in the photo (x, y in pixels)
@@ -235,6 +251,7 @@ class TextureBaker:
             ear_weight = weight * self.regions["ears"]
             weight = weight * ~self.regions["ears"]
         hair = torch.zeros_like(u)
+        on_lid_edge = None  # lid texels that read the photo's lid edge (below)
         if classes is not None:
             labels = torch.as_tensor(classes, device=dev)
             bad = (labels == BACKGROUND) | (labels == CLOTHES) | (labels == OTHER)
@@ -255,8 +272,24 @@ class TextureBaker:
             # The fitted lids never match the real ones: where the eyeball lands on the real lid or lashes,
             # it takes nothing, and is filled from the eye around it instead.
             mask = torch.as_tensor(eye_openings(landmarks_px, rgb.shape), device=dev)
-            inside_open = mask[v.long().clamp(0, h - 1), u.long().clamp(0, w - 1)]
+            pixel = v.long().clamp(0, h - 1), u.long().clamp(0, w - 1)
+            inside_open = mask[pixel]
             weight = weight * ~(self.regions["eyeballs"] & ~inside_open)
+            # And the other way around: where a lid's rim lands inside the photo's eye opening it would take
+            # the white of the eye, a pale band under the eyeball. It reads the photo's own lid instead: the
+            # nearest pixel outside the opening. Only the rim, next to the eyeball: further out the
+            # opening's landmarks say little.
+            wide = eye_openings(landmarks_px, rgb.shape, -2)
+            rows, cols = np.nonzero(wide)
+            hit = self.lid_rims & torch.as_tensor(wide, device=dev)[pixel]
+            if len(rows) and hit.any():
+                top, left = max(rows.min() - 4, 0), max(cols.min() - 4, 0)
+                part = wide[top : rows.max() + 5, left : cols.max() + 5]
+                lid_row, lid_col = distance_transform_edt(part, return_distances=False, return_indices=True)
+                at = pixel[0][hit] - top, pixel[1][hit] - left
+                v[hit] = torch.as_tensor(lid_row + top, dtype=v.dtype, device=dev)[at] + 0.5
+                u[hit] = torch.as_tensor(lid_col + left, dtype=u.dtype, device=dev)[at] + 0.5
+                on_lid_edge = hit
             if (
                 self.eye_view is None and len(landmarks_px) >= 478
             ):  # the first photo, the front one, has irises
@@ -273,6 +306,10 @@ class TextureBaker:
 
         grid = torch.stack([u / w * 2 - 1, v / h * 2 - 1], 1)[None, :, None]  # pixel edges at -1 and 1
         color = F.grid_sample(image, grid, mode="bilinear", align_corners=False)[0, :, :, 0].T
+        if on_lid_edge is not None:  # many texels read the same few edge pixels: softly, or each lash streaks
+            soft = _gauss(image, 3.0) / _gauss(torch.ones_like(image[:, :1]), 3.0)
+            edge = grid[:, on_lid_edge]
+            color[on_lid_edge] = F.grid_sample(soft, edge, mode="bilinear", align_corners=False)[0, :, :, 0].T
         self.colors.append(color)
         self.weights.append(weight)
         self.photos.append(image)
@@ -694,7 +731,7 @@ class TextureBaker:
         shadow = shadow * (1 - 0.8 * torch.exp(-((upper / 0.9) ** 2)))  # the lashes' line under the upper lid
         shadow = shadow * (1 - 0.2 * torch.exp(-lower / 0.7))
         color = out[ball]
-        tint = (0.45 * torch.exp(-corner / 2.5) + 0.25 * torch.exp(-lower / 0.9)).clamp(max=0.7)
+        tint = (0.45 * torch.exp(-corner / 2.5) + 0.15 * torch.exp(-lower / 0.5)).clamp(max=0.7)
         brightness = color.mean(1, keepdim=True)
         color = (1 - tint[:, None]) * color + tint[:, None] * pink * brightness / pink.mean()
         out[ball] = color * shadow[:, None]
@@ -703,9 +740,13 @@ class TextureBaker:
         near = torch.exp(-((edge / 0.6) ** 2)) * lid_at[3]
         color = out[lids]
         lash = color * (1 - 0.6 * near[:, None])  # the lash line along the upper lid's edge
-        water = (1 - 0.6 * near[:, None]) * color + 0.6 * near[
-            :, None
-        ] * pink * 0.85  # the lower lid's wet rim
+        # The lower lid's water line: thin, and a wet pink a little darker than the skin, never a pale band.
+        wet = 0.5 * torch.exp(-((edge / cfg.water_line_mm) ** 2)) * lid_at[3]
+        level = color.mean(1, keepdim=True)
+        water = (1 - wet[:, None]) * color + wet[:, None] * 0.85 * level * pink / pink.mean()
+        water = (
+            water * (1 - 0.3 * torch.exp(-edge / 1.2) * lid_at[3])[:, None]
+        )  # the rim darkens toward the eye
         out[lids] = torch.where((is_upper > 0.5)[:, None], lash, water)
 
     def _image(self, values: torch.Tensor) -> torch.Tensor:
@@ -1065,14 +1106,15 @@ class TextureBaker:
 
 def eye_openings(landmarks_px: np.ndarray, shape: tuple[int, ...], margin_px: int = 3) -> np.ndarray:
     """(H, W) bool: inside the two eye openings of a photo of ``shape``, from its MediaPipe landmarks (x, y
-    in pixels), shrunk by ``margin_px`` so the lashes along the lids stay outside."""
+    in pixels), shrunk by ``margin_px`` so the lashes along the lids stay outside (grown, if negative)."""
     import cv2
 
     mask = np.zeros(shape[:2], np.uint8)
     for contour in EYE_CONTOURS:
         cv2.fillPoly(mask, [np.round(np.asarray(landmarks_px)[list(contour), :2]).astype(np.int32)], 1)
-    size = 2 * margin_px + 1
-    return cv2.erode(mask, np.ones((size, size), np.uint8)).astype(bool)
+    size = 2 * abs(margin_px) + 1
+    change = cv2.erode if margin_px >= 0 else cv2.dilate
+    return change(mask, np.ones((size, size), np.uint8)).astype(bool)
 
 
 def warm_up(
