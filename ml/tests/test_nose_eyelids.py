@@ -71,3 +71,40 @@ def test_the_lids_close_to_the_photo_and_come_to_rest_on_the_eyeballs():
 def test_an_eye_that_is_closed_in_the_photo_is_left_alone():
     vertices, faces, mask, balls, embedding, pixels = scene(photo_half_height=0.8)
     assert not eyelid_offsets(vertices, faces, mask, balls, embedding, FRONT, pixels).any()
+
+
+def test_a_lid_point_outside_the_eye_region_is_dropped_and_the_rest_still_fit():
+    vertices, faces, mask, balls, embedding, pixels = scene(photo_half_height=3.5)
+    corners, weights, numbers = embedding
+    corners = corners.copy()
+    corners[4] = between = (26, 27, 79)  # a triangle between the eyes (x = 0 to 2), outside the grown region
+    offsets = eyelid_offsets(vertices, faces, mask, balls, (corners, weights, numbers), FRONT, pixels)
+    assert offsets.any() and not offsets[list(between)].any()
+
+
+def test_the_front_photo_is_the_front_slot_even_when_an_extra_stands_nearer_to_azimuth_zero(monkeypatch):
+    from types import SimpleNamespace as Box
+
+    from noseme_ml import fit as fit_package
+    from noseme_ml.nose import stage
+
+    layer = Box(corners=np.zeros((1, 3), int), bary=np.ones((1, 3)) / 3)
+    fitter = Box(model=Box(layer=layer), landmark_ids=np.zeros(1, int))
+    monkeypatch.setattr(fit_package.Fitter, "load", classmethod(lambda cls: fitter))
+    monkeypatch.setattr(stage, "eyelid_offsets", lambda *args: args[5].azimuth_deg)  # the camera it was given
+    names = ("eye_region", "left_eyeball", "right_eyeball")
+    models = Box(masks={name: np.zeros(3, bool) for name in names}, flame=Box(faces=np.zeros((1, 3), int)))
+    cameras = [Box(azimuth_deg=1.0), Box(azimuth_deg=-4.0)]  # an extra from below, then the front photo
+    head = Box(vertices_mm=np.zeros((3, 3)), cameras=cameras)
+    seen = [Box(landmarks_px=np.zeros((478, 2)))] * 2
+
+    def run(views):
+        steps = stage.refine_head(head, seen, models, views)
+        try:
+            while True:
+                next(steps)
+        except StopIteration as done:
+            return done.value
+
+    assert (run(["extra_0", "front"]) == -4.0).all()  # zeros plus the front camera's azimuth
+    assert not run(["extra_0", "right45"]).any()  # no front photo: the head stays

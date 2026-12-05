@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from noseme_ml.nose.refine import OffsetConfig, region_offsets
+from noseme_ml.nose.refine import OffsetConfig, region_of, region_offsets
 
 # MediaPipe's lid ring of each eye, as in texture.bake.EYE_CONTOURS: corner, upper lid, corner, lower lid.
 LID_RINGS = (
@@ -46,6 +46,10 @@ def eyelid_offsets(
         px = landmarks_px[list(ring), :2]
         if np.linalg.norm(px[4] - px[12]) > MIN_OPEN * np.linalg.norm(px[0] - px[8]):  # open in the photo
             rows += [row[number] for number in ring if number in row]
+    # Only the points that move with the region, as region_offsets keeps them: ``held`` below is per row.
+    inside = np.zeros(len(vertices), bool)
+    inside[region_of(eye_region, faces, config)[0]] = True
+    rows = [r for r in rows if inside[corners[r]].all()]
     if not rows:
         return np.zeros_like(vertices)
     centers = np.stack([vertices[ball].mean(0) for ball in balls])

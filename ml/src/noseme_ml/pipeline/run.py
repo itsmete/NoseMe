@@ -94,7 +94,7 @@ def _nose(job: Job):
 
     from noseme_ml.nose.stage import refine_head
 
-    head = yield from refine_head(job.fit, job.observations, job.models)
+    head = yield from refine_head(job.fit, job.observations, job.models, job.views)
     job.fit = replace(job.fit, vertices_mm=head)
 
 
