@@ -190,7 +190,7 @@
       "maxSize": "Maks {max_mb} MB",
       "maxLen": "Maks {max_s} sn"
     },
-    "missing": "{n} zorunlu fotoğraf eksik",
+    "missing": "{done}/{total} zorunlu fotoğraf",
     "fix": "Kırmızı işaretli fotoğrafı değiştirin",
     "ready": "Hazır. Fotoğraflar tamam.",
     "start": "Modeli oluştur",
