@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
@@ -60,24 +61,26 @@ def landmarks_doc(flame_vertices_mm: np.ndarray, mesh: UVMesh) -> dict:
     return {"version": "1.0", "units": "mm", "points": points}
 
 
-def tools_doc(vertex_count: int) -> dict:
-    """No tools yet: the nose tools (#10) fill the list."""
+def tools_doc(vertex_count: int, tools: Sequence[dict] = ()) -> dict:
+    """``tools`` as ``tools.build.build_tools`` gives them; none leaves the list empty."""
     return {
         "version": "1.0",
         "units": {"length": "mm", "angle": "deg"},
         "mesh": {"file": "head.glb", "vertex_count": vertex_count},
-        "tools": [],
+        "tools": list(tools),
     }
 
 
-def write_json_files(out_dir: Path, mesh: UVMesh, flame_vertices_mm: np.ndarray) -> None:
+def write_json_files(
+    out_dir: Path, mesh: UVMesh, flame_vertices_mm: np.ndarray, tools: Sequence[dict] = ()
+) -> None:
     """Write ``landmarks.json``, ``views.json`` and ``tools.json``; views aim at the nose."""
     landmarks = landmarks_doc(flame_vertices_mm, mesh)
     nose = [np.array(landmarks["points"][name]["position"]) for name in ("nasion", "pronasale")]
     docs = {
         "landmarks.json": landmarks,
         "views.json": views_doc((nose[0] + nose[1]) / 2),
-        "tools.json": tools_doc(mesh.n_vertices),
+        "tools.json": tools_doc(mesh.n_vertices, tools),
     }
     for name, doc in docs.items():
         (out_dir / name).write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", "utf-8")
