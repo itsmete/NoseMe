@@ -266,6 +266,42 @@ def test_extras_are_posed_on_the_fitted_head_and_named_by_their_place_in_the_lis
     validate("report", tmp_path / "out" / "report.json")
 
 
+def test_video_frames_are_posed_like_extras_and_counted_in_the_report(capture, tmp_path, monkeypatch):
+    from noseme_ml.pipeline import video
+
+    def frames(path, detector, shown, settings=None):
+        yield 0.5
+        seen = face(410, H, 25.0)
+        metrics = SimpleNamespace(yaw_deg=25.0, pitch_deg=4.0, roll_deg=0.0)
+        picture = textured(410, H)
+        return [
+            video.Frame(0, 0.0, (410, H), seen, metrics, "blurry"),
+            video.Frame(3, 0.1, (410, H), seen, metrics, None, picture),
+        ]
+
+    cameras = (camera(1.0), camera(-44.0), camera(46.0))
+    monkeypatch.setattr(video, "pick_frames", frames)
+    monkeypatch.setattr(run, "fit_head", lambda views, models: HeadFit(models.mean_head_mm, cameras=cameras))
+    monkeypatch.setattr(run, "place_views", lambda fit, views: [camera(28.0, 10.0)])
+    capture = capture.model_copy(update={"video": tmp_path / "clip.mp4"})
+
+    reconstruct(capture, tmp_path / "out")
+
+    report = read_report(tmp_path / "out")
+    inputs = report["inputs"]
+    assert (
+        inputs["views_used"] == ["front", "right45", "left45", "video"] and inputs["video_frames_used"] == 1
+    )
+    assert inputs["items"][3:] == [
+        {"source": "video", "frame": 0, "time_s": 0.0, "yaw_deg": 25.0, "pitch_deg": -4.0, "roll_deg": 0.0,
+         "used": False, "reason": "blurry"},
+        {"source": "video", "frame": 3, "time_s": 0.1, "yaw_deg": 28.0, "pitch_deg": 10.0, "roll_deg": 0.0,
+         "used": True},
+    ]  # fmt: skip
+    assert report["warnings"] == []  # a video that gave a view is not "unusable"
+    validate("report", tmp_path / "out" / "report.json")
+
+
 def test_qc_warnings_and_an_unused_video_are_in_the_report(capture, tmp_path):
     Image.fromarray(textured(WIDTH["right45"], H, contrast=0)).save(capture.right45)  # a flat, blurry photo
     capture = capture.model_copy(update={"video": tmp_path / "clip.mp4"})  # never opened
