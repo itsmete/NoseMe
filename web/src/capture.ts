@@ -42,6 +42,17 @@ export const nextShot = (i: number, total = SHOTS.length) => (i + 1 < total ? i 
 /** The shots to take: the three required ones, or one slot from upload's Çek on a phone (design #336). */
 export const shotList = (only?: PhotoSlot): readonly PhotoSlot[] => (only ? [only] : SHOTS);
 
+/** A slot's Çek opens the guide on a phone (design #336); a desktop keeps the camera sheet. */
+export const slotUsesGuide = (coarse: boolean) => coarse;
+
+/** What upload does once a slot's guide closes: upload the kept shot, show the refusal at the top, or give focus back
+ * to the slot's Çek (Vazgeç, Esc). */
+export type GuideEnd = { kind: "keep"; file: File } | { kind: "notice"; text: string } | { kind: "back" };
+export function guideEnd(shots: Shots, slot: PhotoSlot, notice?: string): GuideEnd {
+  const file = shots[slot];
+  return file ? { kind: "keep", file } : notice ? { kind: "notice", text: notice } : { kind: "back" };
+}
+
 /** The top line: "1 / 3" through the three, or the slot's name for a single one. */
 export const shotCount = (only: PhotoSlot | undefined, i: number) => (only ? slotText[only].label : t.capShot(i + 1, SHOTS.length));
 
