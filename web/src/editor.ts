@@ -1,8 +1,9 @@
 // Editor body (F5, F6, F10, F11): the viewer and one slider per tool, with undo and reset.
 // The sliders change the model live; a drag is one undo step (editor-state.ts).
 import { h } from "./dom";
-import { canUndo, commit, type EditorState, initial, preview, reset, undo } from "./editor-state";
+import { canUndo, changes, commit, type EditorState, initial, preview, reset, undo } from "./editor-state";
 import { formatValue, splitLevels, toolsCheck } from "./panel";
+import { drawSheet, sheetNotes, sheetPanel } from "./sheet";
 import { t } from "./strings";
 import { applyTools } from "./tools";
 import type { Tool, ToolsFile, ViewId, ViewsFile } from "./types";
@@ -80,6 +81,9 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile)
       h("div", { class: "tools" }, ...core.map(slider)),
       extra.length ? h("details", { class: "tools" }, h("summary", {}, t.moreTools), ...extra.map(slider)) : null,
       h("div", { class: "row" }, undoBtn, resetBtn),
+      sheetPanel(() => drawSheet(viewer, views.views, head.base, applyTools(head.base, tools, state.values, out), // F17
+        sheetNotes(changes(state, tools), tools),
+        new Date())),
     ]
     : [h("p", { class: "status warning", role: "status" }, check === "empty" ? t.toolsEmpty : t.toolsMismatch)];
   undoBtn.disabled = true;
