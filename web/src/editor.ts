@@ -54,13 +54,13 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   };
 
   // Difference map (F16): off by default; while on, it follows every slider move.
-  let diff: { normals: Float32Array; sizes: Float32Array; colors: Float32Array; nose: Uint8Array } | null = null;
+  let diff: { normals: Float32Array; moves: Float32Array; colors: Float32Array; nose: Uint8Array } | null = null;
   const diffLegend = legend();
   diffLegend.el.hidden = true;
   function paintDiff() {
-    signedMove(head.base, out, diff!.normals, diff!.sizes);
-    viewer.setColors(diffColors(diff!.sizes, diff!.colors));
-    diffLegend.setOutside(largest(diff!.sizes, diff!.nose));
+    signedMove(head.base, out, diff!.normals, diff!.moves);
+    viewer.setColors(diffColors(diff!.moves, diff!.colors));
+    diffLegend.setOutside(largest(diff!.moves, diff!.nose));
   }
   const diffToggle = toggle(t.diffMap, false, (on) => {
     if (!on) {
@@ -68,8 +68,8 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
       viewer.setColors(null);
     } else {
       const n = head.base.length / 3;
-      const index = head.mesh.geometry.index?.array ?? Uint32Array.from({ length: n }, (_, i) => i), sizes = new Float32Array(n);
-      diff = { normals: computeNormals(head.base, index, weldGroups(head.base)), sizes, colors: new Float32Array(3 * n), nose: noseMask(n, tools) };
+      const index = head.mesh.geometry.index?.array ?? Uint32Array.from({ length: n }, (_, i) => i);
+      diff = { normals: computeNormals(head.base, index, weldGroups(head.base)), moves: new Float32Array(n), colors: new Float32Array(3 * n), nose: noseMask(n, tools) };
       applyTools(head.base, tools, state.values, out);
       paintDiff();
     }
