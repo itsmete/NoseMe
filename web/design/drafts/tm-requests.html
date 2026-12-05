@@ -33,6 +33,16 @@
 .pose-soft { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; }
 .on-dark .pose-line { stroke: #ECECEA; stroke-opacity: .75; }
 .on-dark .pose-soft { display: none; }
+/* rendered FLAME head (demo head, never a real person) */
+img.face { display: block; width: 100%; height: 100%; object-fit: contain; }
+.ghost img.face, img.face.ghost { filter: grayscale(1) contrast(.9); opacity: .35; }
+.preview img.face, .view img.face { position: absolute; inset: 0; -webkit-mask-image: linear-gradient(#000 70%, transparent 95%); mask-image: linear-gradient(#000 70%, transparent 95%); }
+.view svg.guide { position: absolute; inset: 0; width: 100%; height: 100%; }
+.slot .pic { overflow: hidden; }
+.strip button img.face { object-fit: cover; }
+.ed .head3 img.face { position: absolute; inset: 8px 216px 8px 0; width: auto; height: auto; max-width: calc(100% - 216px); max-height: calc(100% - 16px); margin: auto; }
+.slot .pic img.face { object-fit: cover; object-position: 50% 30%; transform: scale(1.25); }
+@media (max-width: 640px) { .ed .head3 img.face { inset: 0; max-width: 100%; max-height: 100%; } }
 
 /* slot row as on the upload screen */
 .slot { width: min(420px, 100%); display: grid; grid-template-columns: 96px 1fr; gap: var(--s-16); padding: var(--s-16); border-radius: var(--r-panel); background: var(--bg); }
@@ -126,7 +136,7 @@
   <header class="head">
     <p class="kicker">Tasarım, TM'in açık işleri için</p>
     <h1 class="display" style="font-size:44px;line-height:48px">TM istekleri</h1>
-    <p class="lead">Her iş için solda davranış ve metin anahtarları, sağda durumlarıyla çalışan taslak. Metinler <code>strings.tr.json</code> içinde; renk ve ölçüler <code>tokens.css</code>.</p>
+    <p class="lead">TM'in istediği tasarımlar: her iş için solda kullanıcının gördüğü davranış ve metin anahtarları, sağda durumlarıyla taslak. Bağlama ve API mantığı TM'de. Metinler <code>strings.tr.json</code> içinde; renk ve ölçüler <code>tokens.css</code>.</p>
     <nav class="jump" aria-label="İşler">
       <a class="btn btn-small" href="#r102">#102 Videodan kare, tekrar dene, kamera</a>
       <a class="btn btn-small" href="#r115">#115 Editöre geçiş ve saat</a>
@@ -144,7 +154,7 @@
       <p class="body mid" style="margin:0">Boş ya da bulanık bir açı alanını, yüklenen videodan bir kareyle doldurmak.</p>
       <ul>
         <li><span>Giriş: video yüklüyse boş ya da "Kullanılabilir / Uygun değil" alanlarında <code>assist.fromVideo</code> butonu, "Seç"in yanında.</span></li>
-        <li><span>Açılınca hedef açıya en yakın kare seçili gelir (beyaz nokta). Şeritteki her kare <code>analyzePhoto</code> ile okunur; açı okunamayan kare gösterilmez.</span></li>
+        <li><span>Açılınca hedef açıya en yakın kare seçili gelir (beyaz nokta). Şeritteki her karenin baş açısı okunur; açısı okunamayan kare gösterilmez.</span></li>
         <li><span>Kare yalnız "Bu kareyi kullan" ile alana girer. Video değişmeden yüklenir (<code>assist.videoStays</code>).</span></li>
         <li><span>Önizlemede açı: "Baş açısı 41°, hedef 45°". 5° içinde ise yanında tik.</span></li>
         <li><span>Klavye: şeritte sol ve sağ ok ile kare değişir, Enter kullanır, Esc kapatır.</span></li>
@@ -152,7 +162,7 @@
     </div>
     <div class="board">
       <div class="stage"><div class="frames" id="frames"></div></div>
-      <p class="cap">Taslakta kareler yer tutucu çizimdir; uygulamada videodan çıkan görüntüler gelir.</p>
+      <p class="cap">Taslakta kareler FLAME demo kafasından çizilir; uygulamada videodan çıkan kareler gelir.</p>
     </div>
   </section>
 
@@ -203,7 +213,7 @@
         <li><span>Saat, MC kararı: ilk <code>uploaded_at</code>'ten beri, büyük; altında modelin kendi süresi küçük.</span></li>
         <li><span>İş bitince ilerleme ekranı beklemeden editöre geçer; saat sol üstte bir çip olarak devam eder: "Model açılıyor".</span></li>
         <li><span>İlk çizilen karede saat durur, tik çıkar: "Düzenlemeye hazır". 4 sn sonra çip küçülür ve orada kalır.</span></li>
-        <li><span>Saat başlangıcı tek bir fonksiyonda: <code>clockStart(capture, job)</code>.</span></li>
+        <li><span>MC kararı: bitiş cümlesi <code>processing.doneSinceUpload</code> ekranda görünmez; çipin ekran okuyucu etiketi ve üstüne gelince çıkan ipucu olur.</span></li>
       </ul>
     </div>
     <div class="board">
@@ -271,7 +281,14 @@
   </section>
 </main>
 
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }
+</script>
 <script type="module">
+import { renderYaws } from './head3d.js';
 const S = await (await fetch('../strings.tr.json')).json(), A = S.assist;
 const $ = s => document.querySelector(s);
 const fill = (t, p) => t.replace(/\{(\w+)\}/g, (_, k) => p[k]);
@@ -289,6 +306,13 @@ function pose(yaw, frame = false) {
   const mw = 13 * vis(yaw); if (vis(yaw) > .1) s += `<path class="pose-line" d="M${nx * .95 - mw} 38 Q${nx * .95} 41 ${nx * .95 + mw} 38"/>`;
   for (const e of [-90, 90]) { const l = yaw + e; if (vis(l) < .05) continue; const x = rx * lon(l) * .98; s += `<path class="pose-line" d="M${x} -12 q${-8 * Math.sign(x) * vis(l)} 12 0 24"/>`; }
   return s + '</svg>';
+}
+// Rendered demo head when ready; the line glyph only while the renders load.
+let IMG = null;
+function face(yaw, { frame = false, ghost = false } = {}) {
+  if (!IMG) return pose(yaw, frame);
+  const g = frame ? '<svg class="guide" viewBox="-80 -84 160 168" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><ellipse class="frame" cx="0" cy="0" rx="63" ry="76"/></svg>' : '';
+  return `<img class="face${ghost ? ' ghost' : ''}" src="${IMG[yaw]}" alt="">${g}`;
 }
 const ICON = {
   ok: '<svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -312,8 +336,8 @@ function renderFrames() {
   $('#frames').innerHTML = `
     <div><h3 class="h2">${fill(A.fromVideoTitle, { slot: slotName('right45') })}</h3>
       <p class="small mid" style="margin:4px 0 0">${fill(A.fromVideoLead, { slot: slotName('right45') })}</p></div>
-    <div class="preview on-dark">${pose(y)}<span class="read">${ok ? '✓ ' : ''}${fill(A.frameAngle, { deg: y, target })}</span></div>
-    <div class="strip on-dark" role="group" aria-label="${A.nearest}">${FR.map((f, i) => `<button type="button" class="${i === best ? 'best' : ''}" aria-pressed="${i === pick}" aria-label="${f}°">${pose(f)}</button>`).join('')}</div>
+    <div class="preview on-dark">${face(y)}<span class="read">${ok ? '✓ ' : ''}${fill(A.frameAngle, { deg: y, target })}</span></div>
+    <div class="strip on-dark" role="group" aria-label="${A.nearest}">${FR.map((f, i) => `<button type="button" class="${i === best ? 'best' : ''}" aria-pressed="${i === pick}" aria-label="${f}°">${face(f)}</button>`).join('')}</div>
     <div class="foot"><span class="small muted note">${A.videoStays}</span><button class="btn btn-quiet">${S.app.cancel}</button><button class="btn btn-primary">${A.useFrame}</button></div>`;
   $('#frames .strip').onclick = e => { const b = e.target.closest('button'); if (!b) return; pick = [...b.parentNode.children].indexOf(b); renderFrames(); $('#frames .strip').children[pick].focus(); };
   $('#frames .strip').onkeydown = e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { pick = Math.max(0, Math.min(11, pick + (e.key === 'ArrowRight' ? 1 : -1))); renderFrames(); $('#frames .strip').children[pick].focus(); } };
@@ -327,25 +351,27 @@ function slotRow(state) {
   if (state === 'lost') { status = `<span class="status warn">${ICON.warn}${A.netLost}</span>`; msg = `<p class="msg">${A.netLostText}</p>`; acts = `<button class="btn btn-small" id="retry-do">${A.retry}</button><button class="link">${S.upload.remove}</button>`; }
   if (state === 'again') { status = `<span class="status">${ICON.half}${S.upload.uploading} %38</span>`; bar = '<div style="height:4px;border-radius:2px;background:var(--line);margin-top:8px"><i style="display:block;width:38%;height:100%;background:var(--ink);border-radius:2px"></i></div>'; }
   if (state === 'ok') { status = `<span class="status">${ICON.ok}${S.upload.ok}</span>`; acts = `<span class="tiny muted">HEIC · 1,8 MB</span><span style="flex:1"></span><button class="link">${S.upload.replace}</button>`; }
-  return `<article class="slot"><div class="pic">${pose(-45)}</div><div class="meta"><div class="name"><h3 class="h3">${n}</h3>${status}</div>${msg}${bar}<div class="acts">${acts}</div></div></article>`;
+  return `<article class="slot"><div class="pic">${face(-45)}</div><div class="meta"><div class="name"><h3 class="h3">${n}</h3>${status}</div>${msg}${bar}<div class="acts">${acts}</div></div></article>`;
 }
-tabs($('#retry-tabs'), [['lost', 'Koptu'], ['again', 'Tekrar yükleniyor'], ['ok', 'Yüklendi']], 'lost', s => { $('#retry').innerHTML = slotRow(s); });
+let retryState = 'lost';
+tabs($('#retry-tabs'), [['lost', 'Koptu'], ['again', 'Tekrar yükleniyor'], ['ok', 'Yüklendi']], 'lost', s => { retryState = s; $('#retry').innerHTML = slotRow(s); });
 
 /* ---------- webcam ---------- */
 let camTimer = null;
+let camState = 'aim';
 function renderCam(state) {
-  clearInterval(camTimer);
+  clearInterval(camTimer); camState = state;
   const st = $('#cam'), n = slotName('front');
   if (state === 'none') {
     st.className = 'stage';
-    st.innerHTML = `<article class="slot"><div class="pic">${pose(0)}</div><div class="meta"><div class="name"><h3 class="h3">${n}</h3></div>
+    st.innerHTML = `<article class="slot"><div class="pic">${face(0, { ghost: true })}</div><div class="meta"><div class="name"><h3 class="h3">${n}</h3></div>
       <p class="msg">${A.noCamera}</p><div class="acts"><button class="btn btn-small">${S.upload.choose}</button></div></div></article>`;
     return;
   }
   st.className = 'stage';
   const review = state === 'review';
   st.innerHTML = `<div class="cam">
-    <div class="view on-dark" id="vf">${pose(review ? 2 : 14, true)}<span class="ph">${S.capture.camera}</span><span class="flash" id="flash"></span></div>
+    <div class="view on-dark" id="vf">${face(review ? 2 : 14, { frame: true })}<span class="ph">${S.capture.camera}</span><span class="flash" id="flash"></span></div>
     <div class="side">
       <h3 class="h2">${fill(A.webcamTitle, { slot: n })}</h3>
       <p class="small mid" style="margin:0">${fill(A.webcamLead, { slot: n })}</p>
@@ -370,8 +396,9 @@ tabs($('#cam-tabs'), [['aim', 'Okuyor ve çeker'], ['review', 'Çekildi'], ['non
 /* ---------- editor hand-off and clock ---------- */
 let edTimer = null;
 const t10 = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}<small>,${Math.floor(ms / 100) % 10}</small>`; };
+let edState = 'proc';
 function renderEd(state) {
-  clearInterval(edTimer);
+  clearInterval(edTimer); edState = state;
   const st = $('#ed'), up0 = 46200, job0 = 35100;
   if (state === 'proc') {
     st.innerHTML = `<div class="mini"><span class="kicker">${S.processing.clock.upload}</span><span class="t" id="t">${t10(up0)}</span><span class="small mid" id="p">${fill(S.processing.clock.modelPart, { time: '0:35,1' })}</span><span class="small muted">${S.processing.stages.export}</span></div>`;
@@ -380,13 +407,18 @@ function renderEd(state) {
   }
   const ready = state !== 'open', small = state === 'later';
   st.innerHTML = `<div class="ed">
-    ${ready ? `<div class="head3">${pose(-30)}</div>` : '<div class="skel"><span></span></div>'}
+    ${ready ? `<div class="head3">${face(-30)}</div>` : '<div class="skel"><span></span></div>'}
     <div class="panelx">${'<i></i>'.repeat(6)}</div>
-    <div class="chip ${small ? 'small' : ''}">${ready ? ICON.ok : ICON.half}<b id="ct">${t10(ready ? 48600 : 47300)}</b><span>${ready ? S.handoff.ready : S.handoff.opening}</span></div>
+    <div class="chip ${small ? 'small' : ''}" ${ready ? `title="${S.processing.doneSinceUpload.replace('{seconds}', 49)}" aria-label="${S.processing.doneSinceUpload.replace('{seconds}', 49)}"` : ''}>${ready ? ICON.ok : ICON.half}<b id="ct">${t10(ready ? 48600 : 47300)}</b><span>${ready ? S.handoff.ready : S.handoff.opening}</span></div>
   </div>`;
   if (!ready) { let t = 0; edTimer = setInterval(() => { t += 100; $('#ct').innerHTML = t10(47300 + t); }, 100); }
 }
 tabs($('#ed-tabs'), [['proc', '1 İlerleme'], ['open', '2 Model açılıyor'], ['first', '3 İlk kare'], ['later', '4 Sonra']], 'proc', renderEd);
+
+// Swap the glyphs for rendered FLAME heads once they are drawn (about half a second after the head loads).
+renderYaws(new URLSearchParams(location.search).get('head') || '../../../outputs/design/flame_head.json', [...new Set([...FR, -45, 0, 14, 2, -30])])
+  .then(r => { IMG = r; renderFrames(); $('#retry').innerHTML = slotRow(retryState); renderCam(camState); renderEd(edState); })
+  .catch(e => console.warn('demo head not found, keeping the glyphs', e));
 </script>
 </body>
 </html>
