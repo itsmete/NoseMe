@@ -2,6 +2,9 @@
 import type { DropReason } from "./analysis/drop";
 import type { Slot } from "./types";
 
+/** A view name inside a sentence, lower case the Turkish way: "Kameraya ön açısıyla bakın", not "Ön". */
+export const midSentence = (label: string) => label.toLocaleLowerCase("tr-TR");
+
 export const slotText: Record<Slot, { label: string; hint: string }> = { // web/design/strings.tr.json upload.slots
   front: { label: "Ön", hint: "Yüz kameraya dönük" },
   right45: { label: "Sağ çapraz", hint: "Sağ yanak görünür, yaklaşık 45°" },
@@ -45,8 +48,8 @@ export const t = {
   deleteConfirm: "Bütün fotoğraflarınız ve model silinsin mi?",
   deleted: "Verileriniz silindi.",
   tooBigPhoto: (mb: string) => `Bu fotoğraf ${mb} MB. Yüklemeden önce küçültelim mi?`,
-  tooBigVideo: (sec: number, mb: number, maxSec: number, maxMb: number) =>
-    `Video ${sec > 0 ? `${sec} sn, ` : ""}${mb} MB. En fazla ${maxSec} sn ve ${maxMb} MB olabilir. İlk ${maxSec} saniyesini kesip yükleyelim mi?`,
+  tooBigVideo: (sec: number, size: string, maxSec: number, maxMb: number) =>
+    `Video ${sec > 0 ? `${sec} sn, ` : ""}${size}. En fazla ${maxSec} sn ve ${maxMb} MB olabilir. İlk ${maxSec} saniyesini kesip yükleyelim mi?`,
   // Too large or too long: a line on the tile and the "Yönet" menu (upload.* in strings.tr.json, #183).
   tooLargeLabel: "Çok büyük",
   tooLongLabel: "Çok uzun",
@@ -79,10 +82,14 @@ export const t = {
   keepOpen: "Bu sayfayı kapatmayın. Hazır olunca model açılır.",
   // Home (web/design/strings.tr.json "home")
   home: {
-    "kicker": "Burun estetiği simülasyonu",
     "title": "Ameliyattan önce, kendi yüzünüzde görün.",
     "lead": "Telefonla çekilmiş üç fotoğraftan yaklaşık bir dakikada size ait 3B bir kafa oluşur. Burnu milimetreyle düzenleyin, öncesini ve sonrasını aynı açılardan karşılaştırın.",
     "start": "Başla",
+    "facts": [
+      { "value": "3", "label": "fotoğraf yeter" },
+      { "value": "1 dk", "label": "içinde 3B model" },
+      { "value": "0,1 mm", "label": "hassas düzenleme" },
+    ],
     "how": "Nasıl çalışır",
     "steps": [
       {
@@ -103,11 +110,6 @@ export const t = {
     "disclaimer": "Bu bir görsel simülasyondur, ameliyat sonucunun tahmini değildir. Şişlik ve iyileşme modelde yoktur."
   },
   steps: { photos: "Fotoğraflar", model: "Model", edit: "Düzenle", compare: "Karşılaştır" },
-  // The clock chip on the editor until the first frame (web/design/drafts/tm-requests.html #115, handoff.*).
-  handoffOpening: "Model açılıyor",
-  handoffReady: "Düzenlemeye hazır",
-  // Not on screen: the ready chip's screen-reader label and hover tip (DECISIONS row 18, updated).
-  doneSinceUpload: (seconds: string) => `İlk fotoğraftan bu yana ${seconds} saniyede hazır.`,
   failedTitle: "Model hazırlanamadı",
   retry: "Fotoğraflara dön",
   queuedLine: (n: number) => `Sırada bekliyor. Sıranız: ${n}.`,
@@ -118,8 +120,6 @@ export const t = {
   undo: "Geri al",
   // Tool panel (#139, web/design/drafts/tool-panel.html), from strings.tr.json "editor" and "tools".
   toolsTitle: "Burun araçları",
-  toolsNone: "Değişiklik yok",
-  toolsChanged: (n: number) => `${n} araç değişti`,
   coreTools: "Temel araçlar",
   extraTools: "Ek araçlar",
   resetAll: "Tümünü sıfırla",
@@ -158,7 +158,6 @@ export const t = {
   diffLegend: "Değişim, mm",
   diffOutward: "Dışa", // DECISIONS row 21: the sign of the change
   diffInward: "İçe",
-  diffOutside: (mm: string) => `Burnun dışında en çok ${mm} mm`, // drafts/compare.html legend caption
   exportTitle: "Dışa aktar",
   exportHint: "Düzenlenmemiş model dokusuyla ve yaptığınız değişikliklerin listesiyle tek bir zip dosyası olarak iner.",
   exportGlb: "GLB indir",
@@ -200,15 +199,14 @@ export const t = {
   } satisfies Record<DropReason, string>,
   fromVideo: "Videodan kare seç", // strings.tr.json assist.*
   fromVideoTitle: (slot: string) => `Videodan kare seç: ${slot}`,
-  fromVideoLead: (slot: string) => `Videoda ${slot} açısına en yakın kare seçildi. Başka bir kareye dokunarak değiştirebilirsiniz.`,
+  fromVideoLead: (slot: string) => `Videoda ${midSentence(slot)} açısına en yakın kare seçildi. Başka bir kareye dokunarak değiştirebilirsiniz.`,
   nearest: "En yakın kare",
   frameAngle: (deg: number, target: number) => `Baş açısı ${deg}°, hedef ${target}°`,
   videoStays: "Video olduğu gibi yüklenir, bu kare ayrıca eklenir.",
   netLost: "Bağlantı koptu",
   netLostText: "Fotoğraf yüklenemedi. Dosya sizde duruyor, tekrar deneyebilirsiniz.",
   webcamTitle: (slot: string) => `Kamerayla çek: ${slot}`,
-  webcamLead: (slot: string) => `Kameraya ${slot} açısıyla bakın. Üç iyi okumadan sonra kendiliğinden çeker.`,
-  reading: (n: number) => `İyi okuma ${n} / 3`,
+  webcamLead: (slot: string) => `Kameraya ${midSentence(slot)} açısıyla bakın. Doğru açıda kısa bir an durunca kendiliğinden çeker.`,
   shotIn: "Çekiliyor",
   closeCamera: "Kamerayı kapat",
   orFile: "Dosyadan seç",
@@ -216,7 +214,7 @@ export const t = {
   searchCount: (n: number, total: number) => `${n} / ${total} kare okundu`,
   useFrame: "Bu kareyi kullan",
   noFrameTitle: "Uygun kare yok",
-  noFrame: (slot: string) => `Videoda ${slot} açısına uyan net bir kare bulunamadı. Bir fotoğraf seçin.`,
+  noFrame: (slot: string) => `Videoda ${midSentence(slot)} açısına uyan net bir kare bulunamadı. Bir fotoğraf seçin.`,
   videoUnreadableTitle: "Video açılamadı",
   videoUnreadable: "Video bu tarayıcıda açılamadı. Bir fotoğraf seçin.",
   fromCamera: "Kamerayla çek",
@@ -225,7 +223,8 @@ export const t = {
   camOneFace: "Kadrajda yalnızca siz olun.",
   camCloser: "Biraz yaklaşın.",
   camSteady: "Kıpırdamadan durun, görüntü bulanık.",
-  camProfile: "Tam yandan dönünce yüz her zaman bulunamaz. Hazır olduğunuzda “Şimdi çek”e basın.",
+  camProfile: "Önce yarım dönün, sonra yavaşça tam yana. Yüz okunamazsa 3-2-1 sayıp kendiliğinden çeker.",
+  camCount: (n: number) => `Böyle kalın, ${n} saniye sonra çekiyor.`,
   camDark: "Çok karanlık. Daha aydınlık bir yere geçin.",
   camBright: "Çok parlak. Işığı biraz azaltın.",
   camHold: "Böyle kalın.",
@@ -256,8 +255,11 @@ export const t = {
   inRange: (total: number, n: number) => `${total} ölçümden ${n} tanesi ideal aralıkta`,
   band: "Aralık",
   bands: { general: "Genel", female: "Kadın", male: "Erkek" },
+  inRangeShort: "ideal aralıkta", // the summary after "3 / 8" (#186)
+  beforeCount: (n: number) => `Öncesi ${n}`,
   ideal: (range: string) => `İdeal ${range}`,
   measureCaveat: "İdeal aralıklar yaşa, cinsiyete ve kökene göre değişir. Bu bir simülasyondur, ameliyat sonucu tahmini değildir.",
+  caveatShort: "Aralıklar kişiye göre değişir. Bu bir simülasyondur.", // under the compare panel (#186)
   measures: {
     nasofrontal: "Alın-burun açısı", nasolabial: "Burun-dudak açısı", nasofacial: "Burun-yüz açısı",
     nasomental: "Burun-çene açısı", goode: "Goode oranı", eline: "E çizgisi, üst dudak",
@@ -270,7 +272,6 @@ export const t = {
   },
   rawTitle: "Ölçüler",
   rawMeasures: { tipProjection: "Burun ucu çıkıklığı", noseLength: "Burun uzunluğu", alarBase: "Kanat tabanı genişliği" },
-  measureHint: "Bir ölçünün üstüne gelin, çizgisi kafada görünür.",
   noChange: "Henüz değişiklik yok. Düzenleme ekranında bir araç kullanın.",
   backToEdit: "Düzenlemeye dön",
   measureLines: "Ölçüm çizgileri",

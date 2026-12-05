@@ -5,7 +5,8 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { ease, type Pose, poseAt } from "./camera";
 import { type CompareMode, layout, paneFov } from "./compare";
-import { applyLook, darkInside } from "./look";
+import { diffMaterial } from "./diffmap";
+import { applyLook } from "./look";
 import { mmFromMeters, writeMeters } from "./mesh";
 import { computeNormals, weldGroups } from "./tools";
 import type { View } from "./types";
@@ -34,8 +35,8 @@ export interface Viewer {
   el: HTMLElement;
   /** Show these positions (mm) on the head and light them with fresh normals. */
   setPositions(mm: Float64Array): void;
-  /** Paint the head with one RGB triple (0 to 1) per vertex instead of its texture, or back to the texture with null. */
-  setColors(rgb: Float32Array | null): void;
+  /** Paint the head with the diff map from one move in mm per vertex instead of its texture, or back with null. */
+  setDiff(mm: Float32Array | null): void;
   /** Draw positions (mm) from a view into a new canvas of this size. The screen and its positions do not change. */
   renderTo(view: View, mm: Float64Array, width: number, height: number): HTMLCanvasElement;
   /** Before and after (F8, F9): one head, the unedited head left and the edited one right, or a curtain at `split` (0 to 1). */
@@ -71,7 +72,7 @@ export function viewCamera(view: View, fovDeg: number, aspect: number): THREE.Pe
 }
 
 /** True when rgb holds exactly one color per vertex. */
-export const colorsFit = (rgb: ArrayLike<number>, vertexCount: number) => rgb.length === 3 * vertexCount;
+export const diffFits = (mm: ArrayLike<number>, vertexCount: number) => mm.length === vertexCount;
 
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -165,18 +166,18 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
 
   const textured = head.mesh.material;
   let painted: THREE.MeshStandardMaterial | null = null;
-  function setColors(rgb: Float32Array | null) {
-    if (!rgb) {
+  function setDiff(mm: Float32Array | null) {
+    if (!mm) {
       head.mesh.material = textured;
       return render();
     }
-    if (!colorsFit(rgb, pos.count)) throw new Error(`setColors needs ${3 * pos.count} numbers, got ${rgb.length}`);
-    const attr = geo.getAttribute("color") as THREE.BufferAttribute | undefined;
-    if (attr && attr.array.length === rgb.length) {
-      (attr.array as Float32Array).set(rgb);
+    if (!diffFits(mm, pos.count)) throw new Error(`setDiff needs ${pos.count} numbers, got ${mm.length}`);
+    const attr = geo.getAttribute("dmm") as THREE.BufferAttribute | undefined;
+    if (attr) {
+      (attr.array as Float32Array).set(mm);
       attr.needsUpdate = true;
-    } else geo.setAttribute("color", new THREE.BufferAttribute(Float32Array.from(rgb), 3));
-    painted ??= darkInside(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, roughness: 0.8 }));
+    } else geo.setAttribute("dmm", new THREE.BufferAttribute(Float32Array.from(mm), 1));
+    painted ??= diffMaterial();
     head.mesh.material = painted;
     render();
   }
@@ -228,7 +229,7 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
   setPositions(head.base);
 
   return {
-    el, camera, controls, renderer, scene, render, setPositions, setColors, renderTo, setCompare,
+    el, camera, controls, renderer, scene, render, setPositions, setDiff, renderTo, setCompare,
     onFrame(cb) {
       frameListeners.add(cb);
       return () => frameListeners.delete(cb);

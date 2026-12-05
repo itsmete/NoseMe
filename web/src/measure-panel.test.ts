@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMeasure, formatRange, trackPlace } from "./measure-panel";
+import { formatMeasure, formatRange, summaryParts, trackPlace } from "./measure-panel";
 
 describe("formatMeasure", () => {
   it("uses a decimal comma, a true minus and the unit", () => {
@@ -38,4 +38,9 @@ describe("trackPlace", () => {
     expect(p.band[0]).toBeCloseTo((10 / 120) * 100, 9); // the track now runs 80 to 200
     expect(Math.min(p.before, ...p.band)).toBeGreaterThanOrEqual(0);
   });
+});
+
+describe("summaryParts", () => {
+  it("leads with after over total, then the words, then the count before", () =>
+    expect(summaryParts({ total: 8, after: 3, before: 5 })).toEqual({ big: "3 / 8", text: "ideal aralıkta", before: "Öncesi 5" }));
 });

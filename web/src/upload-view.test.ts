@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Capture, Limits, QcWarning, Slot } from "./types";
-import { barText, busyIcon, fileMeta, limitChips, menuStep, searchSpent, slotActionKinds, slotLook, slotStatus, stripText, tooBigView, workView } from "./upload-view";
+import { barText, busyIcon, fileMeta, fileSize, limitChips, menuStep, searchSpent, slotActionKinds, slotLook, slotStatus, stripText, tooBigView, workView } from "./upload-view";
 
 const input = { type: "image/jpeg", bytes: 2_483_021, uploaded_at: "" };
 function capture(filled: Slot[], warnings: QcWarning[] = [], ready = true): Capture {
@@ -52,6 +52,14 @@ describe("barText", () => {
 describe("fileMeta", () => {
   it("shows the type and the size with a decimal comma", () => expect(fileMeta(input)).toBe("JPEG · 2,4 MB"));
   it("names a QuickTime video MOV", () => expect(fileMeta({ ...input, type: "video/quicktime", bytes: 31_457_280 })).toBe("MOV · 30 MB"));
+  it("shows a photo under 1 MB in KB, not as 0 MB", () => expect(fileMeta({ ...input, bytes: 40_960 })).toBe("JPEG · 40 KB"));
+});
+
+describe("fileSize", () => {
+  it("rounds to whole KB under 1 MB", () => expect(fileSize(129_024)).toBe("126 KB"));
+  it("never shows 0 KB", () => expect(fileSize(100)).toBe("1 KB"));
+  it("switches to MB at 1 MB", () => expect(fileSize(1_048_576)).toBe("1 MB"));
+  it("keeps one decimal in MB", () => expect(fileSize(1_258_291)).toBe("1,2 MB"));
 });
 
 describe("busyIcon", () => {
@@ -84,7 +92,6 @@ describe("limitChips", () => {
   it("names QuickTime MOV and adds the length cap for video", () => expect(limitChips(limits)[1]!.chips.map((c) => c.text))
     .toEqual(["MP4", "MOV", "Maks 100 MB", "Maks 15 sn"]));
 });
-
 describe("menuStep", () => {
   it("moves down and wraps to the first item", () => expect([menuStep(0, 3, "ArrowDown"), menuStep(2, 3, "ArrowDown")]).toEqual([1, 0]));
   it("moves up and wraps to the last item", () => expect(menuStep(0, 3, "ArrowUp")).toBe(2));

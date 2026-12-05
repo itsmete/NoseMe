@@ -4,23 +4,18 @@
 // moves show too; the sign comes from the unedited surface normal.
 import * as THREE from "three";
 import { h } from "./dom";
+import { darkInside } from "./look";
 import { t } from "./strings";
-import type { Tool } from "./types";
 
 // Inward: --lav, the draft's in-between tones, --lav-dark and a deeper step. Outward: warm tints rising to --accent and
-// --accent-dark. Vertex colors need the values.
+// --accent-dark. The shader needs the values.
 export const STEPS: readonly { mm: number; color: string; out: string }[] = [
   { mm: 0.1, color: "#C8D0DE", out: "#F6CFC6" }, { mm: 0.5, color: "#A9B5CC", out: "#F0A493" },
   { mm: 1, color: "#7686A8", out: "#EC7860" }, { mm: 1.5, color: "#56658A", out: "#E8472C" },
   { mm: 2, color: "#36425E", out: "#A32913" },
 ];
 export const UNCHANGED = "#E7E7E4"; // --sage
-
-// three.js reads vertex colors as linear light; Color converts the sRGB hex once.
-const lin = (hex: string) => new THREE.Color(hex).toArray() as [number, number, number];
-const IN_RGB = STEPS.map((s) => lin(s.color));
-const OUT_RGB = STEPS.map((s) => lin(s.out));
-const BASE_RGB = lin(UNCHANGED);
+const INK = "#121212"; // --ink, the thin line on each floor
 
 /** Signed move per vertex in mm: + outward along the base normal, - inward. Length of `base` / 3 values. */
 export function signedMove(base: ArrayLike<number>, after: ArrayLike<number>, normals: ArrayLike<number>,
@@ -41,45 +36,46 @@ export function stepOf(mm: number): number {
   return k;
 }
 
-/** One linear RGB triple for a signed move in mm: the band by size, the hue by sign. */
-export function colorFor(mm: number): [number, number, number] {
-  const k = stepOf(Math.abs(mm));
-  return k < 0 ? BASE_RGB : (mm < 0 ? IN_RGB : OUT_RGB)[k];
+const vec3 = (hex: string) => `vec3(${new THREE.Color(hex).toArray().map((v) => v.toFixed(4)).join(", ")})`; // linear light
+
+/**
+ * GLSL that colors a fragment by the signed move `vD` (mm), interpolated across each triangle (#186): the size picks
+ * the band, every floor blends in over about a pixel so the band edges are smooth curves, with a thin ink line on
+ * each floor; the sign picks the hue. Both hues start from the neutral tone, so the switch at 0 leaves no seam.
+ */
+export function bandGlsl(): string {
+  const f = (mm: number) => mm.toFixed(2);
+  return `float a = abs(vD), w = max(fwidth(a) * .8, 1e-4), edge = 0.; vec3 bIn = ${vec3(UNCHANGED)}, bOut = bIn;
+${STEPS.map((s) => `  { float k = smoothstep(${f(s.mm)} - w, ${f(s.mm)} + w, a); bIn = mix(bIn, ${vec3(s.color)}, k); bOut = mix(bOut, ${vec3(s.out)}, k);
+    edge = max(edge, 1. - smoothstep(0., w * 1.6, abs(a - ${f(s.mm)}))); }`).join("\n")}
+  vec3 band = vD < 0. ? bIn : bOut;
+  diffuseColor.rgb = mix(band, ${vec3(INK)}, edge * .35);`;
 }
 
-/** The color array for viewer.setColors. Writes into `out` when given. */
-export function diffColors(moves: ArrayLike<number>, out: Float32Array = new Float32Array(3 * moves.length)): Float32Array {
-  for (let i = 0; i < moves.length; i++) out.set(colorFor(moves[i]), 3 * i);
-  return out;
+/** The diff map's material: reads each vertex's signed move from the `dmm` attribute and cuts the bands per fragment. */
+export function diffMaterial(): THREE.MeshStandardMaterial {
+  const mat = darkInside(new THREE.MeshStandardMaterial({ metalness: 0, roughness: 0.8 }));
+  const dark = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    dark.call(mat, sh, r);
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float dmm; varying float vD;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvD = dmm;");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vD;")
+      .replace("#include <color_fragment>", `#include <color_fragment>\n${bandGlsl()}`);
+  };
+  mat.customProgramCacheKey = () => "diffmap";
+  return mat;
 }
 
-/** The nose: vertices with a weight of at least `min` in any tool (0.2 is the editor's region outline). */
-export function noseMask(count: number, tools: Pick<Tool, "indices" | "weights">[], min = 0.2): Uint8Array {
-  const mask = new Uint8Array(count);
-  for (const tool of tools) tool.indices.forEach((v, j) => { if (tool.weights[j] >= min && v < count) mask[v] = 1; });
-  return mask;
-}
-
-/** The largest move in mm, for the caption under the legend; with a nose mask, only outside the nose. */
-export function largest(moves: ArrayLike<number>, nose?: Uint8Array): number {
-  let m = 0;
-  for (let i = 0; i < moves.length; i++) if (!nose?.[i]) m = Math.max(m, Math.abs(moves[i]));
-  return m;
-}
-
-export const mmText = (v: number, digits?: number) => // the Turkish decimal comma, 0.6 → "0,6"; `digits` fixes the decimals
-  v.toLocaleString("tr-TR", digits === undefined ? {} : { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const mmText = (v: number) => v.toLocaleString("tr-TR"); // the Turkish decimal comma, 0.6 → "0,6"
 export const tickLabels = () => STEPS.map((s, i) => `${mmText(s.mm)}${i === STEPS.length - 1 ? "+" : ""}`); // "0,1" … "2+"
 
-/** The legend: the five bands for outward and for inward, their floors, and the largest change outside the nose. */
-export function legend(): { el: HTMLElement; setOutside(mm: number): void } {
-  const outside = h("span", { class: "caption" });
+/** The legend: the five bands for outward and for inward, and their floors. */
+export function legend(): HTMLElement {
   const row = (label: string, key: "out" | "color") => h("div", { class: "steps-row" }, h("span", { class: "tiny side" }, label),
     ...STEPS.map((s) => h("span", { class: "sw", "aria-hidden": "true", style: `background: ${s[key]}` })));
-  const el = h("div", { class: "legend", role: "group", "aria-label": t.diffLegend },
+  return h("div", { class: "legend", role: "group", "aria-label": t.diffLegend },
     h("span", { class: "title" }, t.diffLegend),
     row(t.diffOutward, "out"), row(t.diffInward, "color"),
-    h("div", { class: "ticks" }, ...tickLabels().map((s) => h("span", {}, s))),
-    outside);
-  return { el, setOutside: (mm) => { outside.textContent = t.diffOutside(mmText(mm, 1)); } };
+    h("div", { class: "ticks" }, ...tickLabels().map((s) => h("span", {}, s))));
 }

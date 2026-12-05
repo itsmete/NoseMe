@@ -1,6 +1,7 @@
 // One tool as a row of the tool panel (web/design/drafts/tool-panel.html, #139). Closed: the name and the value.
 // Open: the slider with a mark at "no change" and the span from there filled, the two step buttons named by the
-// tool's ends ("Geri çek" / "Öne çıkar"), and "Sıfırla" once it changed. One row is open at a time.
+// tool's ends ("Geri çek" / "Öne çıkar"), and "Sıfırla" once it changed. One slider shows at a time: the row
+// under the pointer, else the chosen one (MC's notes in #186).
 import { h } from "./dom";
 import { snap } from "./editor-state";
 import { formatValue } from "./panel";
@@ -21,10 +22,16 @@ export function trackFill(tool: Tool, value: number) {
   return { zero: pct(tool, tool.default), left: a, width: b - a };
 }
 
+/** The row whose slider shows: the one under the pointer, else the chosen one, else none. */
+export const shownRow = (hover: string | null, open: string | null) => hover ?? open;
+
+/** How long the pointer rests before the shown slider follows it (#186): 40 ms onto a row, 160 ms off the list. */
+export const hoverDelay = (id: string | null) => (id ? 40 : 160);
+
 /** Everything a row shows for value `v`, as data, so each state is testable without a DOM. */
-export function rowState(tool: Tool, v: number, open: boolean) {
+export function rowState(tool: Tool, v: number, shown: boolean) {
   const changed = v !== tool.default;
-  return { open, changed, expanded: String(open), minDisabled: v <= tool.min, maxDisabled: v >= tool.max, resetHidden: !changed };
+  return { shown, changed, expanded: String(shown), minDisabled: v <= tool.min, maxDisabled: v >= tool.max, resetHidden: !changed };
 }
 
 export interface RowEvents {
@@ -55,18 +62,18 @@ export function toolRow(tool: Tool, on: RowEvents) {
   const pos = h("button", { type: "button", class: "step", onclick: () => on.set(stepFrom(tool, current, 1)) }, ends.max) as HTMLButtonElement;
   const resetOne = h("button", { type: "button", class: "reset-one", onclick: () => on.set(tool.default) }, t.resetOne);
   const el = h("div", { class: "tool", "data-id": tool.id }, head,
-    h("div", { class: "tool-body", id: `${id}-body` },
+    h("div", { class: "tool-body", id: `${id}-body` }, h("div", { class: "in" },
       h("div", { class: "slider" }, h("div", { class: "track" }, fill, zero), input),
-      h("div", { class: "steps" }, neg, resetOne, pos)));
+      h("div", { class: "steps" }, neg, resetOne, pos))));
 
   return {
     el,
     input,
-    /** Show `v` and whether this row is the open one. */
-    sync(v: number, open: boolean) {
+    /** Show `v` and whether this row's slider shows. */
+    sync(v: number, shown: boolean) {
       current = v;
-      const s = rowState(tool, v, open);
-      el.classList.toggle("open", s.open);
+      const s = rowState(tool, v, shown);
+      el.classList.toggle("shown", s.shown);
       el.classList.toggle("changed", s.changed);
       head.setAttribute("aria-expanded", s.expanded);
       value.textContent = formatValue(tool, v);

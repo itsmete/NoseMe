@@ -18,6 +18,11 @@ export function formatRange([lo, hi]: [number, number], unit: Unit): string {
   return lo < 0 ? `${a} ile ${b}` : `${a}–${b}`;
 }
 
+/** The summary line (#186): "3 / 8", then "ideal aralıkta", then "Öncesi 5" in a quieter tone. */
+export function summaryParts(s: { total: number; after: number; before: number }) {
+  return { big: `${s.after} / ${s.total}`, text: t.inRangeShort, before: t.beforeCount(s.before) };
+}
+
 /** Where a value sits on the row's track, 0 to 100. The track widens past the band to hold both values. */
 export function trackPlace(range: [number, number], before: number, after: number) {
   const pad = (range[1] - range[0]) * 0.5;
@@ -79,7 +84,7 @@ export function measurePanel(landmarks: LandmarksFile, backToEdit: () => void, o
     }
     const before = pointsAt(landmarks, last.base), after = pointsAt(landmarks, last.after);
     const rows = analyse(before, after, set);
-    const s = summary(rows);
+    const s = summaryParts(summary(rows));
     const raw = RAW.flatMap((m) => {
       const b = m.value(before), a = m.value(after);
       return b === null || a === null || !Number.isFinite(b) || !Number.isFinite(a) ? [] : [
@@ -87,15 +92,14 @@ export function measurePanel(landmarks: LandmarksFile, backToEdit: () => void, o
           h("span", { class: "values" }, `${formatMeasure(b, m.unit)} → `, h("strong", {}, formatMeasure(a, m.unit))))];
     });
     body.replaceChildren(
-      h("p", { class: "summary" }, h("strong", { class: "big" }, `${s.after} / ${s.total}`),
-        `${t.inRange(s.total, s.after)}. ${t.before}: ${s.before}.`),
-      tabBar, h("p", { class: "hint" }, t.measureHint),
+      h("p", { class: "summary" }, h("strong", { class: "big" }, s.big), h("span", {}, s.text), h("span", { class: "was" }, s.before)),
+      tabBar,
       h("ul", { class: "measures", onpointerleave: (e) => { if ((e as PointerEvent).pointerType === "mouse") focus(null); } },
         ...rows.map((r) => rowEl(r, r.id === focused, focus, () => focused))),
       ...(raw.length ? [h("h3", {}, t.rawTitle), h("ul", { class: "measures" }, ...raw)] : []));
   }
 
   const el = h("section", { class: "analysis", "aria-label": t.analysisTitle },
-    h("h2", {}, t.analysisTitle), body, h("p", { class: "hint" }, t.measureCaveat));
+    h("h2", {}, t.analysisTitle), body, h("p", { class: "hint" }, t.caveatShort));
   return { el, band: () => set, update(base: ArrayLike<number>, after: ArrayLike<number>, changed: boolean) { last = { base, after, changed }; draw(); } };
 }
