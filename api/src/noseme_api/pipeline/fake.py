@@ -1,5 +1,6 @@
 """The fake pipeline: no GPU, no models. It copies an invented demo head and plays the stages on a timer."""
 
+import os
 import shutil
 import subprocess
 import sys
@@ -13,17 +14,28 @@ from noseme_ml.qc.messages import make_warning  # DECISION: imported, not copied
 from noseme_ml.types import QCPhoto, QCReport
 
 MAKE_DEMO = Path(__file__).resolve().parents[4] / "mock" / "make_demo.py"
+DEMO_HEAD = MAKE_DEMO.parents[1] / "outputs" / "demo" / "head.glb"  # the invented head make_demo.py writes
 MAX_PAUSE_S = 0.5  # the longest wait between two on_progress calls; the contract allows 1 s
 
 
 class FakePipeline:
     name = "fake"
 
-    def __init__(self, cache_dir: Path, seconds: float):
-        self.cache_dir, self.seconds, self._built = cache_dir, seconds, False
+    def __init__(self, cache_dir: Path, seconds: float, demo_head: Path = DEMO_HEAD):
+        self.cache_dir, self.seconds, self.demo_head, self._built = cache_dir, seconds, demo_head, False
 
     def warmup(self) -> None:
         """Nothing to load."""
+
+    def fill_demo(self, demo_dir: Path) -> None:
+        """Copy the mock head in as head.glb. CASE: never a hero.png, so the 404 path stays testable."""
+        target = demo_dir / "head.glb"
+        if target.exists() or not self.demo_head.is_file():  # CASE: make_demo was not run, or a head is there
+            return
+        demo_dir.mkdir(parents=True, exist_ok=True)
+        temp = demo_dir / ".head.glb.tmp"  # DECISION: a temp name, then os.replace, so no half file is served
+        shutil.copyfile(self.demo_head, temp)
+        os.replace(temp, target)
 
     def check_photos(self, inputs: Inputs) -> dict:
         photos = [QCPhoto(view=slot, face_found=True) for slot in SLOTS if inputs.get(slot)]
