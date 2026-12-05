@@ -34,6 +34,35 @@ The main orchestrator is the hub. Other sessions reach it with `SendMessage` to 
 - The main orchestrator relays to the right session or sub-agent, and to TM's side as an issue comment.
 - Sub-agents that run long send a short status to the main orchestrator after each step.
 
+### Say who you are
+
+Every comment, PR body, review and bus message starts with a tag: `[role, side]`. Everyone posts as the
+same GitHub user, so the tag is the only way to know who wrote it.
+
+| Writer | Tag |
+|---|---|
+| Mete, by hand | `[MC]` |
+| The teammate, by hand | `[TM]` |
+| Main orchestrator | `[main-orchestrator, MC]` |
+| Its sub-agents | `[main-sub-agent #5, MC]` (the issue number) |
+| Backend orchestrator | `[api-orchestrator, MC]` |
+| Its sub-agents | `[api-orchestrator-sub-agent #31, MC]` |
+| Design agent | `[design-agent, MC]` |
+| TM's orchestrator | `[tm-orchestrator, TM]` |
+| Its sub-agents | `[tm-sub-agent #17, TM]` |
+
+### Read the rules first when you sync
+
+Before you pull or rebase, read what changed in the critical files, then the rest:
+
+```bash
+git fetch origin
+git diff HEAD origin/master -- RULES.md docs/DECISIONS.md docs/ML_INTERFACE.md docs/API.md shared/contracts/
+```
+
+If `RULES.md` changed, follow the new version from that moment. If a contract changed, check your work
+against it before you push.
+
 ## 2. Folders and owners
 
 | Folder | What | Owner |
