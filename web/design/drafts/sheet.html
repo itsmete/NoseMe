@@ -151,7 +151,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserv
 renderer.setPixelRatio(1); renderer.setSize(CW, CH, false);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(22, CW / CH, 10, 5000);
 scene.add(camera); setupLook(renderer, scene, camera);
-const head = await loadHead(params.get('head') || '../../../outputs/design/flame_head.json');
+const head = await loadHead(params.get('head') || '../../../outputs/design/flame_head.json', { hair: true, detail: true });
 const before = makeMesh(head), after = makeMesh(head, before.geo.index);
 applyTools(head, values, after.geo.attributes.position.array);
 after.geo.attributes.position.needsUpdate = true; after.geo.computeVertexNormals();

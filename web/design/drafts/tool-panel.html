@@ -334,7 +334,7 @@ new ResizeObserver(resize).observe(host);
 async function loadHead() {
   $('#state').textContent = S.loading;
   try {
-    head = await loadHeadData(HEAD_URL);
+    head = await loadHeadData(HEAD_URL, { hair: true, detail: true });   // the home page's skin detail
     ({ base, faces, color: baseColor, rig, weights } = head);
     ({ mesh, geo } = makeMesh(head));
     hatch(mesh);

@@ -366,7 +366,17 @@ export function makeMesh(head, index) {
   geo.setIndex(index || head.faces);
   geo.addGroup(0, head.skinCount, 0); geo.addGroup(head.skinCount, head.eyeCount, 1);
   geo.computeVertexNormals();
-  const skin = darkInside(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: .5, metalness: 0, clearcoat: .04, clearcoatRoughness: .5, envMapIntensity: .3 }));
+  // The working screens (editor, compare, sheet) wear the home page's skin: pores, oily T-zone, no shine in folds,
+  // a warm rim (DECISIONS row 22, realism). Without the detail maps (a head loaded without `detail`) it stays plain.
+  const c = head.color;
+  if (c.oil && c.hair && c.cav) {
+    geo.setAttribute('oil', new THREE.BufferAttribute(c.oil, 1));
+    geo.setAttribute('hair', new THREE.BufferAttribute(c.hair, 1));
+    geo.setAttribute('cav', new THREE.BufferAttribute(c.cav, 1));
+  }
+  const skin = c.oil && c.hair && c.cav
+    ? heroPatch(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: .5, specularIntensity: .55, envMapIntensity: .3, side: THREE.DoubleSide }), true)
+    : darkInside(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: .5, metalness: 0, clearcoat: .04, clearcoatRoughness: .5, envMapIntensity: .3 }));
   const gloss = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: .12, clearcoat: 1, clearcoatRoughness: .04, envMapIntensity: .6 });
   return { geo, mesh: new THREE.Mesh(geo, [skin, gloss]) };
 }
