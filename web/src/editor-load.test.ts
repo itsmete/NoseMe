@@ -18,8 +18,23 @@ describe("loadEditor", () => {
   it("loads the model and both JSON files from the job's file links", async () => {
     const load = loaders();
     const r = await loadEditor(job(), load);
-    expect(r).toEqual({ kind: "ok", head, tools: { file: files["tools.json"] }, views: { file: files["views.json"] } });
+    expect(r).toEqual({ kind: "ok", head, tools: { file: files["tools.json"] }, views: { file: files["views.json"] }, landmarks: null });
     expect(load.head).toHaveBeenCalledWith(files["head.glb"]);
+  });
+
+  it("loads landmarks.json too when the job has it", async () => {
+    const points = { nasion: { index: 0, position: [0, 0, 0] } };
+    const json = vi.fn().mockImplementation(async (p: string) => (p === "/l" ? { points } : {}));
+    const r = await loadEditor(job({ ...files, "landmarks.json": "/l" }), loaders({ json: json as Loaders["json"] }));
+    expect(r.kind === "ok" && r.landmarks).toEqual({ points });
+  });
+
+  it("still opens the editor when landmarks.json fails or is not landmarks", async () => {
+    for (const bad of [() => Promise.reject(new Error("x")), async () => ({ nope: 1 })]) {
+      const json = vi.fn().mockImplementation(async (p: string) => (p === "/l" ? bad() : {}));
+      const r = await loadEditor(job({ ...files, "landmarks.json": "/l" }), loaders({ json: json as Loaders["json"] }));
+      expect(r).toMatchObject({ kind: "ok", landmarks: null });
+    }
   });
 
   it("fails with our message, and loads nothing, when the job has no file links", async () => {
