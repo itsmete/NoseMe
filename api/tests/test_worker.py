@@ -37,6 +37,8 @@ class Stub:
         if self.warmup_error:
             raise self.warmup_error
 
+    def fill_demo(self, demo_dir): ...  # the Protocol has it; test_demo.py has a stub that records the call
+
     def reconstruct(self, inputs, out_dir, on_progress):
         tag = inputs["front"].name  # the test names each job by its front file
         self.active += 1
@@ -240,6 +242,7 @@ def test_end_to_end_with_the_fake_pipeline_a_job_ends_done_with_the_eight_files(
     settings = Settings(pipeline="fake", fake_seconds=0, data_dir=tmp_path)
     store = JobStore(tmp_path / "jobs")
     worker = Worker(settings, get_pipeline(settings), store)
+    worker.pipeline.demo_head = tmp_path / "no-demo-head.glb"  # tests never read the repo's outputs/
     worker.start()
     try:
         job = store.create(CAPTURE)
