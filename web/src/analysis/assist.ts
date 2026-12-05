@@ -1,4 +1,5 @@
 // Help instead of an error: take a missing or blurry photo from the person's own video, retry after a network drop.
+import { within } from "../media";
 import type { Slot } from "../types";
 import type { Analysis } from "./analyze";
 import type { PhotoSlot } from "./pose";
@@ -49,6 +50,9 @@ export function retryable(error: unknown): boolean {
 }
 
 /** Still images from the video at `times`, as JPEG, in this tab only. */
+/** Longest wait for the video to load or seek; a codec the browser cannot play otherwise hangs the slot. */
+export const FRAME_WAIT_MS = 8000;
+
 export async function videoFrames(file: Blob, times: number[]): Promise<{ time: number; image: Blob }[]> {
   const video = document.createElement("video");
   const url = URL.createObjectURL(file);
@@ -56,13 +60,13 @@ export async function videoFrames(file: Blob, times: number[]): Promise<{ time: 
   video.muted = true;
   video.playsInline = true;
   try {
-    await new Promise((ok, fail) => { video.onloadeddata = ok; video.onerror = fail; });
+    await within(new Promise((ok, fail) => { video.onloadeddata = ok; video.onerror = fail; }), FRAME_WAIT_MS);
     const canvas = document.createElement("canvas");
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     const out = [];
     for (const time of times) {
-      await new Promise((ok) => { video.onseeked = ok; video.currentTime = time; });
+      await within(new Promise((ok) => { video.onseeked = ok; video.currentTime = time; }), FRAME_WAIT_MS);
       canvas.getContext("2d")!.drawImage(video, 0, 0);
       const image = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", 0.92));
       if (image) out.push({ time, image });
