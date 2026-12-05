@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { bandGlsl, diffMaterial, legendSides, LIT_GLSL, signedMove, STEPS, stepOf, tickLabels } from "./diffmap";
+import { bandGlsl, diffMaterial, legendSides, LIT_GLSL, signedMove, STEPS, tickLabels } from "./diffmap";
 import { INSIDE } from "./look";
 
 
@@ -31,11 +31,7 @@ describe("signedMove", () => {
   });
 });
 
-describe("stepOf", () => {
-  it("is -1 under 0.1 mm", () => expect([0, 0.09].map(stepOf)).toEqual([-1, -1]));
-  it("puts a move on a floor into that floor's band", () => expect([0.1, 0.5, 1, 1.5, 2].map(stepOf)).toEqual([0, 1, 2, 3, 4]));
-  it("keeps a move between floors in the lower band", () => expect([0.3, 0.99, 1.2, 1.7].map(stepOf)).toEqual([0, 1, 2, 3]));
-  it("puts everything from 2 mm up into the top band", () => expect(stepOf(7)).toBe(STEPS.length - 1));
+describe("tickLabels", () => {
   it("labels the floors with a decimal comma, the top one open", () => expect(tickLabels()).toEqual(["0,1", "0,5", "1", "1,5", "2+"]));
 });
 
