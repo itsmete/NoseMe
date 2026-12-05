@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TM istekleri</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<style>
+/* A design board for TM's open web issues: per issue the spec on the left, a live mockup with its states on the right. */
+.wrap { max-width: 1200px; margin: 0 auto; padding: var(--s-40) var(--s-24) var(--s-80); display: grid; gap: var(--s-56); }
+.head { display: grid; gap: var(--s-12); max-width: 760px; }
+.jump { display: flex; flex-wrap: wrap; gap: var(--s-8); margin-top: var(--s-8); }
+.jump a { text-decoration: none; }
+.req { display: grid; grid-template-columns: 340px 1fr; gap: var(--s-32); align-items: start; scroll-margin-top: var(--s-24); }
+.spec { display: grid; gap: var(--s-12); position: sticky; top: var(--s-24); }
+.spec .num { font: 600 14px/1 var(--font); color: var(--mid); }
+.spec ul { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s-8); }
+.spec li { display: grid; grid-template-columns: 6px 1fr; gap: var(--s-12); font: var(--t-small); color: var(--body); }
+.spec li::before { content: ""; width: 6px; height: 6px; margin-top: 7px; border-radius: 50%; background: var(--mid); }
+.spec code { font: 500 12.5px/1 ui-monospace, monospace; color: var(--ink); background: var(--row); padding: 2px 5px; border-radius: 5px; }
+.board { display: grid; gap: var(--s-12); }
+.board .tabs { justify-self: start; flex-wrap: wrap; }
+.stage { border-radius: var(--r-panel); background: var(--panel); padding: var(--s-24); min-height: 380px; display: grid; place-items: center; position: relative; overflow: hidden; }
+.stage.dark { background: var(--ink); }
+.cap { font: var(--t-tiny); color: var(--muted); margin: 0; }
+
+/* pose glyph: same drawing as the upload slots (no faces anywhere) */
+.pose-line { fill: none; stroke: var(--mid); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pose-soft { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; }
+.on-dark .pose-line { stroke: #ECECEA; stroke-opacity: .75; }
+.on-dark .pose-soft { display: none; }
+
+/* slot row as on the upload screen */
+.slot { width: min(420px, 100%); display: grid; grid-template-columns: 96px 1fr; gap: var(--s-16); padding: var(--s-16); border-radius: var(--r-panel); background: var(--bg); }
+.slot .pic { height: 116px; border-radius: var(--r-chip); background: var(--row); display: grid; place-items: center; }
+.slot .pic svg { width: 70px; }
+.slot .meta { display: grid; gap: var(--s-4); align-content: start; }
+.slot .name { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-8); }
+.slot .msg { margin: 0; font: var(--t-small); color: var(--body); }
+.slot .acts { display: flex; flex-wrap: wrap; gap: var(--s-4); align-items: center; margin-top: var(--s-8); }
+.status.warn { color: var(--accent-dark); }
+
+/* frame from video */
+.frames { width: min(640px, 100%); display: grid; gap: var(--s-16); }
+.preview { height: 260px; border-radius: var(--r-row); background: radial-gradient(120% 90% at 50% 40%, #2E2E31, #1D1D1F 70%); display: grid; place-items: center; position: relative; }
+.preview svg { width: 150px; }
+.preview .read { position: absolute; left: var(--s-12); bottom: var(--s-12); font: var(--t-small); color: #ECECEA; font-variant-numeric: tabular-nums; }
+.strip { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; }
+.strip button { position: relative; aspect-ratio: 3 / 4; border: 0; padding: 0; border-radius: 8px; background: #2A2A2D; cursor: pointer; display: grid; place-items: center; }
+.strip button svg { width: 78%; }
+.strip button[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
+.strip button.best::after { content: ""; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: #ECECEA; }
+.frames .foot { display: flex; align-items: center; gap: var(--s-8); flex-wrap: wrap; }
+.frames .foot .note { margin-right: auto; }
+
+/* webcam */
+.cam { width: min(720px, 100%); display: grid; grid-template-columns: 1fr 220px; gap: var(--s-20); }
+.view { position: relative; height: 340px; border-radius: var(--r-row); background: radial-gradient(120% 90% at 50% 40%, #2E2E31, #1D1D1F 70%); display: grid; place-items: center; overflow: hidden; }
+.view svg { width: 190px; }
+.view .frame { fill: none; stroke: #ECECEA; stroke-opacity: .4; stroke-width: 2.5; stroke-dasharray: 6 7; vector-effect: non-scaling-stroke; }
+.view.good .frame { stroke-opacity: 1; stroke-dasharray: none; }
+.view .flash { position: absolute; inset: 0; background: #fff; opacity: 0; }
+.view .flash.go { animation: flash .4s var(--ease); }
+@keyframes flash { from { opacity: .85; } to { opacity: 0; } }
+.view .ph { position: absolute; left: var(--s-12); bottom: var(--s-12); font: var(--t-tiny); color: #6E6E73; }
+.side { display: grid; gap: var(--s-12); align-content: start; }
+.dots { display: flex; gap: var(--s-8); }
+.dots i { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--mid); }
+.dots i.on { background: var(--ink); box-shadow: none; }
+.side .btns { display: grid; gap: var(--s-8); margin-top: var(--s-8); }
+.side .btn { width: 100%; }
+
+/* editor hand-off (#115) */
+.ed { width: min(720px, 100%); height: 360px; border-radius: var(--r-row); background: var(--bg); position: relative; overflow: hidden; }
+.ed .head3 { position: absolute; inset: 40px 0 0; display: grid; place-items: center; transition: opacity .5s var(--ease); }
+.ed .head3 svg { width: 180px; }
+.ed .skel { position: absolute; inset: 40px 0 0; display: grid; place-items: center; }
+.ed .skel span { width: 170px; height: 220px; border-radius: 50%; background: var(--row); animation: breathe 1.4s var(--ease) infinite; }
+@keyframes breathe { 50% { opacity: .45; } }
+.ed .panelx { position: absolute; top: 16px; right: 16px; bottom: 16px; width: 200px; border-radius: var(--r-row); background: var(--panel); display: grid; gap: 8px; align-content: start; padding: 16px; }
+.ed .panelx i { height: 14px; border-radius: 7px; background: var(--row); }
+.chip { position: absolute; left: 16px; top: 16px; display: flex; align-items: center; gap: var(--s-12); padding: var(--s-8) var(--s-16) var(--s-8) var(--s-12); border-radius: var(--r-chip); background: var(--panel);
+  font: var(--t-small); color: var(--mid); font-variant-numeric: tabular-nums; transition: transform .5s var(--ease), opacity .5s var(--ease); transform-origin: 0 0; }
+.chip b { font: 600 22px/1 var(--font); letter-spacing: -.5px; color: var(--ink); }
+.chip b small { font-size: .6em; color: var(--muted); }
+.chip svg { width: 14px; height: 14px; }
+.chip.small { transform: scale(.72); opacity: .8; }
+.mini { display: grid; gap: var(--s-8); justify-items: start; }
+.mini .t { font: 600 72px/1 var(--font); letter-spacing: -3px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.mini .t small { font-size: .5em; letter-spacing: -1px; color: var(--muted); }
+
+/* link cards for the drafts that already exist */
+.links { width: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--s-8); align-self: start; }
+.links a { display: grid; gap: var(--s-4); padding: var(--s-16); border-radius: var(--r-row); background: var(--bg); text-decoration: none; color: inherit; }
+.links a:hover { background: var(--row); }
+.links b { font: var(--t-label); color: var(--ink); }
+.links span { font: var(--t-small); color: var(--mid); }
+@media (prefers-reduced-motion: reduce) { .ed .skel span, .view .flash.go { animation: none; } }
+@media (max-width: 960px) {
+  .req { grid-template-columns: 1fr; gap: var(--s-16); }
+  .spec { position: static; }
+}
+@media (max-width: 640px) {
+  .wrap { padding: var(--s-24) var(--s-16) var(--s-56); gap: var(--s-40); }
+  .stage { padding: var(--s-12); min-height: 0; }
+  .cam { grid-template-columns: 1fr; }
+  .view { height: 280px; }
+  .strip { grid-template-columns: repeat(6, 1fr); }
+  .ed { height: 420px; }
+  .ed .panelx { top: auto; left: 16px; width: auto; height: 96px; }
+  .ed .head3, .ed .skel { inset: 56px 0 120px; }
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html">NoseMe</a>
+  <span style="flex:1"></span>
+  <a class="link" href="index.html">Tüm ekranlar</a>
+</header>
+<main class="wrap">
+  <header class="head">
+    <p class="kicker">Tasarım, TM'in açık işleri için</p>
+    <h1 class="display" style="font-size:44px;line-height:48px">TM istekleri</h1>
+    <p class="lead">Her iş için solda davranış ve metin anahtarları, sağda durumlarıyla çalışan taslak. Metinler <code>strings.tr.json</code> içinde; renk ve ölçüler <code>tokens.css</code>.</p>
+    <nav class="jump" aria-label="İşler">
+      <a class="btn btn-small" href="#r102">#102 Videodan kare, tekrar dene, kamera</a>
+      <a class="btn btn-small" href="#r115">#115 Editöre geçiş ve saat</a>
+      <a class="btn btn-small" href="#r110">#110 Ölçümler</a>
+      <a class="btn btn-small" href="#r112">#112 Pafta</a>
+      <a class="btn btn-small" href="#r19">#19 Karşılaştır</a>
+    </nav>
+  </header>
+
+  <!-- #102 a: frame from video -->
+  <section class="req" id="r102">
+    <div class="spec">
+      <span class="num">#102 · 1 / 3</span>
+      <h2 class="h1">Videodan kare seç</h2>
+      <p class="body mid" style="margin:0">Boş ya da bulanık bir açı alanını, yüklenen videodan bir kareyle doldurmak.</p>
+      <ul>
+        <li><span>Giriş: video yüklüyse boş ya da "Kullanılabilir / Uygun değil" alanlarında <code>assist.fromVideo</code> butonu, "Seç"in yanında.</span></li>
+        <li><span>Açılınca hedef açıya en yakın kare seçili gelir (beyaz nokta). Şeritteki her kare <code>analyzePhoto</code> ile okunur; açı okunamayan kare gösterilmez.</span></li>
+        <li><span>Kare yalnız "Bu kareyi kullan" ile alana girer. Video değişmeden yüklenir (<code>assist.videoStays</code>).</span></li>
+        <li><span>Önizlemede açı: "Baş açısı 41°, hedef 45°". 5° içinde ise yanında tik.</span></li>
+        <li><span>Klavye: şeritte sol ve sağ ok ile kare değişir, Enter kullanır, Esc kapatır.</span></li>
+      </ul>
+    </div>
+    <div class="board">
+      <div class="stage"><div class="frames" id="frames"></div></div>
+      <p class="cap">Taslakta kareler yer tutucu çizimdir; uygulamada videodan çıkan görüntüler gelir.</p>
+    </div>
+  </section>
+
+  <!-- #102 b: retry -->
+  <section class="req">
+    <div class="spec">
+      <span class="num">#102 · 2 / 3</span>
+      <h2 class="h1">Bağlantı koptu, tekrar dene</h2>
+      <p class="body mid" style="margin:0">Yükleme ağ hatasıyla düşerse dosya kaybolmaz; aynı alanda tekrar denenir.</p>
+      <ul>
+        <li><span>Şekil üçgen, renk <code>--accent-dark</code>. Başlık <code>assist.netLost</code>, metin <code>assist.netLostText</code>.</span></li>
+        <li><span>"Tekrar dene" aynı dosyayı baştan yükler; çubuk %0'dan başlar. Bağlantı gelince kendiliğinden bir kez dener.</span></li>
+        <li><span>Diğer alanların yüklemesi durmaz. Alttaki "Modeli oluştur" bu alan bitene kadar kapalı kalır.</span></li>
+      </ul>
+    </div>
+    <div class="board">
+      <div class="tabs tabs-small" id="retry-tabs" role="group"></div>
+      <div class="stage" id="retry"></div>
+    </div>
+  </section>
+
+  <!-- #102 c: webcam -->
+  <section class="req">
+    <div class="spec">
+      <span class="num">#102 · 3 / 3</span>
+      <h2 class="h1">Kamerayla çek (dizüstü)</h2>
+      <p class="body mid" style="margin:0">Bir açı alanı için kamera rehberi. Telefonda kamera https ister; demo dizüstü kamerasıyla.</p>
+      <ul>
+        <li><span>Giriş: <code>assist.webcam</code>, yalnız tarayıcı kameraya erişebiliyorsa görünür. Yoksa buton hiç çıkmaz, "Seç" kalır.</span></li>
+        <li><span>Hedef poz kesik çizgili çerçeveyle çizilir. Her iyi okumada bir nokta dolar; üçüncüde çerçeve düz çizgi olur, kısa flaş, kare çekilir.</span></li>
+        <li><span>"Şimdi çek" her zaman çalışır. Çekimden sonra "Yeniden çek" ve "Kullan".</span></li>
+        <li><span>"Kamerayı kapat", Esc ve pencereyi kapatmak kamerayı durdurur. "Dosyadan seç" hep açık.</span></li>
+      </ul>
+    </div>
+    <div class="board">
+      <div class="tabs tabs-small" id="cam-tabs" role="group"></div>
+      <div class="stage" id="cam"></div>
+    </div>
+  </section>
+
+  <!-- #115 -->
+  <section class="req" id="r115">
+    <div class="spec">
+      <span class="num">#115</span>
+      <h2 class="h1">Editöre geçiş ve saat</h2>
+      <p class="body mid" style="margin:0">Jüri süreyi ekran kaydından, yüklemeden düzenlenebilir modele kadar okur. Saat ilk kareye kadar ekranda kalır.</p>
+      <ul>
+        <li><span>Saat, MC kararı: ilk <code>uploaded_at</code>'ten beri, büyük; altında modelin kendi süresi küçük.</span></li>
+        <li><span>İş bitince ilerleme ekranı beklemeden editöre geçer; saat sol üstte bir çip olarak devam eder: "Model açılıyor".</span></li>
+        <li><span>İlk çizilen karede saat durur, tik çıkar: "Düzenlemeye hazır". 4 sn sonra çip küçülür ve orada kalır.</span></li>
+        <li><span>Saat başlangıcı tek bir fonksiyonda: <code>clockStart(capture, job)</code>.</span></li>
+      </ul>
+    </div>
+    <div class="board">
+      <div class="tabs tabs-small" id="ed-tabs" role="group"></div>
+      <div class="stage" id="ed"></div>
+    </div>
+  </section>
+
+  <!-- #110, #112, #19: drafts exist -->
+  <section class="req" id="r110">
+    <div class="spec">
+      <span class="num">#110</span>
+      <h2 class="h1">Ölçüm çizgileri ve analiz paneli</h2>
+      <p class="body mid" style="margin:0">Tam spec <code>web/design/compare-measures.md</code>. Taslak karşılaştır ekranında çalışıyor.</p>
+      <ul>
+        <li><span>8 estetik ölçü, Genel / Kadın / Erkek aralıkları, "8 ölçümden n tanesi ideal aralıkta". Tek puan yok.</span></li>
+        <li><span>"Ölçüler": uç çıkıklığı, burun uzunluğu, kanat tabanı genişliği.</span></li>
+        <li><span>Bir satırın üstüne gelince kafada yalnız onun çizgisi; kamera gerekirse o görünüme geçer.</span></li>
+      </ul>
+    </div>
+    <div class="stage" style="place-items:start">
+      <div class="links">
+        <a href="compare.html"><b>Karşılaştır, örnek değişiklik</b><span>Panel, çizgiler, hover odak</span></a>
+        <a href="compare.html?c="><b>Değişiklik yok</b><span>Boş panel durumu</span></a>
+        <a href="compare.html"><b>Profil dengesi</b><span>"Profil dengesi" anahtarını açın: E çizgisi, sıfır meridyeni</span></a>
+      </div>
+    </div>
+  </section>
+
+  <section class="req" id="r112">
+    <div class="spec">
+      <span class="num">#112</span>
+      <h2 class="h1">Pafta (F17)</h2>
+      <p class="body mid" style="margin:0">6 görünüm × öncesi ve sonrası, değişiklikler ve ölçümler, A4 yatay.</p>
+      <ul>
+        <li><span>PNG: 3508 × 2480 px (A4, 300 dpi). PDF: tarayıcının yazdırma penceresi, <code>@page A4 landscape</code>, kenar 0.</span></li>
+        <li><span>Her çift aynı kamerayla. Satır etiketleri Öncesi (gri) ve Sonrası (koyu), sütun başlıkları görünüm adları.</span></li>
+        <li><span>Ekrandaki kamera ve sürgüler pafta yapılırken değişmez; çizim sırasında "Görünümler çiziliyor".</span></li>
+      </ul>
+    </div>
+    <div class="stage" style="place-items:start">
+      <div class="links">
+        <a href="sheet.html"><b>Pafta</b><span>Örnek değişiklikle</span></a>
+        <a href="sheet.html?c="><b>Değişiklik yok</b><span>Liste boş durumu</span></a>
+      </div>
+    </div>
+  </section>
+
+  <section class="req" id="r19">
+    <div class="spec">
+      <span class="num">#19</span>
+      <h2 class="h1">Yan yana ve perde</h2>
+      <p class="body mid" style="margin:0">Tek kamera, iki kafa. Uzun ekranda yan yana alt alta geçer.</p>
+      <ul>
+        <li><span>Perde burnun ucundan başlar; sürükleme ve ok tuşları. Kenarlardan 24 px içeride kalır.</span></li>
+        <li><span>Öncesi ve Sonrası etiketleri her zaman görünür; kendi yarısı dar kalırsa gizlenir.</span></li>
+      </ul>
+    </div>
+    <div class="stage" style="place-items:start">
+      <div class="links">
+        <a href="compare.html"><b>Yan yana</b><span>Masaüstü varsayılanı</span></a>
+        <a href="compare.html"><b>Perde</b><span>Telefonda varsayılan; sekmeden seçilir</span></a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script type="module">
+const S = await (await fetch('../strings.tr.json')).json(), A = S.assist;
+const $ = s => document.querySelector(s);
+const fill = (t, p) => t.replace(/\{(\w+)\}/g, (_, k) => p[k]);
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Head glyph by yaw (+ = right cheek shows), same as upload.html. No faces in drafts.
+function pose(yaw, frame = false) {
+  const R = 60, rx = 49, P = d => d * Math.PI / 180, lon = d => Math.sin(P(d)), vis = d => Math.cos(P(d));
+  let s = `<svg viewBox="-80 -84 160 168" aria-hidden="true">${frame ? `<ellipse class="frame" cx="0" cy="0" rx="${rx + 14}" ry="${R + 16}"/>` : ''}<ellipse class="pose-line" cx="0" cy="0" rx="${rx}" ry="${R}"/>`;
+  const m = rx * Math.sin(P(yaw));
+  s += `<path class="pose-soft" d="M0 ${-R} A${Math.abs(m) || .01} ${R} 0 0 ${yaw >= 0 ? 1 : 0} 0 ${R}"/>`;
+  for (const e of [-32, 32]) { const l = yaw + e; if (vis(l) < .15) continue; const x = rx * lon(l), w = 8 * vis(l); s += `<path class="pose-line" d="M${x - w} -10 Q${x} -15 ${x + w} -10"/>`; }
+  const nx = rx * lon(yaw), out = 16 * Math.sin(P(yaw));
+  s += `<path class="pose-line" d="M${nx * .92} -2 L${nx + out} 22 L${nx * .9 + out * .2} 26"/>`;
+  const mw = 13 * vis(yaw); if (vis(yaw) > .1) s += `<path class="pose-line" d="M${nx * .95 - mw} 38 Q${nx * .95} 41 ${nx * .95 + mw} 38"/>`;
+  for (const e of [-90, 90]) { const l = yaw + e; if (vis(l) < .05) continue; const x = rx * lon(l) * .98; s += `<path class="pose-line" d="M${x} -12 q${-8 * Math.sign(x) * vis(l)} 12 0 24"/>`; }
+  return s + '</svg>';
+}
+const ICON = {
+  ok: '<svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  half: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg>',
+  warn: '<svg viewBox="0 0 16 16"><path d="M8 2.5l6 11H2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+};
+function tabs(box, items, cur, on) {
+  box.innerHTML = items.map(([id, t]) => `<button type="button" data-id="${id}" aria-pressed="${id === cur}">${t}</button>`).join('');
+  box.onclick = e => { const b = e.target.closest('button'); if (!b) return; box.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); on(b.dataset.id); };
+  on(cur);
+}
+const slotName = id => S.upload.slots[id].name;
+
+/* ---------- frame from video ---------- */
+// The head turns from right to left over the video: twelve sampled frames, yaw from +80 to −80.
+const FR = Array.from({ length: 12 }, (_, i) => Math.round(80 - i * 160 / 11));
+const target = 45, best = FR.reduce((b, y, i) => Math.abs(y - target) < Math.abs(FR[b] - target) ? i : b, 0);
+let pick = best;
+function renderFrames() {
+  const y = FR[pick], ok = Math.abs(y - target) <= 5;
+  $('#frames').innerHTML = `
+    <div><h3 class="h2">${fill(A.fromVideoTitle, { slot: slotName('right45') })}</h3>
+      <p class="small mid" style="margin:4px 0 0">${fill(A.fromVideoLead, { slot: slotName('right45') })}</p></div>
+    <div class="preview on-dark">${pose(y)}<span class="read">${ok ? '✓ ' : ''}${fill(A.frameAngle, { deg: y, target })}</span></div>
+    <div class="strip on-dark" role="group" aria-label="${A.nearest}">${FR.map((f, i) => `<button type="button" class="${i === best ? 'best' : ''}" aria-pressed="${i === pick}" aria-label="${f}°">${pose(f)}</button>`).join('')}</div>
+    <div class="foot"><span class="small muted note">${A.videoStays}</span><button class="btn btn-quiet">${S.app.cancel}</button><button class="btn btn-primary">${A.useFrame}</button></div>`;
+  $('#frames .strip').onclick = e => { const b = e.target.closest('button'); if (!b) return; pick = [...b.parentNode.children].indexOf(b); renderFrames(); $('#frames .strip').children[pick].focus(); };
+  $('#frames .strip').onkeydown = e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { pick = Math.max(0, Math.min(11, pick + (e.key === 'ArrowRight' ? 1 : -1))); renderFrames(); $('#frames .strip').children[pick].focus(); } };
+}
+renderFrames();
+
+/* ---------- retry ---------- */
+function slotRow(state) {
+  const n = slotName('left45');
+  let status = '', msg = '', acts = '', bar = '';
+  if (state === 'lost') { status = `<span class="status warn">${ICON.warn}${A.netLost}</span>`; msg = `<p class="msg">${A.netLostText}</p>`; acts = `<button class="btn btn-small" id="retry-do">${A.retry}</button><button class="link">${S.upload.remove}</button>`; }
+  if (state === 'again') { status = `<span class="status">${ICON.half}${S.upload.uploading} %38</span>`; bar = '<div style="height:4px;border-radius:2px;background:var(--line);margin-top:8px"><i style="display:block;width:38%;height:100%;background:var(--ink);border-radius:2px"></i></div>'; }
+  if (state === 'ok') { status = `<span class="status">${ICON.ok}${S.upload.ok}</span>`; acts = `<span class="tiny muted">HEIC · 1,8 MB</span><span style="flex:1"></span><button class="link">${S.upload.replace}</button>`; }
+  return `<article class="slot"><div class="pic">${pose(-45)}</div><div class="meta"><div class="name"><h3 class="h3">${n}</h3>${status}</div>${msg}${bar}<div class="acts">${acts}</div></div></article>`;
+}
+tabs($('#retry-tabs'), [['lost', 'Koptu'], ['again', 'Tekrar yükleniyor'], ['ok', 'Yüklendi']], 'lost', s => { $('#retry').innerHTML = slotRow(s); });
+
+/* ---------- webcam ---------- */
+let camTimer = null;
+function renderCam(state) {
+  clearInterval(camTimer);
+  const st = $('#cam'), n = slotName('front');
+  if (state === 'none') {
+    st.className = 'stage';
+    st.innerHTML = `<article class="slot"><div class="pic">${pose(0)}</div><div class="meta"><div class="name"><h3 class="h3">${n}</h3></div>
+      <p class="msg">${A.noCamera}</p><div class="acts"><button class="btn btn-small">${S.upload.choose}</button></div></div></article>`;
+    return;
+  }
+  st.className = 'stage';
+  const review = state === 'review';
+  st.innerHTML = `<div class="cam">
+    <div class="view on-dark" id="vf">${pose(review ? 2 : 14, true)}<span class="ph">${S.capture.camera}</span><span class="flash" id="flash"></span></div>
+    <div class="side">
+      <h3 class="h2">${fill(A.webcamTitle, { slot: n })}</h3>
+      <p class="small mid" style="margin:0">${fill(A.webcamLead, { slot: n })}</p>
+      <div class="dots" id="dots"><i></i><i></i><i></i></div>
+      <span class="small mid num" id="reading">${fill(A.reading, { n: 0 })}</span>
+      <div class="btns">${review
+        ? `<button class="btn btn-primary">${S.capture.use}</button><button class="btn" id="again">${S.capture.retake}</button>`
+        : `<button class="btn" id="manual">${A.manual}</button><button class="btn btn-quiet">${A.orFile}</button>`}
+        <button class="link" style="justify-self:start">${A.closeCamera}</button></div>
+    </div></div>`;
+  const dots = [...st.querySelectorAll('#dots i')], vf = $('#vf');
+  const set = k => { dots.forEach((d, i) => d.classList.toggle('on', i < k)); $('#reading').textContent = k >= 3 ? A.shotIn : fill(A.reading, { n: k }); vf.classList.toggle('good', k > 0); };
+  const press = id => $('#cam-tabs').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === id));
+  const shoot = () => { const f = $('#flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); setTimeout(() => { press('review'); renderCam('review'); }, still ? 0 : 450); };
+  if (review) { set(3); $('#reading').innerHTML = `<span class="status">${ICON.ok}${A.taken}</span>`; $('#again').onclick = () => { press('aim'); renderCam('aim'); }; return; }
+  $('#manual').onclick = () => { clearInterval(camTimer); shoot(); };
+  let k = 0; set(0);
+  camTimer = setInterval(() => { k++; set(k); if (k >= 3) { clearInterval(camTimer); setTimeout(shoot, 500); } }, still ? 50 : 900);
+}
+tabs($('#cam-tabs'), [['aim', 'Okuyor ve çeker'], ['review', 'Çekildi'], ['none', 'Kamera yok']], 'aim', renderCam);
+
+/* ---------- editor hand-off and clock ---------- */
+let edTimer = null;
+const t10 = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}<small>,${Math.floor(ms / 100) % 10}</small>`; };
+function renderEd(state) {
+  clearInterval(edTimer);
+  const st = $('#ed'), up0 = 46200, job0 = 35100;
+  if (state === 'proc') {
+    st.innerHTML = `<div class="mini"><span class="kicker">${S.processing.clock.upload}</span><span class="t" id="t">${t10(up0)}</span><span class="small mid" id="p">${fill(S.processing.clock.modelPart, { time: '0:35,1' })}</span><span class="small muted">${S.processing.stages.export}</span></div>`;
+    let t = 0; edTimer = setInterval(() => { t += 100; $('#t').innerHTML = t10(up0 + t); $('#p').textContent = fill(S.processing.clock.modelPart, { time: t10(job0 + t).replace(/<\/?small>/g, '') }); }, 100);
+    return;
+  }
+  const ready = state !== 'open', small = state === 'later';
+  st.innerHTML = `<div class="ed">
+    ${ready ? `<div class="head3">${pose(-30)}</div>` : '<div class="skel"><span></span></div>'}
+    <div class="panelx">${'<i></i>'.repeat(6)}</div>
+    <div class="chip ${small ? 'small' : ''}">${ready ? ICON.ok : ICON.half}<b id="ct">${t10(ready ? 48600 : 47300)}</b><span>${ready ? S.handoff.ready : S.handoff.opening}</span></div>
+  </div>`;
+  if (!ready) { let t = 0; edTimer = setInterval(() => { t += 100; $('#ct').innerHTML = t10(47300 + t); }, 100); }
+}
+tabs($('#ed-tabs'), [['proc', '1 İlerleme'], ['open', '2 Model açılıyor'], ['first', '3 İlk kare'], ['later', '4 Sonra']], 'proc', renderEd);
+</script>
+</body>
+</html>
