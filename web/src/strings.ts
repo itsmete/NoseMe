@@ -59,6 +59,12 @@ export const t = {
   tryAgain: "Tekrar dene",
   doneTitle: "Model hazır.",
   openEditor: "Düzenleyiciye geç",
+  editorTitle: "Burnunuzu düzenleyin",
+  undo: "Geri al",
+  reset: "Sıfırla",
+  moreTools: "Diğer araçlar",
+  toolsEmpty: "Bu model için burun aracı yok. Modeli yine de döndürüp inceleyebilirsiniz.",
+  toolsMismatch: "Burun araçları bu modele uymuyor, bu yüzden kapalı. Modeli yine de döndürüp inceleyebilirsiniz.",
   networkError: "Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.",
   unexpectedError: "Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin.",
 };
