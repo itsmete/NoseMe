@@ -16,11 +16,13 @@ The JSON schemas `shared/contracts/api_*.schema.json` are part of this contract.
 | Times | ISO 8601 with offset. Durations in ms. |
 | Text | Every `message` is plain Turkish, safe to show as is. |
 | Docs | OpenAPI at `/openapi.json`, browsable at `/docs`. |
-| Progress | Polling. Ask `GET /api/v1/jobs/{id}` every 500 ms. Count seconds on the client between polls. |
+| Progress | Polling. Ask `GET /api/v1/jobs/{id}` every `poll_ms` (from `/api/v1/limits`, 500 ms by default). Count seconds on the client between polls. |
+| Limits | Never hard-code them in the web app. Read `GET /api/v1/limits` once at start (section 3.1). |
 
 ## 2. Flow
 
 ```
+GET    /api/v1/limits                          -> size, type and time limits (once, at start)
 POST   /api/v1/captures                        -> capture (empty)
 PUT    /api/v1/captures/{id}/inputs/front      -> capture with QC   (each slot, any order; PUT again replaces)
 POST   /api/v1/captures/{id}/jobs              -> job (queued)
@@ -35,6 +37,7 @@ DELETE /api/v1/captures/{id}                   -> all inputs, jobs and results a
 | Method and path | Body | Success | Errors |
 |---|---|---|---|
 | `GET /healthz` | - | 200 health | - |
+| `GET /api/v1/limits` | - | 200 limits | - |
 | `POST /api/v1/captures` | - | 201 capture | `queue_full`* |
 | `GET /api/v1/captures/{id}` | - | 200 capture | `not_found` |
 | `PUT /api/v1/captures/{id}/inputs/{slot}` | `file` | 200 capture | `not_found`, `job_active`, `file_too_large`, `unsupported_file` |
@@ -49,7 +52,23 @@ DELETE /api/v1/captures/{id}                   -> all inputs, jobs and results a
 `right90`, `left90`, `video` (as in `docs/ML_INTERFACE.md` section 2). Any other slot is `invalid_request`.
 Every endpoint can also answer `invalid_request` and `internal`.
 
-### 3.1 Health
+### 3.1 Health and limits
+
+`/api/v1/limits` tells the web app the limits of this server. They come from the settings (section 5), so
+development and production may differ. Schema: `api_limits.schema.json`. 1 MB is 1,048,576 bytes.
+
+```json
+{
+  "photo": {"max_bytes": 20971520, "types": ["image/jpeg", "image/png", "image/heic"]},
+  "video": {"max_bytes": 104857600, "max_seconds": 15, "types": ["video/mp4", "video/quicktime"]},
+  "job_timeout_s": 600,
+  "poll_ms": 500
+}
+```
+
+The web app sets its controls from these numbers. Before the upload it offers to compress a photo over
+`photo.max_bytes`, and to clip a video longer than `video.max_seconds` or bigger than `video.max_bytes`.
+The API still checks size and type. QC checks the video length.
 
 `/healthz` answers 200 as soon as the process runs, also while `warmup()` loads the models. Schema:
 `api_health.schema.json`.
@@ -96,8 +115,8 @@ Upload rules:
 
 | Rule | Value |
 |---|---|
-| Photo slots | JPEG, PNG or HEIC, up to 20 MB. The API checks the file's first bytes, not its name. |
-| `video` slot | MP4 or MOV, up to 100 MB. Length (up to 15 s) and content are QC's job: an unusable video gives the `info` warning `video_unusable` and the model uses the photos only. |
+| Photo slots | `limits.photo`: JPEG, PNG or HEIC, 20 MB by default. The API checks the file's first bytes, not its name. |
+| `video` slot | `limits.video`: MP4 or MOV, 100 MB by default. Length and content are QC's job: an unusable video gives the `info` warning `video_unusable` and the model uses the photos only. |
 | Replace | `PUT` to a filled slot replaces the file. The original file name is never stored. |
 | While a job of this capture is `queued` or `running` | Uploads and removals answer 409 `job_active`. |
 | QC time | Under 1 s for photos. A video can take longer. |
@@ -240,6 +259,10 @@ All settings come from the environment (`.env` is never committed).
 | `NOSEME_PIPELINE` | `real` | `real` or `fake`. The fake one needs no GPU and no `noseme_ml`. |
 | `NOSEME_FAKE_SECONDS` | `6` | How long a fake job takes, so the progress screen can be tested |
 | `NOSEME_DATA_DIR` | `data` | Inputs and results. Gitignored. |
+| `NOSEME_PHOTO_MAX_MB` | `20` | Largest photo. Keep the four limits at or below `docs/ML_INTERFACE.md` section 2. |
+| `NOSEME_VIDEO_MAX_MB` | `100` | Largest video |
+| `NOSEME_VIDEO_MAX_S` | `15` | Longest video, for the web app's clip control |
+| `NOSEME_POLL_MS` | `500` | Poll interval the web app should use |
 | `NOSEME_JOB_TIMEOUT_S` | `600` | Job time limit |
 | `NOSEME_QUEUE_MAX` | `4` | Waiting jobs before `queue_full` |
 | `NOSEME_CAPTURES_MAX` | `50` | Stored captures before `queue_full` |

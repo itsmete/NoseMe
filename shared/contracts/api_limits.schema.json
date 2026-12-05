@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/itsmete/NoseMe/shared/contracts/api_limits.schema.json",
+  "title": "NoseMe API limits v1.0",
+  "type": "object",
+  "required": ["photo", "video", "job_timeout_s", "poll_ms"],
+  "properties": {
+    "photo": {
+      "type": "object",
+      "required": ["max_bytes", "types"],
+      "properties": {
+        "max_bytes": {"type": "integer", "minimum": 1},
+        "types": {"type": "array", "minItems": 1, "items": {"enum": ["image/jpeg", "image/png", "image/heic"]}}
+      },
+      "additionalProperties": false
+    },
+    "video": {
+      "type": "object",
+      "required": ["max_bytes", "max_seconds", "types"],
+      "properties": {
+        "max_bytes": {"type": "integer", "minimum": 1},
+        "max_seconds": {"type": "number", "exclusiveMinimum": 0},
+        "types": {"type": "array", "minItems": 1, "items": {"enum": ["video/mp4", "video/quicktime"]}}
+      },
+      "additionalProperties": false
+    },
+    "job_timeout_s": {"type": "integer", "minimum": 1},
+    "poll_ms": {"type": "integer", "minimum": 100}
+  },
+  "additionalProperties": false
+}
