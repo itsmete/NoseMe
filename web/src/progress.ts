@@ -67,8 +67,9 @@ export function progressScreen(root: HTMLElement, ctx: ProgressCtx): () => void 
   const line = h("p", { class: "lead", "aria-live": "polite" });
   const stage = h("figure", { class: "stage", "aria-hidden": "true" });
   const result = h("section", { class: "result failed", hidden: true, role: "alert" });
-  root.replaceChildren(topbar("model", ctx.wipe), h("div", { class: "processing" },
-    stage, h("section", { class: "info" }, title, line, bar, result)));
+  const page = h("div", { class: "processing" },
+    stage, h("section", { class: "info" }, title, line, bar, result));
+  root.replaceChildren(topbar("model", ctx.wipe), page);
   // The demo head, never the person's (decision 20). Without it (404, no WebGL) only the title and the bar stay.
   void import("./forming").then((m) => m.formingHead(stage)).then((f) => {
     if (closed) return f?.stop();
@@ -114,7 +115,9 @@ export function progressScreen(root: HTMLElement, ctx: ProgressCtx): () => void 
     result.replaceChildren(msg, h("div", { class: "acts" },
       h("button", { type: "button", onclick: () => ctx.back("") }, t.retry), retry));
     result.hidden = false;
-    retry.focus(); // keyboard users land on the actions
+    page.classList.add("failed"); // the head gets smaller so the actions fit above the fold
+    retry.focus({ preventScroll: true }); // keyboard users land on the actions
+    result.scrollIntoView({ block: "nearest" });
   }
 
   return () => { closed = true; stopPolling(); forming?.stop(); };
