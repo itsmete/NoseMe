@@ -63,6 +63,9 @@ export function cameraKey(key: string, open: { stopped: boolean; onPage: boolean
 export const autoText = (reading: { good: boolean; text: string }, act: Act) =>
   act.kind === "hold" ? t.camHold : reading.text;
 
+/** On a profile view the reader cannot see, only the manual shutter shoots, so "Şimdi çek" leads (dark, focused). */
+export const shutterLeads = (a: Analysis | null, slot: PhotoSlot) => slot.endsWith("90") && (!a || !("slot" in a));
+
 export function cameraBox(slot: PhotoSlot, label: string, analyze: (image: Blob) => Promise<Analysis | null>,
   keep: (file: File) => void, close: () => void, pick: (file: File) => void): HTMLElement {
   const video = h("video", { class: "camera-view", autoplay: true, muted: true, playsinline: true }) as HTMLVideoElement;
@@ -85,7 +88,7 @@ export function cameraBox(slot: PhotoSlot, label: string, analyze: (image: Blob)
   document.addEventListener("keydown", onKey);
   let stream: MediaStream | null = null;
   let shot: Blob | null = null;
-  let auto = IDLE;
+  let auto = IDLE, shoot: HTMLElement | null = null;
   let stopped = false;
 
   // Checked on its own clock, so leaving the page stops the camera at once, even during a slow first reading,
@@ -107,7 +110,8 @@ export function cameraBox(slot: PhotoSlot, label: string, analyze: (image: Blob)
     auto = rearm(performance.now()); // a new aim never shoots at once
     shotImg.hidden = true;
     video.hidden = false;
-    buttons.replaceChildren(button(t.camShoot, () => { unlockSound(); void take(); }), fileButton(), closeButton());
+    shoot = button(t.camShoot, () => { unlockSound(); void take(); });
+    buttons.replaceChildren(shoot, fileButton(), closeButton());
   };
   // `ready` is the frame that just passed the automatic hold. Every shot, automatic or not, waits for Kullan (row 23).
   async function take(ready?: Blob) {
@@ -143,6 +147,11 @@ export function cameraBox(slot: PhotoSlot, label: string, analyze: (image: Blob)
         if (fresh) { playTick(); ring.className = "camera-hold"; void ring.offsetWidth; } // restart the ring
         auto = step.state;
         text.textContent = autoText(g, step.act);
+        const lead = shutterLeads(a, slot);
+        if (shoot && lead !== shoot.classList.contains("btn-primary")) {
+          shoot.className = lead ? "btn btn-primary" : "";
+          if (lead) shoot.focus();
+        }
         ring.className = `camera-hold${step.act.kind === "hold" ? " holding" : ""}`;
         if (step.act.kind === "shoot") await take(image ?? undefined);
       }

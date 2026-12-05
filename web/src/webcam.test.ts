@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Analysis } from "./analysis/analyze";
-import { autoText, cameraAvailable, cameraKey, guide } from "./webcam";
+import { autoText, cameraAvailable, cameraKey, guide, shutterLeads } from "./webcam";
 import { t } from "./strings";
 
 type Extra = Partial<{ faceCount: number; brightness: number; sharpness: number; faceFraction: number; facePx: number }>;
@@ -36,6 +36,16 @@ describe("guide", () => {
     expect(guide(face(0, { sharpness: 9 }), "front")).toEqual({ good: false, text: t.camSteady }));
   it("tells how to shoot a profile, where the face is often not found", () =>
     expect(guide({ faceCount: 0 }, "right90").text).toBe(t.camProfile));
+});
+
+describe("shutterLeads", () => {
+  it("makes Şimdi çek lead on a profile the reader cannot see", () => {
+    expect(shutterLeads(null, "right90")).toBe(true);
+    expect(shutterLeads({ faceCount: 0 }, "left90")).toBe(true);
+  });
+  it("does not lead on a profile that is read", () => expect(shutterLeads(face(-70), "right90")).toBe(false));
+  it("does not lead on the front or 45° views, even without a face", () =>
+    expect([shutterLeads(null, "front"), shutterLeads({ faceCount: 0 }, "left45")]).toEqual([false, false]));
 });
 
 describe("autoText", () => {
