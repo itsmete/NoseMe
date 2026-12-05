@@ -209,7 +209,11 @@ button:disabled { opacity: .4; cursor: default; }
 .h1 { font: var(--t-h1); letter-spacing: -.5px; color: var(--ink); margin: 0; }
 .lead { font: var(--t-lead); color: var(--body); margin: 0; }
 .kicker { font: var(--t-kicker); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0; }
-.topbar { display: flex; align-items: center; gap: var(--s-24); padding: var(--s-20) var(--s-24); margin: -16px -16px 0; }
+/* The top bar spans the whole window although it sits in <main> (MC's fix on #153); clip keeps 100vw from scrolling. */
+html, body { overflow-x: clip; }
+.topbar { display: flex; align-items: center; gap: var(--s-24); padding: var(--s-20) var(--s-24); margin: -16px calc(50% - 50vw) 0; }
+/* Running clocks: tabular digits, narrow colon and comma */
+.sep { font-variant-numeric: normal; }
 .brand { font: var(--t-h3); color: var(--ink); }
 .steps { display: flex; gap: var(--s-4); margin: 0 auto; padding: 0; list-style: none; }
 .steps li { display: flex; align-items: center; gap: var(--s-8); height: 36px; padding: 0 var(--s-12); border-radius: var(--r-chip); font: var(--t-small); color: var(--muted); }

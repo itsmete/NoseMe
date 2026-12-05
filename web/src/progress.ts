@@ -1,7 +1,7 @@
 // Progress screen (F18): polls GET /api/v1/jobs/{id} every poll_ms, counts the seconds between polls,
 // shows the stage list and the API's Turkish message. docs/API.md 3.3. Look: web/design/drafts/processing.html.
 import { api } from "./api";
-import { clock, h } from "./dom";
+import { clock, h, narrowSeps } from "./dom";
 import { pollJob } from "./poll";
 import { clockStart } from "./prefetch";
 import { stageText, t } from "./strings";
@@ -62,8 +62,8 @@ export function progressScreen(root: HTMLElement, ctx: ProgressCtx): () => void 
     const ms = shownMs = Math.max(shownMs, job.elapsed_ms + (live ? performance.now() - seenAt : 0));
     shownBig = clockStart(ctx.capture, { created_at: job.created_at, elapsed_ms: ms });
     const [whole, tenth] = clock(shownBig).split(",");
-    big.replaceChildren(whole, h("small", {}, `,${tenth}`)); // the tenths smaller, as in the draft
-    model.textContent = t.clockModel(clock(ms));
+    big.replaceChildren(...narrowSeps(whole!), h("small", {}, ...narrowSeps(`,${tenth}`))); // the tenths smaller, as in the draft
+    model.replaceChildren(...narrowSeps(t.clockModel(clock(ms))));
   };
 
   draw();
