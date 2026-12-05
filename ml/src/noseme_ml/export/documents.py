@@ -72,7 +72,11 @@ def tools_doc(vertex_count: int, tools: Sequence[dict] = ()) -> dict:
 
 
 def write_json_files(
-    out_dir: Path, mesh: UVMesh, flame_vertices_mm: np.ndarray, tools: Sequence[dict] = (), vertex_count: int | None = None
+    out_dir: Path,
+    mesh: UVMesh,
+    flame_vertices_mm: np.ndarray,
+    tools: Sequence[dict] = (),
+    vertex_count: int | None = None,
 ) -> None:
     """Write ``landmarks.json``, ``views.json`` and ``tools.json``; views aim at the nose."""
     landmarks = landmarks_doc(flame_vertices_mm, mesh)
