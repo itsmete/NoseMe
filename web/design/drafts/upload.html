@@ -258,6 +258,31 @@ const SCENES = {
     left90:  { state: 'empty' },
     video:   { state: 'ok', type: 'MP4', bytes: 31457280, seconds: 9 },
   },
+  // Offers for a file that is too big, the work in the browser and its failures (TM's picked/accept, media.ts).
+  offers: {
+    front:   { state: 'tooLarge', type: 'JPEG', bytes: 27262976 },
+    right45: { state: 'working', mode: 'shrink', type: 'JPEG', bytes: 24117248 },
+    left45:  { state: 'failed', why: 'shrink', type: 'HEIC', bytes: 31457280 },
+    right90: { state: 'empty' },
+    left90:  { state: 'empty' },
+    video:   { state: 'tooBig', type: 'MOV', bytes: 146800640, seconds: 9 },
+  },
+  working: {
+    front:   { state: 'ok', type: 'JPEG', bytes: 2483021 },
+    right45: { state: 'ok', type: 'JPEG', bytes: 3102450 },
+    left45:  { state: 'ok', type: 'JPEG', bytes: 2840112 },
+    right90: { state: 'empty' },
+    left90:  { state: 'empty' },
+    video:   { state: 'working', mode: 'clip', type: 'MOV', bytes: 61865984, seconds: 24, done: 6, total: 15 },
+  },
+  noclip: {
+    front:   { state: 'ok', type: 'JPEG', bytes: 2483021 },
+    right45: { state: 'ok', type: 'JPEG', bytes: 3102450 },
+    left45:  { state: 'ok', type: 'JPEG', bytes: 2840112 },
+    right90: { state: 'empty' },
+    left90:  { state: 'empty' },
+    video:   { state: 'failed', why: 'noClip', type: 'MOV', bytes: 61865984, seconds: 24 },
+  },
   empty: Object.fromEntries(['front', 'right45', 'left45', 'right90', 'left90', 'video'].map(k => [k, { state: 'empty' }])),
   ready: {
     front: { state: 'ok', type: 'JPEG', bytes: 2483021 }, right45: { state: 'ok', type: 'JPEG', bytes: 3102450 },
@@ -328,27 +353,41 @@ const STACK = '<svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke
 
 function slot(id, small) {
   const d = scene[id], t = S.upload.slots[id], isVideo = id === 'video';
-  const filled = !['empty', 'tooLarge', 'tooLong', 'searching', 'noFrame', 'videoUnreadable'].includes(d.state);
+  const filled = !['empty', 'tooLarge', 'tooLong', 'tooBig', 'searching', 'noFrame', 'videoUnreadable'].includes(d.state);
   const cls = ['slot', small && 'small', filled && 'filled', d.state === 'error' && 'error', d.state === 'moving' && 'moving'].filter(Boolean).join(' ');
   let status = '', extra = '', actions = '', menu = '';
   if (d.state === 'empty') actions = `<button class="btn btn-small" data-act="choose">${isVideo ? S.upload.chooseVideo : S.upload.choose}</button>`
     + (HAS_CAM && !isVideo ? `<button class="btn btn-small btn-cam" data-act="camera">${CAM_ICON}${S.upload.takePhoto}</button>` : '');
   // Too large or too long: the tile says so in a line; the choices sit in a menu.
-  if (d.state === 'tooLarge' || d.state === 'tooLong') {
-    const big = d.state === 'tooLarge', M = S.upload.menu;
-    status = `<span class="status">${ICON.attention}${big ? S.upload.tooLargeLabel : S.upload.tooLongLabel}</span>`;
-    extra = `<p class="msg">${big ? fill(S.upload.tooLargeShort, { size_mb: mb(d.bytes), max_mb: LIMITS.photo.max_bytes / 1048576 })
+  // A video short enough but too big (tooBig) is compressed and keeps every second; a too long one can only be clipped.
+  if (d.state === 'tooLarge' || d.state === 'tooLong' || d.state === 'tooBig') {
+    const big = d.state === 'tooLarge', heavy = d.state === 'tooBig', M = S.upload.menu;
+    status = `<span class="status">${ICON.attention}${big || heavy ? S.upload.tooLargeLabel : S.upload.tooLongLabel}</span>`;
+    extra = `<p class="msg">${big || heavy ? fill(S.upload.tooLargeShort, { size_mb: mb(d.bytes), max_mb: (heavy ? LIMITS.video : LIMITS.photo).max_bytes / 1048576 })
       : fill(S.upload.tooLongShort, { seconds: d.seconds, max_s: LIMITS.video.max_seconds })}</p>`;
     actions = `<button class="btn btn-small" aria-haspopup="menu" aria-expanded="false" data-menu="${id}">${S.upload.manage}</button>`;
     const item = (icon, title, note, act) => `<button role="menuitem" data-act="${act}">${icon}<span>${title}</span><small>${note}</small></button>`;
     menu = `<div class="menu" role="menu" id="menu-${id}" hidden>
-      <span class="menu-head">${big ? fill(S.upload.tooLarge, { size_mb: mb(d.bytes) }) : fill(S.upload.tooLong, { seconds: d.seconds, max_s: LIMITS.video.max_seconds })}</span>
-      ${big ? item(MI.shrink, S.upload.shrink, fill(M.shrinkNote, { size_mb: 4 }), 'shrink') : item(MI.clip, S.upload.clip, fill(M.clipNote, { max_s: LIMITS.video.max_seconds }), 'clip')}
+      <span class="menu-head">${big ? fill(S.upload.tooLarge, { size_mb: mb(d.bytes) }) : heavy ? fill(S.upload.bigVideo, { size_mb: mb(d.bytes) }) : fill(S.upload.tooLong, { seconds: d.seconds, max_s: LIMITS.video.max_seconds })}</span>
+      ${big ? item(MI.shrink, S.upload.shrink, fill(M.shrinkNote, { size_mb: 4 }), 'shrink') : heavy ? item(MI.shrink, S.upload.compress, M.compressNote, 'compress')
+        : item(MI.clip, S.upload.clip, fill(M.clipNote, { max_s: LIMITS.video.max_seconds }), 'clip')}
       ${item(MI.other, big ? M.chooseOther : M.chooseOtherVideo, M.chooseOtherNote, 'choose')}
       ${item(MI.remove, S.upload.remove, M.removeNote, 'drop')}
     </div>`;
   }
   if (d.state === 'uploading') { status = `<span class="status">${ICON.uploading}${S.upload.uploading} %${Math.round(d.progress * 100)}</span>`; extra = `<div class="bar"><i style="width:${d.progress * 100}%"></i></div>`; }
+  // Shrinking, compressing or clipping in the browser: the video counts its seconds, the tab must stay open.
+  if (d.state === 'working') {
+    const W = S.upload.work;
+    status = `<span class="status">${ICON.checking}${W[d.mode]}</span>`;
+    if (d.total) extra = `<div class="bar"><i style="width:${d.done / d.total * 100}%"></i></div><p class="tiny muted" style="margin:0">${fill(W.progress, { done: d.done, total: d.total })} · ${W.keepOpen}</p>`;
+  }
+  // The browser could not do it: nothing was sent; another file or (for the video) none at all.
+  if (d.state === 'failed') {
+    status = `<span class="status failed">${ICON.notOk}${S.upload.notSent}</span>`;
+    extra = `<p class="msg">${S.upload.fail[d.why]}</p>`;
+    actions = `<button class="btn btn-small" data-act="choose">${isVideo ? S.upload.menu.chooseOtherVideo : S.upload.menu.chooseOther}</button><button class="link" data-act="remove">${S.upload.remove}</button>`;
+  }
   if (d.state === 'checking') status = `<span class="status">${ICON.checking}${S.upload.checking}</span>`;
   if (d.state === 'ok') status = `<span class="status">${ICON.ok}${S.upload.ok}</span>`;
   if (d.state === 'warning') { status = `<span class="status">${ICON.usable}${S.upload.usable}</span>`; extra = `<p class="msg">${d.message}</p>`; }
@@ -420,9 +459,9 @@ function render() {
   const L = S.upload.limits, chips = a => `<div class="chips">${a.map(([c, soft]) => `<span class="chip${soft ? ' soft' : ''}">${c}</span>`).join('')}</div>`;
   $('#limits').innerHTML = `<div class="row-l"><span>${L.photo}</span>${chips([['JPEG'], ['PNG'], ['HEIC'], [fill(L.maxSize, { max_mb: LIMITS.photo.max_bytes / 1048576 }), 1]])}</div>
     <div class="row-l"><span>${L.video}</span>${chips([['MP4'], ['MOV'], [fill(L.maxSize, { max_mb: LIMITS.video.max_bytes / 1048576 }), 1], [fill(L.maxLen, { max_s: LIMITS.video.max_seconds }), 1]])}</div>`;
-  const missing = REQUIRED.filter(id => ['empty', 'tooLarge', 'searching', 'noFrame', 'videoUnreadable'].includes(scene[id].state)).length;
+  const missing = REQUIRED.filter(id => ['empty', 'tooLarge', 'failed', 'searching', 'noFrame', 'videoUnreadable'].includes(scene[id].state)).length;
   const errors = REQUIRED.filter(id => scene[id].state === 'error').length;
-  const busy = REQUIRED.some(id => ['uploading', 'checking'].includes(scene[id].state));
+  const busy = REQUIRED.some(id => ['uploading', 'checking', 'working'].includes(scene[id].state));
   $('#state-main').textContent = missing ? fill(S.upload.missing, { n: missing }) : errors ? S.upload.fix : S.upload.ready;
   $('#privacy').textContent = S.app.privacy;
   $('#start').textContent = S.upload.start;
@@ -570,6 +609,17 @@ function search(id) {
   step();
 }
 
+/* ---------- an offer taken: the work in the browser, then the usual upload ---------- */
+function offer(id, mode) {
+  const d = scene[id], total = mode === 'shrink' ? 0 : Math.min(d.seconds, LIMITS.video.max_seconds);
+  let done = 0;
+  const up = () => { scene[id] = { state: 'uploading', type: d.type, bytes: 4194304, seconds: total || undefined, progress: .4 }; render();
+    setTimeout(() => { scene[id] = { state: 'ok', type: mode === 'shrink' ? 'JPEG' : 'MP4', bytes: mode === 'shrink' ? 4194304 : 52428800, seconds: total || undefined }; render(); }, 700); };
+  const tick = () => { scene[id] = { ...d, state: 'working', mode, done, total }; render();
+    if (!total) setTimeout(up, 900); else if (done++ < total) setTimeout(tick, 160); else up(); };
+  tick();
+}
+
 /* ---------- move a photo to the slot it looks like ---------- */
 function move(id) {
   const d = scene[id], to = d.suggest.to;
@@ -581,6 +631,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const id = b.closest('[data-slot]')?.dataset.slot;
   if (b.dataset.act === 'many') openPlacement(false);
+  if (['shrink', 'compress', 'clip'].includes(b.dataset.act)) offer(b.closest('[data-slot]').dataset.slot, b.dataset.act);
   if (b.dataset.act === 'frame') search(id);
   if (b.dataset.act === 'move') move(id);
   if (b.dataset.act === 'keep') { scene[id] = { ...scene[id], suggest: null }; render(); }
