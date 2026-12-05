@@ -1,7 +1,31 @@
 // The look's settings without WebGL: materials and lights are plain objects in three.js.
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { LOOK, skinMaterial, softenLights } from "./look";
+import { darkInside, INSIDE, LOOK, skinMaterial, softenLights } from "./look";
+
+describe("darkInside", () => {
+  const compile = (m: THREE.Material) => {
+    const sh = { fragmentShader: "void main() {\n  #include <dithering_fragment>\n}" } as THREE.WebGLProgramParametersWithUniforms;
+    m.onBeforeCompile(sh, {} as THREE.WebGLRenderer);
+    return sh.fragmentShader;
+  };
+
+  it("draws both sides, so the open mouth does not show the page", () => {
+    expect(darkInside(new THREE.MeshStandardMaterial()).side).toBe(THREE.DoubleSide);
+  });
+
+  it("paints back faces with the dark inside color after the last color step", () => {
+    const src = compile(darkInside(new THREE.MeshStandardMaterial()));
+    expect(src).toContain(`if (!gl_FrontFacing) gl_FragColor.rgb = ${INSIDE};`);
+    expect(src.indexOf("gl_FrontFacing")).toBeGreaterThan(src.indexOf("#include <dithering_fragment>"));
+  });
+
+  it("is part of the skin material", () => {
+    const skin = skinMaterial(new THREE.MeshStandardMaterial());
+    expect(skin.side).toBe(THREE.DoubleSide);
+    expect(compile(skin)).toContain("gl_FrontFacing");
+  });
+});
 
 describe("skinMaterial", () => {
   const map = new THREE.Texture();
