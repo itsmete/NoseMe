@@ -26,7 +26,7 @@ export const PAGE = { w: 297, h: 210 };
 export const CELL_ASPECT = 420 / 520;
 const PAD = { top: 11, x: 12, bottom: 9 }, GAP = 5, CELL_GAP = 1.6, LABEL_COL = 9, VIEW_ROW = 4, ROW = 5, TITLE = 6, FOOT = 3.2;
 
-/** Where everything goes, in mm, for `views` columns. `rowsFit`: table lines under each title, header included. */
+/** Where everything goes, in mm, for `views` columns. `rowsFit`: measure table lines, header included. */
 export function sheetLayout(views = 6) {
   const inner = PAGE.w - 2 * PAD.x;
   const w = (inner - LABEL_COL - views * CELL_GAP) / views, ch = w / CELL_ASPECT;
@@ -34,14 +34,15 @@ export function sheetLayout(views = 6) {
   const rowY = [gridY + VIEW_ROW + CELL_GAP, gridY + VIEW_ROW + 2 * CELL_GAP + ch];
   const cells = (["before", "after"] as const).flatMap((side, r) => Array.from({ length: views }, (_, v) =>
     ({ view: v, side, rect: { x: x0 + v * (w + CELL_GAP), y: rowY[r], w, h: ch } })));
-  const factsY = rowY[1] + ch + GAP, footY = PAGE.h - PAD.bottom, left = (inner - 9) / 2.55;
+  const factsY = rowY[1] + ch + GAP, footY = PAGE.h - PAD.bottom, left = (inner - 9) / 2.55, space = footY - FOOT - GAP - factsY - TITLE;
   return {
     pad: PAD, cells,
     columns: Array.from({ length: views }, (_, v) => ({ x: x0 + v * (w + CELL_GAP) + w / 2, y: gridY + VIEW_ROW - 0.8 })),
     rows: rowY.map((y) => ({ x: PAD.x + LABEL_COL / 2, y: y + ch / 2 })),
-    changes: { x: PAD.x, y: factsY, w: left },
+    changes: { x: PAD.x, y: factsY, w: left, top: factsY + TITLE, bottom: factsY + TITLE + space },
     measures: { x: PAD.x + left + 9, y: factsY, w: inner - left - 9 },
-    rowsFit: Math.floor((footY - FOOT - GAP - factsY - TITLE) / ROW),
+    rowsFit: Math.floor(space / ROW),
+    changeRow: (n: number) => Math.min(ROW, space / Math.max(n, 1)), // line height for n changes: 5 mm, less so all 12 tools fit
     footer: { y: footY },
   };
 }
@@ -75,7 +76,7 @@ export function drawSheet(viewer: Viewer, views: View[], base: Float64Array, aft
 
   // Header: brand and title on the left, case and date on the right
   const { pad } = L, top = pad.top + 6, right = PAGE.w - pad.x;
-  text(t.sheetPageTitle, pad.x + text("NoseMe", pad.x, top, 15, "--ink", 600) + 6, top, 22, "--ink", 600);
+  text(t.sheetPageTitle, pad.x + text(t.title, pad.x, top, 15, "--ink", 600) + 6, top, 22, "--ink", 600);
   const pairs = [[t.sheetDate, info.date.toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" })]];
   if (info.caseId) pairs.unshift([t.sheetCase, info.caseId]);
   let x = right;
@@ -113,18 +114,18 @@ export function drawSheet(viewer: Viewer, views: View[], base: Float64Array, aft
   };
   const C = L.changes;
   title(C, t.sheetChanges, String(info.changes.length));
-  if (!info.changes.length) text(`${t.noChange.split(". ")[0]}.`, C.x, C.y + TITLE + 3.5, 10.5, "--mid");
-  info.changes.slice(0, L.rowsFit).forEach((c, i) => {
-    const y = C.y + TITLE + i * ROW;
+  if (!info.changes.length) text(t.sheetNoChanges, C.x, C.top + 3.5, 10.5, "--mid");
+  info.changes.forEach((c, i, all) => {
+    const cr = L.changeRow(all.length), y = C.top + i * cr, lineY = y + 0.7 * cr; // the baseline as in a 5 mm line
     hairline(C.x, y, C.w);
-    text(c.name, C.x, y + 3.5, 10.5);
-    text(c.verb, C.x + C.w * 0.58, y + 3.5, 10.5, "--muted");
-    text(c.value, C.x + C.w, y + 3.5, 10.5, "--ink", 400, "right");
+    text(c.name, C.x, lineY, 10.5);
+    text(c.verb, C.x + C.w * 0.58, lineY, 10.5, "--muted");
+    text(c.value, C.x + C.w, lineY, 10.5, "--ink", 400, "right");
   });
   const M = L.measures, end = M.x + M.w - 6, col = [end - 48, end - 30, end];
   if (info.rows.length) {
     title(M, t.sheetMeasures, `${t.bands[info.band]} · ${t.inRange(info.rows.length, info.rows.filter((r) => r.inBand).length)}`);
-    [t.before, t.after, t.ideal("").trim()].forEach((s, i) => text(s, col[i], M.y + TITLE + 2.6, 9.5, "--muted", 500, "right"));
+    [t.before, t.after, t.sheetIdeal].forEach((s, i) => text(s, col[i], M.y + TITLE + 2.6, 9.5, "--muted", 500, "right"));
   }
   info.rows.slice(0, L.rowsFit - 1).forEach((r, i) => {
     const y = M.y + TITLE + 3.5 + i * ROW, unit = MEASURES.find((q) => q.id === r.id)!.unit;
@@ -149,7 +150,7 @@ export function drawSheet(viewer: Viewer, views: View[], base: Float64Array, aft
 
   // On every sheet: this file leaves the app
   text(t.sheetFooter, pad.x, L.footer.y, 9, "--muted");
-  text(`${t.measureCaveat.split(". ")[0]}.`, right, L.footer.y, 9, "--muted", 400, "right");
+  text(t.sheetCaveat, right, L.footer.y, 9, "--muted", 400, "right");
   return canvas;
 }
 
