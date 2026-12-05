@@ -1,7 +1,6 @@
 # Eval numbers
 
-Synthetic FLAME heads, never a real face (one check on real photos gives only its mean, in "Landmark offsets").
-Each section says how its numbers were measured.
+Synthetic FLAME heads only, never a real face. Each section says how its numbers were measured.
 
 ## Learned fit settings (#74)
 
@@ -31,42 +30,6 @@ Train (240) and validation (60) gains agree with the test: face 3.36 to 2.36 and
 used only for this check. The learned trust keeps few landmarks (median 0.13, mean 1), so it gives up the
 others: it wins where MediaPipe and the embedding disagree, and loses on ideal landmarks. Whether real photos
 are more like the renders is the held-out check of #6, run locally with `NOSEME_FIT_LEARNED=1`.
-
-## Landmark offsets
-
-Same measures and views as the section above. MediaPipe does not read its landmarks at the surface points of
-the dense embedding: on rendered heads the two differ by 3.4 mm RMS in the image, and one fixed 3D offset per
-landmark (`noseme_ml.learn.bias`) leaves 2.3 mm. A free offset per view would leave 2.1 mm, so the bias
-hardly depends on the pose. `python scripts/build_landmark_bias.py --skins <baked texture.png files>` measures
-the offsets on 750 rendered heads (seed 201) and writes `assets/learned/landmark_bias.npz` (gitignored). The
-fit uses the file when it is there; `NOSEME_FIT_BIAS=0` turns it off. No file: the fit of before.
-
-The skin of the renders matters. Offsets measured on the plain skin of the renderer made the other skins
-worse. Measured on baked photo-like skins (5 skins, each drawn on random FLAME heads) they carry over to
-every skin below. Test heads: the 60 identities of seed 0. "Photo-like skin, held out": each of the 5 skins
-on those 60 heads, with offsets measured on the other 4 skins only. The texture-mean and the plain skin were
-never used for the offsets. Fit time per head: 0.045 to 0.05 s with and without.
-
-| test heads | settings | face | nose | pronasale | tip projection | face, head frame |
-|---|---|---|---|---|---|---|
-| any skin, FLAME mean head | none | 2.97 | 2.93 | 3.78 | 2.33 | 4.82 |
-| photo-like skin, held out (300) | no offsets | 3.27 | 3.17 | 3.12 | 3.68 | 5.48 |
-| photo-like skin, held out (300) | offsets | 2.93 | 2.90 | 4.15 | 3.06 | 5.30 |
-| texture-mean skin (60) | no offsets | 3.20 | 3.08 | 2.96 | 3.87 | 5.85 |
-| texture-mean skin (60) | offsets | 2.75 | 2.52 | 3.76 | 2.84 | 5.47 |
-| plain skin (60) | no offsets | 3.26 | 2.69 | 3.63 | 4.39 | 5.68 |
-| plain skin (60) | offsets | 2.70 | 2.50 | 3.52 | 2.72 | 6.39 |
-| pixel noise only, `make_scenes` (60) | no offsets | 0.65 | 0.43 | 0.50 | 0.40 | 1.56 |
-| pixel noise only, landmarks drawn with the offsets (60) | offsets | 0.65 | 0.43 | 0.48 | 0.37 | 1.54 |
-
-Face and tip projection improve on every skin and the fit is no longer worse than the mean head on the face.
-The pronasale gets worse on the two photo-like kinds of skin. The validation heads (seed 202) agree: face
-3.29 to 2.95 on a held-out photo-like skin, 3.18 to 2.84 and 3.30 to 2.70 on the other two.
-
-Real photos (5 consenting volunteers, front and both 45 degree views, measured locally, nothing of them is
-stored): a fifth of the landmarks is left out of the fit and predicted from it, 5 folds. Their mean
-reprojection error falls from 6.03 px to 3.36 px, for every person, with offsets that never saw that
-person's skin. The same check on rendered heads gives 3.3 px to 1.7 px.
 
 ## Accuracy on the 5000-head synthetic set (#223)
 
