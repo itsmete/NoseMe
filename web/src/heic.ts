@@ -1,0 +1,26 @@
+// A HEIC photo shows no preview outside Apple browsers (#139). Only for the preview, it is decoded here to a JPEG
+// by heic2any, bundled from npm as its own chunk and loaded the first time it is needed: nothing comes from a CDN.
+// The original HEIC is still what gets uploaded.
+
+/** True when the file is a HEIC/HEIF photo, by its type or, since browsers outside Apple often give none, its extension. */
+export function isHeic(file: { name: string; type: string }): boolean {
+  const type = file.type.toLowerCase();
+  if (/^image\/hei[cf](-sequence)?$/.test(type)) return true;
+  const ext = file.name.includes(".") ? file.name.split(".").pop()!.toLowerCase() : "";
+  return ext === "heic" || ext === "heif";
+}
+
+const decoded = new WeakMap<Blob, Promise<Blob>>();
+
+/** A JPEG of a HEIC photo, for the preview only; decoded once per file. Rejects when the file cannot be read. */
+export function heicPreview(file: Blob): Promise<Blob> {
+  let job = decoded.get(file);
+  if (!job) {
+    job = import("heic2any").then(async ({ default: heic2any }) => {
+      const out = await heic2any({ blob: file, toType: "image/jpeg", quality: 0.8 });
+      return Array.isArray(out) ? out[0]! : out;
+    });
+    decoded.set(file, job);
+  }
+  return job;
+}

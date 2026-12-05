@@ -8,6 +8,7 @@ import { applyMove, suggestMove, type Suggestion } from "./analysis/relocate";
 import { api, ApiError } from "./api";
 import { cameraAvailable, cameraBox } from "./webcam";
 import { h } from "./dom";
+import { heicPreview, isHeic } from "./heic";
 import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, videoSeconds } from "./media";
 import { hasError, warningsFor } from "./qc";
 import { startOutcome } from "./start";
@@ -79,6 +80,8 @@ export interface UploadCtx {
 export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   const state = Object.fromEntries(SLOTS.map((s) => [s, {}])) as Record<Slot, SlotState>;
   const previews = new Map<Slot, string>();
+  const previewFiles = new Map<Slot, File>(); // the file behind each preview, so a HEIC one can be decoded (#139)
+  const jpegs = new Set<string>(); // previews already decoded from HEIC: if one fails too, the glyph stays
   // Files and measured slots live only in this tab's memory: after a reload there is nothing to suggest.
   const files = new Map<Slot, File>();
   const measured = new Map<Slot, PhotoSlot | null>();
@@ -121,6 +124,23 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     if (old) URL.revokeObjectURL(old);
     if (file && slot !== "video") previews.set(slot, URL.createObjectURL(file));
     else previews.delete(slot);
+    if (file && slot !== "video") previewFiles.set(slot, file);
+    else previewFiles.delete(slot);
+  };
+
+  // The browser could not show a slot's preview. A HEIC photo is decoded to a JPEG for it (#139); else the glyph stays.
+  const unreadable = (slot: Slot, img: HTMLImageElement, url: string, glyph: () => Element) => {
+    const file = previewFiles.get(slot);
+    if (!file || !isHeic(file) || img.src !== url || jpegs.has(url)) return void img.replaceWith(glyph());
+    heicPreview(file).then((jpeg) => {
+      if (closed || previewFiles.get(slot) !== file) return;
+      if (previews.get(slot) === url) {
+        URL.revokeObjectURL(url);
+        previews.set(slot, URL.createObjectURL(jpeg));
+        jpegs.add(previews.get(slot)!);
+      }
+      if (img.isConnected) img.src = previews.get(slot)!;
+    }, () => { if (img.isConnected) img.replaceWith(glyph()); });
   };
 
   function remember(slot: Slot, file: File | null) {
@@ -409,7 +429,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         const f = (e as DragEvent).dataTransfer?.files?.[0];
         if (f && !st.busy && !st.ask && !st.frames && !st.search) picked(slot, f);
       } },
-      h("div", { class: "pose" }, preview ? h("img", { class: "face", src: preview, alt: "", onerror: (e) => (e.target as HTMLElement).replaceWith(glyph()) })
+      h("div", { class: "pose" }, preview ? h("img", { class: "face", src: preview, alt: "", onerror: (e) => unreadable(slot, e.target as HTMLImageElement, preview, glyph) })
         : !stills ? glyph()
         : slot === "video" ? h("span", { class: "turning" }, turnArc("far"), h("img", { class: "face guide", "data-turn": "", src: stills[TURN[turn[0]]!]!, alt: "" }), turnArc("near"))
         : h("img", { class: "face guide", src: stills[YAW[slot]!]!, alt: "" })),
