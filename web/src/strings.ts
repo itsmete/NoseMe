@@ -1,4 +1,5 @@
 // All UI text in one place (docs/DECISIONS.md row 10). Turkish. Messages from the API are shown as they come.
+import type { DropReason } from "./analysis/drop";
 import type { Slot, Stage } from "./types";
 
 // Stage names for the list on the progress screen. The line under the bar is the API's own `message`.
@@ -70,6 +71,22 @@ export const t = {
   swap: "Yer değiştir",
   keep: "Olduğu gibi kalsın",
   moving: "Taşınıyor…",
+  dropTitle: "Birden çok fotoğrafınız mı var? Buraya bırakın ya da hepsini birden seçin; yerlerini baş açısına göre önerelim.",
+  pickMany: "Fotoğrafları seç",
+  dropReading: "Fotoğraflar inceleniyor…",
+  dropPlace: (slot: string, name: string) => `${slot}: ${name}`,
+  dropConfirm: "Yerleştir ve yükle",
+  dropNone: "Hiçbir fotoğraf bir yuvaya yerleştirilemedi.",
+  dropSkipped: (name: string, why: string) => `${name}: ${why}`,
+  dropReason: {
+    duplicate: "aynı dosya iki kez seçildi",
+    notPhoto: "fotoğraf değil",
+    unreadable: "bu tarayıcı fotoğrafı okuyamadı, tek tek yükleyin",
+    noFace: "yüz bulunamadı",
+    unsure: "baş açısı hiçbir yuvaya net uymuyor, tek tek yükleyin",
+    taken: "o yuvada zaten fotoğraf var",
+    sharper: "aynı açıdan daha net bir fotoğraf var",
+  } satisfies Record<DropReason, string>,
   networkError: "Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.",
   unexpectedError: "Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin.",
 };
