@@ -46,9 +46,11 @@ describe("an extra read from qc.json", () => {
       { code: "extra_no_face", severity: "warning", view: "extra", extra_index: 1, message: "" },
     ],
   };
-  it("takes the yaw of a found face", () => expect(extraFromQc(qc, 0)).toEqual({ code: null, yaw_deg: -30, pitch_deg: null }));
-  it("puts no face before a near copy", () => expect(extraFromQc(qc, 1)).toEqual({ code: "extra_no_face", yaw_deg: null, pitch_deg: null }));
-  it("knows nothing without a report", () => expect(extraFromQc(null, 0)).toEqual({ code: null, yaw_deg: null, pitch_deg: null }));
+  it("takes the yaw of a found face", () => expect(extraFromQc(qc, 0)).toEqual({ code: null, yaw_deg: -30, pitch_deg: null, measured: true }));
+  it("puts no face before a near copy", () => expect(extraFromQc(qc, 1)).toEqual({ code: "extra_no_face", yaw_deg: null, pitch_deg: null, measured: true }));
+  it("knows nothing without a report", () => expect(extraFromQc(null, 0)).toEqual({ code: null, yaw_deg: null, pitch_deg: null, measured: false }));
+  it("keeps an extra QC has no entry for, with no chip and no error (real mode before #249 C)", () =>
+    expect(extraStatus({ state: "done", ...extraFromQc({ photos: [], warnings: [] } as never, 0) })).toEqual({ tone: "ok", text: "", unused: false }));
 });
 
 describe("extras matched by the server id", () => {
@@ -66,7 +68,7 @@ describe("extras matched by the server id", () => {
       photos: [{ view: "extra", extra_index: 0, face_found: true, yaw_deg: 40 }, { view: "extra", extra_index: 1, face_found: false }],
       warnings: [{ code: "extra_no_face", severity: "warning", view: "extra", extra_index: 1, message: "" }] };
     const c = cap(["b", "a"], qc); // the server holds b first; the screen shows a first
-    expect(extraQc(c, "a")).toEqual({ code: "extra_no_face", yaw_deg: null, pitch_deg: null });
+    expect(extraQc(c, "a")).toEqual({ code: "extra_no_face", yaw_deg: null, pitch_deg: null, measured: true });
     const [a, b] = applyCapture([tile("k0", "a"), tile("k1", "b")], c);
     expect([a.code, a.state, b.yaw_deg, b.code]).toEqual(["extra_no_face", "done", 40, null]);
   });
