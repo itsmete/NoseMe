@@ -53,10 +53,12 @@ def _qc(job: Job) -> None:
 
 
 def _landmarks(job: Job):
-    # QC keeps its numbers, not its landmarks, so each photo is read once more (about 0.1 s each).
+    # QC's inspection of each file is cached, so the face is not detected twice. The cache holds no pixels
+    # (a 12 MP photo is 36 MB), so the photo is decoded once more for the texture.
     from noseme_ml.fit.observation import ViewObservation
     from noseme_ml.io import load_image
     from noseme_ml.qc import SETTINGS
+    from noseme_ml.qc.check import inspect_photo
 
     azimuth = dict(SETTINGS.expected_yaw)  # the angle of each slot
     measured = {photo.view: photo.yaw_deg for photo in job.analysis.report.photos}  # QC's yaw, if it had one
@@ -64,13 +66,12 @@ def _landmarks(job: Job):
     for i, (view, path) in enumerate(photos):
         if i:  # the runner has reported 0 already
             yield i / len(photos)
-        image = load_image(path)
-        job.images[view] = image.rgb
-        found = job.models.detector.detect(image.rgb, max_side=SETTINGS.max_side)
-        if found.found:  # an optional photo without a face was already a QC warning
-            size = (image.width, image.height)
+        seen = inspect_photo(path, job.models.detector)
+        job.images[view] = load_image(path).rgb
+        if seen.detection is not None and seen.detection.found:  # no face was already a QC warning
             hints = (measured.get(view), azimuth[view])  # measured yaw first, the slot's angle second
-            job.observations.append(ViewObservation(found.landmarks, size, image.focal_35mm, *hints))
+            landmarks = seen.detection.landmarks.copy()  # the cached array is read-only; torch wants its own
+            job.observations.append(ViewObservation(landmarks, seen.size, seen.focal_35mm, *hints))
             job.views.append(view)
 
 
