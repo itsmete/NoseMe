@@ -6,8 +6,30 @@ const lin = (hex: string) => new THREE.Color(hex).toArray();
 const close = (a: number[], b: number[]) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i], 6));
 
 describe("signedMove", () => {
-  it("is the whole distance, signed by the base normal, and 0 where nothing moved", () => expect(Array.from(
-    signedMove([0, 0, 0, 10, 0, 0, 1, 1, 1], [3, 0, 4, 10, 0, -1.5, 1, 1, 1], [0, 0, 1, 0, 0, 1, 0, 0, 1]))).toEqual([5, -1.5, 0]));
+  // Two vertices, both with normal +Z.
+  const base = [0, 0, 0, 10, 0, 0];
+  const normals = [0, 0, 1, 0, 0, 1];
+
+  it("is zero where nothing moved", () => {
+    expect(Array.from(signedMove(base, base, normals))).toEqual([0, 0]);
+  });
+
+  it("is positive for a move outward along the normal", () => {
+    expect(signedMove(base, [0, 0, 2, 10, 0, 0], normals)[0]).toBeCloseTo(2, 6);
+  });
+
+  it("is negative for a move inward", () => {
+    expect(signedMove(base, [0, 0, -3, 10, 0, 0], normals)[0]).toBeCloseTo(-3, 6);
+  });
+
+  it("counts the whole distance of a sideways move", () => {
+    // 3 mm sideways and 4 mm out: 5 mm, outward.
+    expect(signedMove(base, [3, 0, 4, 10, 0, 0], normals)[0]).toBeCloseTo(5, 6);
+  });
+
+  it("shows a purely sideways move as positive, not as nothing", () => {
+    expect(signedMove(base, [0, 1.5, 0, 10, 0, 0], normals)[0]).toBeCloseTo(1.5, 6);
+  });
 });
 
 describe("stepOf", () => {

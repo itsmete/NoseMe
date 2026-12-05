@@ -50,7 +50,6 @@ button:disabled { opacity: .4; cursor: default; }
 
 .bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
   padding: 12px 16px; background: var(--card); justify-content: center; }
-.bar .hint { flex-basis: 100%; text-align: center; order: 3; margin: 0; }
 
 
 /* Editor (#18) */
@@ -185,7 +184,7 @@ button:disabled { opacity: .4; cursor: default; }
   .stage > .controls { position: absolute; z-index: 2; top: 0; left: 0; right: 0; padding: var(--s-16); pointer-events: none; }
   .stage > .controls > * { pointer-events: auto; }
   .stage > .views { position: absolute; z-index: 2; bottom: var(--s-16); left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); overflow-x: auto; }
-  .viewer .tag, .editor .clock-chip { top: 76px; } /* under the controls */
+  .viewer .tag { top: 76px; } /* under the controls */
 }
 @media (max-width: 899px) { /* the head stays in sight while the sliders scroll under it */
   .stage { position: sticky; top: 0; z-index: 1; background: var(--bg); padding-bottom: 6px; }
@@ -201,7 +200,7 @@ button:disabled { opacity: .4; cursor: default; }
 .handoff { position: relative; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .clock-chip { position: absolute; left: 16px; top: 16px; z-index: 3; margin: 0; display: flex; align-items: center; gap: 10px;
-  padding: 8px 16px 8px 12px; border-radius: 999px; background: var(--card); color: var(--muted);
+  padding: 8px 16px 8px 12px; border-radius: 999px; background: var(--card); box-shadow: 0 1px 4px #0002; color: var(--muted);
   font-size: .85rem; font-variant-numeric: tabular-nums; pointer-events: none; transform-origin: 0 0; transition: transform .5s, opacity .5s; }
 .clock-chip b { font-size: 22px; font-weight: 600; color: var(--text); }
 .clock-chip.ready .icon { color: var(--ok); }
