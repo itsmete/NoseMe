@@ -44,7 +44,7 @@ Everyone posts as the same GitHub user and shares one token, so every message bo
 | Its sub-agents | `[tm-sub-agent #17, TM]` |
 | DK, by hand | `[DK]` |
 | DK's orchestrator | `[dk-orchestrator, DK]` |
-| Its sub-agents | `[dk-sub-agent #164, DK]` |
+| Its sub-agents | `[dk-sub-agent #166, DK]` |
 
 ## Commands
 
