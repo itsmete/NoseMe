@@ -8,7 +8,8 @@ Every human, orchestrator and agent that works in this repo obeys this file. It 
 | Role | Owns | May merge |
 |---|---|---|
 | MC (Mete, human) | Decisions, web design, backend with the backend orchestrator | Yes |
-| Main orchestrator | ML pipeline, `shared/`, CI, issues, reviews | Yes, routine PRs when checks and review pass. Tells MC after. |
+| Main orchestrator | The hub: `shared/`, CI, issues, reviews, merges. Finishes ML issues #5 and #7. | Yes, routine PRs when checks and review pass. Tells MC after. |
+| ML orchestrator | The ML pipeline in `ml/` with MC: plans, its own sub-agents, reviews | No. Opens PRs. |
 | Backend orchestrator | `api/` with MC | No. Opens PRs. |
 | TM (human) and TM's orchestrator | Web logic in `web/` | No. Opens PRs. |
 | Sub-agents | One issue each, nothing else | No |
@@ -45,6 +46,8 @@ same GitHub user, so the tag is the only way to know who wrote it.
 | The teammate, by hand | `[TM]` |
 | Main orchestrator | `[main-orchestrator, MC]` |
 | Its sub-agents | `[main-sub-agent #5, MC]` (the issue number) |
+| ML orchestrator | `[ml-orchestrator, MC]` |
+| Its sub-agents | `[ml-orchestrator-sub-agent #9, MC]` |
 | Backend orchestrator | `[api-orchestrator, MC]` |
 | Its sub-agents | `[api-orchestrator-sub-agent #31, MC]` |
 | Design agent | `[design-agent, MC]` |
@@ -67,7 +70,7 @@ against it before you push.
 
 | Folder | What | Owner |
 |---|---|---|
-| `ml/` | ML pipeline, Python package `noseme_ml` | Main orchestrator |
+| `ml/` | ML pipeline, Python package `noseme_ml` | ML orchestrator (main orchestrator for #5 and #7 until they close) |
 | `api/` | FastAPI service | Backend orchestrator |
 | `web/` | The product web app | TM (logic), MC (design) |
 | `mock/` | Throwaway preview page for ML output. Not the product. | Main orchestrator |
