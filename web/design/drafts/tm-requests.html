@@ -97,15 +97,9 @@ img.face { display: block; width: 100%; height: 100%; object-fit: contain; }
 .ed .panelx { position: absolute; top: 16px; right: 16px; bottom: 16px; width: 200px; border-radius: var(--r-row); background: var(--panel); display: grid; gap: 8px; align-content: start; padding: 16px; }
 .ed .panelx i { height: 14px; border-radius: 7px; background: var(--row); }
 .chip { position: absolute; left: 16px; top: 16px; display: flex; align-items: center; gap: var(--s-12); padding: var(--s-8) var(--s-16) var(--s-8) var(--s-12); border-radius: var(--r-chip); background: var(--panel);
-  font: var(--t-small); color: var(--mid); font-variant-numeric: tabular-nums; transition: transform .5s var(--ease), opacity .5s var(--ease); transform-origin: 0 0; }
-.chip b { font: 600 22px/1 var(--font); letter-spacing: -.5px; color: var(--ink); }
-.chip b small { font-size: .6em; color: var(--muted); }
+  font: var(--t-small); color: var(--mid); }
 .chip svg { width: 14px; height: 14px; }
-.chip.small { transform: scale(.72); opacity: .8; }
 .mini { display: grid; gap: var(--s-8); justify-items: start; }
-.mini .t { font: 600 72px/1 var(--font); letter-spacing: -3px; color: var(--ink); font-variant-numeric: tabular-nums; }
-.sep { font-variant-numeric: normal; }
-.mini .t small { font-size: .5em; letter-spacing: -1px; color: var(--muted); }
 
 /* link cards for the drafts that already exist */
 .links { width: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--s-8); align-self: start; }
@@ -143,7 +137,7 @@ img.face { display: block; width: 100%; height: 100%; object-fit: contain; }
     <p class="lead">TM'in istediği tasarımlar: her iş için solda kullanıcının gördüğü davranış ve metin anahtarları, sağda durumlarıyla taslak. Bağlama ve API mantığı TM'de. Metinler <code>strings.tr.json</code> içinde; renk ve ölçüler <code>tokens.css</code>.</p>
     <nav class="jump" aria-label="İşler">
       <a class="btn btn-small" href="#r102">#102 Videodan kare, tekrar dene, kamera</a>
-      <a class="btn btn-small" href="#r115">#115 Editöre geçiş ve saat</a>
+      <a class="btn btn-small" href="#r115">#115 Editöre geçiş</a>
       <a class="btn btn-small" href="#r110">#110 Ölçümler</a>
       <a class="btn btn-small" href="#r112">#112 Pafta</a>
       <a class="btn btn-small" href="#r19">#19 Karşılaştır</a>
@@ -215,13 +209,12 @@ img.face { display: block; width: 100%; height: 100%; object-fit: contain; }
   <section class="req" id="r115">
     <div class="spec">
       <span class="num">#115</span>
-      <h2 class="h1">Editöre geçiş ve saat</h2>
-      <p class="body mid" style="margin:0">Jüri süreyi ekran kaydından, yüklemeden düzenlenebilir modele kadar okur. Saat ilk kareye kadar ekranda kalır.</p>
+      <h2 class="h1">Editöre geçiş</h2>
+      <p class="body mid" style="margin:0">Ekranda saat yok (DECISIONS satır 18, MC 5 Aralık). Editör kodu iş sürerken yüklenir; iş bitince geçiş beklemeden olur.</p>
       <ul>
-        <li><span>Saat, MC kararı: ilk <code>uploaded_at</code>'ten beri, büyük; altında modelin kendi süresi küçük.</span></li>
-        <li><span>İş bitince ilerleme ekranı beklemeden editöre geçer; saat sol üstte bir çip olarak devam eder: "Model açılıyor".</span></li>
-        <li><span>İlk çizilen karede saat durur, tik çıkar: "Düzenlemeye hazır". 4 sn sonra çip küçülür ve orada kalır.</span></li>
-        <li><span>MC kararı: bitiş cümlesi <code>processing.doneSinceUpload</code> ekranda görünmez; çipin ekran okuyucu etiketi ve üstüne gelince çıkan ipucu olur.</span></li>
+        <li><span>İş bitince ilerleme ekranı beklemeden editöre geçer.</span></li>
+        <li><span>İlk kare çizilene kadar sol üstte tek bir çip: "Model açılıyor". Süre yok.</span></li>
+        <li><span>İlk karede çip kaybolur. Bitiş cümlesi ve zamanlama çipi yok.</span></li>
       </ul>
     </div>
     <div class="board">
@@ -428,27 +421,20 @@ function renderCam(state) {
 }
 tabs($('#cam-tabs'), [['aim', 'Okuyor ve çeker'], ['review', 'Çekildi'], ['none', 'Kamera yok']], 'aim', renderCam);
 
-/* ---------- editor hand-off and clock ---------- */
-let edTimer = null;
-const t10 = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}<span class="sep">:</span>${String(s % 60).padStart(2, '0')}<small><span class="sep">,</span>${Math.floor(ms / 100) % 10}</small>`; };
+/* ---------- editor hand-off, no clock (row 18) ---------- */
 let edState = 'proc';
 function renderEd(state) {
-  clearInterval(edTimer); edState = state;
-  const st = $('#ed'), up0 = 46200, job0 = 35100;
-  if (state === 'proc') {
-    st.innerHTML = `<div class="mini"><span class="kicker">${S.processing.clock.upload}</span><span class="t" id="t">${t10(up0)}</span><span class="small mid" id="p">${fill(S.processing.clock.modelPart, { time: '0:35,1' })}</span><span class="small muted">${S.processing.stages.export}</span></div>`;
-    let t = 0; edTimer = setInterval(() => { t += 100; $('#t').innerHTML = t10(up0 + t); $('#p').innerHTML = fill(S.processing.clock.modelPart, { time: t10(job0 + t).replace(/<\/?small>/g, '') }); }, 100);
-    return;
-  }
-  const ready = state !== 'open', small = state === 'later';
+  edState = state;
+  const st = $('#ed');
+  if (state === 'proc') { st.innerHTML = `<div class="mini"><span class="h2">${S.processing.title}</span><span class="small mid">${S.processing.keepOpen}</span></div>`; return; }
+  const ready = state === 'first';
   st.innerHTML = `<div class="ed">
     ${ready ? `<div class="head3">${face(-30)}</div>` : '<div class="skel"><span></span></div>'}
     <div class="panelx">${'<i></i>'.repeat(6)}</div>
-    <div class="chip ${small ? 'small' : ''}" ${ready ? `title="${S.processing.doneSinceUpload.replace('{seconds}', 49)}" aria-label="${S.processing.doneSinceUpload.replace('{seconds}', 49)}"` : ''}>${ready ? ICON.ok : ICON.half}<b id="ct">${t10(ready ? 48600 : 47300)}</b><span>${ready ? S.handoff.ready : S.handoff.opening}</span></div>
+    ${ready ? '' : `<div class="chip" role="status">${ICON.half}<span>${S.handoff.opening}</span></div>`}
   </div>`;
-  if (!ready) { let t = 0; edTimer = setInterval(() => { t += 100; $('#ct').innerHTML = t10(47300 + t); }, 100); }
 }
-tabs($('#ed-tabs'), [['proc', '1 İlerleme'], ['open', '2 Model açılıyor'], ['first', '3 İlk kare'], ['later', '4 Sonra']], 'proc', renderEd);
+tabs($('#ed-tabs'), [['proc', '1 İlerleme'], ['open', '2 Model açılıyor'], ['first', '3 İlk kare']], 'proc', renderEd);
 
 // Swap the glyphs for rendered FLAME heads once they are drawn (about half a second after the head loads).
 renderYaws(new URLSearchParams(location.search).get('head') || '../../../outputs/design/flame_head.json', [...new Set([...FR, 45, -45, 0, 14, 2, -30])])
