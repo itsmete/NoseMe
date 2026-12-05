@@ -46,10 +46,13 @@ export interface Input {
   uploaded_at: string;
 }
 
+export interface ExtraInput extends Input { id: string }
+
 export interface Capture {
   id: string;
   created_at: string;
   inputs: Record<Slot, Input | null>;
+  extras?: ExtraInput[]; // docs/API.md (#265): in the order added, `[]` when none; qc's extra_index is the place here
   qc: QcReport | null;
   ready: boolean;
   job_id: string | null;
