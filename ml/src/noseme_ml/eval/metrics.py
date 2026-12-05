@@ -35,23 +35,15 @@ class Stat:
 
 @dataclass(frozen=True)
 class NoseLandmarks:
-    """FLAME vertex numbers of the points the nose measurements need (names as in the landmarks contract)."""
+    """FLAME vertex numbers of the points the nose measurements need (names as in the landmarks contract).
+
+    Take them from the one table of the 17 named landmark points (#73's ``landmarks.json``, shared with the
+    tool anchors of #10). Do not guess them from the nose mask: its widest vertices sit on the cheek border.
+    """
 
     pronasale: int
     alar_crease_left: int  # +X side, the person's left
     alar_crease_right: int
-
-    @classmethod
-    def from_mean(cls, mean_vertices: np.ndarray, nose: np.ndarray) -> NoseLandmarks:
-        """A first guess on the mean head: the most forward nose vertex, and the widest nose vertex each side.
-
-        The widest vertices stand in for the alar creases until annotated indices exist.
-        """
-        return cls(
-            pronasale=int(nose[mean_vertices[nose, 2].argmax()]),
-            alar_crease_left=int(nose[mean_vertices[nose, 0].argmax()]),
-            alar_crease_right=int(nose[mean_vertices[nose, 0].argmin()]),
-        )
 
 
 def rigid_fit(source: np.ndarray, target: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

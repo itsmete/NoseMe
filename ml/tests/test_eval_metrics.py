@@ -118,14 +118,6 @@ def test_a_wider_nose_is_a_width_error_equal_to_the_extra_width():
     assert errors["tip_projection"].mean == 0.0
 
 
-def test_the_landmarks_of_a_mean_head_are_its_most_forward_nose_vertex_and_its_widest_ones():
-    mean = np.array([[0, 0, 0], [0, 0, 0], [-14.0, 0, 8.0], [3.0, 0, 9.0], [0.5, 1, 31.0], [16.0, 0, 7.0]])
-    nose = np.array([2, 3, 4, 5])  # vertices 0 and 1 are not in the nose mask
-    assert NoseLandmarks.from_mean(mean, nose) == NoseLandmarks(
-        pronasale=4, alar_crease_left=5, alar_crease_right=2
-    )
-
-
 def test_importing_the_metrics_does_not_import_torch():
     code = "import sys, noseme_ml.eval; assert 'torch' not in sys.modules"
     subprocess.run([sys.executable, "-c", code], check=True)
