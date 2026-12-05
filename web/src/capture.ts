@@ -35,10 +35,13 @@ export function captureChecks(a: Analysis | null, aim: Aim): Checks {
 /**
  * The turn cue on the ring: where to turn, as a clock angle on screen (0 top, 90 right, 270 left), and the arc's half
  * width in degrees. The preview is a mirror, so "sola çevirin" lights the left. The arc narrows as the angle closes in
- * and is gone once it passes; an extra, a profile or a face not read has none.
+ * and is gone once it passes; an extra or a face not read has none, except on a profile.
  */
 export function turnCue(a: Analysis | null, aim: Aim): { at: number; half: number } {
-  if (aim === "extra" || isProfile(aim) || !a || !("slot" in a)) return { at: 0, half: 0 };
+  const read = !!a && "slot" in a;
+  // A profile keeps its arc on the turn side (#808): full while the face is not read, as MediaPipe often loses it.
+  if (isProfile(aim) && !read) return { at: MEASURED_TARGET[aim] < 0 ? 270 : 90, half: 45 };
+  if (aim === "extra" || !read) return { at: 0, half: 0 };
   const delta = a.angles.yaw - MEASURED_TARGET[aim]; // above the target: turn left (webcam.ts guide)
   return Math.abs(delta) <= 5 ? { at: 0, half: 0 } : { at: delta > 0 ? 270 : 90, half: Math.min(45, Math.abs(delta) * 2.5) };
 }
