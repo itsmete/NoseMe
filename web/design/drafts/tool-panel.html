@@ -35,7 +35,7 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
 .views .ghost.on { opacity: 1; }
 
 /* Hold to see the original nose (MC, 6 Dec). Glass like the view bar; pressed fills deep. Nothing is lost on release. */
-.peek-wrap { position: absolute; top: 12px; right: 0; z-index: 2; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.peek-wrap { position: absolute; top: 12px; right: 0; z-index: 2; display: flex; flex-direction: row-reverse; align-items: center; gap: 8px; }   /* side by side (MC, 6 Dec) */
 .peek { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px 0 14px; border-radius: var(--r-pill); font: 500 15px/20px var(--font); color: var(--body);
   background: color-mix(in srgb, var(--panel) 62%, transparent); backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1);
   user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; transition: background .15s, color .15s, opacity .2s, transform .12s var(--ease); }
@@ -45,9 +45,20 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
 .peek[aria-pressed="true"] { background: var(--deep); color: var(--panel); transform: translateY(1px); }
 .peek:disabled { opacity: .4; cursor: default; }
 .peek:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.peek-tip { font: 400 13px/18px var(--font); color: var(--body); padding: 6px 12px; border-radius: var(--r-chip); background: color-mix(in srgb, var(--panel) 80%, transparent);
+.peek-tip { position: absolute; top: 50px; right: 0; white-space: nowrap; font: 400 13px/18px var(--font); color: var(--body); padding: 6px 12px; border-radius: var(--r-chip); background: color-mix(in srgb, var(--panel) 80%, transparent);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); opacity: 0; transform: translateY(-4px); transition: opacity .18s, transform .18s var(--ease); pointer-events: none; }
 .peek-tip.on { opacity: 1; transform: none; }
+/* The original profile line on its own switch, under Orijinal (MC, 6 Dec): a dashed line of the nose as it was, seen
+   from the side. Off by default; remembered in this browser. */
+.line-sw { display: inline-flex; align-items: center; gap: 10px; height: 40px; padding: 0 14px 0 12px; border-radius: var(--r-pill); font: 500 14px/20px var(--font); color: var(--body); cursor: pointer;
+  background: color-mix(in srgb, var(--panel) 62%, transparent); backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1); user-select: none; }
+.line-sw input { position: absolute; opacity: 0; pointer-events: none; }
+.line-sw .sw { width: 30px; height: 18px; border-radius: 9px; background: var(--row-hover); position: relative; transition: background .18s; flex: none; }
+.line-sw .sw::after { content: ""; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--panel); transition: transform .18s var(--ease); }
+.line-sw input:checked + .sw { background: var(--deep); }
+.line-sw input:checked + .sw::after { transform: translateX(12px); }
+.line-sw input:focus-visible + .sw { outline: 2px solid var(--accent); outline-offset: 2px; }
+.line-sw svg { width: 18px; height: 18px; flex: none; }
 .canvas svg { transition: opacity .14s; }
 .peeking .canvas svg { opacity: 0; }
 @media (hover: none) { .peek kbd { display: none; } }
@@ -146,6 +157,45 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
   .panel-foot { position: sticky; bottom: 0; background: var(--panel); padding: 12px 16px 16px; }
   .btn { padding: 0 14px; }
 }
+
+/* ---------- Editor additions MC approved on 6 Dec ---------- */
+/* Ideal band: on the open slider, in blue, where the most measures are in band with the other tools as they are. */
+.slider .real { position: absolute; top: -6px; height: 16px; border-radius: 8px; background: var(--lav);
+  transition: left .25s var(--ease), width .25s var(--ease), opacity .2s, background .2s; }
+.slider .real.on { background: color-mix(in srgb, var(--lav-dark) 55%, var(--lav)); }
+
+.slider .real[hidden] { display: block; opacity: 0; }
+
+/* The original profile line and a chosen measure's lines */
+.orig { fill: none; stroke: var(--mid); stroke-width: 1.6; stroke-dasharray: 4 5; stroke-linecap: round; opacity: .9; }
+.mline { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; }
+.mline.soft { stroke-dasharray: 3 4; opacity: .7; }
+.mdot { fill: var(--panel); stroke: var(--ink); stroke-width: 1.6; }
+.mlabel { font: 600 13px/1 var(--font); fill: var(--ink); paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
+/* Ölçümler rows at the end of the tool list: a click turns the camera to that measure and draws it. */
+.mrows[hidden] { display: none; }
+.mrow { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 16px; border-radius: var(--r-row); text-align: left; transition: background .15s; }
+.mrow:hover { background: var(--sage); }
+.mrow[aria-pressed="true"] { background: var(--deep); color: var(--panel); }
+.mrow .n { flex: 1; font: 500 14px/18px var(--font); }
+.mrow .v { font: 600 15px/20px var(--font); font-variant-numeric: tabular-nums; }
+.mrow .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+.mrow.in .dot { background: var(--ink); }
+.mrow[aria-pressed="true"] .dot { outline: 2px solid var(--panel); }
+/* Clickable arrows: a little thicker, with a wide hit area; hover darkens, press sinks. */
+.arrows-on .arrow { stroke-width: 4; }
+.arrows-on .arrow.dim { opacity: .3; }
+.hit { fill: none; stroke: transparent; stroke-width: 26; stroke-linecap: round; pointer-events: stroke; cursor: pointer; }
+.hit:hover + .arrow, .hit.down + .arrow { opacity: 1; stroke: var(--deep); }
+.hit.down + .arrow { stroke-width: 5; }
+
+/* Presets: one row of named shapes under the title; each glides like İyileştir, one undo step. */
+.presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.presets[hidden] { display: none; }
+.presets button { height: 32px; padding: 0 12px; border-radius: var(--r-pill); background: var(--sage); font: 500 13px/18px var(--font); color: var(--body); transition: background .15s, color .15s; }
+.presets button:hover { background: var(--row-hover); color: var(--ink); }
+.presets button.on { background: var(--deep); color: var(--panel); }
+@media (prefers-reduced-motion: reduce) { .slider .real { transition: none; } }
 </style>
 </head>
 <body>
@@ -162,6 +212,7 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
     </div>
     <div class="peek-wrap">
       <button type="button" class="peek" id="peek" aria-pressed="false" aria-describedby="peek-tip" disabled></button>
+      <label class="line-sw"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="2.5 2.5" aria-hidden="true"><path d="M5 2.5c1.5 3 4.5 6.5 7 9.5-1 .8-2.5 1-4 1.5"/></svg><span id="orig-line-label"></span><input type="checkbox" id="orig-line"><span class="sw" aria-hidden="true"></span></label>
       <span class="peek-tip" id="peek-tip" role="status"></span>
     </div>
     <div class="views" id="views" role="group" aria-label="Standart görünümler"></div>
@@ -173,6 +224,7 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
         <div class="improve-wrap"><button type="button" class="improve" id="improve" aria-haspopup="menu" aria-expanded="false" aria-controls="improve-menu"></button>
           <div class="menu" role="menu" id="improve-menu" hidden></div></div></div>
       <p id="improve-note" role="status" hidden></p>
+      <div class="presets" id="presets" hidden></div>
     </header>
     <div class="tools" id="tools"></div>
     <footer class="panel-foot">
@@ -192,6 +244,7 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { measurer, DORSUM, landmarkPoints } from './head3d.js';
 import { MEASURES, idealValues, TOOLS, VIEW_DIR, COLORS as C, loadHead as loadHeadData, makeMesh, setupLook, applyTools } from './head3d.js';
 
 // All UI text comes from web/design/strings.tr.json.
@@ -243,8 +296,34 @@ function deform() {
   const shown = peek ? Object.fromEntries(TOOLS.map(t => [t.id, state[t.id] * (1 - peek)])) : state;
   applyTools(head, shown, geo.attributes.position.array);
   geo.attributes.position.needsUpdate = true;
-  geo.computeVertexNormals();
+  if (nFaces) partialNormals(); else { geo.computeVertexNormals(); prepNormals(); }
   dirty = true;
+}
+// Normals only where the tools can move the surface (MC, 6 Dec: glides felt heavy). The whole head took about 10 ms a
+// frame; the nose region is a small part of it. Same sums as three.js (area-weighted face normals), so the result is
+// identical: every vertex of a face that touches a moved vertex, from all of its faces.
+let nFaces = null, nVerts = null, nMark = null;
+function prepNormals() {
+  const n = geo.attributes.position.count, idx = geo.index?.array; if (!idx) return;
+  const moved = new Uint8Array(n); for (const t of TOOLS) { const w = weights[t.id]; if (w) for (const i of w.idx) moved[i] = 1; }
+  nMark = new Uint8Array(n);
+  for (let f = 0; f < idx.length; f += 3) if (moved[idx[f]] || moved[idx[f + 1]] || moved[idx[f + 2]]) nMark[idx[f]] = nMark[idx[f + 1]] = nMark[idx[f + 2]] = 1;
+  const F = [], Vs = [];
+  for (let f = 0; f < idx.length; f += 3) if (nMark[idx[f]] || nMark[idx[f + 1]] || nMark[idx[f + 2]]) F.push(f);
+  for (let i = 0; i < n; i++) if (nMark[i]) Vs.push(i);
+  nFaces = Uint32Array.from(F); nVerts = Uint32Array.from(Vs);
+}
+function partialNormals() {
+  const p = geo.attributes.position.array, nr = geo.attributes.normal.array, idx = geo.index.array;
+  for (const i of nVerts) nr[3 * i] = nr[3 * i + 1] = nr[3 * i + 2] = 0;
+  for (const f of nFaces) {
+    const a = 3 * idx[f], b = 3 * idx[f + 1], c = 3 * idx[f + 2];
+    const ux = p[c] - p[b], uy = p[c + 1] - p[b + 1], uz = p[c + 2] - p[b + 2], vx = p[a] - p[b], vy = p[a + 1] - p[b + 1], vz = p[a + 2] - p[b + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    for (const v of [a, b, c]) if (nMark[v / 3]) { nr[v] += x; nr[v + 1] += y; nr[v + 2] += z; }
+  }
+  for (const i of nVerts) { const k = 3 * i, l = Math.hypot(nr[k], nr[k + 1], nr[k + 2]) || 1; nr[k] /= l; nr[k + 1] /= l; nr[k + 2] /= l; }
+  geo.attributes.normal.needsUpdate = true;
 }
 
 // The tool's region on the head: diagonal hatching at 25 % in the accent (MC, 5 Dec), drawn in the skin shader so
@@ -346,7 +425,10 @@ function drawOverlay() {
   const a = arrowHalves(spec);
   let html = `<path class="boundary" d="${boundary(focus)}"/>`;
   if (spec.guide) { const [g0, g1] = spec.guide.map(projectV); html += `<path class="guide" d="M${g0.join(' ')} L${g1.join(' ')}"/>`; }
-  html += `<path class="arrow${negDim ? ' dim' : ''}" d="${a.neg}"/><path class="arrow${posDim ? ' dim' : ''}" d="${a.pos}"/>`;
+  html += idea.arrows && !peekTo
+    ? `<path class="hit" data-hit="neg" d="${a.neg}"/><path class="arrow${negDim ? ' dim' : ''}" d="${a.neg}"/><path class="hit" data-hit="pos" d="${a.pos}"/><path class="arrow${posDim ? ' dim' : ''}" d="${a.pos}"/>`
+    : `<path class="arrow${negDim ? ' dim' : ''}" d="${a.neg}"/><path class="arrow${posDim ? ' dim' : ''}" d="${a.pos}"/>`;
+  html = ideasOverlay(html, focus);
   svg.innerHTML = html;
 }
 
@@ -399,7 +481,7 @@ async function loadHead() {
     controls.target.copy(rig.target);
     camera.position.copy(rig.target).addScaledVector(V(...VIEW_DIR[view]), 530);   // brow to chin in frame (row 22 polish)
     $('#state').remove();
-    deform(); paint();
+    deform(); paint(); ideasReady();
   } catch (e) {
     console.error(e);
     $('#state').textContent = S.noHead;
@@ -468,6 +550,7 @@ function sync() {
   $('#peek').disabled = !n;
   if (!n && peekTo) setPeek(false);
   if (mesh) { deform(); paint(); }
+  ideasAfterSync();
 }
 // The four-point sparkle that AI tools use: a large star and a small one.
 const SPARK = '<svg viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path d="M7.5 2c.5 3.1 2 4.6 5.1 5.1-3.1.5-4.6 2-5.1 5.1-.5-3.1-2-4.6-5.1-5.1C5.5 6.6 7 5.1 7.5 2z"/><path d="M13.8 10.6c.25 1.5 1 2.25 2.5 2.5-1.5.25-2.25 1-2.5 2.5-.25-1.5-1-2.25-2.5-2.5 1.5-.25 2.25-1 2.5-2.5z"/></svg>';
@@ -489,13 +572,13 @@ function improveMenu(open) {
 // Glide every tool to the values of idealValues (one undo step), then say how many measures are in band.
 // Any change by hand during the glide stops it there (the glide never writes over the user).
 let glide = 0;
-const stopGlide = () => { glide++; };
+const stopGlide = () => { glide++; presetGlide = false; };
 function improve(band) {
   improveMenu(false);
   if (!head) return;
   const btn = $('#improve'); btn.classList.add('busy');
   setTimeout(() => {   // let the sparkle start before the search
-    const res = idealValues(head, state, band), name = J.analysis.bands[band];
+    const res = idealValues(head, state, band), name = J.analysis.bands[band]; IDEA_BAND = band;
     btn.classList.remove('busy');
     if (!res.changed) { note(res.after === res.total ? fill(S.improveNone, { band: name }) : fill(S.improveStuck, { band: name, n: res.after, total: res.total })); return; }
     history.push({ ...state });
@@ -535,9 +618,199 @@ function setPeek(on) {
 }
 
 function openTool(id) {
-  openId = id;
+  openId = id; shownMeasure = null;
   view = TOOLS.find(t => t.id === id).view;   // F7: the camera turns to the reference view
   preview = null; renderViews(); goTo(view); sync();
+}
+
+
+/* ---------- Approved by MC on 6 Dec, after trying each one alone ----------
+   - Ideal band: on the open slider, a blue band where the most measures are in band, the other tools as they are.
+   - Presets (Hazır stiller): named shapes that glide like İyileştir; pressed again, they glide back. One undo step each.
+   - Ölçümler: rows at the end of the tool list; a click turns the camera to that measure and draws its lines.
+   - Clickable arrows: the arrows on the nose are a little thicker; a press steps the open tool, holding keeps stepping.
+   - Original profile line: its own switch beside Orijinal görüntü, off by default.
+   Dropped: live measure chips over the head, a drag handle on the nose. */
+const PRESETS = [
+  ['straight', { dorsal_hump: -1.5 }],
+  ['lifted', { tip_rotation: 6, columella_show: .5 }],
+  ['refined', { tip_width: -1.5, alar_base_width: -1 }],
+  ['smaller', { nose_length: -2.5, tip_projection: -1.5, dorsal_hump: -1 }],
+].map(([k, v]) => [k, S.presets[k], v]);
+const idea = { band: true, presets: true, mcam: true, arrows: true };
+let IDEA_BAND = 'general', measureOf = null, sens = {}, shownMeasure = null;
+const MS = { ...J.analysis.measures, dorsum: S.dorsumLine };
+// The panel's measures plus the dorsal line (what the hump tool moves; İyileştir aims for it too).
+const CM = [...MEASURES, { id: 'dorsum', unit: 'mm', bands: DORSUM }];
+const fmtM = (m, x) => m.unit === 'deg' ? `${Math.round(x)}°` : m.unit === 'ratio' ? x.toFixed(2).replace('.', ',') : `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x).toFixed(1).replace('.', ',')} mm`;
+const bandOf = m => m.bands[IDEA_BAND] || m.bands.general;
+const inBand = (m, x) => { const [lo, hi] = bandOf(m); return x >= lo - 1e-6 && x <= hi + 1e-6; };
+
+function ideasInit() {
+  $('#presets').innerHTML = PRESETS.map(([k, n]) => `<button type="button" data-preset="${k}" aria-pressed="false">${n}</button>`).join('');
+  // A preset toggles (MC, 6 Dec): on, its tools glide to its values; pressed again, they glide back to where they were.
+  const presetFrom = {};
+  const press = (b, on) => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); };
+  $('#presets').addEventListener('click', e => { const b = e.target.closest('[data-preset]'); if (!b) return;
+    const k = b.dataset.preset, [, , vals] = PRESETS.find(p => p[0] === k);
+    const done = () => { presetGlide = false; ideasAfterSync(); };
+    // Every preset darkens (or clears) at once on the click, the same for all of them; the glide follows.
+    if (b.classList.contains('on')) { press(b, false); glideTo({ ...state, ...(presetFrom[k] || Object.fromEntries(Object.keys(vals).map(id => [id, 0]))) }, done); delete presetFrom[k]; }
+    else { press(b, true); presetFrom[k] = Object.fromEntries(Object.keys(vals).map(id => [id, state[id]])); glideTo({ ...state, ...vals }, done); }
+    presetGlide = true;   // after glideTo, whose stopGlide clears it
+  });
+  $('#tools').insertAdjacentHTML('beforeend', `<div class="mrows" id="mrows" hidden><p class="kicker">${S.measuresTitle}</p><div id="mrow-list"></div></div>`);
+  $('#mrows').addEventListener('click', e => { const b = e.target.closest('[data-measure]'); if (!b) return;
+    const id = b.dataset.measure; shownMeasure = shownMeasure === id ? null : id;
+    if (shownMeasure) { view = id === 'alarIntercanthal' ? 'front' : 'right90'; preview = null; renderViews(); goTo(view); }
+    renderRows(); dirty = true; });
+  setupArrows();
+  $('#orig-line-label').textContent = S.origLine;
+  try { $('#orig-line').checked = localStorage.getItem('noseme.proto.origLine') === '1'; } catch {}
+  $('#orig-line').addEventListener('change', e => { try { localStorage.setItem('noseme.proto.origLine', e.target.checked ? '1' : '0'); } catch {} dirty = true; });
+  ideasApply();
+}
+function ideasReady() {
+  measureOf = measurer(head);
+  // Which measures each tool moves: over its whole range, alone. Chips show those for the open tool.
+  const zero = Object.fromEntries(TOOLS.map(t => [t.id, 0])), m0 = measureOf(zero);
+  for (const t of TOOLS) {
+    const a = measureOf({ ...zero, [t.id]: t.min }), b = measureOf({ ...zero, [t.id]: t.max });
+    sens[t.id] = CM.map(m => { const [lo, hi] = m.bands.general, d = Math.max(Math.abs(a[m.id] - m0[m.id]), Math.abs(b[m.id] - m0[m.id])) / (hi - lo); return [m.id, d]; })
+      .filter(([, d]) => d > .08).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([id]) => id);
+  }
+  ideasApply();
+}
+function ideasApply() {
+  $('#presets').hidden = !idea.presets;
+  $('#mrows').hidden = !idea.mcam;
+  document.body.classList.toggle('arrows-on', idea.arrows);
+  document.querySelectorAll('.slider .real').forEach(r => { r.hidden = !idea.band; });
+  ideasAfterSync(); dirty = true;
+}
+let bandT = 0, lastSync = 0, presetGlide = false;
+function ideasAfterSync() {
+  if (!measureOf) return;
+  lastSync = performance.now();
+  renderRows();
+  if (idea.band) { clearTimeout(bandT); bandT = setTimeout(renderBands, 160); }
+  for (const b of document.querySelectorAll('[data-preset]')) {
+    const vals = PRESETS.find(p => p[0] === b.dataset.preset)[2];
+    if (presetGlide) continue;   // pressed state is set on the click itself, not when the glide lands
+    const on = Object.entries(vals).every(([k, v]) => Math.abs(state[k] - v) < 1e-6);
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+  }
+}
+function renderRows() {
+  if (!idea.mcam || !measureOf) return;
+  const now = measureOf(state), list = $('#mrow-list');
+  if (!list.children.length) list.innerHTML = CM.map(m => `<button type="button" class="mrow" data-measure="${m.id}" aria-pressed="false"><span class="dot" aria-hidden="true"></span><span class="n">${MS[m.id]}</span><span class="v"></span></button>`).join('');
+  for (const el of list.children) {
+    const m = CM.find(x => x.id === el.dataset.measure), x = now[m.id];
+    el.classList.toggle('in', inBand(m, x)); el.setAttribute('aria-pressed', shownMeasure === m.id);
+    el.querySelector('.v').textContent = fmtM(m, x);
+    el.title = `İdeal: ${fmtM(m, bandOf(m)[0])} – ${fmtM(m, bandOf(m)[1])}`;
+  }
+}
+// The realism band: values of each tool (others as they are) where the most measures sit in band; the stretch that
+// holds the current value, else the longest one.
+// Only the open (or hovered) row's band, and only once nothing has moved for a moment: during a glide or a drag it
+// would cost a frame each time (MC, 6 Dec: the presets stuttered).
+const bandCache = new Map();
+function renderBands() {
+  if (!idea.band || !measureOf) return;
+  if (performance.now() - lastSync < 140) { clearTimeout(bandT); bandT = setTimeout(renderBands, 160); return; }
+  const show = hoverRow ?? openId;
+  for (const t of TOOLS.filter(x => x.id === show)) {
+    const row = document.querySelector(`.tool[data-id="${t.id}"] .track`); if (!row) continue;
+    let el = row.querySelector('.real'); if (!el) { el = document.createElement('div'); el.className = 'real'; row.prepend(el); }
+    const N = 24, xs = Array.from({ length: N + 1 }, (_, i) => t.min + (t.max - t.min) * i / N);
+    const key = t.id + JSON.stringify({ ...state, [t.id]: 0 }) + IDEA_BAND;   // its own value doesn't move its band
+    let score = bandCache.get(key);
+    if (!score) { score = xs.map(x => { const mv = measureOf({ ...state, [t.id]: x }); return CM.filter(m => inBand(m, mv[m.id])).length; });
+      if (bandCache.size > 200) bandCache.clear(); bandCache.set(key, score); }
+    const best = Math.max(...score); const runs = []; let s = -1;
+    score.forEach((c, i) => { if (c === best && s < 0) s = i; if ((c !== best || i === N) && s >= 0) { runs.push([s, c === best ? i : i - 1]); s = -1; } });
+    const cur = (state[t.id] - t.min) / (t.max - t.min) * N;
+    const run = runs.find(([a, b]) => cur >= a - .5 && cur <= b + .5) || runs.sort((p, q) => (q[1] - q[0]) - (p[1] - p[0]))[0];
+    const all = runs.length === 1 && run[0] === 0 && run[1] === N;   // every value is as good: no band to show
+    el.hidden = all; el.classList.toggle('on', !all && cur >= run[0] - .5 && cur <= run[1] + .5);
+    if (!all) { el.style.left = `calc(${run[0] / N * 100}% - 4px)`; el.style.width = `calc(${(run[1] - run[0]) / N * 100}% + 8px)`; el.title = `Ölçüler bu aralıkta en iyi (${best} / ${CM.length})`; }
+  }
+}
+function glideTo(to, after) {
+  stopGlide(); note('');
+  history.push({ ...state });
+  const from = { ...state }, t0 = performance.now(), ms = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 380, mine = ++glide;
+  const tick = now => {
+    if (mine !== glide) return;
+    const k = ms ? Math.min(1, (now - t0) / ms) : 1, e = 1 - Math.pow(1 - k, 3);
+    for (const t of TOOLS) state[t.id] = k < 1 ? from[t.id] + ((to[t.id] ?? from[t.id]) - from[t.id]) * e : (to[t.id] ?? from[t.id]);
+    sync();
+    if (k < 1) requestAnimationFrame(tick); else after?.();
+  };
+  requestAnimationFrame(tick);
+}
+// Overlay additions: the original profile line and the chosen measure's lines.
+let profile0 = null;
+function originalProfile() {
+  if (profile0) return profile0;
+  const b = head.base, L = landmarkPoints(head, b), top = L.nasion.y + 18, bot = L.labrale_superius.y - 2, bins = new Map();
+  for (let i = 0; i < b.length / 3; i++) {
+    const x = b[3 * i], y = b[3 * i + 1], z = b[3 * i + 2];
+    if (Math.abs(x) > 1.2 || y > top || y < bot || z < L.subnasale.z - 25) continue;
+    const k = Math.round(y * 2); if (!bins.has(k) || bins.get(k)[2] < z) bins.set(k, [0, y, z]);
+  }
+  return profile0 = [...bins.entries()].sort((p, q) => q[0] - p[0]).map(([, v]) => v);
+}
+function measureLines(id) {
+  const P = landmarkPoints(head, geo.attributes.position.array), pr = v => project(v.x, v.y, v.z).map(Number);
+  const seg = (a, b, soft) => { const [x1, y1] = pr(a), [x2, y2] = pr(b); return `<path class="mline${soft ? ' soft' : ''}" d="M${x1} ${y1}L${x2} ${y2}"/>`; };
+  const ext = (a, b, k) => a.clone().add(b.clone().sub(a).multiplyScalar(k));
+  const dots = vs => vs.map(v => { const [x, y] = pr(v); return `<circle class="mdot" cx="${x}" cy="${y}" r="3.5"/>`; }).join('');
+  const crease = P.alar_crease_left.clone().add(P.alar_crease_right).multiplyScalar(.5);
+  const S = {
+    nasofrontal: [[P.glabella, P.nasion], [P.nasion, P.pronasale]], nasomental: [[P.nasion, P.pronasale], [P.pronasale, P.pogonion]],
+    nasolabial: [[P.subnasale, ext(P.columella, P.columella_tip, 2.2)], [P.subnasale, P.labrale_superius]],
+    nasofacial: [[P.glabella, P.pogonion, 1], [P.nasion, ext(P.nasion, P.pronasale, 1.15)]],
+    goode: [[P.nasion, P.pronasale], [V(0, P.pronasale.y, crease.z), P.pronasale]],
+    dorsum: [[P.nasion, P.pronasale, 1]],
+    eline: [[ext(P.pogonion, P.pronasale, 1.1), P.pogonion]], chin: [[P.nasion, V(0, P.pogonion.y - 4, P.nasion.z), 1]],
+    alarIntercanthal: [[P.alar_left, P.alar_right], [P.endocanthion_left, P.endocanthion_right]],
+  }[id] || [];
+  const pts = { eline: [P.labrale_superius], chin: [P.pogonion], nasolabial: [P.subnasale], nasofrontal: [P.nasion], nasomental: [P.pronasale] }[id] || [];
+  const m = CM.find(x => x.id === id), [lx, ly] = pr(id === 'alarIntercanthal' ? P.alar_right : P.pronasale);
+  return S.map(([a, b, soft]) => seg(a, b, soft)).join('') + dots(pts) + `<text class="mlabel" x="${lx + 18}" y="${ly - 14}">${fmtM(m, measureOf(state)[id])}</text>`;
+}
+function ideasOverlay(html, focus) {
+  if (!head) return html;
+  if ($('#orig-line').checked && TOOLS.some(t => state[t.id]) && Math.abs(camDir().x) > .75) {
+    const pts = originalProfile().map(([x, y, z]) => project(x, y, z).join(' '));
+    if (pts.length > 2) html += `<path class="orig" d="M${pts.join('L')}"/>`;
+  }
+  if (idea.mcam && shownMeasure && !fly) html += measureLines(shownMeasure);
+  return html;
+}
+// Clickable arrows: a press steps the open tool one step that way; held, it keeps stepping. One undo step per press.
+function setupArrows() {
+  let rep = 0, before = null, el = null;
+  const stepOnce = end => {
+    const id = hoverId || openId, tl = TOOLS.find(x => x.id === id);
+    const v = Math.min(tl.max, Math.max(tl.min, state[id] + (end === 'pos' ? 1 : -1) * STEP_BUTTON[tl.unit]));
+    state[id] = +(Math.round(v / tl.step) * tl.step).toFixed(2); sync();
+  };
+  const end = () => { clearTimeout(rep); rep = 0; el?.classList.remove('down'); el = null; controls.enabled = true;
+    if (before && JSON.stringify(before) !== JSON.stringify(state)) { history.push(before); sync(); } before = null; };
+  svg.addEventListener('pointerdown', e => {
+    const hit = e.target.closest('[data-hit]'); if (!hit) return;
+    e.preventDefault(); e.stopPropagation(); stopGlide(); note('');
+    controls.enabled = false; before = { ...state }; const dir = hit.dataset.hit;
+    stepOnce(dir);
+    const again = () => { stepOnce(dir); rep = setTimeout(again, 90); };
+    rep = setTimeout(again, 380);
+    requestAnimationFrame(() => { el = svg.querySelector(`[data-hit="${dir}"]`); el?.classList.add('down'); });
+  });
+  addEventListener('pointerup', end); addEventListener('pointercancel', end); addEventListener('blur', end);
 }
 
 function init() {
@@ -622,6 +895,7 @@ function init() {
   });
   document.addEventListener('keyup', e => { if (peekKey(e)) { e.preventDefault(); setPeek(false); } });
   addEventListener('blur', () => setPeek(false));
+  ideasInit();
   resize(); loadHead(); requestAnimationFrame(step);
 }
 init();
