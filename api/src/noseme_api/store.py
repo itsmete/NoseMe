@@ -10,6 +10,7 @@ import os
 import re
 import secrets
 import threading
+import weakref
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -57,7 +58,28 @@ def _check_slot(slot: str) -> None:
 class Store:
     def __init__(self, root: Path):
         self.root = root
-        self.lock = threading.RLock()  # one write and one QC run at a time; reentrant, the routes hold it too
+        self._short = threading.Lock()  # the leaf: only for `_locks` and the count in `create`
+        self._locks = weakref.WeakValueDictionary()  # capture id -> RLock, see `lock`
+        self._qc = threading.Lock()  # `check_photos` one at a time: the ML side has not said it is safe
+
+    def lock(self, capture_id: str):
+        """The reentrant lock of one capture. Hold it while it changes, its job starts or it is deleted.
+
+        LOCK ORDER, the same on every path (upload, remove, job start, delete, retention sweep):
+        capture lock, then the QC lock (`_qc`), then the worker (`_cond`), then the jobs (`jobs.lock`).
+        Never take a capture lock while you hold a later one. Never hold two capture locks at once.
+        `_short` is a leaf: nothing else is taken while it is held. The purge runs with the API stopped.
+        DECISION: the table holds its locks weakly. An entry is dropped when no thread holds or waits for its
+        lock, so the table never grows (not with deleted captures, not with ids nobody made). Safe: a dropped
+        lock has no user, ids are random and never reused, and every path reads the record again (`get`) after
+        it takes the lock, so a thread on a dead capture's old or new lock answers 404 and writes nothing.
+        """
+        self._dir(capture_id)  # CASE: a malformed id is 404 and never gets a lock
+        with self._short:
+            lock = self._locks.get(capture_id)
+            if lock is None:
+                lock = self._locks[capture_id] = threading.RLock()
+            return lock
 
     def _dir(self, capture_id: str) -> Path:
         if not ID.fullmatch(capture_id):  # CASE: a malformed id is an unknown id, and never a path
@@ -78,13 +100,14 @@ class Store:
     def _recheck(self, record: dict, check: Check) -> dict:
         record["qc"], record["ready"] = None, False
         self._save(record)  # the record never claims more than the files hold, even if QC crashes
-        record["qc"] = check(self.input_paths(record))
+        with self._qc:
+            record["qc"] = check(self.input_paths(record))
         record["ready"] = all(record["inputs"][slot] for slot in REQUIRED) and record["qc"]["ok"]
         self._save(record)
         return record
 
     def create(self, limit: int) -> dict:
-        with self.lock:
+        with self._short:  # DECISION: count and new folder together, so two requests never pass the limit
             if len(list(self.root.glob("*/capture.json"))) >= limit:
                 raise ApiError("queue_full", headers={"Retry-After": "30"})
             now, capture_id = _now(), secrets.token_urlsafe(16)  # 16 random bytes = 22 characters
@@ -112,7 +135,7 @@ class Store:
         """Move a received file (`part`, made in `inputs_dir`) into place, then run QC with `check`.
         The caller removes `part` when this raises before the move."""
         _check_slot(slot)
-        with self.lock:
+        with self.lock(capture_id):  # held from the file move to the save: no QC from older inputs
             record = self.get(capture_id)
             self._drop(capture_id, slot)
             size = part.stat().st_size
@@ -122,7 +145,7 @@ class Store:
 
     def remove_input(self, capture_id: str, slot: str, check: Check) -> dict:
         _check_slot(slot)
-        with self.lock:
+        with self.lock(capture_id):
             record = self.get(capture_id)
             if record["inputs"][slot] is None:  # CASE: already empty, answer 200 and change nothing
                 return record
@@ -131,7 +154,7 @@ class Store:
             return self._recheck(record, check)
 
     def set_job_id(self, capture_id: str, job_id: str | None) -> dict:
-        with self.lock:
+        with self.lock(capture_id):
             record = self.get(capture_id)
             record["job_id"] = job_id
             self._save(record)

@@ -10,6 +10,9 @@ export interface PollOptions {
   /** After every poll: the newest job, and a message to show while the network is down ("" when fine). */
   update(job: Job, netError: string): void;
   done(job: Job): void;
+  /** The job failed: the screen shows its error in place (MC's processing draft). */
+  failed(job: Job): void;
+  /** The job is gone (404): back to the photos with this message. */
   back(message: string): void;
 }
 
@@ -20,7 +23,7 @@ export function pollJob(o: PollOptions): () => void {
   (async () => {
     while (!stopped) {
       if (job.status === "done") return o.done(job);
-      if (job.status === "failed") return o.back(job.error?.message ?? t.unexpectedError);
+      if (job.status === "failed") return o.failed(job);
       await new Promise((ok) => setTimeout(ok, o.pollMs));
       if (stopped) return;
       let netError = "";

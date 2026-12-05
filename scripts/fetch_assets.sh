@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Downloads the model files that need no login into assets/ (gitignored) and checks sha256.
 # FLAME 2023 Open needs a login: place assets/flame/flame2023_Open.pkl by hand (see README, Setup).
-# Total download is about 100 MB. Safe to run again: files that are already there are skipped.
+# Total download is about 115 MB. Safe to run again: files that are already there are skipped.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -49,6 +49,9 @@ fetch mediapipe/face_landmarker.task \
 fetch mediapipe/canonical_face_model.obj \
   "$MEDIAPIPE/mediapipe/modules/face_geometry/data/canonical_face_model.obj" \
   8bac80443397e113f41a8b565ea72c59390bc031d9defab289dba7bc0c54e618 replace
+fetch mediapipe/selfie_multiclass_256x256.tflite \
+  https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite \
+  c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0 replace
 fetch face_parsing/resnet34_v2.pt \
   https://github.com/yakhyo/face-parsing/releases/download/weights/resnet34_v2.pt \
   1bb54e3f6a3a99d24d6c3beabf5b0c3a3837409dc261dd0bfb510f71ab4243e5 replace
