@@ -121,7 +121,6 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .lines .focus polyline { stroke-width: 2.2; }
 .measure[data-id] { cursor: pointer; border-radius: 8px; }
 .measure.focused { outline: 2px solid var(--line); outline-offset: 3px; }
-.analysis .row button[aria-pressed="true"] { background: var(--accent); color: #fff; }
 .panel { display: grid; gap: var(--gap); align-content: start; }
 .tools { display: grid; gap: 10px; background: var(--card); border-radius: var(--radius); padding: 12px; }
 .tools summary { cursor: pointer; color: var(--muted); font-weight: 600; }
