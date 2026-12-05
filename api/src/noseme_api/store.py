@@ -38,6 +38,11 @@ def public(record: dict) -> dict:
     return {key: value for key, value in record.items() if key != "updated_at"}
 
 
+def _check_slot(slot: str) -> None:
+    if slot not in SLOTS:  # CASE: a bad slot never reaches a glob or a file name
+        raise ApiError("invalid_request", {"field": "slot"})
+
+
 class Store:
     def __init__(self, root: Path):
         self.root = root
@@ -55,6 +60,7 @@ class Store:
         os.replace(path.with_suffix(".tmp"), path)  # atomic: a reader sees the old or the new record
 
     def _drop(self, capture_id: str, slot: str) -> None:
+        _check_slot(slot)
         for old in (self._dir(capture_id) / "inputs").glob(f"{slot}.*"):  # the extension may differ
             old.unlink()
 
@@ -94,6 +100,7 @@ class Store:
     def put_input(self, capture_id: str, slot: str, part: Path, mime: str, check: Check) -> dict:
         """Move a received file (`part`, made in `inputs_dir`) into place, then run QC with `check`.
         The caller removes `part` when this raises before the move."""
+        _check_slot(slot)
         with self.lock:
             record = self.get(capture_id)
             self._drop(capture_id, slot)
@@ -103,6 +110,7 @@ class Store:
             return self._recheck(record, check)
 
     def remove_input(self, capture_id: str, slot: str, check: Check) -> dict:
+        _check_slot(slot)
         with self.lock:
             record = self.get(capture_id)
             if record["inputs"][slot] is None:  # CASE: already empty, answer 200 and change nothing

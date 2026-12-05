@@ -83,6 +83,20 @@ def test_qc_runs_one_at_a_time(store):
     assert most[0] == 1 and sum(bool(i) for i in store.get(capture_id)["inputs"].values()) == 4
 
 
+@pytest.mark.parametrize("method", ["_drop", "put_input", "remove_input"])
+def test_every_method_with_a_slot_refuses_a_bad_one_before_it_touches_a_file(store, method):
+    capture_id = store.create(5)["id"]
+    put(store, capture_id)  # front.jpg is there
+    part = store.inputs_dir(capture_id) / "x.part"
+    part.write_bytes(b"1")
+    args = {"_drop": (capture_id, "*"), "put_input": (capture_id, "../front", part, "image/jpeg", qc_for),
+            "remove_input": (capture_id, "*", qc_for)}[method]  # fmt: skip
+    with pytest.raises(ApiError) as error:
+        getattr(store, method)(*args)
+    assert (error.value.code, error.value.params) == ("invalid_request", {"field": "slot"})
+    assert sorted(p.name for p in part.parent.iterdir()) == ["front.jpg", "x.part"]
+
+
 @pytest.mark.parametrize("capture_id", ["A" * 22, "short", "../../etc/passwd", ".."])
 def test_an_unknown_or_malformed_id_is_not_found_and_never_a_path(store, capture_id):
     with pytest.raises(ApiError) as error:
