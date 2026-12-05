@@ -9,7 +9,47 @@ Status: in development. The setup steps below grow as the issues land.
 
 1. Read `RULES.md`. It binds every human and agent in this repo.
 2. Run `scripts/setup-hooks.sh` once. It turns on the soft protection for `master`.
-3. Install and run: TBD (issue 3 and issue 16).
+3. Set up the ML environment: see Setup below. Running the app: TBD (issue 16).
+
+## Setup
+
+Python 3.12, uv, and an NVIDIA GPU with a current driver (CUDA 13.0 wheels, RTX 5080 is sm_120).
+
+1. Install uv without sudo (system pip is externally managed):
+
+   ```bash
+   python3 -m venv ~/.local/share/uv-bootstrap
+   ~/.local/share/uv-bootstrap/bin/pip install uv==0.13.11
+   ln -sf ~/.local/share/uv-bootstrap/bin/uv ~/.local/bin/uv
+   ```
+
+2. Install the ML environment. `uv sync --extra cu130` needs about 7 GB for the venv, hardlinked from the
+   shared uv cache, so worktrees do not copy torch. CPU only (CI): `uv sync --extra cpu`. The two extras
+   exclude each other.
+
+   ```bash
+   uv sync --extra cu130
+   ```
+
+3. Download the model files that need no login (about 100 MB, sha256 checked):
+
+   ```bash
+   scripts/fetch_assets.sh
+   ```
+
+4. Place FLAME by hand. Log in at <https://flame.is.tue.mpg.de/>, download FLAME 2023 (the Open version) and
+   copy `flame2023_Open.pkl` to `assets/flame/flame2023_Open.pkl`. `assets/` is gitignored. To share one
+   folder between several worktrees, set `NOSEME_ASSETS=/path/to/assets` for the script and the doctor.
+5. Check everything:
+
+   ```bash
+   uv run python -m noseme_ml.doctor --require-gpu
+   ```
+
+   It prints the torch, CUDA and GPU facts, runs a matmul and a `scatter_add` on the GPU, checks MediaPipe
+   and OpenCV, and lists each asset as OK or MISSING with where to get it. Missing assets do not fail it.
+6. Tests: `uv run pytest -q -m "not gpu and not assets"` (what CI runs). Locally also run
+   `uv run pytest -q -m "gpu or assets"`.
 
 ## Hardware
 

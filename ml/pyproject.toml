@@ -1,0 +1,38 @@
+[project]
+name = "noseme-ml"
+version = "0.1.0"
+description = "NoseMe ML pipeline: photos to a textured, person-specific FLAME head"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "numpy",
+  "scipy",
+  "trimesh",
+  "pygltflib",
+  "pillow",
+  "pillow-heif",
+  "pydantic>=2",
+  # Pulls opencv-contrib-python. Add no other OpenCV package.
+  "mediapipe==0.10.35",
+]
+
+[project.optional-dependencies]
+# Pick exactly one: `uv sync --extra cu130` (local GPU) or `--extra cpu` (CI).
+cu130 = ["torch==2.10.0", "torchvision==0.25.0"]
+cpu = ["torch==2.10.0", "torchvision==0.25.0"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/noseme_ml"]
+
+[tool.uv.sources]
+torch = [
+  { index = "pytorch-cpu", extra = "cpu" },
+  { index = "pytorch-cu130", extra = "cu130" },
+]
+torchvision = [
+  { index = "pytorch-cpu", extra = "cpu" },
+  { index = "pytorch-cu130", extra = "cu130" },
+]
