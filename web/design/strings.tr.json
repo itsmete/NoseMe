@@ -133,6 +133,21 @@
     "shrink": "Küçült ve yükle",
     "tooLong": "Bu video {seconds} sn. İlk {max_s} saniyesini kullanalım mı?",
     "clip": "Kırp ve yükle",
+    "compress": "Sıkıştır ve yükle",
+    "bigVideo": "Bu video {size_mb} MB. Süresini koruyarak sıkıştıralım mı?",
+    "work": {
+      "shrink": "Küçültülüyor",
+      "compress": "Video sıkıştırılıyor",
+      "clip": "Video kırpılıyor",
+      "progress": "{done} / {total} sn",
+      "keepOpen": "Bu sekmeyi açık tutun."
+    },
+    "notSent": "Yüklenmedi",
+    "fail": {
+      "shrink": "Bu fotoğraf tarayıcıda küçültülemedi. Daha küçük bir fotoğraf seçin.",
+      "clip": "Bu video tarayıcıda kesilemedi. Daha kısa bir video seçin ya da videosuz devam edin; video isteğe bağlı.",
+      "noClip": "Bu tarayıcı videoyu kesemiyor. Daha kısa bir video seçin ya da videosuz devam edin; video isteğe bağlı."
+    },
     "manage": "Yönet",
     "tooLargeShort": "{size_mb} MB. Sınır {max_mb} MB.",
     "tooLongShort": "{seconds} sn. Sınır {max_s} sn.",
@@ -142,7 +157,8 @@
       "chooseOther": "Başka fotoğraf seç",
       "chooseOtherVideo": "Başka video seç",
       "chooseOtherNote": "Bu dosya yüklenmez.",
-      "removeNote": "Bu alan boş kalır."
+      "removeNote": "Bu alan boş kalır.",
+      "compressNote": "Süre korunur, görüntü biraz küçülür."
     },
     "tipsTitle": "İyi bir çekim için",
     "tips": [
@@ -166,10 +182,9 @@
   },
   "processing": {
     "title": "Model hazırlanıyor",
-    "elapsed": "Geçen süre",
+    "failed": "Model hazırlanamadı",
     "queued": "Sırada",
     "done": "Model hazır.",
-    "doneIn": "Model {seconds} saniyede hazırlandı.",
     "open": "Modeli aç",
     "retry": "Tekrar dene",
     "backToPhotos": "Fotoğraflara dön",
@@ -182,13 +197,7 @@
       "texture": "Ten dokusu giydiriliyor",
       "tools": "Burun araçları hazırlanıyor",
       "export": "Model kaydediliyor"
-    },
-    "clock": {
-      "upload": "Yüklemeden beri",
-      "job": "Geçen süre",
-      "modelPart": "Model {time}"
-    },
-    "doneSinceUpload": "İlk fotoğraftan bu yana {seconds} saniyede hazır."
+    }
   },
   "editor": {
     "title": "Burun araçları",
@@ -271,6 +280,8 @@
     "diffMap": "Fark haritası",
     "balance": "Profil dengesi",
     "diffLegend": "Değişim, mm",
+    "diffIn": "İçeri",
+    "diffOut": "Dışarı",
     "noChange": "Henüz değişiklik yok. Düzenleme ekranında bir araç kullanın.",
     "backToEdit": "Düzenlemeye dön",
     "sheet": "Pafta indir",
@@ -382,7 +393,7 @@
       "light": "Işık eşit",
       "center": "Yüz ortada",
       "angle": "Açı {now}°, hedef {target}°",
-      "glasses": "Gözlük yok"
+      "oneFace": "Tek kişi"
     },
     "shutter": "Çek",
     "gallery": "Galeriden seç",
@@ -419,8 +430,6 @@
     "videoUnreadable": "Video bu tarayıcıda açılamadı. Bir fotoğraf seçin."
   },
   "handoff": {
-    "opening": "Model açılıyor",
-    "ready": "Düzenlemeye hazır",
-    "since": "Yüklemeden beri"
+    "opening": "Model açılıyor"
   }
 }

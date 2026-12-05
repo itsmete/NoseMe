@@ -1,17 +1,6 @@
 // All UI text in one place (docs/DECISIONS.md row 10). Turkish. Messages from the API are shown as they come.
 import type { DropReason } from "./analysis/drop";
-import type { Slot, Stage } from "./types";
-
-// Stage names for the list on the progress screen. The line under the bar is the API's own `message`.
-export const stageText: Record<Stage, string> = { // web/design/strings.tr.json processing.stages
-  qc: "Fotoğraflar kontrol ediliyor",
-  landmarks: "Yüz noktaları bulunuyor",
-  fit: "Kafa modeli oturtuluyor",
-  nose: "Burun kişiye uyarlanıyor",
-  texture: "Ten dokusu giydiriliyor",
-  tools: "Burun araçları hazırlanıyor",
-  export: "Model kaydediliyor",
-};
+import type { Slot } from "./types";
 
 export const slotText: Record<Slot, { label: string; hint: string }> = { // web/design/strings.tr.json upload.slots
   front: { label: "Ön", hint: "Yüz kameraya dönük" },
@@ -69,6 +58,7 @@ export const t = {
   clipFailed: "Bu video tarayıcıda kesilemedi. Daha kısa bir video seçin ya da videosuz devam edin; video isteğe bağlı.",
   wrongType: (types: string) => `Bu dosya türü desteklenmiyor. ${types} yükleyin.`,
   progressTitle: "Model hazırlanıyor",
+  modelReady: "Model hazır", // processing.done without the period, as the #184 draft shows it
   keepOpen: "Bu sayfayı kapatmayın. Hazır olunca model açılır.",
   // Home (web/design/strings.tr.json "home")
   home: {
@@ -96,9 +86,6 @@ export const t = {
     "disclaimer": "Bu bir görsel simülasyondur, ameliyat sonucunun tahmini değildir. Şişlik ve iyileşme modelde yoktur."
   },
   steps: { photos: "Fotoğraflar", model: "Model", edit: "Düzenle", compare: "Karşılaştır" },
-  // Two clocks (DECISIONS row 18), from web/design/strings.tr.json processing.clock.
-  clockUpload: "Yüklemeden beri",
-  clockModel: (time: string) => `Model ${time}`,
   // The clock chip on the editor until the first frame (web/design/drafts/tm-requests.html #115, handoff.*).
   handoffOpening: "Model açılıyor",
   handoffReady: "Düzenlemeye hazır",
@@ -228,6 +215,19 @@ export const t = {
   useShot: "Kullan",
   retake: "Yeniden çek",
   camDenied: "Bu tarayıcı kameraya erişemiyor. Dosyadan seçebilirsiniz.",
+  // Capture guide, web/design/strings.tr.json capture.* (retake, use and cancel are above).
+  capShot: (n: number, total: number) => `${n} / ${total}`,
+  capGuides: { front: "Telefona düz bakın. Yüzünüz çerçeveyi doldursun.",
+    right45: "Başınızı yavaşça sola çevirin, sağ yanağınız görünsün.",
+    left45: "Başınızı yavaşça sağa çevirin, sol yanağınız görünsün." } as Record<string, string>,
+  capViews: { front: "Ön", right45: "Sağ 45°", left45: "Sol 45°" } as Record<string, string>, // strings.tr.json views
+  capLight: "Işık eşit",
+  capCenter: "Yüz ortada",
+  capAngle: (now: string, target: number) => `Açı ${now}°, hedef ${target}°`,
+  capOne: "Tek kişi", // not in strings.tr.json: the draft's "Gözlük yok" has no detector; this is the one-face check
+  capShutter: "Çek",
+  capGallery: "Galeriden seç",
+  capCamera: "Kamera görüntüsü",
   networkError: "Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.",
   unexpectedError: "Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin.",
   // Aesthetic analysis (#110), word for word from web/design/strings.tr.json "analysis" and "compare".
