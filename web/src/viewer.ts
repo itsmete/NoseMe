@@ -1,0 +1,274 @@
+// 3D viewer (F5): head.glb with three.js, bundled from npm so the LAN demo works offline. Drag or one finger
+// turns the head, wheel or pinch zooms, right drag or two fingers pan. It draws only when something changes.
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { ease, type Pose, poseAt } from "./camera";
+import { type CompareMode, layout, paneFov } from "./compare";
+import { mmFromMeters, writeMeters } from "./mesh";
+import { computeNormals, weldGroups } from "./tools";
+import type { View } from "./types";
+
+export interface Head {
+  mesh: THREE.Mesh;
+  scene: THREE.Object3D;
+  base: Float64Array; // unedited positions in mm, the input of applyTools
+}
+
+/** Loads the GLB and finds mesh 0, primitive 0: the vertices that tools.json indexes (ML_INTERFACE section 1). */
+export async function loadHead(url: string): Promise<Head> {
+  const gltf = await new GLTFLoader().loadAsync(url);
+  let mesh: THREE.Mesh | undefined;
+  gltf.scene.traverse((o) => {
+    const ref = gltf.parser.associations.get(o);
+    if (!mesh && o instanceof THREE.Mesh && ref?.meshes === 0 && (ref.primitives ?? 0) === 0) mesh = o;
+  });
+  if (!mesh) throw new Error("head.glb has no mesh 0");
+  mesh.frustumCulled = false; // the nose may grow past the loaded bounding sphere
+  const pos = mesh.geometry.getAttribute("position") as THREE.BufferAttribute;
+  return { mesh, scene: gltf.scene, base: mmFromMeters(pos.array) };
+}
+
+export interface Viewer {
+  el: HTMLElement;
+  /** Show these positions (mm) on the head and light them with fresh normals. */
+  setPositions(mm: Float64Array): void;
+  /** Paint the head with one RGB triple (0 to 1) per vertex instead of its texture, or back to the texture with null. */
+  setColors(rgb: Float32Array | null): void;
+  /** Draw positions (mm) from a view into a new canvas of this size. The screen and its positions do not change. */
+  renderTo(view: View, mm: Float64Array, width: number, height: number): HTMLCanvasElement;
+  /** Before and after (F8, F9): one head, the unedited head left and the edited one right, or a curtain at `split` (0 to 1). */
+  setCompare(mode: CompareMode, split?: number): void;
+  /** Called after every frame on screen, with the camera, for overlays. Returns a function that stops it. */
+  onFrame(cb: (camera: THREE.PerspectiveCamera) => void): () => void;
+  /** Jump to a view of views.json (mm). */
+  setView(view: View): void;
+  /** Swing the camera to a view in `ms` (none with reduced motion). A drag by the user stops the swing. */
+  flyTo(view: View, ms?: number): void;
+  camera: THREE.PerspectiveCamera;
+  controls: OrbitControls;
+  renderer: THREE.WebGLRenderer;
+  scene: THREE.Scene;
+  render(): void;
+  dispose(): void;
+}
+
+const meters = (v: View): Pose => ({
+  position: v.position.map((c) => c / 1000) as Pose["position"],
+  target: v.target.map((c) => c / 1000) as Pose["target"],
+  up: v.up,
+});
+/** A camera that sees a view (mm) at this aspect, for drawing off screen. */
+export function viewCamera(view: View, fovDeg: number, aspect: number): THREE.PerspectiveCamera {
+  const p = meters(view);
+  const cam = new THREE.PerspectiveCamera(fovDeg, aspect, 0.01, 10);
+  cam.up.set(...p.up).normalize();
+  cam.position.set(...p.position);
+  cam.lookAt(...p.target);
+  cam.updateMatrixWorld();
+  return cam;
+}
+
+/** True when rgb holds exactly one color per vertex. */
+export const colorsFit = (rgb: ArrayLike<number>, vertexCount: number) => rgb.length === 3 * vertexCount;
+
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+export function createViewer(head: Head, fovDeg: number): Viewer {
+  const el = document.createElement("div");
+  el.className = "viewer";
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); // sharp enough, and a phone keeps its battery
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  el.append(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xeef0f3);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.6), head.scene);
+  const camera = new THREE.PerspectiveCamera(fovDeg, 1, 0.01, 10);
+  const light = new THREE.DirectionalLight(0xffffff, 1.4); // follows the camera, so the side in view is lit
+  light.position.set(0.3, 0.4, 1);
+  camera.add(light);
+  scene.add(camera);
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.minDistance = 0.15;
+  controls.maxDistance = 2.5;
+  const frameListeners = new Set<(camera: THREE.PerspectiveCamera) => void>();
+  let mode: CompareMode = "single";
+  let split = 0.5;
+  let before: THREE.Mesh | null = null; // the unedited head, made on the first compare
+  const size = new THREE.Vector2();
+  const render = () => {
+    renderer.getSize(size);
+    const passes = layout(before ? mode : "single", size.x, size.y, split);
+    renderer.setScissorTest(passes.length > 1);
+    for (const p of passes) {
+      head.mesh.visible = p.side === "after";
+      if (before) before.visible = p.side === "before";
+      renderer.setViewport(p.viewport.x, p.viewport.y, p.viewport.w, p.viewport.h);
+      renderer.setScissor(p.scissor.x, p.scissor.y, p.scissor.w, p.scissor.h);
+      camera.aspect = p.aspect; // the same camera for both sides, only the frame differs
+      camera.fov = before && mode === "side" ? paneFov(fovDeg, p.aspect) : fovDeg; // a narrow pane keeps the profile
+      camera.updateProjectionMatrix();
+      renderer.render(scene, camera);
+    }
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, size.x, size.y);
+    head.mesh.visible = true;
+    if (before) before.visible = false;
+    for (const cb of frameListeners) cb(camera);
+  };
+  controls.addEventListener("change", render);
+  let swing = 0;
+  controls.addEventListener("start", () => { cancelAnimationFrame(swing); swing = 0; });
+
+  function place(p: Pose) {
+    camera.up.set(...p.up).normalize();
+    camera.position.set(...p.position);
+    controls.target.set(...p.target);
+    controls.update();
+    render();
+  }
+
+  const geo = head.mesh.geometry;
+  const pos = geo.getAttribute("position") as THREE.BufferAttribute;
+  if (!geo.getAttribute("normal")) geo.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3));
+  const normal = geo.getAttribute("normal") as THREE.BufferAttribute;
+  const index = geo.index?.array ?? Uint32Array.from({ length: pos.count }, (_, i) => i);
+  const group = weldGroups(head.base);
+
+  const resize = new ResizeObserver(() => {
+    const { clientWidth: w, clientHeight: h } = el;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    render();
+  });
+  resize.observe(el);
+
+  let shown: Float64Array = head.base; // the positions on screen, restored after renderTo
+  function write(mm: Float64Array) {
+    writeMeters(mm, pos.array as Float32Array);
+    computeNormals(mm, index, group, normal.array as Float32Array);
+    pos.needsUpdate = true;
+    normal.needsUpdate = true;
+  }
+  function setPositions(mm: Float64Array) {
+    shown = mm;
+    write(mm);
+    render();
+  }
+
+  const textured = head.mesh.material;
+  let painted: THREE.MeshStandardMaterial | null = null;
+  function setColors(rgb: Float32Array | null) {
+    if (!rgb) {
+      head.mesh.material = textured;
+      return render();
+    }
+    if (!colorsFit(rgb, pos.count)) throw new Error(`setColors needs ${3 * pos.count} numbers, got ${rgb.length}`);
+    const attr = geo.getAttribute("color") as THREE.BufferAttribute | undefined;
+    if (attr && attr.array.length === rgb.length) {
+      (attr.array as Float32Array).set(rgb);
+      attr.needsUpdate = true;
+    } else geo.setAttribute("color", new THREE.BufferAttribute(Float32Array.from(rgb), 3));
+    painted ??= new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, roughness: 0.8 });
+    head.mesh.material = painted;
+    render();
+  }
+
+  /** A second mesh with the base positions and their normals; it shares the texture and the faces. */
+  function makeBefore() {
+    const g = geo.clone();
+    const bp = g.getAttribute("position") as THREE.BufferAttribute;
+    writeMeters(head.base, bp.array as Float32Array);
+    computeNormals(head.base, index, group, (g.getAttribute("normal") as THREE.BufferAttribute).array as Float32Array);
+    const m = new THREE.Mesh(g, textured);
+    m.position.copy(head.mesh.position);
+    m.quaternion.copy(head.mesh.quaternion);
+    m.scale.copy(head.mesh.scale);
+    m.frustumCulled = false;
+    m.visible = false;
+    (head.mesh.parent ?? head.scene).add(m);
+    return m;
+  }
+
+  function setCompare(next: CompareMode, at = split) {
+    mode = next;
+    split = at;
+    if (mode !== "single") before ??= makeBefore();
+    render();
+  }
+
+  function renderTo(view: View, mm: Float64Array, width: number, height: number) {
+    const before = new THREE.Vector2();
+    renderer.getSize(before);
+    const cam = viewCamera(view, fovDeg, width / height);
+    cam.add(light.clone()); // the same camera light as on screen
+    scene.add(cam);
+    write(mm);
+    renderer.setSize(width, height, false);
+    renderer.render(scene, cam);
+    const out = document.createElement("canvas");
+    out.width = width;
+    out.height = height;
+    // Copy in the same task as the draw: the WebGL buffer is only safe to read before the browser shows it.
+    out.getContext("2d")!.drawImage(renderer.domElement, 0, 0, width, height);
+    scene.remove(cam);
+    renderer.setSize(before.x, before.y, false);
+    write(shown);
+    render();
+    return out;
+  }
+  // Our own normals from the start, so the first slider move does not change the shading.
+  setPositions(head.base);
+
+  return {
+    el, camera, controls, renderer, scene, render, setPositions, setColors, renderTo, setCompare,
+    onFrame(cb) {
+      frameListeners.add(cb);
+      return () => frameListeners.delete(cb);
+    },
+    setView(view) {
+      cancelAnimationFrame(swing);
+      place(meters(view));
+    },
+    flyTo(view, ms = 500) {
+      cancelAnimationFrame(swing);
+      const to = meters(view);
+      if (ms <= 0 || reducedMotion()) return place(to);
+      const from: Pose = {
+        position: camera.position.toArray(), target: controls.target.toArray(), up: camera.up.toArray(),
+      };
+      const start = performance.now();
+      const step = (now: number) => {
+        const t = Math.min(1, (now - start) / ms);
+        place(poseAt(from, to, ease(t)));
+        swing = t < 1 ? requestAnimationFrame(step) : 0;
+      };
+      swing = requestAnimationFrame(step);
+    },
+    dispose() {
+      cancelAnimationFrame(swing);
+      resize.disconnect();
+      frameListeners.clear();
+      controls.dispose();
+      // Free the GPU copies of the head too, or every reopened editor keeps one more.
+      head.mesh.material = textured;
+      head.scene.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        o.geometry.dispose();
+        for (const m of [o.material].flat()) {
+          for (const v of Object.values(m)) if (v instanceof THREE.Texture) v.dispose();
+          m.dispose();
+        }
+      });
+      painted?.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
+      el.remove();
+    },
+  };
+}
