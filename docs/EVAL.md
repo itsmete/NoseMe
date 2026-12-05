@@ -12,6 +12,8 @@ Made and run with (the set and the CSV stay under `data/` and `outputs/`, gitign
 export NOSEME_ASSETS=<assets folder>
 env -u LD_LIBRARY_PATH uv run python -m noseme_ml.eval.dataset make --heads 5000 --seed 0 --out data/synth/v1
 env -u LD_LIBRARY_PATH uv run python -m noseme_ml.eval.dataset run --set data/synth/v1 --csv outputs/synth/v1/errors.csv
+# the mean-head table below: the same heads, the mean head instead of the fit, its own CSV
+env -u LD_LIBRARY_PATH uv run python -m noseme_ml.eval.dataset run --set data/synth/v1 --fitter mean --csv outputs/synth/v1/mean.csv
 ```
 
 Set: seed 0, 5000 heads, 106 MB, made in 20 s (GPU). Conditions are in `docs/DATASET.md` section 8. Run: the real
@@ -139,7 +141,7 @@ Cells are `p50 / p90 / p99 / max` in mm (the size column in percent). This is th
 
 #### 3 views against 5 views, same heads
 
-| 2496 heads with 5 views | views | face | nose | tip_projection | alar_base_width | 5 views better |
+| 2496 heads with 5 views, 0 3-view refits failed | views | face | nose | tip_projection | alar_base_width | 5 views better |
 |---|---|---|---|---|---|---|
 | | first 3 of the 5 | 1.49 / 3.39 / 5.75 / 7.47 | 0.89 / 1.95 / 3.33 / 4.59 | 0.83 / 2.05 / 3.60 / 6.73 | 0.91 / 2.29 / 3.87 / 5.45 | |
 | | all 5 | 1.47 / 3.38 / 5.53 / 7.46 | 0.87 / 1.91 / 3.26 / 4.55 | 0.81 / 1.98 / 3.61 / 6.21 | 0.90 / 2.29 / 3.76 / 4.90 | |

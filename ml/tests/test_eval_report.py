@@ -115,12 +115,26 @@ def test_three_views_against_five_compares_only_heads_with_five_views_and_counts
         v3_tip_projection=[np.nan, 1.0, 1.0, 1.0],
     )
     lines = views_pair(t).splitlines()
-    assert lines[0].startswith("| 3 heads with 5 views")
+    assert lines[0].startswith("| 3 heads with 5 views, 0 3-view refits failed")
     assert (
         "| share of heads where 5 views have the smaller error | | 33% |" in lines[-1]
     )  # 1 of 3 for the face
     assert lines[-1].split("|")[5].strip() == "100%"  # tip projection: all three better
     assert views_pair(table(2)) is None
+
+
+def test_a_failed_3_view_refit_is_counted_in_the_table_and_left_out_of_the_comparison():
+    t = table(3, n_views=[5, 5, 5], v3_face=[2.0, np.nan, 2.0], face=[1.0, 1.0, 3.0])
+    lines = views_pair(t).splitlines()
+    assert lines[0].startswith("| 2 heads with 5 views, 1 3-view refits failed")
+    assert lines[-1].split("|")[3].strip() == "50%"  # of the 2 compared heads, 5 views are better for 1
+
+
+def test_no_group_label_reads_a_to_a_even_for_the_fixed_shape_spread_edges():
+    t = table(8, shape_sigma=[1, 1, 1.2, 1.4, 1.6, 1.8, 2, 2], nose_distance_mm=[1, 2, 3, 4, 5, 6, 7, 8])
+    labels = {s.title: [label for label, _ in groups(t, s)] for s in SPLITS}
+    assert labels["Shape spread (sigma)"] == ["1 to 1.001", "1.001 to 1.5", "1.5 to 2"]
+    assert all(a != b for ls in labels.values() for a, b in (x.split(" to ") for x in ls if " to " in x))
 
 
 def test_the_csv_reads_back_as_columns_with_empty_cells_as_nan(tmp_path):

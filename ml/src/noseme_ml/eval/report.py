@@ -90,10 +90,9 @@ SPLITS = (
 def groups(table: Table, split: Split) -> list[tuple[str, np.ndarray]]:
     """``(label, mask over the heads)`` for each group of ``split``; the distance split uses quartiles."""
     v = table[split.column]
-    if split.column == "nose_distance_mm":
-        edges = tuple(
-            float(e) for e in np.percentile(v, [0, 25, 50, 75, 100])
-        )  # exact: only labels are rounded
+    quartiles = split.column == "nose_distance_mm"
+    if quartiles:
+        edges = tuple(float(e) for e in np.percentile(v, [0, 25, 50, 75, 100]))  # exact; labels get rounded
     else:
         edges = split.edges
     if not edges:
@@ -102,7 +101,7 @@ def groups(table: Table, split: Split) -> list[tuple[str, np.ndarray]]:
     last = len(edges) - 2
     return [
         (
-            f"{round(lo, 2):g} to {round(hi, 2):g}",
+            f"{round(lo, 2) if quartiles else lo:g} to {round(hi, 2) if quartiles else hi:g}",
             (v >= lo) & ((v <= hi) if k == last else (v < hi)),  # the last bin includes its upper edge
         )
         for k, (lo, hi) in enumerate(zip(edges[:-1], edges[1:], strict=True))
@@ -144,12 +143,17 @@ def breakdown(table: Table, split: Split) -> str:
 
 
 def views_pair(table: Table) -> str | None:
-    """The same 5-view heads fitted with their first 3 views and with all 5 (``None`` if there are none)."""
-    both = _fitted(table) & (table["n_views"] == 5) & np.isfinite(table["v3_face"])
-    if not both.any():
+    """The same 5-view heads fitted with their first 3 views and with all 5 (``None`` if there are none).
+
+    A 3-view refit that failed has no ``v3_`` errors: that head is left out of the comparison and counted.
+    """
+    five = _fitted(table) & (table["n_views"] == 5)
+    both = five & np.isfinite(table["v3_face"])
+    if not five.any():
         return None
+    title = f"{int(both.sum())} heads with 5 views, {int((five & ~both).sum())} 3-view refits failed"
     lines = [
-        f"| {int(both.sum())} heads with 5 views | views | " + " | ".join(PAIRED) + " | 5 views better |",
+        f"| {title} | views | " + " | ".join(PAIRED) + " | 5 views better |",
         "|---|---|" + "---|" * (len(PAIRED) + 1),
     ]
     for label, prefix in (("first 3 of the 5", "v3_"), ("all 5", "")):
