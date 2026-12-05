@@ -16,11 +16,12 @@ export function slotLook(capture: Capture | null, slot: Slot, busy: boolean): Sl
 }
 
 /** The chip beside a slot's name: a lost connection, a frame search or its empty end, the work under way, QC's judgement. */
-export function slotStatus(st: { lost?: boolean; search?: unknown; noFrame?: unknown; ask?: unknown }, look: SlotLook)
-  : Exclude<SlotLook, "empty"> | "lost" | "search" | "noFrame" | "ask" | null {
+export function slotStatus(st: { lost?: boolean; search?: unknown; noFrame?: unknown; failed?: unknown; ask?: unknown }, look: SlotLook)
+  : Exclude<SlotLook, "empty"> | "lost" | "search" | "noFrame" | "failed" | "ask" | null {
   if (st.lost) return "lost";
   if (st.search) return "search";
   if (st.noFrame) return "noFrame";
+  if (st.failed) return "failed"; // the browser could not shrink or clip it: "Yüklenmedi", nothing was sent
   if (st.ask) return "ask"; // too large or too long: "Çok büyük" or "Çok uzun" until the person picks from "Yönet"
   return look === "empty" ? null : look;
 }
@@ -29,8 +30,9 @@ export function slotStatus(st: { lost?: boolean; search?: unknown; noFrame?: unk
 export const searchSpent = (end: { noFrame?: unknown }) => !!end.noFrame;
 
 /** Which buttons a slot offers: a retry or an ask wins, Vazgeç while searching, none while busy or picking, else by fill. */
-export function slotActionKinds(st: { retry?: unknown; ask?: unknown; search?: unknown; busy?: string; frames?: unknown }, filled: boolean) {
+export function slotActionKinds(st: { retry?: unknown; failed?: unknown; ask?: unknown; search?: unknown; busy?: string; frames?: unknown }, filled: boolean) {
   if (st.retry) return "retry";
+  if (st.failed) return "failed";
   if (st.ask) return "ask";
   if (st.search) return "search";
   if (st.busy || st.frames) return "none";
@@ -124,8 +126,8 @@ export function tooBigView(x: TooBig) {
   const size = { label: t.tooLargeLabel, short: t.tooLargeShort(mb(x.bytes), maxMb) };
   if (x.kind === "photo")
     return { ...size, head: t.tooBigPhoto(mb(x.bytes)), action: t.compress, note: t.shrinkNote(maxMb), other: t.chooseOther };
-  const video = { action: x.compress ? t.compressVideo : t.clip, note: x.compress ? "" : t.clipNote(x.maxSec), other: t.chooseOtherVideo };
-  if (x.compress) return { ...size, ...video, head: t.bigVideo(Math.round(x.bytes / 1024 / 1024), maxMb) };
+  const video = { action: x.compress ? t.compressVideo : t.clip, note: x.compress ? t.compressNote : t.clipNote(x.maxSec), other: t.chooseOtherVideo };
+  if (x.compress) return { ...size, ...video, head: t.bigVideo(mb(x.bytes)) };
   const sec = Math.round(x.seconds);
   if (sec <= 0) return { ...size, ...video, head: t.tooBigVideo(0, Math.round(x.bytes / 1024 / 1024), x.maxSec, maxMb) };
   return { label: t.tooLongLabel, short: t.tooLongShort(sec, x.maxSec), ...video, head: t.tooLongVideo(sec, x.maxSec) };
@@ -157,3 +159,11 @@ const TIPS = [
   '<rect x="5.5" y="2" width="7" height="14" rx="1.8"/><path d="M1.5 7h2.5M14 7h2.5" stroke-dasharray="1.4 1.6"/>',
 ];
 export const tipIcon = (i: number) => svg("0 0 18 18", TIPS[i] ?? TIPS[0]!);
+
+/** What the browser is doing to a file before it goes up (#199): shrinking a photo, or compressing or clipping a video. */
+export type Work = { mode: "shrink" | "compress" | "clip"; done: number; total: number };
+
+/** The status word for the work, and for a video the line under its bar: "6 / 15 sn · Bu sekmeyi açık tutun." */
+export function workView(w: Work): { label: string; line: string | null; share: number } {
+  return { label: t.work[w.mode], line: w.total ? t.workProgress(Math.floor(w.done), w.total) : null, share: w.total ? Math.min(1, w.done / w.total) : 0 };
+}
