@@ -83,8 +83,8 @@ class BakeSettings:
     # The built eyes.
     catchlight: float = 0.6  # strength of the one small light painted on each iris (0: none)
     lid_shade: bool = True  # shade the eyeballs and the lids' rims by where the fitted lids are
-    lid_shadow: float = 0.5  # how much darker the eyeball is right under the upper lid
-    lid_shadow_mm: float = 2.0  # that shadow fades over this distance
+    lid_shadow: float = 0.3  # how much darker the eyeball is right under the upper lid
+    lid_shadow_mm: float = 1.2  # that shadow fades over this distance
     eye_pink: tuple[float, float, float] = (0.86, 0.6, 0.58)  # the corners' and the lower rim's tint
     water_line_mm: float = 0.3  # half the width of the wet line painted on the lower lid's rim
     lid_rim_mm: float = 3.0  # lid texels this close to an eyeball never read inside the photo's eye opening
@@ -726,7 +726,7 @@ class TextureBaker:
         near_corner = torch.exp(-corner / 4.0)
         shadow = cfg.lid_shadow * (1 + 0.6 * near_corner) * torch.exp(-upper / cfg.lid_shadow_mm)
         shadow = 1 - shadow.clamp(max=0.85)
-        shadow = shadow * (1 - 0.8 * torch.exp(-((upper / 0.9) ** 2)))  # the lashes' line under the upper lid
+        shadow = shadow * (1 - 0.6 * torch.exp(-((upper / 0.5) ** 2)))  # the lashes' line under the upper lid
         shadow = shadow * (1 - 0.2 * torch.exp(-lower / 0.7))
         color = out[ball]
         tint = (0.45 * torch.exp(-corner / 2.5) + 0.15 * torch.exp(-lower / 0.5)).clamp(max=0.7)
@@ -1219,13 +1219,13 @@ def _ring_profile(color: torch.Tensor, known: torch.Tensor, fallback: torch.Tens
 
 
 def _white(color: torch.Tensor, known: torch.Tensor, fallback: torch.Tensor) -> torch.Tensor:
-    """(3, R, T) the white of the eye as one color: the mean of the brightest 30 % of the ``known`` cells
+    """(3, R, T) the white of the eye as one color: the mean of the brightest 15 % of the ``known`` cells
     (the rest is lashes, shade and the pink corners). ``fallback`` when too few are known."""
     cells = color[:, known]  # (3, N)
     if cells.shape[1] < 50:
         return fallback
     grey = cells.mean(0)
-    return cells[:, grey >= grey.quantile(0.7)].mean(1)[:, None, None].expand_as(color)
+    return cells[:, grey >= grey.quantile(0.85)].mean(1)[:, None, None].expand_as(color)
 
 
 def _min_pool(x: torch.Tensor) -> torch.Tensor:
