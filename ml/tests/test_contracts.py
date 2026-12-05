@@ -21,8 +21,13 @@ def validator_for(name: str) -> jsonschema.Draft202012Validator:
     return jsonschema.Draft202012Validator(schema)
 
 
-def test_every_schema_has_an_example_fixture():
-    schemas = {p.name.removesuffix(".schema.json") for p in CONTRACTS.glob("*.schema.json")}
+def test_every_ml_schema_has_an_example_fixture():
+    # The HTTP schemas (api_*) belong to the backend; api/tests covers them (issue 16).
+    schemas = {
+        p.name.removesuffix(".schema.json")
+        for p in CONTRACTS.glob("*.schema.json")
+        if not p.name.startswith("api_")
+    }
     examples = {p.name.removesuffix("_example.json") for p in FIXTURES}
     assert schemas == examples
 
