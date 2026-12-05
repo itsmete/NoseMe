@@ -46,7 +46,7 @@ export function editorScreen(root: HTMLElement, ctx: EditorCtx): () => void {
       body.replaceChildren(h("p", { class: "status error", role: "alert" }, r.message), h("button", { onclick: open }, t.tryAgain));
       return;
     }
-    editor = createEditor(r.head, r.tools, r.views, r.landmarks);
+    editor = createEditor(r.head, r.tools, r.views, r.landmarks, ctx.job.id.slice(0, 8));
     body.replaceChildren(editor.el);
     if (chipState(ctx.clock) !== "none") editor.el.querySelector(".viewer")?.append(chip); // over the head, not the buttons
     editor.el.querySelector(".panel")?.append(exportPanel(ctx.job.id, editor.changes)); // F12

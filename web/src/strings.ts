@@ -103,12 +103,14 @@ export const t = {
   } as Record<string, { min: string; max: string }>,
   views: "Standart görünümler",
   sheetTitle: "Pafta: öncesi ve sonrası",
-  sheetBefore: "Öncesi",
-  sheetAfter: "Sonrası",
   sheetPng: "PNG indir",
   sheetPdf: "PDF (yazdır)",
-  sheetNoChanges: "Değişiklik yok.",
-  sheetFooter: "NoseMe görsel simülasyonudur, ameliyat sonucunun tahmini değildir.", // strings.tr.json sheet.footer, first sentence
+  sheetPageTitle: "Öncesi ve sonrası", // strings.tr.json sheet.*
+  sheetCase: "Vaka",
+  sheetDate: "Tarih",
+  sheetChanges: "Değişiklikler",
+  sheetMeasures: "Ölçümler",
+  sheetFooter: "NoseMe görsel simülasyonudur, ameliyat sonucunun tahmini değildir. Ölçümler modelden alınmıştır.",
   sheetPopupBlocked: "Yazdırma penceresi açılamadı. Tarayıcının açılır pencere iznini verin.",
   diffMap: "Fark haritası", // strings.tr.json compare.diffMap
   diffLegend: "Değişim, mm",
