@@ -22,7 +22,7 @@ header h1 { margin: 8px 0 0; font-size: 1.6rem; }
 header p { margin: 4px 0 0; color: var(--muted); }
 h2 { font-size: 1rem; margin: 24px 0 8px; color: var(--muted); font-weight: 600; }
 h3 { margin: 0; font-size: 1.05rem; }
-.privacy, .hint { color: var(--muted); font-size: .9rem; margin: 4px 0; }
+.hint { color: var(--muted); font-size: .9rem; margin: 4px 0; }
 .notice { background: var(--panel); border-radius: var(--radius); padding: 10px 14px; }
 
 .status { margin: 6px 0 0; font-size: .9rem; }
@@ -50,7 +50,6 @@ button:disabled { opacity: .4; cursor: default; }
 
 .bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
   padding: 12px 16px; background: var(--card); border-top: 1px solid var(--line); justify-content: center; }
-.bar .hint { flex-basis: 100%; text-align: center; order: 3; margin: 0; }
 
 
 /* Editor (#18) */
@@ -208,6 +207,7 @@ button.link:not(:disabled):hover { background: none; color: var(--ink); text-dec
 .h3 { font: var(--t-h3); color: var(--ink); margin: 0; }
 .small { font: var(--t-small); }
 .tiny { font: var(--t-tiny); }
+.small.num, .tiny.num { font-variant-numeric: tabular-nums; } /* the font shorthands above reset it */
 .muted { color: var(--muted); }
 .mid { color: var(--mid); }
 /* Buttons. Hover: a darker tone rises from the bottom edge. Press: sinks 1 px. The tone sits in --bg so the
@@ -256,7 +256,7 @@ span.status.mid { color: var(--mid); }
 @media (prefers-reduced-motion: reduce) { .processing .meter i { transition: none; } }
 
 /* Upload screen, web/design/drafts/upload.html; frames from video, drafts/tm-requests.html #102 */
-main:has(.upload) { max-width: 1240px; }
+main:has(.upload) > :not(.topbar) { max-width: 1240px; }
 .upload { padding: var(--s-8) var(--s-8) 140px; display: grid; grid-template-columns: 1fr 300px; gap: var(--s-40); }
 .upload .intro { grid-column: 1 / -1; display: grid; gap: var(--s-12); max-width: 720px; padding-top: var(--s-24); }
 .upload .group { display: grid; gap: var(--s-12); }
@@ -276,8 +276,8 @@ main:has(.upload) { max-width: 1240px; }
 .slot .name { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-8); }
 .slot .actions { display: flex; align-items: center; gap: var(--s-4); margin-top: var(--s-8); flex-wrap: wrap; }
 .slot .actions .grow { flex: 1; }
-.slot .msg { margin: var(--s-4) 0 0; font: var(--t-small); color: var(--body); }
-.slot.error .msg.error, .slot .msg.error { color: var(--accent-dark); }
+.msg { margin: var(--s-4) 0 0; font: var(--t-small); color: var(--body); } /* slot messages and the capture-wide QC lines */
+.msg.error { color: var(--accent-dark); }
 .slot .meter { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; margin-top: var(--s-8); }
 .slot .meter i { display: block; height: 100%; background: var(--ink); transition: width .3s var(--ease); }
 .pose-line { fill: none; stroke: var(--mid); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -293,7 +293,6 @@ main:has(.upload) { max-width: 1240px; }
 .actionbar .state { display: grid; gap: 2px; }
 .actionbar .btn-primary { margin-left: auto; height: 56px; padding: 0 var(--s-32); }
 .frames { display: grid; gap: var(--s-16); margin-top: var(--s-8); }
-.frames:focus { outline: none; }
 .frames .preview { position: relative; height: 260px; border-radius: var(--r-row); background: #1D1D1F; display: grid; place-items: center; overflow: hidden; }
 .frames .preview img { max-width: 100%; max-height: 100%; }
 .frames .preview .read { position: absolute; left: var(--s-12); bottom: var(--s-12); font: var(--t-small); color: #ECECEA; font-variant-numeric: tabular-nums; }
@@ -301,6 +300,7 @@ main:has(.upload) { max-width: 1240px; }
 .frames .strip button { position: relative; aspect-ratio: 3 / 4; min-height: 0; padding: 0; border-radius: 8px; background: #2A2A2D; overflow: hidden; }
 .frames .strip button img { width: 100%; height: 100%; object-fit: cover; }
 .frames .strip button[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
+.frames .strip button:focus-visible { outline: 3px solid var(--accent); } /* the focus ring wins over the selection */
 .frames .strip button.best::after { content: ""; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: #ECECEA; }
 .frames .foot { display: flex; align-items: center; gap: var(--s-8); flex-wrap: wrap; }
 .frames .foot .note { margin-right: auto; }
