@@ -342,6 +342,80 @@ export function measure(p) {
   };
 }
 
+/* ---------- İyileştir: tool values that bring the measures into a band (MC, 6 Dec) ---------- */
+// A copy of the head with only its landmark vertices, so a search can apply the tools thousands of times cheaply.
+// Also keeps the midline of the dorsum (where the hump tool moves the most), for the dorsal line.
+function landmarkHead(head) {
+  const hw = head.weights.dorsal_hump, dorsum = [];
+  if (hw) for (let k = 0; k < hw.idx.length; k++) if (hw.w[k] > .6 && Math.abs(head.base[3 * hw.idx[k]]) < 2) dorsum.push(hw.idx[k]);
+  const ids = [...new Set([...Object.values(head.landmarks), ...dorsum])], at = new Map(ids.map((g, j) => [g, j]));
+  const base = new Float32Array(3 * ids.length);
+  ids.forEach((g, j) => base.set(head.base.subarray(3 * g, 3 * g + 3), 3 * j));
+  const weights = {}, tools = {};
+  for (const t of TOOLS) {
+    const wt = head.weights[t.id], spec = head.rig.tools[t.id];
+    if (!wt || !spec?.move) { tools[t.id] = { move: null }; continue; }
+    const idx = [], w = [], vectors = [];
+    for (let k = 0; k < wt.idx.length; k++) {
+      const j = at.get(wt.idx[k]); if (j === undefined) continue;
+      idx.push(j); w.push(wt.w[k]); if (spec.move.vectors) vectors.push(spec.move.vectors[k]);
+    }
+    weights[t.id] = { idx, w }; tools[t.id] = { ...spec, move: spec.move.vectors ? { ...spec.move, vectors } : spec.move };
+  }
+  const landmarks = Object.fromEntries(Object.entries(head.landmarks).map(([k, g]) => [k, at.get(g)]));
+  return { base, weights, rig: { ...head.rig, tools }, landmarks, dorsum: dorsum.map(g => at.get(g)) };
+}
+// The dorsal line: how far the dorsum rises above the line from nasion to tip, in mm (the hump; negative is a
+// slight scoop). Not one of the panel's measures, so İyileştir aims for it on its own: a straight or slightly scooped
+// dorsum for women, straight to a hint of a hump for men.
+const DORSUM = { general: [-1, .5], female: [-1.5, 0], male: [-.5, 1] };
+function dorsalRise(lh, pos) {
+  const p = lh.landmarks, at = i => new THREE.Vector2(pos[3 * i + 2], pos[3 * i + 1]);
+  const N = at(p.nasion), d = at(p.pronasale).sub(N), len = d.length(), out = new THREE.Vector2(-d.y, d.x).divideScalar(len);
+  if (out.x < 0) out.negate();   // toward the front
+  let rise = -Infinity; for (const i of lh.dorsum) rise = Math.max(rise, at(i).sub(N).dot(out));
+  return lh.dorsum.length ? rise : 0;
+}
+// The values nearest to `start` that put each measure inside its band (female, male or general; a measure without
+// that band uses general). The goal sits 15 % inside the band's edges; a small pull back to `start` keeps the tools
+// that move no measure where they are. Coordinate descent, coarse to the tool's own step. Returns the values and how
+// many measures are in band before and after.
+export function idealValues(head, start, band = 'general') {
+  const lh = landmarkHead(head), out = new Float32Array(lh.base.length);
+  const goal = MEASURES.map(m => { const [lo, hi] = m.bands[band] || m.bands.general, pad = (hi - lo) * .15;
+    return { id: m.id, lo, hi, a: lo + pad, b: hi - pad, s: hi - lo }; });
+  const [dlo, dhi] = DORSUM[band] || DORSUM.general;
+  goal.push({ id: 'dorsum', lo: dlo, hi: dhi, a: dlo + (dhi - dlo) * .15, b: dhi - (dhi - dlo) * .15, s: dhi - dlo, own: true });
+  const measured = v => { const pos = applyTools(lh, v, out); return { ...measure(landmarkPoints(lh, pos)), dorsum: dorsalRise(lh, pos) }; };
+  const inBand = mv => goal.filter(g => !g.own && mv[g.id] >= g.lo - 1e-6 && mv[g.id] <= g.hi + 1e-6).length;
+  // Each measure out of its band costs 1, so the count in band comes first; within that, the distance to the goal,
+  // capped, so a measure no nose tool can reach (the chin) does not pull the others along.
+  const cost = v => {
+    const mv = measured(v); let c = 0;
+    for (const g of goal) { const x = mv[g.id], d = x < g.a ? g.a - x : x > g.b ? x - g.b : 0;
+      c += (x < g.lo || x > g.hi ? 1 : 0) + Math.min((d / g.s) ** 2, 1); }
+    for (const t of TOOLS) c += .02 * ((v[t.id] - start[t.id]) / (t.max - t.min)) ** 2;
+    return c;
+  };
+  const snap = (t, x) => +(Math.round(Math.min(t.max, Math.max(t.min, x)) / t.step) * t.step).toFixed(2);
+  const v = { ...start }; let best = cost(v);
+  for (let frac = 1 / 4; frac >= 1 / 128; frac /= 2) {
+    for (let pass = 0, moved = true; moved && pass < 24; pass++) {
+      moved = false;
+      for (const t of TOOLS) {
+        const step = Math.max(t.step, (t.max - t.min) * frac);
+        for (const dir of [1, -1]) {
+          const old = v[t.id], x = snap(t, old + dir * step); if (x === old) continue;
+          v[t.id] = x; const c = cost(v);
+          if (c < best - 1e-9) { best = c; moved = true; } else v[t.id] = old;
+        }
+      }
+    }
+  }
+  return { values: v, before: inBand(measured(start)), after: inBand(measured(v)), total: MEASURES.length,
+    changed: TOOLS.some(t => v[t.id] !== start[t.id]) };
+}
+
 /* ---------- loading, mesh and look ---------- */
 export async function loadHead(url, opts = {}) {
   const d = await (await fetch(url)).json();

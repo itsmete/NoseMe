@@ -1,9 +1,12 @@
-"""The nose stage of the pipeline: the fitted head in, the head with the person's own eye opening out.
+"""The nose stage of the pipeline: the fitted head in, the head with the person's own nose and eyelids out.
 
-``refine_head`` is a generator: it yields its progress (0 to 1) and returns the vertices. For now it fits
-the eyelids only. The nose's own offsets (profile photos, wing width) wait for a measure of MediaPipe's
-fixed error at the nose: on rendered heads with a known shape, following its wing landmarks made the nose
-worse, while its lid points sit within 0.25 mm of the true lid margin.
+``refine_head`` is a generator: it yields its progress (0 to 1) and returns the vertices. Three kinds of
+offsets are added to the fit, each from what measures it best:
+
+- the nose from side to side (its width at the wings and nostrils, and a lean to one side) from the front
+  photo's MediaPipe points, with their fixed error taken out (``nose.lateral``);
+- the nose's profile (dorsum, tip, columella) from the outline of each 90 degree photo, when there is one;
+- the eyelids from the front photo's lid points (``nose.eyelids``).
 """
 
 from __future__ import annotations
@@ -11,19 +14,55 @@ from __future__ import annotations
 import numpy as np
 
 from noseme_ml.nose.eyelids import eyelid_offsets
+from noseme_ml.nose.lateral import lateral_targets
+from noseme_ml.nose.profile import midline, profile_camera
+from noseme_ml.nose.refine import OffsetConfig, region_offsets
+
+# Side to side: every listed point counts (the wings' own surface faces sideways), the same trust everywhere.
+LATERAL = OffsetConfig(lateral_mm=None, facing=-1.0)
+PROFILE = OffsetConfig(smooth=30.0)  # profile lines alone: measured on real profiles and #223's heads
+PROFILE_DEG = 75.0  # a fitted view turned at least this far is a profile: its outline is the midline
+MAX_LEFT_MM = 1.5  # a profile line that stays farther than this from the midline is not this head's profile
+BROW_MM, CHIN_MM = 6.0, 2.0  # the midline is matched from this far above the glabella to below the pogonion
 
 
 def _numpy(array) -> np.ndarray:
     return np.asarray(array.cpu() if hasattr(array, "cpu") else array)
 
 
-def refine_head(fit, observations: list, models, views: list):
-    """``fit.vertices_mm`` with the eyelids moved to where the front photo shows them.
+def profile_lines(vertices: np.ndarray, line_of: np.ndarray, fit, views: list, images: dict, segmenter):
+    """(camera, outline) of every photo that shows the head from the side. A generator, like the stage."""
+    from noseme_ml.export.vertices import LANDMARKS
+    from noseme_ml.nose.contour import face_profile
 
-    ``observations`` and ``views`` (their names) belong to ``fit.cameras``, one each. ``models`` is
+    fitted = zip(views, fit.cameras, strict=True)
+    oblique = {view for view, camera in fitted if abs(camera.azimuth_deg) < PROFILE_DEG}
+    candidates = [view for view in images if view not in oblique] if segmenter is not None else []
+    if not candidates:
+        return []
+    height = vertices[:, 1]
+    top, bottom = height[LANDMARKS["glabella"][0]] + BROW_MM, height[LANDMARKS["pogonion"][0]] - CHIN_MM
+    rows = line_of[(vertices[line_of, 2] > 0.4 * vertices[:, 2].max()) & (height[line_of] < top)]
+    rows = rows[height[rows] > bottom]
+    found = []
+    for i, view in enumerate(candidates):
+        line = face_profile(images[view], segmenter)
+        yield (i + 0.5) / len(candidates)
+        if line is not None:
+            camera, left = profile_camera(vertices, rows, line, fit.cameras[views.index("front")])
+            if left < MAX_LEFT_MM:
+                found.append((camera, line))
+    return found
+
+
+def refine_head(fit, observations: list, models, views: list, images: dict | None = None):
+    """``fit.vertices_mm`` with the nose and the eyelids moved to where the photos show them.
+
+    ``observations`` and ``views`` (their names) belong to ``fit.cameras``, one each; ``images`` holds every
+    photo by view, also those without a face (a head turned 90 degrees). ``models`` is
     ``pipeline.models.Models``. The front photo is the one in the ``front`` slot, not the camera with the
-    smallest azimuth: an extra photo from below can stand nearer to 0, and its lids are foreshortened.
-    Without a front photo the head stays as the fit made it.
+    smallest azimuth: an extra photo from below can stand nearer to 0, and it shows the lids and the nose's
+    width foreshortened. Without a front photo the head stays as the fit made it.
     """
     from noseme_ml.fit import Fitter
 
@@ -31,23 +70,31 @@ def refine_head(fit, observations: list, models, views: list):
     if "front" not in views:
         return vertices
     front = views.index("front")
-    masks = {name: _numpy(mask) for name, mask in models.masks.items()}
+    camera, seen = fit.cameras[front], observations[front].landmarks_px
+    faces, masks = _numpy(models.flame.faces), {name: _numpy(mask) for name, mask in models.masks.items()}
     fitter = Fitter.load()
     layer = fitter.model.layer  # where each MediaPipe landmark sits on the mesh
-    embedding = (
-        _numpy(layer.corners),
-        _numpy(layer.bary).astype(np.float64),
-        np.asarray(fitter.landmark_ids),
-    )
-    yield 0.2
+    corners, bary = _numpy(layer.corners), _numpy(layer.bary).astype(np.float64)
+    numbers = np.asarray(fitter.landmark_ids)
+    line_of = midline(_numpy(models.flame.template))
+    yield 0.1
     balls = [np.flatnonzero(masks[name]) for name in ("left_eyeball", "right_eyeball")]
-    return vertices + eyelid_offsets(
-        vertices,
-        _numpy(models.flame.faces),
-        masks["eye_region"],
-        balls,
-        embedding,
-        fit.cameras[front],
-        observations[front].landmarks_px,
-        template=_numpy(models.flame.template).astype(np.float64),
+    template = _numpy(models.flame.template).astype(np.float64)
+    embedding = (corners, bary, numbers)
+    lids = eyelid_offsets(
+        vertices, faces, masks["eye_region"], balls, embedding, camera, seen, template=template
     )
+    yield 0.3
+    pixels, each = lateral_targets(seen, numbers)
+    across = (corners, bary, [(camera, pixels, each)])
+    sideways = region_offsets(vertices, faces, masks["nose"], line_of, [], across, LATERAL)
+    yield 0.5
+    lines = profile_lines(vertices, line_of, fit, views, images or {}, models.segmenter)
+    while True:
+        try:
+            yield 0.5 + 0.4 * next(lines)
+        except StopIteration as done:
+            profiles = done.value
+            break
+    outline = region_offsets(vertices, faces, masks["nose"], line_of, profiles, config=PROFILE)
+    return vertices + lids + sideways + outline

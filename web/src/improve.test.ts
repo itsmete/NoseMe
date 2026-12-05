@@ -1,0 +1,69 @@
+// İyileştir's search (DECISIONS row 30) on an invented profile: three landmarks for the nasolabial angle and a
+// tool that lifts the columella. Expected angles are worked out from the points, not from the code.
+import { describe, expect, it } from "vitest";
+import { DORSUM, dorsalRise, idealValues, landmarkHead } from "./improve";
+import { type LandmarksFile, MEASURES, pointsAt } from "./measure";
+import { applyTools } from "./tools";
+import type { Tool, Vec3 } from "./types";
+
+// Vertices: 0 subnasale (0,0,0), 1 columella (0,2,10), 2 labrale superius (0,−10,1), 3 a cheek far away.
+// The angle at the subnasale is acos(((2)(−10) + (10)(1)) / (√104 · √101)) = 95,6°: in Genel (90–105), not in Kadın (100–105) or Erkek (90–95).
+const base = [0, 0, 0, 0, 2, 10, 0, -10, 1, 50, 0, 0];
+const file: LandmarksFile = { version: "1.0", units: "mm", points: {
+  subnasale: { index: 0, position: [0, 0, 0] }, columella: { index: 1, position: [0, 2, 10] }, labrale_superius: { index: 2, position: [0, -10, 1] } } };
+const tool = (id: string, indices: number[], vectors: Vec3[]): Tool => ({ id, label: { tr: id }, level: "core", unit: "mm", min: -5, max: 5, step: 0.1,
+  default: 0, reference_view: "right90", symmetric: true, kind: "displace", indices, weights: indices.map(() => 1), vectors });
+const lift = tool("lift", [1], [[0, 1, 0]]); // + raises the columella 1 mm per mm
+const cheek = tool("cheek", [3], [[1, 0, 0]]); // moves no landmark
+const angle = (v: Record<string, number>) => MEASURES.find((m) => m.id === "nasolabial")!.value(pointsAt(file, applyTools(base, [lift, cheek], v)))!;
+
+describe("İyileştir: the values that bring the measures into a band (#332)", () => {
+  it("keeps only the landmark vertices, and the tools move them as on the whole head", () => {
+    const lh = landmarkHead(base, [lift, cheek], file);
+    expect(lh.base.length).toBe(9);
+    expect(lh.tools[1]!.indices).toEqual([]); // the cheek is gone
+    const sub = applyTools(lh.base, lh.tools, { lift: 2 });
+    expect(pointsAt(lh.file, sub).columella).toEqual([0, 4, 10]);
+  });
+
+  it("measures the dorsum's rise above the nasion–tip line, toward the front", () => {
+    // nasion (0,30,0), tip (0,0,20); a dorsum point 1 mm out from the middle of that line along its front normal.
+    const n = [0, 30, 0], t = [0, 0, 20], len = Math.hypot(20, 30), out = [30 / len, 20 / len]; // (z, y) normal toward +z
+    const d = [0, 15 + out[1]!, 10 + out[0]!];
+    expect(dorsalRise([...n, ...t, ...d], 0, 1, [2])).toBeCloseTo(1, 6);
+    expect(dorsalRise([...n, ...t], 0, 1, [])).toBe(0);
+  });
+
+  it("lifts the columella into the Kadın band (100–105°)", () => {
+    expect(angle({})).toBeCloseTo(95.6, 1);
+    const r = idealValues(base, [lift, cheek], file, { lift: 0, cheek: 0 }, "female");
+    expect([r.before, r.after, r.total, r.changed]).toEqual([0, 1, 1, true]);
+    expect(angle(r.values)).toBeGreaterThanOrEqual(100);
+    expect(angle(r.values)).toBeLessThanOrEqual(105);
+  });
+
+  it("lowers it into the Erkek band (90–95°)", () => {
+    const r = idealValues(base, [lift, cheek], file, { lift: 0, cheek: 0 }, "male");
+    expect(r.values.lift).toBeLessThan(0);
+    expect(angle(r.values)).toBeLessThanOrEqual(95);
+    expect(r.after).toBe(1);
+  });
+
+  it("aims inside the edges, on the tool's step grid", () => {
+    const r = idealValues(base, [lift, cheek], file, { lift: 0, cheek: 0 }, "female");
+    expect(angle(r.values)).toBeGreaterThan(100.5);
+    expect(Math.abs(r.values.lift! * 10 - Math.round(r.values.lift! * 10))).toBeLessThan(1e-9);
+  });
+
+  it("leaves a tool that moves no measure where it was", () => {
+    const r = idealValues(base, [lift, cheek], file, { lift: 0, cheek: 2.3 }, "female");
+    expect(r.values.cheek).toBe(2.3);
+  });
+
+  it("changes nothing when every measure is already in band", () => {
+    const r = idealValues(base, [lift, cheek], file, { lift: 0, cheek: 0 }, "general");
+    expect([r.changed, r.before, r.after]).toEqual([false, 1, 1]);
+  });
+
+  it("uses the design's dorsal bands", () => expect(DORSUM).toEqual({ general: [-1, 0.5], female: [-1.5, 0], male: [-0.5, 1] }));
+});

@@ -35,6 +35,8 @@ export const t = {
   connecting: "Sunucuya bağlanılıyor…",
   required: "Zorunlu",
   optional: "İsteğe bağlı",
+  optionalLead: "Hazır pozlar, kısa bir video ya da her açıdan istediğiniz kadar fotoğraf. Açılarını ölçer, en farklı açıları modelde kullanırız.",
+  suggested: "Hazır poz", // on an empty profile tile (#331)
   pick: "Fotoğraf seç",
   pickVideo: "Video seç",
   replace: "Değiştir",
@@ -46,7 +48,8 @@ export const t = {
   deleteAll: "Verilerimi sil",
   deleteConfirm: "Fotoğraflar, model ve tüm değişiklikler silinecek. Bu geri alınamaz.",
   deleteDo: "Sil",
-  deleted: "Verileriniz silindi.",
+  // The deleted state after "Verilerimi sil" (strings.tr.json states.deleted, #731 c).
+  deletedState: { title: "Verileriniz silindi", text: "Fotoğraflar, model ve tüm değişiklikler bu bilgisayardan silindi.", action: "Yeniden başla" },
   tooBigPhoto: (mb: string) => `Bu fotoğraf ${mb} MB. Yüklemeden önce küçültelim mi?`,
   tooBigVideo: (sec: number, size: string, maxSec: number, maxMb: number) =>
     `Video ${sec > 0 ? `${sec} sn, ` : ""}${size}. En fazla ${maxSec} sn ve ${maxMb} MB olabilir. İlk ${maxSec} saniyesini kesip yükleyelim mi?`,
@@ -297,6 +300,7 @@ export const t = {
     lead: "Her açıdan, istediğiniz kadar. Açılarını ölçer, en farklı açıları modelde kullanırız.", // at most 12 views (DECISIONS row 29)
     count: (n: number) => `${n} ek fotoğraf`,
     add: "Fotoğraf ekle",
+    addHint: "Her açı işe yarar. Birden çok seçebilirsiniz.",
     measuring: "Açı ölçülüyor",
     front: "Önden",
     right: (d: number) => `Yaklaşık ${d}° sağ`,

@@ -77,7 +77,7 @@ def test_reconstruct_writes_the_mesh_files_and_json_that_match_their_schemas(cap
         validate(name, out / f"{name}.json")
     assert GLTF2.load(str(out / "head.glb")).accessors[0].count == 5118  # POSITION of the one primitive
     tools = json.loads((out / "tools.json").read_text())
-    assert tools["mesh"]["vertex_count"] == 5118 and len(tools["tools"]) == 6  # the stand-in gets them too
+    assert tools["mesh"]["vertex_count"] == 5118 and len(tools["tools"]) == 12  # the stand-in gets them too
     assert all(0 <= i < 5118 for tool in tools["tools"] for i in tool["indices"])
 
 

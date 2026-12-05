@@ -99,9 +99,11 @@ def test_the_front_photo_is_the_front_slot_even_when_an_extra_stands_nearer_to_a
     monkeypatch.setattr(
         stage, "eyelid_offsets", lambda *args, template: args[5].azimuth_deg
     )  # the camera it was given
-    names = ("eye_region", "left_eyeball", "right_eyeball")
+    asked = []  # what the nose's two solves were given: profile lines, then landmarks
+    monkeypatch.setattr(stage, "region_offsets", lambda *args, **more: asked.append(args[4:]) or 0.0)
+    names = ("eye_region", "left_eyeball", "right_eyeball", "nose")
     flame = Box(faces=np.zeros((1, 3), int), template=np.zeros((3, 3)))
-    models = Box(masks={name: np.zeros(3, bool) for name in names}, flame=flame)
+    models = Box(masks={name: np.zeros(3, bool) for name in names}, flame=flame, segmenter=None)
     cameras = [Box(azimuth_deg=1.0), Box(azimuth_deg=-4.0)]  # an extra from below, then the front photo
     head = Box(vertices_mm=np.zeros((3, 3)), cameras=cameras)
     seen = [Box(landmarks_px=np.zeros((478, 2)))] * 2
@@ -115,6 +117,10 @@ def test_the_front_photo_is_the_front_slot_even_when_an_extra_stands_nearer_to_a
             return done.value
 
     assert (run(["extra_0", "front"]) == -4.0).all()  # zeros plus the front camera's azimuth
+    (lines, across, _), (profiles,) = asked[:2]
+    assert (
+        across[2][0][0].azimuth_deg == -4.0 and lines == profiles == []
+    )  # the nose: front photo, no profile
     assert not run(["extra_0", "right45"]).any()  # no front photo: the head stays
 
 
