@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { ease, type Pose, poseAt } from "./camera";
-import { type CompareMode, layout, paneFov } from "./compare";
+import { type CompareMode, layout, paneFov, stacked } from "./compare";
 import { diffMaterial, fadeStep } from "./diffmap";
 import { applyLook } from "./look";
 import { mmFromMeters, writeMeters } from "./mesh";
@@ -116,6 +116,7 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
   const render = () => {
     renderer.getSize(size);
     const passes = layout(before ? mode : "single", size.x, size.y, split);
+    el.dataset.stacked = String(mode === "side" && stacked(size.x, size.y)); // the after label moves to the lower pane
     renderer.setScissorTest(passes.length > 1);
     for (const p of passes) {
       head.mesh.visible = p.side === "after";

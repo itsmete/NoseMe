@@ -870,3 +870,6 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
 
 /* On a phone the compare footer stays at the bottom of the screen (drafts/compare.html, #382 review). */
 @media (max-width: 860px) { .panel-foot.compare-foot { position: sticky; bottom: 0; z-index: 3; background: var(--panel); } }
+
+/* Side by side stacked on a tall stage (#367): the after label sits at the top left of the lower pane. */
+.viewer[data-compare="side"][data-stacked="true"] .tag.after { left: var(--s-16); right: auto; top: calc(50% + var(--s-16)); }

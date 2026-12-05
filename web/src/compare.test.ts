@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampSplit, keepInside, labelsShown, layout, paneFov, splitAt, splitKey } from "./compare";
+import { clampSplit, keepInside, labelsShown, layout, paneFov, splitAt, splitKey, stacked } from "./compare";
 
 describe("layout", () => {
   it("draws only the edited head over the whole canvas in single mode", () => {
@@ -160,4 +160,24 @@ describe("labelsShown", () => {
     // 0.12 * 800 = 96 px
     expect(labelsShown("curtain", 0.12, 800).before).toBe(true);
   });
+});
+
+describe("side by side on a tall stage (#367, drafts/compare.html)", () => {
+  it("stacks under a 1,1 : 1 stage: before on top, after below, each the full width", () => {
+    const [a, b] = layout("side", 400, 800);
+    expect(a!.side).toBe("before");
+    expect(a!.viewport).toEqual({ x: 0, y: 400, w: 400, h: 400 }); // GL y from the bottom: the top half
+    expect(b!.viewport).toEqual({ x: 0, y: 0, w: 400, h: 400 });
+    expect([a!.aspect, b!.aspect]).toEqual([1, 1]);
+  });
+  it("keeps left and right from 1,1 : 1 up", () => {
+    expect(stacked(1100, 1000)).toBe(false);
+    expect(stacked(1099, 1000)).toBe(true);
+    expect(layout("side", 1100, 1000)[0]!.viewport.w).toBe(550);
+  });
+  it("gives an odd height's extra pixel to the after pane", () => {
+    const [a, b] = layout("side", 300, 801);
+    expect([a!.viewport.h, b!.viewport.h, a!.viewport.y]).toEqual([400, 401, 401]);
+  });
+  it("never stacks the curtain", () => expect(layout("curtain", 400, 800)[0]!.viewport).toEqual({ x: 0, y: 0, w: 400, h: 800 }));
 });
