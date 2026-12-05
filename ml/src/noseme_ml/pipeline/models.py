@@ -28,21 +28,15 @@ _LOCK = threading.Lock()
 def load_models() -> Models:
     import torch
 
-    from noseme_ml.doctor import assets_dir
-    from noseme_ml.embedding import Embedding
     from noseme_ml.export import load_uv_mesh
-    from noseme_ml.fit.frame import DEFAULT_ANCHORS, head_frame
+    from noseme_ml.fit import Fitter
     from noseme_ml.flame import load_default
     from noseme_ml.landmarks import get_detector
 
     flame, masks = load_default("cuda" if torch.cuda.is_available() else "cpu")
-    vertices = flame()[0].double().cpu().numpy()
-    embedding = Embedding.load(assets_dir() / "flame" / "mediapipe_dense_embedding.npz")
-    on_head = embedding.points(vertices, flame.faces.cpu().numpy())
-    points = dict(zip(embedding.landmark_indices.tolist(), on_head, strict=True))
-    rot, origin = head_frame(vertices, points[DEFAULT_ANCHORS.lid_left], points[DEFAULT_ANCHORS.lid_right])
-    # #7: Fitter.load().warmup() goes here, and Fitter.mean_head() replaces the lines above.
-    return Models(load_uv_mesh(), (vertices - origin) @ rot.T, get_detector(), flame, masks)
+    fitter = Fitter.load()
+    fitter.warmup()  # the first fit pays for CUDA start-up (about 2 s): let it be this one
+    return Models(load_uv_mesh(), fitter.mean_head(), get_detector(), flame, masks)
 
 
 def get_models() -> Models:
