@@ -4,7 +4,7 @@
 import { type CompareMode, keepInside, labelsShown, splitAt, splitKey } from "./compare";
 import { legend, signedMove } from "./diffmap";
 import { h } from "./dom";
-import { analyse, type LandmarksFile, MEASURES, type MeasureId, pointsAt } from "./measure";
+import { analyse, type BandSet, type LandmarksFile, MEASURES, type MeasureId, pointsAt } from "./measure";
 import { measureLines } from "./measure-lines";
 import { measurePanel } from "./measure-panel";
 import { canUndo, changes, commit, type Change, type EditorState, initial, isUndoKey, preview, reset, setValue, undo } from "./editor-state";
@@ -14,6 +14,7 @@ import { drawSheet, sheetChanges, sheetPanel } from "./sheet";
 import { t } from "./strings";
 import { toolRegion } from "./region";
 import { hoverDelay, shownRow, toolRow } from "./tool-row";
+import { glideAt, glideEase, idealValues, improveNote, menuKey } from "./improve";
 import { applyTools, computeNormals, weldGroups } from "./tools";
 import type { Tool, ToolsFile, ViewId, ViewsFile } from "./types";
 import { createViewer, type Head } from "./viewer";
@@ -138,8 +139,65 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     clearTimeout(intent);
     intent = window.setTimeout(() => { if (hoverId !== id) { hoverId = id; sync(); } }, hoverDelay(id));
   };
-  const undoBtn = h("button", { type: "button", class: "ghost", onclick: () => set(undo(state)) }, t.undo) as HTMLButtonElement;
-  const resetBtn = h("button", { type: "button", class: "ghost", onclick: () => set(reset(state, tools)) }, t.resetAll) as HTMLButtonElement;
+  const undoBtn = h("button", { type: "button", class: "ghost", onclick: () => { byHand(); set(undo(state)); } }, t.undo) as HTMLButtonElement;
+  const resetBtn = h("button", { type: "button", class: "ghost", onclick: () => { byHand(); set(reset(state, tools)); } }, t.resetAll) as HTMLButtonElement;
+
+  // İyileştir (DECISIONS row 30, design #332/#337): a menu of bands; the tools glide to idealValues in 650 ms as one
+  // undo step, and a line under the title says how many measures are in band. Only with landmarks.json.
+  let glide = 0;
+  const note = h("p", { class: "improve-note", role: "status", hidden: true });
+  const say = (text: string) => { note.hidden = !text; note.textContent = text; };
+  const byHand = () => { glide++; say(""); }; // any change by hand stops a glide where it is
+  const improveMenu = h("div", { class: "menu improve-menu", role: "menu", id: "improve-menu", hidden: true,
+    onkeydown: (e) => {
+      const k = e as KeyboardEvent, items = [...improveMenu.querySelectorAll<HTMLElement>("[role=menuitem]")];
+      const to = menuKey(k.key, items.indexOf(document.activeElement as HTMLElement), items.length);
+      if (to !== null) { k.preventDefault(); items[to]!.focus(); }
+      if (k.key === "Escape") { openImprove(false); improveBtn.focus(); }
+      if (k.key === "Tab") openImprove(false);
+    } });
+  const improveBtn = h("button", { type: "button", class: "improve", "aria-haspopup": "menu", "aria-expanded": "false", "aria-controls": "improve-menu",
+    onclick: (e) => { e.stopPropagation(); openImprove(improveMenu.hidden !== false); } });
+  improveBtn.innerHTML = SPARK; // fixed markup from this file
+  improveBtn.append(t.improve);
+  function openImprove(open: boolean) {
+    if (open) {
+      const nl = MEASURES.find((m) => m.id === "nasolabial")!.bands;
+      const item = (band: BandSet, sub: string) => {
+        const b = h("button", { role: "menuitem", onclick: () => improve(band) }, h("span", {}, t.bands[band]), h("small", {}, sub));
+        b.insertAdjacentHTML("afterbegin", SPARK);
+        return b;
+      };
+      improveMenu.replaceChildren(h("span", { class: "menu-head" }, t.improveLead),
+        item("female", t.improveBand(...nl.female)), item("male", t.improveBand(...nl.male)), item("general", t.improveGeneral));
+    }
+    improveMenu.hidden = !open;
+    improveBtn.setAttribute("aria-expanded", String(open));
+    if (open) improveMenu.querySelector<HTMLElement>("button")?.focus();
+  }
+  const closeOutside = (e: Event) => { if (!improveMenu.hidden && !(e.target as Element).closest?.(".improve-wrap")) openImprove(false); };
+  function improve(band: BandSet) {
+    openImprove(false);
+    if (!landmarks) return;
+    improveBtn.classList.add("busy");
+    const mine = ++glide;
+    setTimeout(() => { // let the sparkle start before the search
+      improveBtn.classList.remove("busy");
+      if (mine !== glide) return;
+      const r = idealValues(head.base, tools, landmarks, state.values, band), name = t.bands[band];
+      if (!r.changed) return say(improveNote(r, name));
+      say("");
+      const from = state.values, t0 = performance.now(), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const tick = (now: number) => {
+        if (mine !== glide) return; // stopped by hand: the values stay where the glide was
+        const e = glideEase(now - t0, calm);
+        if (e < 1) { set({ ...state, values: glideAt(from, r.values, e) }); requestAnimationFrame(tick); return; }
+        set(commit({ ...state, values: r.values })); // one undo step
+        say(improveNote(r, name));
+      };
+      requestAnimationFrame(tick);
+    }, 30);
+  }
   const compareBtn = h("button", { type: "button", class: "primary compare-btn", onclick: () => setMode("side") }, icon(COMPARE_ICON), t.toCompare);
 
   /** Show a new state: the rows, the buttons and the model. */
@@ -168,9 +226,9 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
         if (openId && current !== tool.reference_view) show(tool.reference_view);
         sync();
       },
-      input: (v) => set(preview(state, tool, v)),
+      input: (v) => { byHand(); set(preview(state, tool, v)); },
       change: () => set(commit(state)),
-      set: (v) => set(setValue(state, tool, v)),
+      set: (v) => { byHand(); set(setValue(state, tool, v)); },
     });
     rows.set(tool.id, r);
     r.el.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") hover(tool.id); });
@@ -182,7 +240,9 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   const { core, extra } = splitLevels(tools);
   const body = check === "ok"
     ? [
-      h("header", { class: "panel-head" }, h("h2", {}, t.toolsTitle)),
+      h("header", { class: "panel-head" },
+        h("div", { class: "title-row" }, h("h2", {}, t.toolsTitle), landmarks ? h("div", { class: "improve-wrap" }, improveBtn, improveMenu) : null),
+        note),
       h("div", { class: "tool-list", onpointerleave: (e) => { if ((e as PointerEvent).pointerType === "mouse") hover(null); } },
         h("p", { class: "kicker" }, t.coreTools), ...core.map(row),
         ...(extra.length ? [h("p", { class: "kicker" }, t.extraTools), ...extra.map(row)] : [])),
@@ -314,11 +374,13 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     if (editing && isPeekKey(e, field)) { e.preventDefault(); peekEvent("press", "o"); return; }
     if (!canUndo(state) || !isUndoKey(e, field)) return;
     e.preventDefault();
+    byHand();
     set(undo(state));
   };
   const onKeyUp = (e: KeyboardEvent) => { if (endsHold(held, e.key)) peekEvent("keyup"); }; // the key that pressed, anywhere
   const onBlur = () => peekEvent("blur"); // a release the page never hears about must not leave the original on
   document.addEventListener("keydown", onKey);
+  document.addEventListener("click", closeOutside);
   document.addEventListener("keyup", onKeyUp);
   window.addEventListener("blur", onBlur);
   return {
@@ -326,6 +388,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     state: () => state,
     changes: () => changes(state, tools),
     dispose() {
+      glide++; document.removeEventListener("click", closeOutside);
       document.removeEventListener("keydown", onKey); document.removeEventListener("keyup", onKeyUp); window.removeEventListener("blur", onBlur);
       cancelAnimationFrame(peekFrame); clearTimeout(tipTimer); cancelAnimationFrame(frame); clearTimeout(intent); fit.disconnect(); lines?.dispose(); region.dispose(); viewer.dispose(); el.remove();
     },
@@ -333,6 +396,8 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
 }
 
 // The compare button's icon of the #186 draft: a frame split in two with arrows out. Fixed markup.
+// The four-point sparkle AI tools use, a large star and a small one (design #332).
+const SPARK = '<svg viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path d="M7.5 2c.5 3.1 2 4.6 5.1 5.1-3.1.5-4.6 2-5.1 5.1-.5-3.1-2-4.6-5.1-5.1C5.5 6.6 7 5.1 7.5 2z"/><path d="M13.8 10.6c.25 1.5 1 2.25 2.5 2.5-1.5.25-2.25 1-2.5 2.5-.25-1.5-1-2.25-2.5-2.5 1.5-.25 2.25-1 2.5-2.5z"/></svg>';
 const COMPARE_ICON = '<rect x="2" y="3" width="14" height="12" rx="2.5"/><path d="M9 1.5v15"/><path d="M5 7.5L3.8 9 5 10.5M13 7.5l1.2 1.5-1.2 1.5"/>';
 
 // The mode tabs' icons (#186): two panes, or one pane with the curtain line. The chips' marks: ring and disc.
