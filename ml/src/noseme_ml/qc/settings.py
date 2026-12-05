@@ -81,9 +81,13 @@ class QCSettings:
     # Video: frames looked at per second, and how far apart two frames' heads must be turned to be two views.
     video_fps: float = 10.0
     video_step_deg: float = 6.0
-    # At most this many frames become views (a cap, pending MC's OK): each view costs the texture bake about
-    # 0.2 s and 210 MB of GPU memory, and at about 30 views it ran out of memory on the shared 16 GB card.
-    video_max_views: int = 12
+    # At most this many frames are kept as candidates, so a long video cannot fill the memory with pictures.
+    video_max_views: int = 48
+    # One job uses at most this many extras and video frames together (DECISIONS row 29): each view costs
+    # the texture bake about 0.2 s and 210 MB of GPU memory, and at about 30 views it ran out of memory.
+    max_extra_views: int = 12
+    close_view_deg: float = 10.0  # two views closer than this show the same thing: the sharper is used
+    below_pitch_deg: float = 25.0  # a camera this far below the Frankfurt plane shows the nostrils
 
 
 SETTINGS = QCSettings()

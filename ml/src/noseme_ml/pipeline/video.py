@@ -3,8 +3,9 @@
 The video is read once. A frame every ``1 / video_fps`` seconds is measured like an extra photo
 (``qc.rules.input_reason``: one face, sharp, lit, in the picture, eyes open). Of the frames that show the
 same view (heads turned less than ``video_step_deg`` apart) only the sharpest stays, and a frame that shows
-the view of a photo is dropped, since the photo is the better picture. The rest are the views, thinned to
-``video_max_views`` evenly from one side to the other when there are more.
+the view of a photo is dropped, since the photo is the better picture. The rest are candidates: the job
+picks the views it uses among them and the extra photos (``pipeline/pick.py``). More than
+``video_max_views`` of them are thinned evenly from one side to the other, so their pictures fit in memory.
 """
 
 from __future__ import annotations

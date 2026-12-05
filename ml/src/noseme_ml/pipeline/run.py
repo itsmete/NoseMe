@@ -39,9 +39,8 @@ class Job:
     # ``video_<n>`` for frame n of the video.
     views: list = field(default_factory=list)
     images: dict = field(default_factory=dict)  # view -> the decoded photo (H, W, 3), for the texture
-    waiting: list = field(
-        default_factory=list
-    )  # (view, observation) of extras and frames, posed after the fit
+    # (view, observation, blur score) of extras and frames: posed after the fit, where the views are picked
+    waiting: list = field(default_factory=list)
     inputs: list = field(default_factory=list)  # one record per photo looked at, for report.json
     fit: Any = None  # pipeline.fit.HeadFit, or #7's FitResult
     texture: np.ndarray | None = None
@@ -98,7 +97,8 @@ def _landmarks(job: Job):
             job.images[name] = load_image(path).rgb
             landmarks = seen.detection.landmarks.copy()
             hint = seen.metrics.yaw_deg
-            job.waiting.append((name, ViewObservation(landmarks, seen.size, seen.focal_35mm, hint)))
+            view = ViewObservation(landmarks, seen.size, seen.focal_35mm, hint)
+            job.waiting.append((name, view, seen.metrics.blur_score))
             shown.append(seen.detection.transform)
     if job.capture.video:
         from noseme_ml.pipeline.video import pick_frames
@@ -117,7 +117,7 @@ def _landmarks(job: Job):
             if name:  # a frame has no EXIF: the fit's focal length of a phone's main camera stands in
                 job.images[name] = frame.rgb
                 seen = ViewObservation(frame.detection.landmarks, frame.size, None, frame.metrics.yaw_deg)
-                job.waiting.append((name, seen))
+                job.waiting.append((name, seen, frame.metrics.blur_score))
 
 
 def _fit(job: Job) -> None:
@@ -132,17 +132,31 @@ def _fit(job: Job) -> None:
             "fit", FIT_PHOTO_UNUSABLE.format(view=label[0].upper() + label[1:])
         ) from error
     # The slot photos made the head. Each extra now gets its camera on that head, from its own landmarks
-    # (fit/place.py says why it has no part in the shape). One that no pose explains is left out.
+    # (fit/place.py says why it has no part in the shape). One that no pose explains is left out, and of
+    # the rest at most 12 are used, spread over the angles (pipeline/pick.py).
+    from noseme_ml.landmarks.pose import camera_angles
+    from noseme_ml.pipeline.pick import pick_views
+
     cameras = list(getattr(job.fit, "cameras", ()))
-    placed = place_views(job.fit, [seen for _, seen in job.waiting]) if cameras and job.waiting else []
-    for (name, seen), camera in zip(job.waiting, placed or [None] * len(job.waiting), strict=True):
-        if camera is None:
-            del job.images[name]
-            continue
+    placed = [None] * len(job.waiting)
+    if cameras and job.waiting:
+        placed = place_views(job.fit, [seen for _, seen, _ in job.waiting])
+    posed = [(*view, camera) for view, camera in zip(job.waiting, placed, strict=True) if camera is not None]
+    angles = [camera_angles(camera.rotation)[:2] for *_, camera in posed]
+    taken = [camera_angles(camera.rotation)[:2] for camera in cameras]
+    picked = sorted(pick_views(angles, [blur for _, _, blur, _ in posed], taken))  # in the inputs' order
+    for name, seen, _, camera in (posed[i] for i in picked):
         job.views.append(name)
         job.observations.append(seen)
         cameras.append(camera)
-    if placed:
+    covered = {view[0] for view in posed} - set(job.views)  # posed, and another view shows the same
+    for record in job.inputs:
+        if record["view"] in covered:
+            record["reason"] = "duplicate"
+    for name, _, _ in job.waiting:
+        if name not in job.views:
+            del job.images[name]
+    if picked:
         job.fit = replace(job.fit, cameras=cameras)
 
 

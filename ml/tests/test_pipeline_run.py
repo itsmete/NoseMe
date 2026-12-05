@@ -272,7 +272,7 @@ def test_video_frames_are_posed_like_extras_and_counted_in_the_report(capture, t
     def frames(path, detector, shown, settings=None):
         yield 0.5
         seen = face(410, H, 25.0)
-        metrics = SimpleNamespace(yaw_deg=25.0, pitch_deg=4.0, roll_deg=0.0)
+        metrics = SimpleNamespace(yaw_deg=25.0, pitch_deg=4.0, roll_deg=0.0, blur_score=50.0)
         picture = textured(410, H)
         return [
             video.Frame(0, 0.0, (410, H), seen, metrics, "blurry"),
@@ -299,6 +299,45 @@ def test_video_frames_are_posed_like_extras_and_counted_in_the_report(capture, t
          "used": True},
     ]  # fmt: skip
     assert report["warnings"] == []  # a video that gave a view is not "unusable"
+    validate("report", tmp_path / "out" / "report.json")
+
+
+def test_of_many_posed_views_twelve_are_used_and_the_rest_are_duplicates(capture, tmp_path, monkeypatch):
+    from noseme_ml.pipeline import video
+
+    yaws = [-80.0 + 5.0 * i for i in range(30)]  # 30 frames from one side to the other, the last sharpest
+
+    def frames(path, detector, shown, settings=None):
+        yield 0.5
+        seen, picture = face(410, H, 25.0), textured(410, H)
+        metrics = [
+            SimpleNamespace(yaw_deg=y, pitch_deg=0.0, roll_deg=0.0, blur_score=50.0 + i)
+            for i, y in enumerate(yaws)
+        ]
+        return [video.Frame(i, i / 10, (410, H), seen, m, None, picture) for i, m in enumerate(metrics)]
+
+    cameras = (camera(1.0), camera(-44.0), camera(46.0))
+    monkeypatch.setattr(video, "pick_frames", frames)
+    monkeypatch.setattr(run, "fit_head", lambda views, models: HeadFit(models.mean_head_mm, cameras=cameras))
+    posed = [None, *(camera(yaw) for yaw in yaws[1:])]  # no pose explains the first frame
+    monkeypatch.setattr(run, "place_views", lambda fit, views: posed)
+    held = {}
+    report = run.write_report
+    monkeypatch.setattr(run, "write_report", lambda job: (held.update(job=job), report(job)))
+    capture = capture.model_copy(update={"video": tmp_path / "clip.mp4"})
+
+    reconstruct(capture, tmp_path / "out")
+
+    job, inputs = held["job"], read_report(tmp_path / "out")["inputs"]
+    assert inputs["video_frames_used"] == 12 and len(job.views) == len(job.fit.cameras) == 15
+    assert list(job.images) == job.views  # a picture that is not used is let go
+    items = inputs["items"][3:]
+    assert [item.get("reason") for item in items].count("duplicate") == 17
+    assert items[0] == {"source": "video", "frame": 0, "time_s": 0.0, "yaw_deg": -80.0, "pitch_deg": 0.0,
+                        "roll_deg": 0.0, "used": False, "reason": "angle_unknown"}  # fmt: skip
+    assert all(item["used"] == ("reason" not in item) for item in items)
+    used = [item["yaw_deg"] for item in items if item["used"]]
+    assert used == sorted(used) and used[0] <= -70 and used[-1] == 65  # both ends, in the inputs' order
     validate("report", tmp_path / "out" / "report.json")
 
 
