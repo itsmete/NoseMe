@@ -4,7 +4,9 @@
 import { h } from "./dom";
 import { type Extra, extraStatus } from "./extras";
 import { t } from "./strings";
-import { busyIcon, statusIcon } from "./upload-view";
+import { SLOTS } from "./types";
+import { pictureState } from "./heic";
+import { busyIcon, poseSilhouette, statusIcon } from "./upload-view";
 
 const PICT = '<rect x="3" y="4" width="16" height="14" rx="2.5"/><circle cx="8" cy="9" r="1.6"/><path d="M3.5 16l5-4.5 3.5 3 2.5-2 4 3.5"/>';
 const PLUS = '<path d="M8 2.5v11M2.5 8h11"/>';
@@ -22,6 +24,8 @@ function glyph(markup: string, viewBox: string, width: string): SVGElement {
 export interface ExtrasOn {
   add: (files: File[]) => void;
   remove: (key: string) => void;
+  /** The browser could not draw this extra's picture: remember it, so it is never tried again. */
+  unreadable: (key: string) => void;
 }
 
 /** What an extra tile says: the status beside its name, and the angle chip on its picture once QC measured it. */
@@ -31,11 +35,23 @@ export function extraLook(x: Pick<Extra, "state" | "progress" | "yaw_deg" | "pit
   return { tone: st.tone, status: st.tone === "ok" ? (angle ? t.ok : "") : st.text, chip: angle, unused: st.unused };
 }
 
-function tile(x: Extra, i: number, preview: string | undefined, on: ExtrasOn): HTMLElement {
+/** The phone order (style.css `.slots > .slot { order: var(--o) }`): the slots and their pickers take 0 to 2·6 − 1,
+ *  so the extras follow the video in their own order and the add tile comes last (#825). */
+export const extraOrder = (i: number) => 2 * SLOTS.length + i;
+
+/** The extra's picture: the photo, the front silhouette while a HEIC decodes (breathing) or after it failed (still). */
+function picture(p: ReturnType<typeof pictureState>, broken: () => void): Node {
+  if (p.kind === "img") return h("img", { class: "face loading", src: p.url, alt: "", onload: (e) => (e.target as HTMLElement).classList.remove("loading"),
+    onerror: (e) => { (e.target as HTMLElement).replaceWith(poseSilhouette(0, true)); broken(); } }); // never the broken icon (#361 review)
+  if (p.kind !== "none") return poseSilhouette(0, p.kind === "failed");
+  return h("span", { class: "pict" }, glyph(PICT, "0 0 22 22", "1.6"));
+}
+
+function tile(x: Extra, i: number, preview: string | undefined, heic: "decoding" | "failed" | undefined, on: ExtrasOn): HTMLElement {
   const look = extraLook(x), name = `${t.extras.asExtra} ${i + 1}`;
   const icon = look.tone === "busy" ? statusIcon(busyIcon(x.state === "uploading" ? t.uploading : "")) : statusIcon(look.tone);
-  return h("article", { class: `slot compact filled extra${look.tone === "notOk" ? " error" : ""}` },
-    h("div", { class: "pose" }, preview ? h("img", { class: "face", src: preview, alt: "" }) : h("span", { class: "pict" }, glyph(PICT, "0 0 22 22", "1.6")),
+  return h("article", { class: `slot compact filled extra${look.tone === "notOk" ? " error" : ""}`, style: `--o:${extraOrder(i)}` },
+    h("div", { class: "pose" }, picture(pictureState(preview, heic), () => on.unreadable(x.key)),
       look.chip ? h("span", { class: "chip ang" }, look.chip) : null),
     h("div", { class: "meta" },
       h("div", { class: "name" }, h("h3", { class: "h3" }, name),
@@ -47,17 +63,19 @@ function tile(x: Extra, i: number, preview: string | undefined, on: ExtrasOn): H
 }
 
 /** The last tile: a drop zone with the choose button (many files at once) and, where it fits, the take button. */
-function addTile(accept: string, on: ExtrasOn, choose: (open: () => void) => HTMLElement, take: HTMLElement | null): HTMLElement {
+function addTile(accept: string, on: ExtrasOn, choose: (open: () => void) => HTMLElement, take: HTMLElement | null, n: number): HTMLElement {
   const input = h("input", { type: "file", multiple: true, hidden: true, accept,
     onchange: (e: Event) => { const el = e.target as HTMLInputElement, f = [...(el.files ?? [])]; el.value = ""; if (f.length) on.add(f); } }) as HTMLInputElement;
-  const el = h("article", { class: "slot compact add",
+  const el = h("article", { class: "slot compact add", style: `--o:${extraOrder(n)}`,
     ondragover: (e: Event) => { e.preventDefault(); el.classList.add("over"); },
     ondragleave: () => el.classList.remove("over"),
     ondrop: (e: Event) => {
       e.preventDefault(); e.stopPropagation(); el.classList.remove("over");
       const f = [...((e as DragEvent).dataTransfer?.files ?? [])]; if (f.length) on.add(f);
     } },
-  h("div", { class: "pose" }, h("span", { class: "plus" }, glyph(PLUS, "0 0 16 16", "2"))),
+  // The + area is a button too, the same choose as Fotoğraf seç (design #355).
+  h("button", { type: "button", class: "pose", "aria-label": `${t.extras.add}, ${t.pick}`, onclick: () => input.click() },
+    h("span", { class: "plus" }, glyph(PLUS, "0 0 16 16", "2"))),
   h("div", { class: "meta" }, h("div", { class: "name" }, h("h3", { class: "h3" }, t.extras.add)),
     h("p", { class: "small muted" }, t.extras.addHint),
     h("div", { class: "actions" }, h("span", { class: "pair" }, choose(() => input.click()), take), input)));
@@ -65,9 +83,9 @@ function addTile(accept: string, on: ExtrasOn, choose: (open: () => void) => HTM
 }
 
 /** The extra tiles and the add tile, to follow the optional slots in the same grid. */
-export function extraTiles(list: readonly Extra[], previews: ReadonlyMap<string, string>, accept: string, on: ExtrasOn,
+export function extraTiles(list: readonly Extra[], previews: ReadonlyMap<string, string>, heic: ReadonlyMap<string, "decoding" | "failed">, accept: string, on: ExtrasOn,
   choose: (open: () => void) => HTMLElement, take: HTMLElement | null): HTMLElement[] {
-  return [...list.map((x, i) => tile(x, i, previews.get(x.key), on)), addTile(accept, on, choose, take)];
+  return [...list.map((x, i) => tile(x, i, previews.get(x.key), heic.get(x.key), on)), addTile(accept, on, choose, take, list.length)];
 }
 
 /** The lines above the grid: the kicker with the count of extras, then the lead. */

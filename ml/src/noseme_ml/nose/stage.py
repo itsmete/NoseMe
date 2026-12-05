@@ -79,7 +79,11 @@ def refine_head(fit, observations: list, models, views: list, images: dict | Non
     line_of = midline(_numpy(models.flame.template))
     yield 0.1
     balls = [np.flatnonzero(masks[name]) for name in ("left_eyeball", "right_eyeball")]
-    lids = eyelid_offsets(vertices, faces, masks["eye_region"], balls, (corners, bary, numbers), camera, seen)
+    template = _numpy(models.flame.template).astype(np.float64)
+    embedding = (corners, bary, numbers)
+    lids = eyelid_offsets(
+        vertices, faces, masks["eye_region"], balls, embedding, camera, seen, template=template
+    )
     yield 0.3
     pixels, each = lateral_targets(seen, numbers)
     across = (corners, bary, [(camera, pixels, each)])

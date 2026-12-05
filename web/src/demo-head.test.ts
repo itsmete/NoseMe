@@ -1,7 +1,7 @@
 // The CC0 demo head's parts, on an invented scene in meters like the GLB (no file, no WebGL).
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { bakeParts, demoHead, headPart, heightRange, noseMorphs, noseTip, partKind, partMaterials } from "./demo-head";
+import { bakeParts, demoHead, pictureCamera, pictureCenter, headPart, heightRange, noseMorphs, noseTip, partKind, partMaterials } from "./demo-head";
 
 /** A mesh from vertex positions in meters, with optional morphs (position and normal deltas in meters). */
 function mesh(name: string, pts: number[][], morphs: Record<string, { pos: number[][]; nrm?: number[][] }> = {}) {
@@ -119,5 +119,21 @@ describe("the CC0 demo head (design #299/#323)", () => {
     expect(copy.head.morphTargetInfluences![D.humpDown!]).toBeCloseTo(1);
     expect(copy.head.morphTargetInfluences![D.tipUp!]).toBeCloseTo(0.475);
     expect(D.humpUp).toBeUndefined();
+  });
+});
+
+describe("the pictures' framing (renderYaws, #354 review)", () => {
+  it("looks at the head like the drafts: fov 20, 900 mm in front, 20 mm above the centre, 14 mm below it", () => {
+    const tip = new THREE.Vector3(0, 1650, 110), c = pictureCenter(tip), cam = pictureCamera(tip, 360, 440);
+    expect([c.x, c.y, c.z]).toEqual([0, 1658, 10]); // 8 mm above the tip, 10 cm behind it
+    expect([cam.fov, cam.aspect]).toEqual([20, 360 / 440]);
+    expect(cam.position.toArray()).toEqual([0, 1678, 910]);
+    const ahead = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
+    expect(ahead.y / -ahead.z).toBeCloseTo(-34 / 900, 6); // down toward c.y − 14
+  });
+  it("puts the point it looks at in the middle of the picture", () => {
+    const tip = new THREE.Vector3(0, 1650, 110), cam = pictureCamera(tip, 360, 440), c = pictureCenter(tip);
+    const p = new THREE.Vector3(c.x, c.y - 14, c.z).project(cam);
+    expect(Math.abs(p.x) + Math.abs(p.y)).toBeLessThan(1e-6);
   });
 });

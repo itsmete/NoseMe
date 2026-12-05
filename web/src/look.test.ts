@@ -52,6 +52,8 @@ describe("skinMaterial", () => {
     const m = skinMaterial(old);
     expect(m.sheen).toBe(LOOK.sheen);
     expect(m.sheenRoughness).toBe(LOOK.sheenRoughness);
+    expect(m.sheenColor.getHex()).toBe(0xffffff); // the glow takes the skin's colour, so dark nostrils stay dark (#782)
+    expect(m.sheenColorMap).toBe(m.map);
   });
 
   it("works on a material without a texture", () => {

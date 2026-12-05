@@ -50,10 +50,11 @@ export function homeScreen(root: HTMLElement, start: () => void): () => void {
     ic.innerHTML = NOTE_IC[i] ?? "";
     return h("div", { class: "note" }, ic, h("div", {}, h("h3", { class: "h2" }, n.title), h("p", { class: "mid" }, n.text)));
   });
+  let hero: HTMLElement;
   root.replaceChildren(h("div", { class: "home" },
     h("header", { class: "topbar" }, h("span", { class: "brand" }, t.title), h("span", { class: "grow" }),
       h("a", { class: "link", href: "#how" }, H.how)),
-    h("section", { class: "hero" },
+    hero = h("section", { class: "hero" },
       h("div", { class: "copy" }, title, h("p", { class: "lead rise" }, H.lead),
         h("div", { class: "acts rise" }, cta(H.start, start)),
         facts),
@@ -68,15 +69,17 @@ export function homeScreen(root: HTMLElement, start: () => void): () => void {
     if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
   }), { threshold: 0.2 });
   walk.forEach((li) => io.observe(li));
+  // Neither head.glb nor hero.png (both requests failed): no empty studio card; the text stands alone, centred (#755).
+  const alone = () => { stage.remove(); hero.classList.add("alone"); };
   let stop = () => {};
   let gone = false;
   let later = 0, stopSteps = () => {};
   import("./home-head").then((m) => {
     if (gone) return;
-    stop = m.showHead(stage);
+    stop = m.showHead(stage, alone);
     // The step pictures come from the same demo head, drawn once after the hero is running (the draft waits 1,2 s).
     later = window.setTimeout(() => void m.drawSteps(vis, H.steps[0]!.tags ?? [], H.demoTool, t.before, t.after)
       .then((f) => { if (gone) f(); else stopSteps = f; }), 1200);
-  }).catch(() => stage.remove());
+  }).catch(alone);
   return () => { gone = true; clearTimeout(later); io.disconnect(); stop(); stopSteps(); };
 }
