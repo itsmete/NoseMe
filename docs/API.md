@@ -242,19 +242,40 @@ section 3.7.
 
 ### 3.7 Demo head
 
-`GET /api/v1/demo/{name}`: the head the home page shows before any photo (decision 20). It is the FLAME mean
-head, built on the laptop at run time from `assets/` and kept in `NOSEME_DEMO_DIR`. Nothing of it is ever in
-Git or in the web bundle (FLAME license, `docs/LICENSES.md`).
+`GET /api/v1/demo/{name}`: the head the web app shows before a person's own head exists: the figure on home
+and the stills on upload and capture (DECISIONS rows 20 and 27). It is the CC0 synthetic head of row 27, an
+invented adult made from MakeHuman's CC0 assets (`docs/LICENSES.md`). It holds no FLAME data and no personal
+data. It still stays out of Git and the web bundle (row 27): the API serves it at run time from
+`NOSEME_DEMO_DIR`.
 
 | `name` | Content type | What |
 |---|---|---|
-| `head.glb` | `model/gltf-binary` | The mean head with its texture, in meters, in the head frame (`docs/ML_INTERFACE.md` section 1), like a job's `head.glb` |
-| `hero.png` | `image/png` | A still of the same head for a browser without WebGL, transparent background |
+| `head.glb` | `model/gltf-binary` | The figure, as built by `scripts/export_head_glb.py`. Not like a job's `head.glb`: see below. |
+| `hero.png` | `image/png` | Optional. A still of the same figure for a browser without WebGL, transparent background. |
 
-The real pipeline writes both files once, at warmup, if they are missing. The fake pipeline serves the
-invented mock head as `head.glb` when `outputs/demo/head.glb` exists, and no `hero.png`. A missing file
-answers 404 `not_found`; the web app then shows no head. These files hold no personal data, so they may be
-cached (`Cache-Control: max-age=3600`). Any other `name` is `not_found`.
+How this `head.glb` differs from a job's `head.glb`:
+
+| Part | Value |
+|---|---|
+| Meshes | Several: the head mesh (node `head`) and, as its children, the eyes, eyebrows, eyelashes and hair. glTF mesh 0 is not the head. Find the head as the mesh with the nose morph targets. |
+| Nose change | Four morph targets on the head mesh, made from MakeHuman's CC0 nose targets: `humpDown`, `humpUp`, `tipUp`, `tipForward`. The build script prints how far each one moves the nose at weight 1.0, in mm. `web/design/drafts/head3d.js` (`loadHeroGLB`) maps the tool values onto them. |
+| Frame | Blender's: meters, +Y up, the face toward +Z, the figure at standing height (the head about 1.4 to 1.8 m above the origin). Not the head frame of `docs/ML_INTERFACE.md` section 1. A client scales and centers it itself, as `loadHeroGLB` does. |
+| Materials | Its own, with PNG textures inside the file: MakeHuman's CC0 skin, eyes, brows, lashes and hair. It uses `KHR_materials_clearcoat`. |
+| Indices | The vertex indices of `tools.json` and `landmarks.json` never apply to it. |
+
+Put the files in once per machine: build the GLB as the header of `scripts/export_head_glb.py` says, then copy
+it into `NOSEME_DEMO_DIR` as `head.glb`. Copy it to a temporary name in that folder first, then rename it, so no
+half file is served. A `hero.png` goes in the same way. No restart is needed: the API reads the files on each
+request.
+
+At warmup, when either file is missing, the real pipeline calls `noseme_ml.write_demo_head` (issue 158) if
+`noseme_ml` has it, and puts in the files it writes. `noseme_ml` has no such function today, so the step above
+is the only source. The fake pipeline copies the invented mock head (`outputs/demo/head.glb`, made like a job's
+`head.glb`) in as `head.glb` only when no `head.glb` is there, and never a `hero.png`.
+
+A missing file answers 404 `not_found`; the web app then shows no head. The files hold no personal data, so
+they may be cached (`Cache-Control: max-age=3600`): after a new file, a browser may show the old one for up to
+an hour. Any other `name` is `not_found`.
 
 ## 4. Errors
 

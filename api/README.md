@@ -48,6 +48,9 @@ Never commit or share them. Captures are deleted 12 hours after their last chang
 At the end of the event, stop the API, then run `uv run python -m noseme_api.purge`. It deletes the folders
 `captures`, `jobs` and `fake_cache` in the data folder and keeps the rest.
 
+The demo head of home is not made by the API: copy the CC0 head into `data/demo/` (`NOSEME_DEMO_DIR`) as
+`head.glb`, once per machine. How, and what the file holds: `docs/API.md` section 3.7.
+
 ## Tests
 
 ```bash
