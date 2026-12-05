@@ -64,6 +64,12 @@ export const t = {
   tryAgain: "Tekrar dene",
   doneTitle: "Model hazır.",
   openEditor: "Düzenleyiciye geç",
+  moveAsk: (to: string) => `Bu fotoğraf “${to}” gibi görünüyor. Oraya taşıyalım mı?`,
+  swapAsk: (to: string) => `Bu fotoğraf “${to}” gibi görünüyor. İki fotoğrafın yerini değiştirelim mi?`,
+  move: "Taşı",
+  swap: "Yer değiştir",
+  keep: "Olduğu gibi kalsın",
+  moving: "Taşınıyor…",
   networkError: "Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.",
   unexpectedError: "Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin.",
 };
