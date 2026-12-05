@@ -38,3 +38,21 @@ describe("request", () => {
     await expect(api.health()).resolves.toEqual({ status: "ok" });
   });
 });
+
+describe("extra photos", () => {
+  it("posts one photo as a form to the capture's extras", async () => {
+    const f = vi.fn(async () => new Response(JSON.stringify({ id: "c" }), { status: 201 }));
+    vi.stubGlobal("fetch", f);
+    await expect(api.addExtra("q3Zt9hVb2kLmN0pQrS1uVw", new Blob(["x"]), "a.jpg")).resolves.toEqual({ id: "c" });
+    const [path, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect([path, init.method, (init.body as FormData).get("file") instanceof Blob])
+      .toEqual(["/api/v1/captures/q3Zt9hVb2kLmN0pQrS1uVw/extras", "POST", true]);
+  });
+  it("deletes one extra by its id", async () => {
+    const f = vi.fn(async () => new Response(JSON.stringify({ id: "c" }), { status: 200 }));
+    vi.stubGlobal("fetch", f);
+    await api.removeExtra("q3Zt9hVb2kLmN0pQrS1uVw", "Xb7kP2mQ9sLt4VwZ0aRc1d");
+    const [path, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect([path, init.method]).toEqual(["/api/v1/captures/q3Zt9hVb2kLmN0pQrS1uVw/extras/Xb7kP2mQ9sLt4VwZ0aRc1d", "DELETE"]);
+  });
+});

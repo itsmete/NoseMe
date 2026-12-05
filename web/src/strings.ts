@@ -302,6 +302,11 @@ export const t = {
     front: "Önden",
     right: (d: number) => `Yaklaşık ${d}° sağ`,
     left: (d: number) => `Yaklaşık ${d}° sol`,
+    below: "Alttan", // MC on bus #565
+    // The hint for the photo from below (MC, bus #565). Provisional: replace word for word with upload.extras
+    // belowTitle and belowLead from strings.tr.json when the design adds them.
+    belowTitle: "Alttan bir fotoğraf da ekleyin.",
+    belowLead: "Telefonu çenenin altında tutun, yukarı doğru çekin: burnun altı görünsün.",
     noFace: "Yüz bulunamadı",
     noAngle: "Açı ölçülemedi",
     duplicate: "Neredeyse aynısı var",

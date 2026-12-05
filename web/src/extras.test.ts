@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { angleChip, applyCapture, type Extra, extraFromQc, extraQc, extrasApi, extraStatus, newExtraId, setExtrasApi } from "./extras";
+import { angleChip, applyCapture, slotAngle, type Extra, extraFromQc, extraQc, extrasApi, extraStatus, newExtraId, setExtrasApi } from "./extras";
 import type { Capture, QcReport } from "./types";
 
 describe("the angle chip of an extra", () => {
@@ -10,6 +10,17 @@ describe("the angle chip of an extra", () => {
   it("says sağ for a negative yaw", () => expect(angleChip(-41.4)).toBe("Yaklaşık 41° sağ"));
   it("says sol for a positive yaw", () => expect(angleChip(63)).toBe("Yaklaşık 63° sol"));
   it("says Açı ölçülemedi with no yaw", () => expect(angleChip(null)).toBe("Açı ölçülemedi"));
+});
+
+describe("the chip of a photo from below", () => {
+  it("says Alttan at pitch 25", () => expect(angleChip(0, 25)).toBe("Alttan"));
+  it("keeps the yaw chip at pitch 24.9", () => expect(angleChip(0, 24.9)).toBe("Önden"));
+  it("says Alttan at yaw 30", () => expect(angleChip(30, 40)).toBe("Alttan"));
+  it("keeps the yaw chip at yaw 30.1", () => expect(angleChip(30.1, 40)).toBe("Yaklaşık 30° sol"));
+  it("says Alttan for a negative yaw within 30", () => expect(angleChip(-30, 40)).toBe("Alttan"));
+  it("keeps the yaw chip with no pitch", () => expect(angleChip(-20, null)).toBe("Yaklaşık 20° sağ"));
+  it("shows Alttan in the status line from QC's pitch", () =>
+    expect(extraStatus({ state: "done", yaw_deg: 4, pitch_deg: 32 }).text).toBe("Alttan"));
 });
 
 describe("the status line of an extra", () => {
@@ -35,9 +46,9 @@ describe("an extra read from qc.json", () => {
       { code: "extra_no_face", severity: "warning", view: "extra", extra_index: 1, message: "" },
     ],
   };
-  it("takes the yaw of a found face", () => expect(extraFromQc(qc, 0)).toEqual({ code: null, yaw_deg: -30 }));
-  it("puts no face before a near copy", () => expect(extraFromQc(qc, 1)).toEqual({ code: "extra_no_face", yaw_deg: null }));
-  it("knows nothing without a report", () => expect(extraFromQc(null, 0)).toEqual({ code: null, yaw_deg: null }));
+  it("takes the yaw of a found face", () => expect(extraFromQc(qc, 0)).toEqual({ code: null, yaw_deg: -30, pitch_deg: null }));
+  it("puts no face before a near copy", () => expect(extraFromQc(qc, 1)).toEqual({ code: "extra_no_face", yaw_deg: null, pitch_deg: null }));
+  it("knows nothing without a report", () => expect(extraFromQc(null, 0)).toEqual({ code: null, yaw_deg: null, pitch_deg: null }));
 });
 
 describe("extras matched by the server id", () => {
@@ -55,7 +66,7 @@ describe("extras matched by the server id", () => {
       photos: [{ view: "extra", extra_index: 0, face_found: true, yaw_deg: 40 }, { view: "extra", extra_index: 1, face_found: false }],
       warnings: [{ code: "extra_no_face", severity: "warning", view: "extra", extra_index: 1, message: "" }] };
     const c = cap(["b", "a"], qc); // the server holds b first; the screen shows a first
-    expect(extraQc(c, "a")).toEqual({ code: "extra_no_face", yaw_deg: null });
+    expect(extraQc(c, "a")).toEqual({ code: "extra_no_face", yaw_deg: null, pitch_deg: null });
     const [a, b] = applyCapture([tile("k0", "a"), tile("k1", "b")], c);
     expect([a.code, a.state, b.yaw_deg, b.code]).toEqual(["extra_no_face", "done", 40, null]);
   });
@@ -69,4 +80,12 @@ describe("extras matched by the server id", () => {
     await extrasApi()!.remove("a");
     expect(calls).toEqual(["add p.jpg", "remove a"]);
   });
+});
+
+describe("the angle chip on a slot", () => {
+  const qc = (yaw?: number): QcReport => ({ version: "1.0", ok: true, warnings: [],
+    photos: [{ view: "right45", face_found: true, yaw_deg: yaw }, { view: "video", face_found: true, yaw_deg: 0 }] });
+  it("shows the measured yaw", () => expect(slotAngle(qc(-44), "right45")).toBe("Yaklaşık 44° sağ"));
+  it("shows nothing without a yaw", () => expect(slotAngle(qc(), "right45")).toBe(null));
+  it("shows nothing on the video", () => expect(slotAngle(qc(0), "video")).toBe(null));
 });

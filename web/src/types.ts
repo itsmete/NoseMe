@@ -36,7 +36,7 @@ export interface QcWarning {
 export interface QcReport {
   version: "1.0";
   ok: boolean;
-  photos: { view: Slot | "extra"; extra_index?: number; face_found: boolean; yaw_deg?: number; [key: string]: unknown }[];
+  photos: { view: Slot | "extra"; extra_index?: number; face_found: boolean; yaw_deg?: number; pitch_deg?: number; roll_deg?: number; [key: string]: unknown }[];
   warnings: QcWarning[];
 }
 

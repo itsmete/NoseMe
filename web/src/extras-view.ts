@@ -47,5 +47,6 @@ export function extrasSection(list: readonly Extra[], previews: ReadonlyMap<stri
     h("div", { class: "g-head" }, h("p", { class: "kicker" }, t.extras.title),
       h("span", { class: "small muted" }, list.length ? t.extras.count(list.length) : "")),
     h("p", { class: "small muted x-lead" }, t.extras.lead),
-    h("div", { class: "xs" }, ...list.map((x, i) => tile(x, i, previews.get(x.key), on)), drop));
+    h("div", { class: "xs" }, ...list.map((x, i) => tile(x, i, previews.get(x.key), on)), drop),
+    h("p", { class: "small muted x-below" }, h("b", {}, t.extras.belowTitle), " ", t.extras.belowLead));
 }
