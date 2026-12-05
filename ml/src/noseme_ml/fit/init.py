@@ -56,8 +56,13 @@ def initial_pose(
     cx: float,
     cy: float,
     azimuth_hint: float | None = None,
+    fallback_hint: float | None = None,
 ) -> PoseGuess | None:
-    """Best pose of the mean head for the (N, 2) pixel landmarks, or None when no azimuth fits."""
+    """Best pose of the mean head for the (N, 2) pixel landmarks, or None when no azimuth fits.
+
+    ``azimuth_hint`` is tried first (the measured head yaw), then ``fallback_hint`` (the capture slot's
+    angle), then the whole half circle: each only if the one before did not score well.
+    """
     camera = np.array([[focal, 0, cx], [0, focal, cy], [0, 0, 1.0]])
     face_size = np.median(np.linalg.norm(observed - np.median(observed, axis=0), axis=1)) + 1e-9
 
@@ -68,10 +73,13 @@ def initial_pose(
         )
         return min((g for g in guesses if g is not None), key=lambda g: g.score, default=None)
 
-    best = search(candidate_azimuths(azimuth_hint))
-    if azimuth_hint is not None and (best is None or best.score > HINT_MAX_SCORE):
-        wide = search(candidate_azimuths(None))  # the hint may be wrong, for instance swapped left and right
-        best = wide if best is None or (wide is not None and wide.score < best.score) else best
+    best: PoseGuess | None = None
+    for hint in [h for h in (azimuth_hint, fallback_hint) if h is not None] + [None]:  # None: all azimuths
+        found = search(candidate_azimuths(hint))
+        if found is not None and (best is None or found.score < best.score):
+            best = found
+        if best is not None and best.score <= HINT_MAX_SCORE:
+            break
     return best if best is not None and best.score <= MAX_SCORE else None
 
 
