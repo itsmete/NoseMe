@@ -15,9 +15,7 @@ body { min-height: 100vh; display: grid; grid-template-rows: auto 1fr; }
 .mark { width: 56px; height: 56px; color: var(--ink); }
 .mark.failed { color: var(--accent-dark); }
 .mark svg { width: 100%; height: 100%; display: block; }
-.wait { display: flex; align-items: center; gap: var(--s-12); font: var(--t-small); color: var(--mid); font-variant-numeric: tabular-nums; }
-.wait .track { flex: 1; max-width: 200px; height: 4px; border-radius: 2px; background: var(--row); overflow: hidden; }
-.wait .track i { display: block; height: 100%; background: var(--ink); border-radius: 2px; transform-origin: 0 50%; }
+.wait { display: flex; align-items: center; gap: var(--s-12); font: var(--t-small); color: var(--mid); }
 .wait .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--mid); animation: pulse 1.6s var(--ease) infinite; }
 @keyframes pulse { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .wait .pulse { animation: none; } }
@@ -65,7 +63,7 @@ const SHAPE = {
 // Which shape each state uses, where its button goes, and whether "delete my data" makes sense there.
 const STATES = {
   notFound:   { shape: 'ring',     href: 'upload.html?state=empty', del: false },
-  queueFull:  { shape: 'half',     href: 'processing.html',         del: true, retry: 30 },
+  queueFull:  { shape: 'half',     href: 'processing.html',         del: true },   // no countdown (DECISIONS rows 18 and 22)
   offline:    { shape: 'triangle', href: null,                      del: true },
   deleted:    { shape: 'check',    href: 'home.html',               del: false },
   loadFailed: { shape: 'diamond',  href: 'processing.html',         del: true, failed: true, back: 'upload.html' },
@@ -82,23 +80,13 @@ $('#main').innerHTML = `
   <div class="mark ${st.failed ? 'failed' : ''}" aria-hidden="true">${SHAPE[st.shape]}</div>
   <h1 class="h1">${T.title}</h1>
   <p class="lead">${T.text}</p>
-  ${id === 'queueFull' ? `<div class="wait"><span class="track"><i id="track"></i></span><span id="left"></span></div>` : ''}
-  ${id === 'offline' ? `<div class="wait"><span class="pulse"></span><span>${T.waiting}</span></div>` : ''}
+  ${T.waiting ? `<div class="wait"><span class="pulse"></span><span>${T.waiting}</span></div>` : ''}
   <div class="acts">
     ${st.back ? `<a class="btn" href="${st.back}">${S.processing.backToPhotos}</a>` : ''}
     ${st.href ? `<a class="btn btn-primary" href="${st.href}">${T.action}</a>` : `<button class="btn btn-primary" id="retry">${T.action}</button>`}
   </div>`;
 
-// Queue full: the app retries by itself; the bar empties toward the next try.
-if (st.retry) {
-  const t0 = performance.now(), total = st.retry * 1000;
-  (function tick(now) {
-    const left = Math.max(0, total - (now - t0));
-    $('#track').style.transform = `scaleX(${left / total})`;
-    $('#left').textContent = fill(T.retryIn, { s: Math.ceil(left / 1000) });
-    if (left > 0) requestAnimationFrame(tick);
-  })(t0);
-}
+// Queue full: the app retries by itself in the background, without a countdown on screen (rows 18 and 22).
 
 /* ---------- delete confirmation: the same sheet everywhere the top-bar link shows ---------- */
 const scrim = $('#scrim');
