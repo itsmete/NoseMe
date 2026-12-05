@@ -15,8 +15,8 @@ describe("screenState", () => {
   it("asks to keep the page open while queued without a position", () =>
     expect(screenState(job("queued"), "").line).toBe("Bu sayfayı kapatmayın. Hazır olunca model açılır."));
   it("shows a network message first", () => expect(screenState(job("running"), "Bağlantı yok").line).toBe("Bağlantı yok"));
-  it("leaves the line empty and hides the bar when failed (the error sits below)", () =>
-    expect(screenState(job("failed"), "")).toEqual({ title: "Model hazırlanıyor", line: "", bar: false }));
+  it("says the model failed, leaves the line empty and hides the bar when failed (the error sits below)", () =>
+    expect(screenState(job("failed"), "")).toEqual({ title: "Model hazırlanamadı", line: "", bar: false }));
   it("says the model is ready when done", () => expect(screenState(job("done"), "")).toEqual({ title: "Model hazır", line: "", bar: false }));
   it("shows the bar while working", () => expect(screenState(job("running"), "").bar).toBe(true));
 });

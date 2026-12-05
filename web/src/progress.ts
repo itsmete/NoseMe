@@ -24,7 +24,7 @@ export interface ProgressCtx {
 }
 
 /**
- * Title, the one line under it and whether the bar shows. The line is a network problem first, then the queue
+ * Title ("Model hazırlanamadı" when failed), the one line under it and whether the bar shows. The line is a network problem first, then the queue
  * position while queued, "Bu sayfayı kapatmayın…" while working, and nothing once done or failed (the error sits
  * below). The API's stage message is not shown (MC: no second by second account).
  */
@@ -33,7 +33,8 @@ export function screenState(job: Job, netError: string): { title: string; line: 
   const line = netError ? netError
     : job.status === "queued" && job.queue_position > 0 ? t.queuedLine(job.queue_position)
     : live ? t.keepOpen : "";
-  return { title: job.status === "done" ? t.modelReady : t.progressTitle, line, bar: live };
+  const title = job.status === "done" ? t.modelReady : job.status === "failed" ? t.failedTitle : t.progressTitle;
+  return { title, line, bar: live };
 }
 
 export interface RetryDeps {
