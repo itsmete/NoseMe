@@ -15,6 +15,7 @@ describe("frameWanted", () => {
   it("does not offer one for a good photo", () => expect(frameWanted("front", true, ["too_dark"])).toBe(false));
   it("never offers one for the video slot", () => expect(frameWanted("video", false, [])).toBe(false));
   it("offers a frame for any photo marked unusable", () => expect(frameWanted("left45", true, ["wrong_pose"], true)).toBe(true));
+  it("does not offer the same video twice", () => expect(frameWanted("left90", false, [], false, true)).toBe(false));
 });
 
 describe("frameTimes", () => {
