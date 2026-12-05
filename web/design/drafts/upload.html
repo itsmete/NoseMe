@@ -98,14 +98,25 @@
 .cam .oval { position: absolute; left: 50%; top: 46%; width: 58%; aspect-ratio: 3 / 4; transform: translate(-50%, -50%); border-radius: 50%;
   box-shadow: 0 0 0 2px rgba(246, 246, 244, .55), 0 0 0 100vmax rgba(18, 18, 18, .28); transition: box-shadow var(--t-fast); }
 .cam .view.good .oval { box-shadow: 0 0 0 4px var(--panel), 0 0 0 100vmax rgba(18, 18, 18, .38); }
-.cam .guide { position: absolute; left: var(--s-12); right: var(--s-12); bottom: var(--s-12); display: flex; align-items: center; gap: var(--s-12);
+/* Hands-free shutter (TM's autoshot.ts): a 72 px ring above the guide line. Hold: the accent fills it in 800 ms round
+   a tick. Profile 3-2-1: the number in the middle, the ring a third per second. The person may not see the screen,
+   so a tick sound marks each step and a click the shot. */
+.cam .ring { position: relative; width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--panel) 82%, transparent); backdrop-filter: blur(10px); color: var(--ink); font: 600 28px/1 var(--font); }
+.cam .ring[hidden] { display: none; }
+.cam .ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.cam .ring circle { fill: none; stroke: var(--accent); stroke-width: 6; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: var(--left, 100); }
+.cam .ring.hold circle { animation: hold 800ms linear forwards; }
+.cam .ring.count circle { transition: stroke-dashoffset 1s linear; }
+.cam .ring b svg { position: static; width: 26px; height: 26px; transform: none; }
+@keyframes hold { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .cam .ring.hold circle { animation: none; stroke-dashoffset: 0; } .cam .ring.count circle { transition: none; } }
+.cam .lower { position: absolute; left: var(--s-12); right: var(--s-12); bottom: var(--s-12); display: grid; justify-items: center; gap: var(--s-8); }
+.cam .guide { justify-self: stretch; margin: 0; display: flex; align-items: center; gap: var(--s-12);
   padding: var(--s-12) var(--s-16); border-radius: 18px; background: color-mix(in srgb, var(--panel) 82%, transparent); backdrop-filter: blur(10px);
   font: var(--t-small); color: var(--ink); }
 .cam .guide svg { flex: none; width: 18px; height: 18px; }
 .cam .guide span { flex: 1; }
-.cam .dots { display: flex; gap: 5px; }
-.cam .dots i { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--ink); }
-.cam .dots i.on { background: var(--ink); }
 .cam .flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
 .cam .flash.on { animation: flash .35s var(--ease); }
 @keyframes flash { from { opacity: .9; } to { opacity: 0; } }
@@ -536,13 +547,21 @@ const cam = document.createElement('div'); cam.className = 'scrim cam'; cam.hidd
 cam.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="cam-title">
   <div class="head"><h2 class="h2" id="cam-title" style="margin:0"></h2><p class="small muted" id="cam-lead" style="margin:0"></p></div>
   <div class="view" id="cam-view"><video id="cam-video" playsinline muted></video><img class="demo" id="cam-demo" alt="" hidden><img class="still" id="cam-still" alt="" hidden>
-    <span class="oval"></span><p class="guide" role="status" id="cam-guide"></p><span class="flash" id="cam-flash"></span></div>
+    <span class="oval"></span><div class="lower"><span class="ring" id="cam-ring" hidden><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47" pathLength="100"/></svg><b id="cam-ring-in"></b></span>
+    <p class="guide" role="status" id="cam-guide"></p></div><span class="flash" id="cam-flash"></span></div>
   <div class="foot" id="cam-foot"></div></div>`;
 document.body.append(cam);
 let camStream = null, camSlot = null, camTimer = null, camShot = null;
 const camOff = () => { clearTimeout(camTimer); camStream?.getTracks().forEach(t => t.stop()); camStream = null; };
 function closeCam() { camOff(); cam.hidden = true; }
-const guideLine = (icon, text, n) => { $('#cam-guide').innerHTML = `${icon || ''}<span>${text}</span>` + (n === undefined ? '' : `<span class="dots" aria-hidden="true">${[1, 2, 3].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`); };
+const guideLine = (icon, text) => { $('#cam-guide').innerHTML = `${icon || ''}<span>${text}</span>`; };
+const TICK = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5l3.2 3.2L14 5.8"/></svg>';
+// The ring: off, a hold (the 800 ms fill round a tick) or the profile count (n left of 3).
+function ring(mode, n) {
+  const r = $('#cam-ring'); r.hidden = !mode; r.className = 'ring ' + (mode || '');
+  if (mode === 'hold') { $('#cam-ring-in').innerHTML = TICK; r.style.removeProperty('--left'); void r.offsetWidth; }
+  if (mode === 'count') { $('#cam-ring-in').textContent = n; r.style.setProperty('--left', (n - 1) / 3 * 100); }
+}
 function camFoot(review) {
   $('#cam-foot').innerHTML = review ? `<button class="btn" id="cam-again">${S.assist.retake}</button><button class="btn btn-primary" id="cam-use">${S.assist.useShot}</button>`
     : `<button class="link" id="cam-file">${S.assist.orFile}</button><button class="btn" id="cam-close">${S.assist.closeCamera}</button><button class="btn" id="cam-shoot">${S.assist.manual}</button>`;
@@ -551,7 +570,7 @@ async function openCam(id) {
   camSlot = id; cam.hidden = false; camShot = null; camFoot(false);
   $('#cam-title').textContent = fill(S.assist.webcamTitle, { slot: S.upload.slots[id].name });
   $('#cam-lead').textContent = fill(S.assist.webcamLead, { slot: S.upload.slots[id].name.toLocaleLowerCase('tr') });
-  $('#cam-still').hidden = true; $('#cam-view').classList.remove('good'); guideLine(TURNI.info, S.assist.starting);
+  $('#cam-still').hidden = true; $('#cam-view').classList.remove('good'); ring(null); guideLine(TURNI.info, S.assist.starting);
   const demo = CAMQ && CAMQ !== 'denied';
   $('#cam-demo').hidden = !demo; $('#cam-video').hidden = demo;
   try {
@@ -561,43 +580,52 @@ async function openCam(id) {
     guideRun(id);
   } catch { guideLine(TURNI.info, S.assist.noCamera); $('#cam-shoot').disabled = true; }
 }
-// A fixed guide for the draft: closer, turn, then three good readings and the shot by itself. Profiles: the manual shot.
+// A fixed guide for the draft (TM's autoshot.ts as built): closer, turn, then "Böyle kalın." while the ring fills for
+// 800 ms, and the shot is kept by itself. Profiles: half turn, full turn; the face is lost, so 3-2-1 and the shot.
 function guideRun(id) {
   // Rendered yaw > 0 shows the right cheek (head turned to the person's left); past the target, they turn back right.
-  const target = YAW[id], side = target >= 0 ? 'turnRight' : 'turnLeft';
-  const steps = id.endsWith('90') ? [[G.profile, TURNI.info, target]]
-    : [[G.closer, TURNI.info, target + Math.sign(target || 1) * 30], [G[side], TURNI[side === 'turnLeft' ? 'left' : 'right'], target + Math.sign(target || 1) * 15],
-      [G.hold, TURNI.hold, target, 1], [G.hold, TURNI.hold, target, 2], [G.hold, TURNI.hold, target, 3]];
+  const target = YAW[id], side = target >= 0 ? 'turnRight' : 'turnLeft', s1 = Math.sign(target || 1);
+  const steps = id.endsWith('90') ? [[G.profile, TURNI.info, target / 2, null, 1600], [S.assist.count, TURNI.hold, target, 'count', 0]]
+    : [[G.closer, TURNI.info, target + s1 * 30, null, 1100], [G[side], TURNI[side === 'turnLeft' ? 'left' : 'right'], target + s1 * 15, null, 1100],
+      [G.hold, TURNI.hold, target, 'hold', 0]];
   let i = 0;
+  const show = yaw => { if (IMG && !$('#cam-demo').hidden) $('#cam-demo').src = IMG[Object.keys(IMG).map(Number).reduce((b, y) => (Math.abs(y - yaw) < Math.abs(b - yaw) ? y : b))]; };
   const next = () => {
-    const [text, icon, yaw, n] = steps[i];
-    if (IMG && !$('#cam-demo').hidden) $('#cam-demo').src = IMG[Object.keys(IMG).map(Number).reduce((b, y) => (Math.abs(y - yaw) < Math.abs(b - yaw) ? y : b))];
-    $('#cam-view').classList.toggle('good', !!n);
-    guideLine(icon, n ? fill(S.assist.reading, { n }) : text, n);
-    if (n === 3) { camTimer = setTimeout(shoot, 600); return; }
-    if (++i < steps.length) camTimer = setTimeout(next, 1100);
+    const [text, icon, yaw, mode, ms] = steps[i++];
+    show(yaw); $('#cam-view').classList.toggle('good', !!mode);
+    if (mode === 'hold') { guideLine(icon, text); ring('hold'); camTimer = setTimeout(() => shoot(true), 800); return; }
+    if (mode === 'count') {
+      let n = 3; const tick = () => { if (!n) { shoot(true); return; } guideLine(icon, fill(text, { n })); ring('count', n--); camTimer = setTimeout(tick, 1000); };
+      tick(); return;
+    }
+    guideLine(icon, text); ring(null); camTimer = setTimeout(next, ms);
   };
   next();
 }
-// The shot: a flash, then the still with "Yeniden çek" and "Kullan" (the only dark button here).
-async function shoot() {
-  clearTimeout(camTimer); guideLine(TURNI.hold, S.assist.shotIn);
+// The shot: a click and a flash. Automatic: the still shows for 0.7 s and is kept, the sheet closes. "Şimdi çek"
+// (manual): the still waits for "Yeniden çek" or "Kullan" (the only dark button here).
+async function shoot(auto) {
+  clearTimeout(camTimer); ring(null);
   const v = $('#cam-video');
   if (!v.hidden && v.videoWidth) { const c = new OffscreenCanvas(v.videoWidth, v.videoHeight); c.getContext('2d').drawImage(v, 0, 0);
     camShot = new File([await c.convertToBlob({ type: 'image/jpeg', quality: .92 })], camSlot + '.jpg', { type: 'image/jpeg' }); }
   else camShot = null;
   const fl = $('#cam-flash'); fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on');
   const still = $('#cam-still'); still.src = camShot ? URL.createObjectURL(camShot) : $('#cam-demo').src; still.hidden = false;
-  camOff(); $('#cam-view').classList.remove('good'); guideLine(TURNI.hold, S.assist.taken); camFoot(true);
+  camOff(); $('#cam-view').classList.remove('good'); guideLine(TICK, S.assist.taken);
+  if (auto) { $('#cam-foot').innerHTML = ''; camTimer = setTimeout(keep, 700); } else camFoot(true);
+}
+function keep() {
+  const id = camSlot, src = $('#cam-still').src; closeCam();
+  scene[id] = { state: 'checking', type: 'JPEG', bytes: camShot?.size || 2400000, preview: camShot ? src : undefined }; render();   // the draft: the shot goes to the usual upload
+  setTimeout(() => { scene[id].state = 'ok'; render(); }, 900);
 }
 cam.addEventListener('click', e => {
   if (e.target === cam || e.target.id === 'cam-close') closeCam();
-  if (e.target.id === 'cam-shoot') shoot();
+  if (e.target.id === 'cam-shoot') shoot(false);
   if (e.target.id === 'cam-again') openCam(camSlot);
   if (e.target.id === 'cam-file') { closeCam(); }   // the app opens the file picker for this slot
-  if (e.target.id === 'cam-use') { const id = camSlot, src = $('#cam-still').src; closeCam();
-    scene[id] = { state: 'checking', type: 'JPEG', bytes: camShot?.size || 2400000, preview: camShot ? src : undefined }; render();   // the draft: the shot goes to the usual upload
-    setTimeout(() => { scene[id].state = 'ok'; render(); }, 900); }
+  if (e.target.id === 'cam-use') keep();
 });
 addEventListener('keydown', e => { if (e.key === 'Escape' && !cam.hidden) closeCam(); });
 document.addEventListener('click', e => { const b = e.target.closest('[data-act="camera"]'); if (b) openCam(b.closest('[data-slot]').dataset.slot); });
