@@ -60,6 +60,8 @@ export const t = {
   doneTitle: "Model hazır.",
   openEditor: "Düzenleyiciye geç",
   editorTitle: "Burnunuzu düzenleyin",
+  loadingModel: "Model yükleniyor…",
+  modelLoadFailed: "Model açılamadı. Lütfen tekrar deneyin.",
   undo: "Geri al",
   reset: "Sıfırla",
   moreTools: "Diğer araçlar",
