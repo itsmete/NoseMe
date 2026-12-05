@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/itsmete/NoseMe/shared/contracts/api_capture.schema.json",
+  "title": "NoseMe API capture v1.0",
+  "type": "object",
+  "required": ["id", "created_at", "inputs", "qc", "ready", "job_id"],
+  "properties": {
+    "id": {"$ref": "#/$defs/id"},
+    "created_at": {"type": "string", "format": "date-time"},
+    "inputs": {
+      "type": "object",
+      "required": ["front", "right45", "left45", "right90", "left90", "video"],
+      "properties": {
+        "front": {"$ref": "#/$defs/input"},
+        "right45": {"$ref": "#/$defs/input"},
+        "left45": {"$ref": "#/$defs/input"},
+        "right90": {"$ref": "#/$defs/input"},
+        "left90": {"$ref": "#/$defs/input"},
+        "video": {"$ref": "#/$defs/input"}
+      },
+      "additionalProperties": false
+    },
+    "qc": {"oneOf": [{"type": "null"}, {"$ref": "qc.schema.json"}]},
+    "ready": {"type": "boolean"},
+    "job_id": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/id"}]}
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{22}$"},
+    "input": {
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "required": ["type", "bytes", "uploaded_at"],
+          "properties": {
+            "type": {"enum": ["image/jpeg", "image/png", "image/heic", "video/mp4", "video/quicktime"]},
+            "bytes": {"type": "integer", "minimum": 1},
+            "uploaded_at": {"type": "string", "format": "date-time"}
+          },
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

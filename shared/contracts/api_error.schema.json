@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/itsmete/NoseMe/shared/contracts/api_error.schema.json",
+  "title": "NoseMe API error v1.0",
+  "type": "object",
+  "required": ["error"],
+  "properties": {
+    "error": {
+      "type": "object",
+      "required": ["code", "message"],
+      "properties": {
+        "code": {
+          "enum": ["not_found", "not_ready", "job_active", "job_not_done", "file_too_large", "unsupported_file",
+                   "invalid_request", "invalid_changes", "queue_full", "internal"]
+        },
+        "message": {"type": "string"},
+        "params": {"type": "object", "additionalProperties": {"type": ["string", "number"]}}
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

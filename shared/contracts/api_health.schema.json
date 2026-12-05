@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/itsmete/NoseMe/shared/contracts/api_health.schema.json",
+  "title": "NoseMe API health v1.0",
+  "type": "object",
+  "required": ["status", "api_version", "pipeline", "ready", "queue"],
+  "properties": {
+    "status": {"const": "ok"},
+    "api_version": {"const": "1.0"},
+    "pipeline": {"enum": ["real", "fake"]},
+    "ready": {"type": "boolean"},
+    "queue": {
+      "type": "object",
+      "required": ["running", "waiting"],
+      "properties": {"running": {"type": "integer", "minimum": 0}, "waiting": {"type": "integer", "minimum": 0}},
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}
