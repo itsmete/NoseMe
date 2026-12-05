@@ -54,7 +54,7 @@ export const t = {
   tooLongShort: (sec: number, max: number) => `${sec} sn. Sınır ${max} sn.`,
   tooLongVideo: (sec: number, max: number) => `Bu video ${sec} sn. İlk ${max} saniyesini kullanalım mı?`,
   manage: "Yönet",
-  shrinkNote: (mb: number) => `Yaklaşık ${mb} MB olur. Yüz ayrıntısı korunur.`,
+  shrinkNote: (mb: number) => `${mb} MB altına iner. Yüz ayrıntısı korunur.`, // main's review on #190: true for any result
   clipNote: (max: number) => `Videonun ilk ${max} saniyesi kullanılır.`,
   chooseOther: "Başka fotoğraf seç",
   chooseOtherVideo: "Başka video seç",
