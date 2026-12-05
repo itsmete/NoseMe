@@ -12,6 +12,7 @@ from starlette.exceptions import HTTPException
 from noseme_api import API_VERSION
 from noseme_api.cleanup import Retention
 from noseme_api.errors import add_error_handlers
+from noseme_api.guard import guard_upload
 from noseme_api.jobs import JobStore
 from noseme_api.pipeline import get_pipeline
 from noseme_api.routes import captures, demo, health, jobs, results
@@ -39,9 +40,8 @@ class WebFiles(StaticFiles):
 
     async def get_response(self, path, scope):
         response = await super().get_response(path, scope)
-        if (
-            response.status_code == 404
-        ):  # CASE: a `404.html` in the folder: `html=True` would serve it as the page
+        # CASE: a `404.html` in the folder: `html=True` would serve it as the page
+        if response.status_code == 404:
             raise HTTPException(404)  # the error handler of errors.py answers
         return response
 
@@ -66,6 +66,7 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.worker = Worker(settings, app.state.pipeline, app.state.jobs)  # `ready` is its warmup
     app.state.retention = Retention(settings, app.state.store, app.state.jobs, app.state.worker)
     add_error_handlers(app)
+    app.middleware("http")(guard_upload)  # added before CORS and the access log, so both wrap it
     if settings.cors_origins:  # CASE: empty (the default) adds no CORS header at all
         app.add_middleware(
             CORSMiddleware,
