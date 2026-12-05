@@ -247,16 +247,6 @@ button:disabled { opacity: .4; cursor: default; }
 
 /* Guided webcam: a full screen layer, so the view never squeezes into a slot card. */
 .ask img { display: block; max-width: 100%; max-height: 240px; margin: 0 0 8px; border-radius: 8px; }
-.camera { position: fixed; inset: 0; z-index: 10; margin: 0; border-radius: 0; background: rgba(15, 18, 22, .92);
-  color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; }
-.camera h3 { font-size: 1.2rem; }
-.camera .hint { color: #c9d0d8; margin: 0; }
-.camera-view, .camera .camera-shot { width: min(100%, 720px); max-height: 65vh; max-width: 100%; object-fit: contain;
-  border-radius: var(--radius); background: #000; margin: 0; }
-.camera-view { transform: scaleX(-1); } /* a mirror, as people expect; the shot itself is not mirrored */
-.camera-guide { font-size: 1.15rem; font-weight: 600; margin: 0; text-align: center; }
-.camera-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
-.camera button.ghost { color: var(--ink); } /* dark text on the light sage button, over the dark layer */
 
 /* Shared pieces from web/design/components.css (#139) */
 .h1 { font: var(--t-h1); letter-spacing: -.5px; color: var(--ink); margin: 0; }
@@ -739,16 +729,7 @@ main > .capture, .guide-over > .capture { position: fixed; inset: 0; z-index: 10
 .processing .result .acts { display: flex; gap: var(--s-8); flex-wrap: wrap; justify-content: center; }
 @media (max-width: 760px) { .processing .result .acts { width: 100%; } .processing .result .acts button { flex: 1; } }
 
-/* Automatic shot (#139, row 23): a ring fills while a good pose is held, then a white flash and the review. */
-.hold { position: absolute; inset: -10px; width: calc(100% + 20px); height: calc(100% + 20px); transform: rotate(-90deg); pointer-events: none; }
-.hold circle { fill: none; stroke: var(--accent); stroke-width: 5; stroke-dasharray: 100; stroke-dashoffset: 100; opacity: 0; }
-.holding .hold circle { opacity: 1; animation: hold-fill var(--hold) linear forwards; }
-@keyframes hold-fill { to { stroke-dashoffset: 0; } }
 .capture .shutter { position: relative; }
-.camera-hold { position: relative; width: 72px; height: 72px; flex: none; display: grid; place-items: center; font: var(--t-h1); }
-.camera-hold .hold { inset: 0; width: 100%; height: 100%; }
-.camera-flash { position: fixed; inset: 0; background: var(--panel); opacity: 0; pointer-events: none; }
-.camera-flash.go { animation: capture-flash .38s var(--ease); }
 
 /* Confirm sheet (components.css .scrim/.sheet, drafts/states.html?s=confirm): a <dialog> filling the screen is the scrim. */
 dialog.scrim { max-width: none; max-height: none; width: 100%; height: 100%; margin: 0; border: 0; color: inherit; }
