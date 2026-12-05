@@ -194,6 +194,18 @@ def test_a_failing_warmup_keeps_ready_false_and_fails_each_job_as_internal(rig):
     assert not worker.ready and stub.started == []  # reconstruct was never called
 
 
+def test_is_cancelled_is_true_for_a_running_job_after_cancel_until_the_pipeline_stops(rig):
+    worker, store, stub = rig()
+    stub.gate.clear()
+    a = go(worker, store, "a")
+    stub.reached.get(timeout=2)
+    assert not worker.is_cancelled(a)
+    worker.cancel(a)
+    assert worker.is_cancelled(a)
+    stub.gate.set()
+    assert worker.wait_idle(2) and not worker.is_cancelled(a)  # stopped and deleted: nothing is pending
+
+
 def test_a_job_that_is_not_in_the_store_does_not_stop_the_thread(rig):
     worker, store, stub = rig()
     worker.submit("X" * 22, {slot: None for slot in SLOTS})

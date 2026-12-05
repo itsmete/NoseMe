@@ -64,3 +64,42 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   .slots { grid-template-columns: 1fr; }
   .thumb { flex-basis: 72px; height: 96px; }
 }
+
+/* Editor (#18) */
+.viewer { position: relative; height: min(70vh, 640px); border-radius: var(--radius); overflow: hidden; background: var(--card); }
+.viewer canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.editor { display: grid; gap: var(--gap); }
+.editor .row { display: flex; gap: 8px; }
+.stage { display: grid; gap: 8px; align-content: start; }
+.views { display: flex; flex-wrap: wrap; gap: 6px; }
+.views button { flex: 1 1 auto; padding: 8px 10px; }
+.views button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.status.warning { color: var(--warn); }
+/* Before and after (#19): labels in the top corners, the curtain line over the canvas */
+.viewer .tag { position: absolute; top: 10px; padding: 4px 10px; border-radius: 999px; background: #000a; color: #fff; font-size: .85rem; font-weight: 600; pointer-events: none; display: none; }
+.viewer .tag.before { left: 10px; }
+.viewer .tag.after { right: 10px; }
+.viewer[data-compare="side"] .tag, .viewer[data-compare="curtain"] .tag { display: block; }
+.viewer[data-compare="side"]::after { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; background: #fff; pointer-events: none; }
+.viewer .curtain { position: absolute; top: 0; bottom: 0; width: 32px; transform: translateX(-50%); cursor: ew-resize; touch-action: none; display: none; }
+.viewer .curtain::before { content: ""; position: absolute; top: 0; bottom: 0; left: 15px; width: 2px; background: #fff; box-shadow: 0 0 4px #0006; }
+.viewer .curtain::after { content: "⇔"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 32px; height: 32px; border-radius: 50%; background: #fff; color: #333; display: grid; place-items: center; box-shadow: 0 1px 4px #0005; }
+.viewer .curtain:focus-visible::after { outline: 3px solid var(--accent); }
+.viewer[data-compare="curtain"] .curtain { display: block; }
+.panel { display: grid; gap: var(--gap); align-content: start; }
+.tools { display: grid; gap: 10px; background: var(--card); border-radius: var(--radius); padding: 12px; }
+.tools summary { cursor: pointer; color: var(--muted); font-weight: 600; }
+.tool { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; }
+.tool label { font-size: .95rem; }
+.tool .value { font-variant-numeric: tabular-nums; color: var(--muted); }
+.tool input { grid-column: 1 / -1; width: 100%; min-height: 32px; } /* a thumb a finger can hit */
+@media (min-width: 900px) {
+  main:has(.editor) { max-width: 1280px; }
+  .editor { grid-template-columns: minmax(0, 1fr) 340px; }
+  .editor .viewer { height: clamp(320px, calc(100vh - 240px), 760px); } /* view buttons stay above the bottom bar */
+}
+@media (max-width: 899px) { /* the head stays in sight while the sliders scroll under it */
+  .stage { position: sticky; top: 0; z-index: 1; background: var(--bg); padding-bottom: 6px; }
+  .editor .viewer { height: 42vh; box-shadow: 0 4px 10px #0001; }
+  .views button { padding: 6px 8px; font-size: .85rem; }
+}

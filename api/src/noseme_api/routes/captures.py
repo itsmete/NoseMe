@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Request, UploadFile
 from noseme_api.errors import UNSUPPORTED_VIDEO, ApiError
 from noseme_api.routes.health import MB
 from noseme_api.sniff import accepts, sniff
-from noseme_api.store import Slot, Store, get_store, public
+from noseme_api.store import Slot, Store, check_idle, get_store, public
 
 router = APIRouter(prefix="/api/v1/captures")
 StoreDep = Annotated[Store, Depends(get_store)]
@@ -57,11 +57,16 @@ def put_input(capture_id: str, slot: Slot, file: UploadFile, request: Request, s
     max_mb = settings.video_max_mb if slot == "video" else settings.photo_max_mb
     part, mime = receive(file.file, slot, max_mb, folder)
     try:
-        return public(store.put_input(capture_id, slot, part, mime, request.app.state.pipeline.check_photos))
+        with store.lock:  # a job cannot start while the input changes
+            check_idle(store.get(capture_id), request.app.state.jobs)
+            record = store.put_input(capture_id, slot, part, mime, request.app.state.pipeline.check_photos)
+        return public(record)
     finally:
         part.unlink(missing_ok=True)  # CASE: still there only if something failed before the move into place
 
 
 @router.delete("/{capture_id}/inputs/{slot}")
 def delete_input(capture_id: str, slot: Slot, request: Request, store: StoreDep) -> dict:
-    return public(store.remove_input(capture_id, slot, request.app.state.pipeline.check_photos))
+    with store.lock:  # a job cannot start while the input changes
+        check_idle(store.get(capture_id), request.app.state.jobs)
+        return public(store.remove_input(capture_id, slot, request.app.state.pipeline.check_photos))

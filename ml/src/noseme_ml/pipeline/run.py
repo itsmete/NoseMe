@@ -56,7 +56,8 @@ def _landmarks(job: Job):
     from noseme_ml.io import load_image
     from noseme_ml.qc import SETTINGS
 
-    azimuth = dict(SETTINGS.expected_yaw)
+    azimuth = dict(SETTINGS.expected_yaw)  # the angle of each slot
+    measured = {photo.view: photo.yaw_deg for photo in job.analysis.report.photos}  # QC's yaw, if it had one
     photos = [(view, path) for view, path in job.analysis.capture.photos().items() if path is not None]
     for i, (view, path) in enumerate(photos):
         if i:  # the runner has reported 0 already
@@ -65,7 +66,8 @@ def _landmarks(job: Job):
         found = job.models.detector.detect(image.rgb, max_side=SETTINGS.max_side)
         if found.found:  # an optional photo without a face was already a QC warning
             size = (image.width, image.height)
-            job.observations.append(ViewObservation(found.landmarks, size, image.focal_35mm, azimuth[view]))
+            hints = (measured.get(view), azimuth[view])  # measured yaw first, the slot's angle second
+            job.observations.append(ViewObservation(found.landmarks, size, image.focal_35mm, *hints))
             job.views.append(view)
 
 
