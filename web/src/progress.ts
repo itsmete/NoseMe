@@ -3,13 +3,16 @@
 import { api } from "./api";
 import { clock, h } from "./dom";
 import { pollJob } from "./poll";
+import { clockStart } from "./prefetch";
 import { stageText, t } from "./strings";
-import type { Job } from "./types";
+import type { Capture, Job } from "./types";
 import { STAGES } from "./types";
 
 export interface ProgressCtx {
   pollMs: number;
   job: Job;
+  /** The capture, for the big clock from its first upload; null if unknown. */
+  capture: Capture | null;
   done(job: Job): void;
   back(message: string): void;
   wipe(): void;
@@ -19,15 +22,17 @@ export function progressScreen(root: HTMLElement, ctx: ProgressCtx): () => void 
   let job = ctx.job;
   let seenAt = performance.now();
   let netError = "";
+  let shownMs = 0;
 
   const bar = h("div", { class: "bar-fill" });
-  const time = h("p", { class: "elapsed" });
+  const big = h("span", {});
+  const model = h("p", { class: "hint" });
   const message = h("p", { class: "message", role: "status" });
   const stages = h("ol", { class: "stages" });
   root.replaceChildren(
     h("header", {}, h("h1", {}, t.progressTitle)),
     h("div", { class: "progress", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100" }, bar),
-    message, time, stages,
+    message, h("p", { class: "elapsed" }, `${t.clockUpload} `, big), model, stages,
     h("footer", { class: "bar" }, h("button", { class: "ghost danger", onclick: ctx.wipe }, t.deleteAll)),
   );
 
@@ -43,11 +48,15 @@ export function progressScreen(root: HTMLElement, ctx: ProgressCtx): () => void 
     }));
   }
 
-  // The clock runs between polls: the last elapsed_ms from the API plus the local time since it came.
+  // Two clocks (DECISIONS row 18). The big one from the first upload; the small one the job's own time, which
+  // runs between polls: the last elapsed_ms from the API plus the local time since it came. Both stop with the job.
   // A 100 ms interval shows the tenths with less battery than requestAnimationFrame on a phone.
   const tick = () => {
     const live = job.status === "queued" || job.status === "running";
-    time.textContent = t.elapsed(clock(job.elapsed_ms + (live ? performance.now() - seenAt : 0)));
+    // Never back: a poll can answer a little less than the local count ran ahead between polls.
+    const ms = shownMs = Math.max(shownMs, job.elapsed_ms + (live ? performance.now() - seenAt : 0));
+    big.textContent = clock(clockStart(ctx.capture, { created_at: job.created_at, elapsed_ms: ms }));
+    model.textContent = t.clockModel(clock(ms));
   };
 
   draw();
