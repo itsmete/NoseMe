@@ -211,6 +211,134 @@ def test_a_bright_spot_on_an_eyeball_is_painted_over_and_the_iris_kept():
     np.testing.assert_allclose(texel(texture, 0.3, 0.5), iris, atol=5)
 
 
+def test_the_eyeball_is_shaded_under_its_upper_lid_and_the_lid_along_its_edge():
+    import torch
+
+    # An eyeball (a square, 20 mm) around x = 20 and a lid (8 mm) in front of its upper part, y from 2 to 10.
+    ball, lid = square(10, 0, 0, 0.5), square(4, 3, 0.5, 1)
+    mesh, points, normals = scene(ball, lid)
+    points = points + np.r_[np.tile([20.0, 0, 0], (4, 1)), np.tile([20.0, 6, 0], (4, 1))]
+    regions = {"eyeballs": np.r_[np.ones(4), np.zeros(4)], "eyes": np.ones(8)}
+    baker = TextureBaker(build_texel_map(mesh, 256), mesh, points, normals, "cpu", regions=regions)
+    out = torch.ones(len(baker.index), 3)
+    on_ball = baker.regions["eyeballs"]
+    axes = (torch.tensor(a) for a in ([20.0, 0, 0], [0.0, 0, 1], [1.0, 0, 0], [0.0, -1, 0]))
+    baker._shade_under_lids(out, on_ball, baker.regions["eyes"] & ~on_ball, *axes)
+    shade = (baker._image(out).mean(0).numpy() * 255).astype(np.uint8)[..., None]
+
+    def at(x_mm, y_mm, on_lid=False):  # the brightness (0..1) of the ball or the lid at a point
+        u, v = (0.5 + (x_mm - 16) / 16, (y_mm - 2) / 8) if on_lid else ((x_mm - 10) / 40, (y_mm + 10) / 20)
+        return texel(shade, u, v)[0] / 255
+
+    assert at(20, 1.5) < 0.6 < 0.9 < at(20, -5)  # dark right under the lid, plain well below it
+    assert at(20, 1.5) < at(20, 0) < at(20, -2)  # and the shadow fades
+    assert at(20, 2.3, on_lid=True) < 0.85 < 0.95 < at(20, 8, on_lid=True)  # the lash line on the lid's edge
+
+
+def test_the_white_of_the_eye_is_not_greyed_by_the_lids_shade():
+    import torch
+
+    # The same eyeball, all of it white, with a lid over its upper part (y above 2) and one over its
+    # lower part (y below -2): an opening of 4 mm, all of it in the lids' shade.
+    ball, upper, lower = square(10, 0, 0, 0.4), square(10, 3, 0.4, 0.7), square(10, 3, 0.7, 1)
+    mesh, points, normals = scene(ball, upper, lower)
+    points = points + np.repeat([[20.0, 0, 0], [20.0, 12, 0], [20.0, -12, 0]], 4, axis=0)
+    regions = {"eyeballs": np.r_[np.ones(4), np.zeros(8)], "eyes": np.ones(12)}
+    baker = TextureBaker(build_texel_map(mesh, 256), mesh, points, normals, "cpu", regions=regions)
+    on_ball = baker.regions["eyeballs"]
+    lids = baker.regions["eyes"] & ~on_ball
+    axes = [torch.tensor(a) for a in ([20.0, 0, -12], [0.0, 0, 1], [1.0, 0, 0], [0.0, -1, 0])]
+
+    def shaded(white):  # the ball's brightness (0..1) at x = 20 and y mm
+        out = torch.ones(len(baker.index), 3)
+        baker._shade_under_lids(out, on_ball, lids, *axes, white)
+        image = (baker._image(out).mean(0).clamp(0, 1).numpy() * 255).astype(np.uint8)[..., None]
+        return lambda y_mm: texel(image, 0.2, (y_mm + 10) / 20)[0] / 255
+
+    grey, white = shaded(None), shaded(torch.ones(int(on_ball.sum())))
+    assert grey(0) < 0.93 < 0.97 < white(0)  # the middle of the opening is the white itself again
+    assert white(1.7) < white(1.0) < white(0)  # and the shade under the upper lid is still there
+    assert white(1.9) < 0.6 < white(7) < white(0)  # far under the lid it is the white, a little dimmer
+
+
+def test_the_lower_lids_margin_is_a_dim_crease_and_never_a_pale_band():
+    import torch
+
+    # An eyeball (a square, 20 mm) and a lower lid as wide lying on it, y from -22 to -2: its rim, at y = -2,
+    # was painted pale, as a photo's wet rim would paint it.
+    ball, lid = square(10, 0, 0, 0.5), square(10, 0.3, 0.5, 1)
+    mesh, points, normals = scene(ball, lid)
+    points = points + np.r_[np.tile([20.0, 0, 0], (4, 1)), np.tile([20.0, -12, 0], (4, 1))]
+    regions = {"eyeballs": np.r_[np.ones(4), np.zeros(4)], "eyes": np.ones(8)}
+    baker = TextureBaker(build_texel_map(mesh, 256), mesh, points, normals, "cpu", regions=regions)
+    on_ball = baker.regions["eyeballs"]
+    lids = baker.regions["eyes"] & ~on_ball
+    out = torch.full((len(baker.index), 3), 0.6)
+    out[lids & (baker.points[:, 1] > -4.5)] = 1.0
+    # The ball's middle is far behind it: the flat square is then a ball's surface, and the lid lies on it.
+    axes = (torch.tensor(a) for a in ([20.0, 0, -1000], [0.0, 0, 1], [1.0, 0, 0], [0.0, -1, 0]))
+    baker._shade_under_lids(out, on_ball, lids, *axes)
+    shade = (baker._image(out).mean(0).numpy() * 255).astype(np.uint8)[..., None]
+
+    def at(y_mm):  # the brightness (0..1) of the lid at x = 20
+        return texel(shade, 0.75, (y_mm + 22) / 20)[0] / 255
+
+    assert at(-2.4) < at(-3.5) < at(-4.4) < 0.6  # darkest at the eye, and nowhere brighter than the skin
+    assert at(-2.4) < 0.4
+    assert abs(at(-9.5) - 0.6) < 0.02  # the skin below is as it was
+
+
+def test_the_iris_goes_where_the_photo_shows_it_between_the_corners_and_lids():
+    import torch
+
+    # The head's eye opening: corners at x = -10 and 10 mm, lids at y = 10 and -10. In the photo the iris
+    # sits three quarters of the way from the first corner to the second, halfway between the lids.
+    mesh, points, normals = scene(square(10, 0, 0, 1))
+    corners = np.array([[0, 2, 3], [0, 1, 2], [0, 2, 3], [0, 1, 2]])
+    weights = np.array([[0.5, 0, 0.5], [0, 0.5, 0.5], [0, 0.5, 0.5], [0.5, 0.5, 0]])
+    anchors = (np.array([33, 133, 159, 145]), corners, weights)
+    baker = TextureBaker(build_texel_map(mesh, 64), mesh, points, normals, "cpu", anchors=anchors)
+    marks = torch.zeros(478, 2)
+    marks[[33, 133, 159, 145, 468]] = torch.tensor([[40.0, 50], [60, 50], [50, 45], [50, 55], [55, 50]])
+    baker.eye_view = {
+        "rotation": torch.tensor(FLIP, dtype=torch.float32),
+        "translation": torch.tensor([0.0, 0.0, DISTANCE]),
+        "focal": FOCAL,
+        "center": (PHOTO / 2, PHOTO / 2),
+        "landmarks": marks,
+    }
+    middle, camera = torch.tensor([0.0, 0.0, -12.0]), torch.tensor([0.0, 0.0, DISTANCE])
+    gaze = baker._gaze(0, middle, torch.tensor(12.0), camera)
+    spot = middle + 12 * gaze  # on the ball, seen by the camera at x = 5 mm of the opening
+    assert abs(float(spot[0] / (DISTANCE - spot[2]) * DISTANCE) - 5.0) < 0.1 and abs(float(spot[1])) < 0.1
+
+
+def test_only_rough_and_dark_skin_in_the_beard_zone_counts_as_beard(monkeypatch):
+    import torch
+
+    # Plain skin (a square) and the beard zone (a second one), both seen in full.
+    mesh, points, normals = scene(square(20, 0, 0, 0.5), square(20, 0, 0.5, 1))
+    points = points + np.r_[np.zeros((4, 3)), np.tile([50.0, 0, 0], (4, 1))]
+    regions = {"beard": np.r_[np.zeros(4), np.ones(4)]}
+    baker = TextureBaker(build_texel_map(mesh, 256), mesh, points, normals, "cpu", regions=regions)
+    zone, count = baker.regions["beard"], len(baker.index)
+    found = {}
+    monkeypatch.setattr(
+        baker, "_prior", lambda region, seen, material, share: found.update({region: material}) or np.zeros(8)
+    )
+
+    def beard_share(tone, grain):  # of the zone, painted in this tone with this much grain
+        noise = torch.rand(count, 1, generator=torch.Generator().manual_seed(0)) - 0.5
+        color = (0.6 + 0.02 * noise).expand(-1, 3).clone()  # skin with faint pores
+        color[zone] = (tone + grain * noise[zone]).expand(-1, 3)
+        baker._with_fill(color, torch.ones(count), torch.zeros(count))
+        return float(found["beard"][zone].mean())
+
+    assert beard_share(0.35, 0.3) > 0.9  # stubble: rough and darker than the skin
+    assert beard_share(0.7, 0.3) < 0.1  # a lit chin's pores and shine: rough, but brighter
+    assert beard_share(0.55, 0.05) < 0.1  # a smooth photo's shadow: darker, but hardly rougher
+
+
 def test_padding_gives_the_gap_next_to_each_island_that_island_s_own_border_color():
     # Two squares side by side in space (so no outline between them), apart in the UV map.
     left, right = square(45, 0, 0, 0.45), square(45, 0, 0.55, 1)
