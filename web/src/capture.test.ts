@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Analysis } from "./analysis/analyze";
-import { aimState, allPass, captureChecks, checkRows, guideEnd, nextShot, ringSvg, shotCount, shotList, SHOTS, turnCue } from "./capture";
+import { aimState, allPass, captureChecks, checkRows, guideEnd, nextShot, ringSvg, shotCount, shotList, sharpOk, SHOTS, turnCue } from "./capture";
 import { slotText, t } from "./strings";
 
 type Extra = Partial<{ faceCount: number; brightness: number; faceFraction: number; facePx: number; centerX: number }>;
@@ -54,6 +54,12 @@ describe("a full profile (design #342)", () => {
   it("lights the turn side while the face is not read: left for right90, right for left90", () =>
     expect([turnCue(null, "right90"), turnCue({ faceCount: 0 }, "left90")]).toEqual([{ at: 270, half: 45 }, { at: 90, half: 45 }]));
   it("narrows the arc as a read profile closes in", () => expect(turnCue(face(-58), "right90")).toEqual({ at: 270, half: 30 }));
+});
+
+describe("sharpOk", () => {
+  it("passes the server's limit of 10 on a sharp camera", () => expect([sharpOk(10, 25), sharpOk(9.9, 25)]).toEqual([true, false]));
+  it("passes a soft webcam held still: 6.3 when its best is 6.4", () => expect(sharpOk(6.3, 6.4)).toBe(true));
+  it("still catches motion blur on a soft webcam: under 80 % of its best", () => expect(sharpOk(5, 6.4)).toBe(false));
 });
 
 describe("turnCue", () => {
