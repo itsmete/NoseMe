@@ -24,7 +24,7 @@ button { border: 0; background: none; cursor: pointer; padding: 0; }
 
 /* Top bar: brand, the four steps, one action */
 .topbar { display: flex; align-items: center; gap: var(--s-24); padding: var(--s-20) var(--s-24); }
-.brand { font: var(--t-h3); color: var(--ink); text-decoration: none; }
+.brand { font: 600 22px/28px var(--font); letter-spacing: -.4px; color: var(--ink); text-decoration: none; }   /* MC, 6 Dec: larger */
 .topbar > .link { white-space: nowrap; }
 .steps { display: flex; gap: var(--s-4); margin: 0 auto; padding: 0; list-style: none; }
 .steps li { display: flex; align-items: center; gap: var(--s-8); height: 36px; padding: 0 var(--s-12); border-radius: var(--r-chip); font: var(--t-small); color: var(--muted); }

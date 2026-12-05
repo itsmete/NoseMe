@@ -113,6 +113,7 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
 .caveat { padding: 0 var(--s-24); font: var(--t-tiny); color: var(--muted); }
 .panel-foot { display: flex; gap: var(--s-8); padding: var(--s-16) var(--s-20) var(--s-20); }
 .panel-foot .btn-primary { margin-left: auto; }
+.btn .ic { width: 18px; height: 18px; flex: none; }   /* Pafta and export carry an icon (MC, 6 Dec) */
 .empty { padding: var(--s-24); display: grid; gap: var(--s-16); }
 
 /* Export sheet */
@@ -244,8 +245,11 @@ $('#tl-diff').textContent = S.compare.diffMap;
 $('#tl-balance').textContent = S.compare.balance;
 $('#a-title').textContent = S.analysis.title;
 $('#caveat').textContent = S.analysis.caveatShort;
-$('#open-sheet').textContent = S.compare.sheet;
-$('#open-export').textContent = S.compare.export;
+// Pafta: a page with the six views; export: down into a tray (MC, 6 Dec).
+const IC_SHEET = '<svg class="ic" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3" width="13" height="12" rx="2"/><path d="M6.8 3v12M11.2 3v12M2.5 9h13"/></svg>';
+const IC_EXPORT = '<svg class="ic" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2.5v8.5M5.5 7.5L9 11l3.5-3.5"/><path d="M2.5 11.5v2a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-2"/></svg>';
+$('#open-sheet').innerHTML = IC_SHEET + S.compare.sheet;
+$('#open-export').innerHTML = IC_EXPORT + S.compare.export;
 
 function tabs(el, items, current, onPick) {
   el.innerHTML = '<span class="ghost" aria-hidden="true"></span>' + items.map(([id, label]) => `<button type="button" data-id="${id}" aria-pressed="${id === current}">${label}</button>`).join('');
@@ -536,12 +540,12 @@ function openSheet(focusSheet) {
       </div>
       <p class="kicker">${S.export.contains}</p>
       <ul><li><span>${S.export.changesFile}</span><span>${changed.length ? fill(S.editor.changed, { n: changed.length }) : ''}</span></li>${lines || `<li>${S.export.changesNone}</li>`}</ul>
-      <div class="row-inline"><button class="btn btn-primary" id="dl">${S.export.download}</button><span class="tiny muted">${S.export.noCopy}</span></div>
+      <div class="row-inline"><button class="btn btn-primary" id="dl">${IC_EXPORT}${S.export.download}</button><span class="tiny muted">${S.export.noCopy}</span></div>
     </div>
     <div class="part" id="sheet-part">
       <h3 class="h3">${S.export.sheetTitle}</h3>
       <p class="small muted" style="margin:4px 0 0">${S.export.sheetHint}</p>
-      <div class="row-inline"><div class="tabs tabs-small" id="sheet-fmt"></div><a class="btn" href="sheet.html?c=${changed.map(t => t.id + ':' + values[t.id]).join(',')}&band=${band}">${S.compare.sheet}</a></div>
+      <div class="row-inline"><div class="tabs tabs-small" id="sheet-fmt"></div><a class="btn" href="sheet.html?c=${changed.map(t => t.id + ':' + values[t.id]).join(',')}&band=${band}">${IC_SHEET}${S.compare.sheet}</a></div>
     </div>
     <div class="sheet-foot"><button class="btn btn-quiet" id="close">${S.app.cancel}</button></div>`;
   tabs($('#sheet-fmt'), [['png', S.export.png], ['pdf', S.export.pdf]], 'pdf', () => {});

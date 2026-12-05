@@ -120,19 +120,21 @@
 .frames .strip button.near::after { content: ""; position: absolute; left: 50%; bottom: -8px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--ink); }
 .frames .legend { display: flex; justify-content: space-between; font: var(--t-tiny); color: var(--muted); }
 
-/* Loading silhouette: one soft shape, breathing until the rendered head replaces it. */
+/* Loading silhouette: the demo head's own outline, colourless and breathing until its picture replaces it. It sits
+   where the picture will (same box, same contain fit). */
+.slot .pose svg.sil { position: absolute; inset: 0; width: 100%; height: 100%; }
 .sil { fill: var(--row-hover); animation: breathe 1.4s var(--ease) infinite; }
 @keyframes breathe { 50% { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .sil { animation: none; } }
 /* Rendered FLAME demo head (never a real person): grey and faint as the guide in an empty slot, in colour once filled. */
 .slot .pose img.face { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: grayscale(1) contrast(.9); opacity: .4; }
 .slot.filled .pose img.face { object-fit: cover; object-position: 50% 30%; filter: none; opacity: 1; }
-/* Video: the head turns right to left in the tile (rendered frames), under a thin arc that says the same. */
+/* Video: the head turns right to left in the tile (rendered frames), behind a solid arrow that says the same. */
 /* An orbit seen from a little above (isometric): the near half, toward the viewer (+z), carries the arrow, right to
    left like the head; the far half is faint behind. */
 .slot .pose .turn { position: absolute; left: 50%; top: 50%; width: 148px; height: 48px; transform: translate(-50%, -50%); overflow: visible; }
-.slot .pose .turn path { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.slot .pose .turn .far { stroke: var(--mid); opacity: .5; stroke-dasharray: 2 4; }
+.slot .pose .turn .top { fill: var(--ink); }
+.slot .pose .turn .side { fill: var(--muted); }
 .slot .pose .len { position: absolute; right: 10px; bottom: 10px; }
 
 /* Tips: a framed example on top (the face fills the frame, eyes on the level line), then one icon per tip. */
@@ -337,26 +339,53 @@ const extras = EXTRAS[new URLSearchParams(location.search).get('state') || 'mixe
 const scene = SCENES[new URLSearchParams(location.search).get('state')] || SCENES.mixed;
 // Take a photo: only where the browser sees a camera (MC: capture shows where a camera is).
 const HAS_CAM = new URLSearchParams(location.search).has('cam') || !!(navigator.mediaDevices?.enumerateDevices && (await navigator.mediaDevices.enumerateDevices().catch(() => [])).some(d => d.kind === 'videoinput'));
-const FILE_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M4 1.8h5.2L12.5 5v9.2H4z"/><path d="M9 1.8V5.3h3.5"/></svg>';
+// Fotoğraf seç: a folder, its front half open toward us (MC, 6 Dec: a folder, not a file).
+const FILE_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M2 12.6V3.4h4l1.5 1.6h5.1v2"/><path d="M2 12.6l2.2-5.6h10.2l-2.2 5.6z"/></svg>';
 const CAM_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M2 5.5h2.6L6 3.5h4l1.4 2H14v7H2z"/><circle cx="8" cy="9" r="2.3"/></svg>';
 const YAW = { front: 0, right45: 45, left45: -45, right90: 90, left90: -90, video: null };
 const REQUIRED = ['front', 'right45', 'left45'], OPTIONAL = ['right90', 'left90', 'video'];
 
 // Pose sign: a head seen from the camera, turned by yaw (+ shows the person's right cheek, nose to the right).
 let IMG = null;   // rendered demo heads by yaw, once ready
-// Until the rendered heads are ready, each tile shows a plain head-and-shoulders silhouette for its angle that
-// breathes (MC, 5 Dec: no line glyphs while loading). Nose to +x when yaw > 0, as in the renders.
+// Until the rendered heads are ready, each tile shows the demo head's own outline at the nearest angle, colourless and
+// breathing (MC, 6 Dec: the 3D head's silhouette, not a drawn one). Traced from renderYaws at its default 360 x 440
+// framing (alpha over 24, outermost runs per 2 px row, simplified to under 1 px), so the picture lands on it; the
+// neck fades as in the pictures (70 to 94 % of the height). Nose to +x when yaw > 0.
+const SIL = {
+  0: 'M231 0L250 12L272 38L292 76L293 86L295 92L292 130L288 140L285 144L292 146L295 150L297 156L297 166L293 178L293 188L290 198L290 204L285 216L270 220L269 222L267 236L262 256L255 274L256 304L260 312L266 320L278 332L293 342L314 352L359 368L360 370L360 402L0 402L0 370L1 368L46 352L67 342L82 332L94 320L100 312L104 304L105 274L98 256L93 236L91 222L90 220L75 216L70 204L70 198L67 186L67 178L63 166L63 154L70 144L64 138L60 126L57 110L56 88L58 70L67 54L78 40L86 32L91 24L115 0Z',
+  25: 'M236 0L258 18L261 24L273 38L279 48L287 56L291 66L293 82L284 106L289 132L289 144L286 152L286 160L284 170L286 180L286 196L281 210L273 242L273 246L270 254L269 262L262 284L253 302L239 318L231 322L233 326L239 332L247 338L258 344L328 368L358 382L360 384L360 402L0 402L0 364L1 362L24 354L39 346L58 330L73 310L78 298L84 278L85 252L82 236L76 232L71 224L69 218L63 212L54 194L50 182L47 166L49 156L45 146L43 136L43 118L44 108L46 102L46 92L54 60L65 36L77 26L89 12L105 0Z',
+  '-25': 'M240 0L247 4L265 10L281 22L303 52L310 70L311 80L315 88L316 98L308 140L308 152L311 156L313 166L307 192L297 212L285 224L277 240L275 252L276 278L285 306L292 318L302 330L321 346L336 354L359 362L360 364L360 402L0 402L0 384L2 382L32 368L102 344L119 334L127 326L129 322L121 318L107 302L98 284L91 262L90 254L84 232L84 228L74 196L74 180L76 170L74 160L74 152L71 144L71 130L73 120L68 106L67 98L64 92L62 80L62 76L65 68L67 50L81 36L84 30L89 24L112 0Z',
+  45: 'M237 0L246 6L267 26L278 34L284 40L300 66L304 78L304 82L296 100L291 104L297 124L297 132L299 138L294 146L295 154L294 156L289 158L291 162L288 166L288 176L290 186L290 200L289 202L291 212L286 220L282 258L280 262L277 276L272 288L271 302L268 308L261 316L257 318L244 322L215 328L213 332L213 342L215 344L229 350L276 364L328 390L332 396L316 398L314 402L0 402L0 366L25 350L35 342L51 324L56 316L66 294L72 276L74 262L73 242L70 238L63 234L53 224L49 212L43 184L34 164L28 130L31 90L42 56L48 48L55 34L76 12L100 0Z',
+  '-45': 'M256 0L278 6L295 20L301 26L304 32L316 42L316 44L327 66L329 74L330 94L327 116L327 144L326 154L323 164L321 188L318 194L317 200L315 202L295 244L291 248L286 250L286 262L288 276L294 294L297 302L309 324L325 342L335 350L360 366L360 402L46 402L44 398L28 396L30 392L35 388L80 366L90 362L107 358L137 348L147 342L147 332L145 328L139 326L124 324L103 318L99 316L92 308L89 302L88 288L83 276L77 252L74 220L69 212L71 202L70 200L70 186L72 176L72 166L69 162L71 158L66 156L65 154L66 146L62 140L63 124L69 102L68 96L61 86L62 54L66 46L76 36L87 28L97 16L113 6L119 0Z',
+  65: 'M237 0L251 10L268 18L280 30L289 36L307 62L313 76L313 80L305 98L301 102L294 104L296 108L299 124L299 138L291 146L295 150L295 152L287 160L291 162L291 164L288 166L288 168L306 192L313 206L313 212L307 220L298 224L295 228L295 232L300 244L298 248L290 254L293 260L293 264L292 268L288 272L285 280L286 298L282 306L270 316L245 322L215 326L208 334L205 358L225 366L251 384L251 386L254 390L253 402L0 402L0 374L1 372L18 360L34 344L41 332L54 304L60 268L60 254L61 252L55 244L54 240L48 234L46 228L41 220L37 202L32 192L26 174L20 162L15 126L15 112L16 110L15 92L18 80L30 60L42 32L48 24L68 4L79 0Z',
+  '-65': 'M278 0L294 12L299 18L307 24L315 32L324 44L325 50L332 66L333 72L340 92L341 102L340 148L336 160L334 178L332 182L331 190L322 220L318 238L310 250L299 252L300 254L300 268L306 304L320 334L326 344L342 360L359 372L360 374L360 402L107 402L106 390L109 386L109 384L135 366L155 358L152 334L145 326L114 322L90 316L86 314L78 306L75 300L74 296L75 280L73 274L68 268L67 264L69 254L62 248L60 242L65 232L65 228L64 226L53 220L47 212L47 206L54 192L72 168L72 166L69 164L69 162L73 160L65 152L65 150L69 146L61 138L62 134L61 132L62 116L67 98L56 96L50 76L59 58L71 40L84 24L93 16L119 4L123 0Z',
+  90: 'M237 0L242 4L252 8L270 18L288 38L313 74L309 82L307 90L304 94L293 102L296 114L296 132L295 142L292 144L290 148L289 156L295 170L308 186L317 200L319 206L319 212L316 216L302 224L300 228L301 234L305 242L301 248L294 252L297 256L298 262L297 266L291 270L289 274L291 284L291 294L287 302L279 310L269 314L248 320L214 326L205 340L205 358L194 380L186 402L5 402L10 390L32 366L38 352L45 330L49 310L52 282L52 256L43 254L39 246L31 216L25 202L23 192L16 172L9 146L8 140L8 110L10 104L12 80L16 68L24 54L30 38L38 22L55 6L64 0Z',
+  '-90': 'M289 0L303 6L309 10L323 22L332 34L340 52L343 70L347 82L352 106L351 134L346 166L341 186L330 218L328 228L328 236L319 254L308 256L308 282L311 310L315 330L325 360L328 366L350 390L355 402L174 402L172 394L169 390L165 378L156 360L155 340L146 326L112 320L91 314L81 310L73 302L69 292L69 284L71 274L69 270L63 266L62 262L63 254L65 252L59 248L55 242L59 234L60 228L58 224L44 216L42 214L41 210L41 206L44 198L65 170L71 156L70 148L68 144L65 142L65 132L64 130L64 114L67 102L60 98L54 92L54 90L46 74L51 64L69 38L75 34L87 22L107 12L122 0Z',
+};
+const SIL_YAWS = Object.keys(SIL).map(Number);
 function pose(yaw) {
-  const k = yaw === null ? 0 : Math.sin(yaw * Math.PI / 180), side = Math.sign(k) || 1, a = Math.abs(k);
-  const hx = -side * 6 * a;                                                  // the skull's centre drifts back as it turns
-  const ear = a > .98 ? '' : `<ellipse cx="${(-side * 40 * a + (1 - a) * 0).toFixed(1)}" cy="-8" rx="${(6 + 2 * a).toFixed(1)}" ry="12"/>`
-    + (a < .5 ? `<ellipse cx="${(side * 40 * (1 - a)).toFixed(1)}" cy="-8" rx="6" ry="12"/>` : '');
-  const nx = side * (40 * a + 2), nose = a < .2 ? '' : `<path d="M${(nx - side * 6).toFixed(1)} -16 L${(nx + side * 9 * a).toFixed(1)} 12 L${(nx - side * 4).toFixed(1)} 20 Z"/>`;
-  const chin = a < .2 ? '' : `<ellipse cx="${(side * 24 * a).toFixed(1)}" cy="28" rx="11" ry="9"/>`;
-  return `<svg class="sil" viewBox="-80 -80 160 160" aria-hidden="true">
-    <path d="M-20 26 C-20 50 -26 62 -62 72 L-66 80 L66 80 L62 72 C26 62 20 50 20 26 Z" transform="translate(${(-side * 8 * a).toFixed(1)} 0)"/>
-    <ellipse cx="${hx.toFixed(1)}" cy="-12" rx="${(40 + 6 * a).toFixed(1)}" ry="50"/>${ear}${nose}${chin}</svg>`;
+  const want = yaw ?? 0, y = SIL_YAWS.reduce((b, k) => (Math.abs(k - want) < Math.abs(b - want) ? k : b));
+  return `<svg class="sil" viewBox="0 0 360 440" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><defs>
+    <linearGradient id="sil-fade" gradientUnits="userSpaceOnUse" x1="0" y1="308" x2="0" y2="414"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <mask id="sil-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="360" height="440"><rect width="360" height="440" fill="url(#sil-fade)"/></mask></defs>
+    <path d="${SIL[y]}" mask="url(#sil-mask)"/></svg>`;
 }
+
+// The video tile's turn arrow (MC, 6 Dec): only the near half of the orbit, drawn as a solid band around the head with
+// a thickness toward the viewer (+z), arrowhead included. Seen from a little above, so the band's top shows as a
+// lighter face. The far, dotted half is gone.
+const TURN_SVG = (() => {
+  const cx = 60, cy = 17, k = .26, R = 54, T = 6, H = 6, Hh = 10.5, a0 = 18, a1 = 132, tip = 164;
+  const P = (r, a, dy) => [cx + r * Math.cos(a * Math.PI / 180), cy + r * Math.sin(a * Math.PI / 180) * k + dy];
+  const arc = (r, from, to, dy, n = 24) => Array.from({ length: n + 1 }, (_, i) => P(r, from + (to - from) * i / n, dy(i / n)));
+  const d = pts => 'M' + pts.map(q => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join('L') + 'Z';
+  const up = () => -H / 2, dn = () => H / 2, hu = u => -Hh * (1 - u), hl = u => Hh * u;   // head edges, base to tip
+  return `<svg class="turn" viewBox="0 0 120 40" aria-hidden="true">`
+    + `<path class="side" d="${d([...arc(R, a0, a1, up), ...arc(R - T, a1, a0, up)])}"/>`
+    + `<path class="side" d="${d([...arc(R, a1, tip, hu, 12), ...arc(R - T, tip, a1, u => hu(1 - u), 12)])}"/>`
+    + `<path class="top" d="${d([...arc(R, a0, a1, up), ...arc(R, a1, a0, dn)])}"/>`
+    + `<path class="top" d="${d([...arc(R, a1, tip, hu, 12), ...arc(R, tip, a1, hl, 12)])}"/></svg>`;
+})();
 
 // Status icons (MC, 5 Dec): check = fits, dash = usable, cross = does not fit, up arrow = uploading.
 const sv = (d, cls = '') => `<svg viewBox="0 0 16 16" class="${cls}"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -450,8 +479,7 @@ function slot(id, small) {
   let pic = pose(YAW[id]);
   if (d.preview) pic = `<img class="face" src="${d.preview}" alt="">`;
   else if (IMG && !isVideo) pic = `<img class="face" src="${IMG[filled && d.yaw !== undefined ? d.yaw : YAW[id]]}" alt="">`;
-  if (IMG && isVideo && !d.preview) pic = `<svg class="turn" viewBox="0 0 120 40" aria-hidden="true"><path class="far" d="M11.1 15.9A52 12 0 0 1 108.9 15.9"/></svg>`   // far half: behind the head
-    + `<img class="face" data-turn src="${IMG[0]}" alt=""><svg class="turn" viewBox="0 0 120 40" aria-hidden="true"><path d="M108.9 24.1A52 12 0 0 1 11.1 24.1"/><path d="M13.8 30.6L11.1 24.1 18.1 23.8"/></svg>`
+  if (IMG && isVideo && !d.preview) pic = `<img class="face" data-turn src="${IMG[0]}" alt="">${TURN_SVG}`
     + (filled && d.seconds ? `<span class="chip len">${d.seconds} sn</span>` : '');
   if (filled && !isVideo && d.yaw_deg !== undefined && IMG) pic += `<span class="chip ang">${ang(d.yaw_deg)}</span>`;
   if (d.state === 'empty' && (id === 'right90' || id === 'left90')) pic += `<span class="chip sug">${S.upload.suggested}</span>`;   // a ready pose
