@@ -47,10 +47,14 @@ export function barText(capture: Capture | null): string {
 /** Megabytes with a decimal comma, at most one decimal, as in the draft. */
 export const mb = (bytes: number) => (bytes / 1024 / 1024).toLocaleString("tr-TR", { maximumFractionDigits: 1 });
 
-/** "JPEG · 2,4 MB" under a filled slot. */
+/** A size people can read: kilobytes under 1 MB, where megabytes would round to "0 MB", else as `mb`. */
+export const fileSize = (bytes: number) =>
+  bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${mb(bytes)} MB`;
+
+/** "JPEG · 2,4 MB" (or "JPEG · 40 KB") under a filled slot. */
 export function fileMeta(input: Input): string {
   const type = (input.type.split("/")[1] ?? input.type).toUpperCase().replace("QUICKTIME", "MOV");
-  return `${type} · ${mb(input.bytes)} MB`;
+  return `${type} · ${fileSize(input.bytes)}`;
 }
 
 const NS = "http://www.w3.org/2000/svg";
@@ -127,7 +131,7 @@ export function tooBigView(x: TooBig) {
   const video = { action: x.compress ? t.compressVideo : t.clip, note: x.compress ? "" : t.clipNote(x.maxSec), other: t.chooseOtherVideo };
   if (x.compress) return { ...size, ...video, head: t.bigVideo(Math.round(x.bytes / 1024 / 1024), maxMb) };
   const sec = Math.round(x.seconds);
-  if (sec <= 0) return { ...size, ...video, head: t.tooBigVideo(0, Math.round(x.bytes / 1024 / 1024), x.maxSec, maxMb) };
+  if (sec <= 0) return { ...size, ...video, head: t.tooBigVideo(0, fileSize(x.bytes), x.maxSec, maxMb) };
   return { label: t.tooLongLabel, short: t.tooLongShort(sec, x.maxSec), ...video, head: t.tooLongVideo(sec, x.maxSec) };
 }
 

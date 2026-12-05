@@ -74,3 +74,19 @@ export function changes(s: EditorState, tools: Tool[]): Change[] {
     .filter((t) => s.values[t.id] !== snap(t, t.default))
     .map((t) => ({ id: t.id, value: s.values[t.id], unit: t.unit }));
 }
+
+/** The keys that matter for undo, so the decision can be tested without a DOM. */
+export interface UndoKey { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }
+
+const NOT_TEXT = new Set(["range", "button", "checkbox", "radio", "submit", "reset", "color", "file", "image"]);
+
+/**
+ * Ctrl+Z (Cmd+Z on a Mac) means undo, unless the focus is in a text field, which keeps its own undo. `field` is the
+ * focused element's tag and input type, like "input:text" or "textarea"; a slider or a button is not a text field.
+ * There is no redo, so Ctrl+Y and Ctrl+Shift+Z do nothing.
+ */
+export function isUndoKey(e: UndoKey, field: string): boolean {
+  if (e.key.toLowerCase() !== "z" || e.ctrlKey === e.metaKey || e.altKey || e.shiftKey) return false;
+  const text = field === "textarea" || field === "select" || field === "editable" || (field.startsWith("input:") && !NOT_TEXT.has(field.slice(6)));
+  return !text;
+}

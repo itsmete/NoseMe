@@ -1,9 +1,8 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { colorFor, diffColors, largest, mmText, noseMask, signedMove, STEPS, stepOf, tickLabels, UNCHANGED } from "./diffmap";
+import { bandGlsl, diffMaterial, signedMove, STEPS, stepOf, tickLabels } from "./diffmap";
+import { INSIDE } from "./look";
 
-const lin = (hex: string) => new THREE.Color(hex).toArray();
-const close = (a: number[], b: number[]) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i], 6));
 
 describe("signedMove", () => {
   // Two vertices, both with normal +Z.
@@ -40,48 +39,35 @@ describe("stepOf", () => {
   it("labels the floors with a decimal comma, the top one open", () => expect(tickLabels()).toEqual(["0,1", "0,5", "1", "1,5", "2+"]));
 });
 
-describe("colorFor", () => {
+describe("STEPS", () => {
   it("has five rising floors, lavender inward and warm up to the accent outward", () => {
     expect(STEPS.map((s) => s.mm)).toEqual([0.1, 0.5, 1, 1.5, 2]);
-    expect(STEPS[0].color).toBe("#C8D0DE");
-    expect(STEPS[3].out).toBe("#E8472C");
-  });
-  it("keeps the neutral tone under the first floor", () => close(colorFor(-0.05), lin(UNCHANGED)));
-  it("uses the band color above it, hue by sign", () => {
-    close(colorFor(0.6), lin(STEPS[1].out));
-    close(colorFor(-0.6), lin(STEPS[1].color));
-    close(colorFor(-3), lin(STEPS[4].color));
+    expect([STEPS[0].color, STEPS[3].out, STEPS[4].out]).toEqual(["#C8D0DE", "#E8472C", "#A32913"]);
   });
 });
 
-describe("diffColors", () => {
-  it("gives one triple per vertex", () => {
-    const c = diffColors([0, 3]);
-    expect(c.length).toBe(6);
-    close(Array.from(c.slice(3)), lin(STEPS[4].out));
+describe("bandGlsl", () => {
+  const src = bandGlsl();
+  it("blends each floor in over about a pixel, so band edges are smooth", () => {
+    for (const s of STEPS) expect(src).toContain(`smoothstep(${s.mm.toFixed(2)} - w, ${s.mm.toFixed(2)} + w, a)`);
   });
-
-  it("writes into the given array without making a new one", () => {
-    const out = new Float32Array(6);
-    expect(diffColors([0, 0], out)).toBe(out);
-  });
+  it("cuts the bands by the size of the move", () => expect(src).toContain("float a = abs(vD)"));
+  it("takes the inward hue for a negative move and the outward hue otherwise", () => expect(src).toContain("vec3 band = vD < 0. ? bIn : bOut;"));
+  it("draws a thin line on each floor", () => expect(src.match(/abs\(a - /g)).toHaveLength(STEPS.length));
+  it("never divides by a zero width where the move is flat", () => expect(src).toContain("max(fwidth(a) * .8, 1e-4)"));
 });
 
-describe("largest", () => {
-  it("is the largest size, inward or outward", () => {
-    expect(largest([0.5, -2.5, 1])).toBe(2.5);
+describe("diffMaterial", () => {
+  const compiled = () => {
+    const sh = { vertexShader: "#include <common>\n#include <begin_vertex>",
+      fragmentShader: "#include <common>\n#include <color_fragment>\n#include <dithering_fragment>" } as THREE.WebGLProgramParametersWithUniforms;
+    diffMaterial().onBeforeCompile(sh, {} as THREE.WebGLRenderer);
+    return sh;
+  };
+  it("reads each vertex's move from the dmm attribute", () => expect(compiled().vertexShader).toContain("vD = dmm;"));
+  it("cuts the bands after the base color and keeps the mouth dark inside", () => {
+    const f = compiled().fragmentShader;
+    expect(f.indexOf("diffuseColor.rgb = mix(band")).toBeGreaterThan(f.indexOf("#include <color_fragment>"));
+    expect(f).toContain(INSIDE);
   });
-
-  it("is 0 when nothing moved", () => {
-    expect(largest([0, 0])).toBe(0);
-  });
-
-  it("leaves out the nose: tool weights of 0.2 or more", () => {
-    const nose = noseMask(5, [{ indices: [1, 2], weights: [1, 0.1] }, { indices: [3], weights: [0.2] }]);
-    expect(Array.from(nose)).toEqual([0, 1, 0, 1, 0]);
-    expect(largest([0.2, 4, 0.6, 3, 0], nose)).toBe(0.6);
-    expect(Array.from(noseMask(2, [{ indices: [5], weights: [1] }]))).toEqual([0, 0]);
-  });
-
-  it("goes into the caption to one decimal, with a comma", () => expect([0.6, 2, 1.04].map((v) => mmText(v, 1))).toEqual(["0,6", "2,0", "1,0"]));
 });

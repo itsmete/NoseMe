@@ -2,16 +2,16 @@
 // and after side by side or under a curtain, with the same camera.
 // The sliders change the model live; a drag is one undo step (editor-state.ts).
 import { type CompareMode, keepInside, labelsShown, splitAt, splitKey } from "./compare";
-import { diffColors, largest, legend, noseMask, signedMove } from "./diffmap";
+import { legend, signedMove } from "./diffmap";
 import { h } from "./dom";
 import { analyse, type LandmarksFile, MEASURES, type MeasureId, pointsAt } from "./measure";
 import { measureLines } from "./measure-lines";
 import { measurePanel } from "./measure-panel";
-import { canUndo, changes, commit, type Change, type EditorState, initial, preview, reset, setValue, undo } from "./editor-state";
+import { canUndo, changes, commit, type Change, type EditorState, initial, isUndoKey, preview, reset, setValue, undo } from "./editor-state";
 import { splitLevels, toolsCheck } from "./panel";
 import { drawSheet, sheetChanges, sheetPanel } from "./sheet";
 import { t } from "./strings";
-import { toolRow } from "./tool-row";
+import { hoverDelay, shownRow, toolRow } from "./tool-row";
 import { applyTools, computeNormals, weldGroups } from "./tools";
 import type { Tool, ToolsFile, ViewId, ViewsFile } from "./types";
 import { createViewer, type Head } from "./viewer";
@@ -55,37 +55,41 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   };
 
   // Difference map (F16): off by default; while on, it follows every slider move.
-  let diff: { normals: Float32Array; moves: Float32Array; colors: Float32Array; nose: Uint8Array } | null = null;
+  let diff: { normals: Float32Array; moves: Float32Array } | null = null; // the signed move of each vertex in mm
   const diffLegend = legend();
-  diffLegend.el.hidden = true;
+  diffLegend.hidden = true;
   function paintDiff() {
-    signedMove(head.base, out, diff!.normals, diff!.moves);
-    viewer.setColors(diffColors(diff!.moves, diff!.colors));
-    diffLegend.setOutside(largest(diff!.moves, diff!.nose));
+    viewer.setDiff(signedMove(head.base, out, diff!.normals, diff!.moves));
   }
   const diffToggle = toggle(t.diffMap, false, (on) => {
     if (!on) {
       diff = null;
-      viewer.setColors(null);
+      viewer.setDiff(null);
     } else {
       const n = head.base.length / 3;
       const index = head.mesh.geometry.index?.array ?? Uint32Array.from({ length: n }, (_, i) => i);
-      diff = { normals: computeNormals(head.base, index, weldGroups(head.base)), moves: new Float32Array(n), colors: new Float32Array(3 * n), nose: noseMask(n, tools) };
+      diff = { normals: computeNormals(head.base, index, weldGroups(head.base)), moves: new Float32Array(n) };
       applyTools(head.base, tools, state.values, out);
       paintDiff();
     }
-    diffLegend.el.hidden = !diff;
+    diffLegend.hidden = !diff;
   });
 
-  // The tool panel of MC's draft (#139, drafts/tool-panel.html): one row open at a time, buttons in a footer.
+  // The tool panel of MC's draft (#186, drafts/tool-panel.html): the slider of the row under the pointer shows,
+  // leaving the list falls back to the chosen one; buttons in a footer.
   const rows = new Map<string, ReturnType<typeof toolRow>>();
   let openId: string | null = null;
-  const summary = h("p", {});
+  let hoverId: string | null = null;
+  let intent = 0;
+  const hover = (id: string | null) => {
+    clearTimeout(intent);
+    intent = window.setTimeout(() => { if (hoverId !== id) { hoverId = id; sync(); } }, hoverDelay(id));
+  };
   const undoBtn = h("button", { type: "button", class: "ghost", onclick: () => set(undo(state)) }, t.undo) as HTMLButtonElement;
   const resetBtn = h("button", { type: "button", class: "ghost", onclick: () => set(reset(state, tools)) }, t.resetAll) as HTMLButtonElement;
-  const compareBtn = h("button", { type: "button", class: "primary", onclick: () => setMode("side") }, t.toCompare);
+  const compareBtn = h("button", { type: "button", class: "primary compare-btn", onclick: () => setMode("side") }, icon(COMPARE_ICON), t.toCompare);
 
-  /** Show a new state: the rows, the summary, the buttons and the model. */
+  /** Show a new state: the rows, the buttons and the model. */
   function set(next: EditorState) {
     if (next === state) return;
     state = next;
@@ -93,9 +97,9 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     apply();
   }
   function sync() {
-    for (const tool of tools) rows.get(tool.id)?.sync(state.values[tool.id], tool.id === openId);
+    const shown = shownRow(hoverId, openId);
+    for (const tool of tools) rows.get(tool.id)?.sync(state.values[tool.id], tool.id === shown);
     const n = changes(state, tools).length;
-    summary.textContent = n ? t.toolsChanged(n) : t.toolsNone;
     undoBtn.disabled = !canUndo(state);
     resetBtn.disabled = n === 0;
   }
@@ -104,7 +108,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     const r = toolRow(tool, {
       // Opening a tool shows it from its reference view (F7), once, not on every move.
       open() {
-        openId = openId === tool.id ? null : tool.id;
+        openId = openId === tool.id && hoverId === null ? null : tool.id;
         if (openId && current !== tool.reference_view) show(tool.reference_view);
         sync();
       },
@@ -113,19 +117,22 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
       set: (v) => set(setValue(state, tool, v)),
     });
     rows.set(tool.id, r);
+    r.el.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") hover(tool.id); });
+    // Grabbing a slider chooses its tool, so it stays when the pointer leaves the list.
+    r.input.addEventListener("pointerdown", () => { if (openId !== tool.id) { openId = tool.id; sync(); } });
     return r.el;
   }
 
   const { core, extra } = splitLevels(tools);
   const body = check === "ok"
     ? [
-      h("header", { class: "panel-head" }, h("h2", {}, t.toolsTitle), summary),
-      h("div", { class: "tool-list" },
+      h("header", { class: "panel-head" }, h("h2", {}, t.toolsTitle)),
+      h("div", { class: "tool-list", onpointerleave: (e) => { if ((e as PointerEvent).pointerType === "mouse") hover(null); } },
         h("p", { class: "kicker" }, t.coreTools), ...core.map(row),
         ...(extra.length ? [h("p", { class: "kicker" }, t.extraTools), ...extra.map(row)] : [])),
       h("footer", { class: "panel-foot" }, undoBtn, resetBtn, compareBtn),
       sheetPanel(() => { // F17, always with the texture: the diff map is taken off for the sheet and put back
-        if (diff) viewer.setColors(null);
+        if (diff) viewer.setDiff(null);
         try {
           const after = applyTools(head.base, tools, state.values, out), band = analysis?.band() ?? "general";
           return drawSheet(viewer, views.views, head.base, after, { caseId, date: new Date(), band,
@@ -171,7 +178,8 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   // Before and after (F8, F9). The labels and the curtain sit over the canvas, so a drag on them never turns the head.
   let mode: CompareMode = "single";
   let split = 0.5;
-  const tags = [h("span", { class: "tag before" }, t.before), h("span", { class: "tag after" }, t.after)];
+  // Before and after as small glass chips with the panel's marks: a ring for before, a disc for after (#186).
+  const tags = [h("span", { class: "tag before" }, mark(RING), t.before), h("span", { class: "tag after" }, mark(DISC), t.after)];
   const handle = h("div", {
     class: "curtain", role: "slider", tabindex: "0", "aria-label": t.curtain, "aria-valuemin": "0", "aria-valuemax": "100",
   }, h("span", { class: "knob", "aria-hidden": "true" }));
@@ -211,8 +219,8 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   }
   viewer.el.append(...tags, handle);
   const compareBar = h("div", { class: "tabs", role: "group", "aria-label": t.compare },
-    ...([["single", t.editMode], ["side", t.sideBySide], ["curtain", t.curtainMode]] as const).map(([m, label]) => {
-      const b = h("button", { type: "button", "aria-pressed": "false", onclick: () => setMode(m) }, label);
+    ...([["single", t.editMode, ""], ["side", t.sideBySide, SIDE_ICON], ["curtain", t.curtainMode, CURTAIN_ICON]] as const).map(([m, label, path]) => {
+      const b = h("button", { type: "button", "aria-pressed": "false", onclick: () => setMode(m) }, path ? icon(path) : null, label);
       modeButtons.set(m, b);
       return b;
     }));
@@ -226,15 +234,60 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     }));
   show("front", false);
 
-  const el = h("section", { class: "editor" },
-    h("div", { class: "stage" }, h("div", { class: "controls" }, compareBar, toggles), viewer.el, diffLegend.el, viewBar),
+  // The before and after chips sit 16 px under the controls, which wrap to two rows on a narrow stage.
+  const controls = h("div", { class: "controls" }, compareBar, toggles);
+  const stage = h("div", { class: "stage" }, controls, viewer.el, diffLegend, viewBar);
+  const fit = new ResizeObserver(() => stage.style.setProperty("--controls-h", `${controls.offsetHeight}px`));
+  fit.observe(controls);
+  const el = h("section", { class: "editor" }, stage,
     h("div", { class: "panel" }, analysis?.el ?? null, ...body));
+  // Ctrl+Z is "Geri al" from the keyboard, except in a text field, which keeps its own undo.
+  const onKey = (e: KeyboardEvent) => {
+    if (!el.isConnected || !canUndo(state) || !isUndoKey(e, fieldOf(document.activeElement))) return;
+    e.preventDefault();
+    set(undo(state));
+  };
+  document.addEventListener("keydown", onKey);
   return {
     el,
     state: () => state,
     changes: () => changes(state, tools),
-    dispose() { cancelAnimationFrame(frame); lines?.dispose(); viewer.dispose(); el.remove(); },
+    dispose() { document.removeEventListener("keydown", onKey); cancelAnimationFrame(frame); clearTimeout(intent); fit.disconnect(); lines?.dispose(); viewer.dispose(); el.remove(); },
   };
+}
+
+// The compare button's icon of the #186 draft: a frame split in two with arrows out. Fixed markup.
+const COMPARE_ICON = '<rect x="2" y="3" width="14" height="12" rx="2.5"/><path d="M9 1.5v15"/><path d="M5 7.5L3.8 9 5 10.5M13 7.5l1.2 1.5-1.2 1.5"/>';
+
+// The mode tabs' icons (#186): two panes, or one pane with the curtain line. The chips' marks: ring and disc.
+const SIDE_ICON = '<rect x="1.8" y="3.5" width="6.2" height="11" rx="1.6"/><rect x="10" y="3.5" width="6.2" height="11" rx="1.6"/>';
+const CURTAIN_ICON = '<rect x="1.8" y="3.5" width="14.4" height="11" rx="2"/><path d="M9 1.5v15M6.2 7.6L4.8 9l1.4 1.4M11.8 7.6L13.2 9l-1.4 1.4"/>';
+const RING = '<circle cx="7" cy="7" r="5.2" fill="none" stroke="currentColor" stroke-width="2"/>';
+const DISC = '<circle cx="7" cy="7" r="6" fill="currentColor"/>';
+
+/** A 14 px mark for the before and after chips, from fixed markup in this file. */
+function mark(shape: string): SVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 14 14");
+  svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = shape;
+  return svg;
+}
+
+/** An 18 px line icon from fixed markup in this file, never data. */
+function icon(paths: string): SVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 18 18");
+  svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = `<g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${paths}</g>`;
+  return svg;
+}
+
+/** The focused element as isUndoKey reads it: "input:text", "textarea", "editable", "button", ... */
+function fieldOf(a: Element | null): string {
+  if (!a) return "";
+  if ((a as HTMLElement).isContentEditable) return "editable";
+  return a instanceof HTMLInputElement ? `input:${a.type}` : a.tagName.toLowerCase();
 }
 
 /** A switch per components.css `.toggle`: a small track with a knob, its label next to it. */

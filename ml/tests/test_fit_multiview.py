@@ -1,10 +1,13 @@
 """The multi-view fit on a toy head where every true number is known (no assets, runs on the CPU)."""
 
+import copy
+
 import numpy as np
 import pytest
+import torch
 
 from noseme_ml.embedding.geometry import similarity_transform
-from noseme_ml.fit import multiview
+from noseme_ml.fit import LandmarkFlame, multiview
 from noseme_ml.fit.init import azimuth_of
 from noseme_ml.fit.multiview import FitConfig, fit_views
 from noseme_ml.fit.observation import FitError, ViewObservation
@@ -91,6 +94,39 @@ def test_the_written_out_jacobian_fits_the_same_head_as_autodiff(head):
     for name in ("shape", "expression"):
         got, want = getattr(analytic, name).numpy(), getattr(autodiff, name).numpy()
         np.testing.assert_allclose(got, want, atol=1e-8)
+
+
+@pytest.fixture
+def gpu(head):
+    """A fresh copy of the toy model on the GPU, with no CUDA graphs yet."""
+    if not torch.cuda.is_available():
+        pytest.skip("needs a CUDA GPU")
+    return LandmarkFlame(copy.deepcopy(head[0].flame).to("cuda"), copy.deepcopy(head[0].layer).to("cuda"))
+
+
+@pytest.mark.gpu
+def test_on_the_gpu_graphs_captured_once_fit_every_later_set_of_views_like_the_cpu(head, gpu):
+    model, ids, eyeballs = head
+    one, two = (render_scene(model, eyeballs, np.random.default_rng(seed), n_shape=6) for seed in (7, 8))
+    for scene in (one, two, one):  # capture, then replay with other photos, then with the first ones again
+        got, want = fit_views(scene.views, gpu, ids), fit_views(scene.views, model, ids)
+        np.testing.assert_allclose(got.translation, want.translation, atol=1e-4)  # mm
+        np.testing.assert_allclose(got.shape.cpu().numpy(), want.shape.numpy(), atol=1e-5)
+    assert len(gpu.fit_graphs) == 1  # one kind of fit: five views, all with a focal length
+
+
+@pytest.mark.gpu
+def test_on_the_gpu_only_the_four_latest_kinds_of_fit_keep_their_graphs(head, gpu):
+    model, ids, eyeballs = head
+    scene = render_scene(model, eyeballs, np.random.default_rng(7), n_shape=6)
+    for sigma in (0.02, 0.03, 0.04, 0.05, 0.06):
+        fit_views(scene.views, gpu, ids, FitConfig(sigma_rel=sigma))
+    assert [cfg.sigma_rel for _, _, cfg in gpu.fit_graphs] == [0.03, 0.04, 0.05, 0.06]
+
+
+def test_a_jacobian_setting_other_than_analytic_or_autodiff_is_refused():
+    with pytest.raises(ValueError, match="'analytic' or 'autodiff', not 'numeric'"):
+        FitConfig(jacobian="numeric")
 
 
 def test_a_view_passes_both_hints_to_the_pose_start(head, monkeypatch):

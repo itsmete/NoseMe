@@ -64,16 +64,21 @@ button:disabled { opacity: .4; cursor: default; }
 .tabs button:not(:disabled):hover { background: var(--row-hover); }
 .tabs button[aria-pressed="true"], .tabs button[aria-pressed="true"]:not(:disabled):hover { background: var(--deep); color: var(--panel); }
 .tabs-small button { height: 36px; padding: 0 14px; }
+/* The bars over the head sit on one glass (#186): the view switch, the mode tabs and the overlay toggles. */
+.stage .tabs, .stage .toggles { background: color-mix(in srgb, var(--panel) 62%, transparent); backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1); }
 .controls { display: flex; align-items: center; gap: var(--s-16); flex-wrap: wrap; }
-.toggles { display: flex; gap: var(--s-16); margin-left: auto; }
+.toggles { display: flex; gap: var(--s-20); margin-left: auto; padding: 0 var(--s-20) 0 var(--s-16); border-radius: var(--r-pill); min-height: 52px; align-items: center; }
+.tabs button svg { width: 18px; height: 18px; flex: none; }
+.tabs button:has(svg) { display: inline-flex; align-items: center; gap: var(--s-8); }
 .toggle { white-space: nowrap; display: inline-flex; align-items: center; gap: var(--s-12); min-height: var(--hit); font: var(--t-label); color: var(--body); cursor: pointer; }
 .toggle[hidden] { display: none; }
 .toggle input { appearance: none; -webkit-appearance: none; width: 40px; height: 24px; margin: 0; border-radius: 12px; background: var(--row-hover); position: relative; cursor: pointer; transition: background var(--t-fast); }
 .toggle input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--panel); transition: transform var(--t-med) var(--ease); }
 .toggle input:checked { background: var(--deep); }
 .toggle input:checked::after { transform: translateX(16px); }
-.legend { position: absolute; z-index: 2; left: var(--s-16); bottom: 76px; display: grid; gap: var(--s-8); padding: var(--s-12) var(--s-16);
-  border-radius: var(--r-row); background: var(--bg); font: var(--t-tiny); color: var(--muted); }
+.legend { position: absolute; z-index: 2; left: var(--s-16); bottom: 88px; display: grid; gap: var(--s-8); padding: var(--s-12) var(--s-16) var(--s-16);
+  border-radius: var(--r-row); background: color-mix(in srgb, var(--panel) 70%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  font: var(--t-tiny); color: var(--muted); }
 .legend[hidden] { display: none; }
 .legend .title { color: var(--mid); }
 .legend .steps-row { display: flex; gap: 2px; align-items: center; } .legend .side { width: 36px; color: var(--mid); }
@@ -81,11 +86,16 @@ button:disabled { opacity: .4; cursor: default; }
 .legend .ticks { display: flex; justify-content: space-between; width: 190px; margin-left: 38px; color: var(--mid); } /* no tabular-nums: wide comma */
 .status.warning { color: var(--warn); }
 /* Before and after (#19): the labels as headings in each pane, the curtain an ink line with a dark knob */
-.viewer .tag { position: absolute; top: var(--s-16); font: var(--t-h2); color: var(--ink); pointer-events: none; display: none; }
+/* Before and after as small glass chips, 16 px into their pane (#186): a ring for before, a disc for after. */
+.viewer .tag { position: absolute; top: var(--s-16); align-items: center; gap: var(--s-8); height: 32px; padding: 0 var(--s-12) 0 var(--s-8); border-radius: 16px;
+  font: var(--t-label); color: var(--ink); pointer-events: none; display: none; background: color-mix(in srgb, var(--panel) 70%, transparent);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.viewer .tag svg { width: 14px; height: 14px; }
+.viewer .tag.before { color: var(--mid); }
 .viewer .tag.before { left: var(--s-16); }
 .viewer .tag.after { right: var(--s-16); }
 .viewer[data-compare="side"] .tag.after { right: auto; left: calc(50% + var(--s-16)); }
-.viewer[data-compare="side"] .tag, .viewer[data-compare="curtain"] .tag { display: block; }
+.viewer[data-compare="side"] .tag, .viewer[data-compare="curtain"] .tag { display: inline-flex; }
 .viewer .curtain { position: absolute; z-index: 1; top: 0; bottom: 0; width: 48px; transform: translateX(-50%); cursor: ew-resize; touch-action: none; display: none; }
 .viewer .curtain::before { content: ""; position: absolute; top: 0; bottom: 0; left: 23px; width: 2px; background: var(--ink); }
 .viewer .curtain .knob { position: absolute; top: 50%; left: 0; width: 48px; height: 48px; margin-top: -24px; border-radius: 50%; background: var(--deep); color: var(--panel);
@@ -101,8 +111,9 @@ button:disabled { opacity: .4; cursor: default; }
 .analysis { background: var(--panel); border-radius: var(--r-panel); padding: var(--s-16) var(--s-12); }
 .analysis h2 { margin: 0 var(--s-8); font: var(--t-h2); color: var(--ink); }
 .analysis h3 { margin: var(--s-16) var(--s-12) 0; font: var(--t-kicker); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
-.analysis .summary { margin: var(--s-8); font: var(--t-small); color: var(--muted); }
-.analysis .big { display: block; font: var(--t-h1); letter-spacing: -.5px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.analysis .summary { margin: var(--s-8); display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-12); font: var(--t-small); color: var(--body); }
+.analysis .summary .was { color: var(--muted); }
+.analysis .big { display: inline; font: var(--t-h1); letter-spacing: -.5px; color: var(--ink); font-variant-numeric: tabular-nums; }
 .analysis .hint, .analysis .tabs, .analysis .row, .analysis .views { margin: var(--s-8); }
 .measures { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .measure { display: grid; grid-template-columns: 18px 1fr auto; gap: var(--s-8); align-items: baseline; padding: var(--s-12); border-radius: var(--r-row); }
@@ -110,8 +121,8 @@ button:disabled { opacity: .4; cursor: default; }
 .measure.raw { grid-template-columns: 1fr auto; }
 .measure .check { color: var(--mid); font-weight: 700; align-self: center; }
 .measure .name { font: var(--t-label); color: var(--ink); }
-.measure .values { font: var(--t-small); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.measure .values strong { font: var(--t-h3); font-variant-numeric: tabular-nums; color: var(--ink); }
+.measure .values { font: var(--t-small); color: var(--muted); white-space: nowrap; } /* no tabular-nums: wide comma */
+.measure .values strong { font: var(--t-h3); color: var(--ink); }
 .measure .track, .measure .ideal, .measure .note { grid-column: 2 / -1; }
 .measure .track { position: relative; height: 14px; margin: 2px 0; }
 .measure .track::before { content: ""; position: absolute; left: 0; right: 0; top: 6px; height: 2px; background: var(--line); }
@@ -119,7 +130,8 @@ button:disabled { opacity: .4; cursor: default; }
 .measure .ring, .measure .dot { position: absolute; top: 7px; width: 10px; height: 10px; border-radius: 50%; transform: translate(-50%, -50%); }
 .measure .ring { border: 2px solid var(--mid); box-sizing: border-box; background: var(--panel); }
 .measure .dot { background: var(--deep); }
-.measure .ideal { font: var(--t-tiny); color: var(--muted); }
+.measure .ideal { font: var(--t-tiny); color: var(--muted); display: none; }
+.measure[data-id]:hover .ideal, .measure.focused .ideal { display: block; } /* the range only on the row in focus (#186) */
 .measure .note { font: var(--t-tiny); color: var(--accent-dark); } /* a triangle and text, never colour alone */
 /* Measurement lines over the heads (#110): before dashed, after solid, text with a halo */
 .viewer .lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -136,22 +148,28 @@ button:disabled { opacity: .4; cursor: default; }
 .tools summary { cursor: pointer; color: var(--muted); font-weight: 600; }
 /* Tool panel, web/design/drafts/tool-panel.html (#139) */
 .panel-head h2 { margin: 0; font: var(--t-h2); color: var(--ink); }
-.panel-head p { margin: 4px 0 0; font: var(--t-small); color: var(--muted); }
 .panel-head { padding: var(--s-8) var(--s-16) 0; }
 .tool-list { display: grid; align-content: start; gap: 2px; background: var(--panel); border-radius: var(--r-panel); padding: var(--s-4) var(--s-12) var(--s-12); }
 .tool-list .kicker { margin: var(--s-16) var(--s-16) 6px; }
 .tool { border-radius: var(--r-row); transition: background .15s; }
 .tool:hover { background: var(--sage); }
-.tool.open { background: var(--row); }
+.tool.shown { background: var(--row); }
 .tool-head { width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-12); min-height: 52px;
   padding: 14px var(--s-16); text-align: left; border-radius: var(--r-row); background: none; color: inherit; }
 .tool-head:not(:disabled):hover { background: none; }
 .tool-name { font: var(--t-label); color: var(--ink); }
 .tool-value { font: 600 16px/22px var(--font); color: var(--muted); white-space: nowrap; } /* no tabular-nums: wide comma */
 .tool.changed .tool-value { color: var(--ink); }
-.tool.open .tool-value { font-size: 20px; line-height: 26px; }
-.tool-body { display: none; padding: 0 var(--s-16) 14px; }
-.tool.open .tool-body { display: block; }
+.tool-value { transition: font-size .2s var(--ease); }
+.tool.shown .tool-value { font-size: 20px; line-height: 26px; }
+/* One slider shows at a time (#186): the row under the pointer, else the chosen one. It slides open, no jump. */
+.tool-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .18s var(--ease); }
+.tool-body > .in { min-height: 0; overflow: hidden; padding: 0 var(--s-16); visibility: hidden; transition: visibility 0s .18s, padding .18s var(--ease); }
+.tool.shown .tool-body { grid-template-rows: 1fr; }
+.tool.shown .tool-body > .in { visibility: visible; padding-bottom: 14px; transition: visibility 0s, padding .18s var(--ease); }
+@media (prefers-reduced-motion: reduce) { .tool-value, .tool-body, .tool-body > .in { transition: none; } }
+.compare-btn { display: inline-flex; align-items: center; gap: 10px; }
+.compare-btn svg { width: 18px; height: 18px; flex: none; }
 .slider { position: relative; height: var(--hit); }
 .slider input { position: absolute; inset: 0; width: 100%; height: var(--hit); margin: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; }
 .slider .track { position: absolute; left: 14px; right: 14px; top: 20px; height: 4px; border-radius: 2px; background: var(--line); pointer-events: none; }
@@ -184,7 +202,7 @@ button:disabled { opacity: .4; cursor: default; }
   .stage > .controls { position: absolute; z-index: 2; top: 0; left: 0; right: 0; padding: var(--s-16); pointer-events: none; }
   .stage > .controls > * { pointer-events: auto; }
   .stage > .views { position: absolute; z-index: 2; bottom: var(--s-16); left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); overflow-x: auto; }
-  .viewer .tag { top: 76px; } /* under the controls */
+  .viewer .tag { top: var(--controls-h, 84px); } /* under the controls, which carry 16 px padding below */
 }
 @media (max-width: 899px) { /* the head stays in sight while the sliders scroll under it */
   .stage { position: sticky; top: 0; z-index: 1; background: var(--bg); padding-bottom: 6px; }
@@ -194,19 +212,9 @@ button:disabled { opacity: .4; cursor: default; }
   .toggle { min-height: 36px; font-size: 14px; }
   .views { overflow-x: auto; scrollbar-width: none; }
   .views button { padding: 0 12px; }
-  .legend { bottom: 64px; left: var(--s-8); gap: var(--s-4); padding: var(--s-8) var(--s-12); }
+  .legend { bottom: 72px; left: var(--s-16); gap: var(--s-4); padding: var(--s-8) var(--s-12); }
+  .toggles { padding: 0 var(--s-16); gap: var(--s-16); min-height: 48px; }
 }
-/* Clock chip on the editor until the first frame (#136, design #115). Look per tokens comes with #139. */
-.handoff { position: relative; }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.clock-chip { position: absolute; left: 16px; top: 16px; z-index: 3; margin: 0; display: flex; align-items: center; gap: 10px;
-  padding: 8px 16px 8px 12px; border-radius: 999px; background: var(--card); box-shadow: 0 1px 4px #0002; color: var(--muted);
-  font-size: .85rem; font-variant-numeric: tabular-nums; pointer-events: none; transform-origin: 0 0; transition: transform .5s, opacity .5s; }
-.clock-chip b { font-size: 22px; font-weight: 600; color: var(--text); }
-.clock-chip.ready .icon { color: var(--ok); }
-.clock-chip.ready { pointer-events: auto; cursor: default; } /* its title shows the done sentence on hover */
-.clock-chip.shrunk { transform: scale(.72); opacity: .8; }
-@media (prefers-reduced-motion: reduce) { .clock-chip { transition: none; } }
 
 /* Guided webcam: a full screen layer, so the view never squeezes into a slot card. */
 .ask img { display: block; max-width: 100%; max-height: 240px; margin: 0 0 8px; border-radius: 8px; }
@@ -219,15 +227,13 @@ button:disabled { opacity: .4; cursor: default; }
 .camera-view { transform: scaleX(-1); } /* a mirror, as people expect; the shot itself is not mirrored */
 .camera-guide { font-size: 1.15rem; font-weight: 600; margin: 0; text-align: center; }
 .camera-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
-.camera button.ghost { color: #fff; border-color: #fff; }
+.camera button.ghost { color: var(--ink); } /* dark text on the light sage button, over the dark layer */
 
 /* Shared pieces from web/design/components.css (#139) */
 .h1 { font: var(--t-h1); letter-spacing: -.5px; color: var(--ink); margin: 0; }
 .lead { font: var(--t-lead); color: var(--body); margin: 0; }
 .kicker { font: var(--t-kicker); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0; }
 .topbar { display: flex; align-items: center; gap: var(--s-24); padding: var(--s-20) var(--s-24); margin: -16px -16px 0; }
-/* Running clocks: tabular digits, narrow colon and comma */
-.sep { font-variant-numeric: normal; }
 .brand { font: var(--t-h3); color: var(--ink); }
 .steps { display: flex; gap: var(--s-4); margin: 0 auto; padding: 0; list-style: none; }
 .steps li { display: flex; align-items: center; gap: var(--s-8); height: 36px; padding: 0 var(--s-12); border-radius: var(--r-chip); font: var(--t-small); color: var(--muted); }
@@ -408,27 +414,43 @@ main:has(.home) > .home { max-width: none; }
 .home .topbar .grow { flex: 1; }
 a.link { display: inline-flex; align-items: center; min-height: var(--hit); font: var(--t-label); color: var(--mid); text-decoration: none; padding: 0 var(--s-4); white-space: nowrap; }
 a.link:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
-.btn-cta { height: 64px; padding: 0 var(--s-8) 0 var(--s-32); gap: var(--s-24); border-radius: 32px; font: 600 17px/1 var(--font);
+.btn-cta { position: relative; height: 64px; padding: 0 var(--s-40) 0 80px; border-radius: 32px; font: 600 17px/1 var(--font);
   --bg: var(--deep); color: var(--panel); --fill: var(--deep-hover); }
-.btn-cta .go { position: relative; overflow: hidden; width: 48px; height: 48px; border-radius: 50%; background: var(--panel); color: var(--ink);
-  display: grid; place-items: center; transition: transform var(--t-med) var(--ease); }
-.btn-cta .go svg { grid-area: 1 / 1; width: 18px; height: 18px; transition: transform .34s var(--ease); }
-.btn-cta .go svg + svg { transform: translateX(-36px); }
-.btn-cta:hover .go { transform: scale(1.06); }
-.btn-cta:hover .go svg { transform: translateX(36px); }
-.btn-cta:hover .go svg + svg { transform: translateX(0); }
+/* Start call (#185): the arrow disc waits on the left; on hover it slides to the right end and the word moves over. */
+.btn-cta .go { position: absolute; z-index: 1; top: 8px; left: 8px; width: 48px; height: 48px; border-radius: 50%; background: var(--panel); color: var(--ink);
+  display: grid; place-items: center; transition: left .46s var(--ease), transform var(--t-med) var(--ease); }
+.btn-cta .go svg { width: 18px; height: 18px; }
+.btn-cta .label { position: relative; z-index: 1; transition: transform .46s var(--ease); }
+.btn-cta:hover .go, .btn-cta:focus-visible .go { left: calc(100% - 56px); }
+.btn-cta:hover .label, .btn-cta:focus-visible .label { transform: translateX(-40px); }
+.btn-cta:active .go { transform: scale(.94); }
 .btn-cta:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .display { font: var(--t-display); letter-spacing: -2px; color: var(--ink); margin: 0; }
 .home .hero { max-width: 1320px; margin: 0 auto; min-height: calc(100vh - 80px); display: grid; grid-template-columns: minmax(360px, 1fr) 1.15fr; align-items: center; gap: var(--s-40); padding: 0 var(--s-24); }
 .home .copy { display: grid; gap: var(--s-24); max-width: 560px; }
 .home .copy .display { font-size: 64px; line-height: 66px; letter-spacing: -2.5px; }
 .home .acts { display: flex; align-items: center; gap: var(--s-24); margin-top: var(--s-8); flex-wrap: wrap; }
-.home .note { display: flex; align-items: center; gap: var(--s-8); margin: 0; }
-.home .note svg { width: 16px; height: 16px; flex: none; color: var(--mid); }
-.stage3d { position: relative; height: min(84vh, 820px); }
-.stage3d::before { content: ""; position: absolute; inset: 4% 6% 10%; border-radius: 50%; background: radial-gradient(closest-side, #FAFAF8 0%, #F3F3F1 45%, transparent 100%); }
-.stage3d canvas, .stage3d .hero-still { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: contain;
-  -webkit-mask-image: linear-gradient(to bottom, #000 68%, transparent 94%); mask-image: linear-gradient(to bottom, #000 68%, transparent 94%); }
+/* The stage (#185): a shop-window tile, light from the upper left, a contact shadow under the bust. */
+.stage3d { position: relative; height: min(82vh, 800px); border-radius: 36px; overflow: hidden;
+  background: radial-gradient(80% 70% at 42% 30%, var(--panel) 0%, var(--bg) 48%, var(--sage) 100%); }
+.stage3d::after { content: ""; position: absolute; left: 22%; right: 22%; bottom: 7%; height: 26px; border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--ink) 10%, transparent), transparent); }
+/* Curtain: a fine light line over the nose; left of it the head as it is, right of it changed. Nothing to drag. */
+.stage3d .curtain { position: absolute; z-index: 2; top: 6%; bottom: 14%; left: 0; width: 0; transform: translateX(var(--x, 50%)); opacity: 0; transition: opacity .8s var(--ease); pointer-events: none; }
+.stage3d .curtain.on { opacity: 1; }
+.stage3d .curtain::before { content: ""; position: absolute; top: 0; bottom: 0; left: -.75px; width: 1.5px;
+  background: linear-gradient(to bottom, transparent, var(--panel) 18%, var(--panel) 82%, transparent);
+  box-shadow: 0 0 0 .5px color-mix(in srgb, var(--ink) 8%, transparent), 0 0 18px color-mix(in srgb, var(--panel) 90%, transparent); }
+.stage3d .curtain::after { content: ""; position: absolute; top: 50%; left: -4px; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: var(--panel);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--panel) 35%, transparent), 0 2px 8px color-mix(in srgb, var(--ink) 18%, transparent); }
+/* Facts under the call: three numbers, no boxes. */
+.home .facts { display: flex; gap: var(--s-32); margin: var(--s-16) 0 0; padding: var(--s-24) 0 0; list-style: none; border-top: 1px solid var(--line); }
+.home .facts li { display: grid; gap: 2px; }
+.home .facts b { font: 600 28px/32px var(--font); letter-spacing: -.8px; color: var(--ink); }
+.home .facts span { font: var(--t-small); color: var(--mid); }
+.home .display .soft { color: var(--muted); }
+.stage3d canvas, .stage3d .hero-still { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; display: block; object-fit: contain;
+  -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent 92%); mask-image: linear-gradient(to bottom, #000 70%, transparent 92%); }
 .home .w { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: .08em; margin-bottom: -.08em; }
 .home .w > span { display: inline-block; transform: translateY(105%); animation: home-up .9s var(--ease) both; animation-delay: calc(120ms + var(--i) * 55ms); }
 .home .rise { animation: home-rise .9s var(--ease) both; animation-delay: 450ms; }
@@ -443,13 +465,15 @@ a.link:hover { color: var(--ink); text-decoration: underline; text-underline-off
 .home .trust { max-width: 1320px; margin: 0 auto; padding: 0 var(--s-24) var(--s-80); display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-40); }
 .home .trust div { display: grid; gap: var(--s-8); align-content: start; }
 .home .trust p { margin: 0; }
-@media (prefers-reduced-motion: reduce) { .home .w > span, .home .rise { animation: none; transform: none; } .btn-cta .go, .btn-cta .go svg { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .home .w > span, .home .rise { animation: none; transform: none; } .btn-cta .go, .btn-cta .label { transition: none; } }
 @media (max-width: 960px) {
   .home .hero { grid-template-columns: 1fr; min-height: 0; gap: 0; padding: 0 var(--s-16); }
-  .stage3d { order: -1; height: 52vh; margin: 0 calc(-1 * var(--s-16)) var(--s-16); }
+  .stage3d { order: -1; height: 50vh; margin: 0 0 var(--s-16); border-radius: 28px; }
+  .home .facts { gap: var(--s-20); margin-top: var(--s-8); padding-top: var(--s-16); }
+  .home .facts b { font-size: 22px; line-height: 26px; }
   .home .copy { gap: var(--s-16); }
   .home .copy .display { font-size: 40px; line-height: 44px; letter-spacing: -1.4px; }
-  .home .acts .btn-cta { flex: 1; justify-content: space-between; }
+  .home .acts .btn-cta { flex: 1; justify-content: flex-start; }
   .home .how { padding: var(--s-40) var(--s-16) var(--s-24); }
   .home .how ol { grid-template-columns: 1fr; gap: var(--s-8); }
   .home .how .n { font-size: 40px; margin-bottom: var(--s-8); }
@@ -512,3 +536,15 @@ main > .capture { position: fixed; inset: 0; z-index: 10; max-width: none; overf
 .processing .result .msg svg { flex: none; width: 16px; height: 16px; margin-top: 4px; }
 .processing .result .acts { display: flex; gap: var(--s-8); flex-wrap: wrap; justify-content: center; }
 @media (max-width: 760px) { .processing .result .acts { width: 100%; } .processing .result .acts button { flex: 1; } }
+
+/* Hands-free shot (#139): a ring fills while the pose is held (or over the profile's 3-2-1), then a white flash. */
+.hold { position: absolute; inset: -10px; width: calc(100% + 20px); height: calc(100% + 20px); transform: rotate(-90deg); pointer-events: none; }
+.hold circle { fill: none; stroke: var(--accent); stroke-width: 5; stroke-dasharray: 100; stroke-dashoffset: 100; opacity: 0; }
+.holding .hold circle { opacity: 1; animation: hold-fill var(--hold) linear forwards; }
+.counting .hold circle { opacity: 1; animation: hold-fill 3s linear forwards; }
+@keyframes hold-fill { to { stroke-dashoffset: 0; } }
+.capture .shutter { position: relative; }
+.camera-hold { position: relative; width: 72px; height: 72px; flex: none; display: grid; place-items: center; font: var(--t-h1); }
+.camera-hold .hold { inset: 0; width: 100%; height: 100%; }
+.camera-flash { position: fixed; inset: 0; background: var(--panel); opacity: 0; pointer-events: none; }
+.camera-flash.go { animation: capture-flash .38s var(--ease); }
