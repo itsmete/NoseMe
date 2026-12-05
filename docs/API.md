@@ -214,7 +214,9 @@ A queued job is dropped. A running job is stopped at its next progress report an
 when it stops. From the answer on, the capture and its jobs answer 404.
 
 Captures also expire `NOSEME_RETENTION_H` hours (default 12) after their last change. At the end of the
-event, `uv run python -m noseme_api.purge` deletes everything under `NOSEME_DATA_DIR`.
+event, `uv run python -m noseme_api.purge`, run with the API stopped, deletes the folders `captures`, `jobs`
+and `fake_cache` under `NOSEME_DATA_DIR` and keeps everything else there, for example the demo head of
+section 3.7.
 
 ### 3.7 Demo head
 
