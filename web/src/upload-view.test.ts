@@ -42,8 +42,9 @@ describe("slotActionKinds", () => {
 });
 
 describe("barText", () => {
-  it("counts the missing required photos", () => expect(barText(capture(["front", "right90"]))).toBe("2 zorunlu fotoğraf eksik"));
-  it("counts all three before the first upload", () => expect(barText(null)).toBe("3 zorunlu fotoğraf eksik"));
+  it("counts the required photos done out of three", () => expect(barText(capture(["front", "right90"]))).toBe("1/3 zorunlu fotoğraf"));
+  it("counts two of three", () => expect(barText(capture(["front", "left45"]))).toBe("2/3 zorunlu fotoğraf"));
+  it("shows none of three before the first upload", () => expect(barText(null)).toBe("0/3 zorunlu fotoğraf"));
   it("asks to fix a red photo, optional ones too", () =>
     expect(barText(capture([...three, "left90"], [warn("left90", "error")], false))).toBe("Kırmızı işaretli fotoğrafı değiştirin"));
   it("says ready when nothing blocks", () => expect(barText(capture(three, [warn("front", "warning")]))).toBe("Hazır. Fotoğraflar tamam."));
