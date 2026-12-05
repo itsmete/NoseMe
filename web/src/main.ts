@@ -1,6 +1,7 @@
 // Start: read the limits once, resume a capture from this tab's session, then show the right screen.
 import { api, ApiError } from "./api";
-import { clock, h } from "./dom";
+import { h } from "./dom";
+import { clockAtDone, loadEditorModule, stopwatch } from "./prefetch";
 import { progressScreen } from "./progress";
 import { resumeTarget } from "./resume";
 import { t } from "./strings";
@@ -44,22 +45,12 @@ function showUpload(notice?: string) {
 
 function showProgress(job: Job) {
   stop();
-  stop = progressScreen(root, { pollMs: limits.poll_ms, job, done: showDone, back: showUpload, wipe });
+  loadEditorModule().catch(() => {}); // #115: three.js loads while the job runs; a failure is retried on open
+  stop = progressScreen(root, { pollMs: limits.poll_ms, job, done: showEditor, back: showUpload, wipe });
 }
 
-// The model is ready: the time it took (F18), then the editor on request.
-function showDone(job: Job) {
-  stop();
-  root.replaceChildren(
-    h("header", {}, h("h1", {}, t.doneTitle)),
-    h("p", { class: "elapsed" }, t.elapsed(clock(job.elapsed_ms))),
-    h("footer", { class: "bar" },
-      h("button", { class: "primary", onclick: () => showEditor(job) }, t.openEditor),
-      h("button", { class: "ghost danger", onclick: wipe }, t.deleteAll)),
-  );
-}
-
-// three.js comes with the editor module, only when it is opened.
+// The model is ready: the editor opens by itself (#115), with the clock running until its first frame (F18).
+// three.js is not in the first download: it comes with the editor module.
 async function showEditor(job: Job) {
   stop();
   let cancelled = false;
@@ -67,14 +58,14 @@ async function showEditor(job: Job) {
   root.replaceChildren(h("p", { class: "notice", role: "status" }, t.loadingModel));
   let mod: typeof import("./editor-screen");
   try {
-    mod = await import("./editor-screen");
+    mod = await loadEditorModule();
   } catch {
     if (cancelled) return;
     root.replaceChildren(h("p", { class: "status error", role: "alert" }, t.networkError),
       h("button", { onclick: () => showEditor(job) }, t.tryAgain));
     return;
   }
-  if (!cancelled) stop = mod.editorScreen(root, { job, wipe });
+  if (!cancelled) stop = mod.editorScreen(root, { job, wipe, clock: stopwatch(clockAtDone(job), () => performance.now()) });
 }
 
 async function boot() {
@@ -98,7 +89,7 @@ async function boot() {
   }
   setCapture(r.capture);
   if (r.screen === "progress") showProgress(r.job);
-  else showDone(r.job);
+  else showEditor(r.job);
 }
 
 boot();
