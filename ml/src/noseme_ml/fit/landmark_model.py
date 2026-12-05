@@ -15,10 +15,15 @@ from noseme_ml.flame import Flame, vertex_normals
 class LandmarkFlame:
     """Landmark positions (N, 3) and normals for given coefficients, float64, in the FLAME unit (mm)."""
 
-    def __init__(self, flame: Flame, layer: EmbeddingLayer, dtype=torch.float64, offset=None):
-        """``offset`` (N, 3) mm moves each landmark off the surface to where MediaPipe reads it on average
-        (``noseme_ml.learn.bias``): ``points`` has it, ``surface_points`` does not."""
+    def __init__(self, flame: Flame, layer: EmbeddingLayer, dtype=torch.float64, offset=None, shape_map=None):
+        """The two calibrations of ``noseme_ml.learn.bias``, both optional. ``offset`` (N, 3) mm moves each
+        landmark off the surface to where MediaPipe reads it on average: ``points`` has it,
+        ``surface_points`` does not. ``shape_map`` (n_in + 1, n_out) turns the fitted shape coefficients into
+        the likeliest true ones (a last row for the constant); ``fit_views`` applies it."""
         self.flame, self.layer, self.dtype = flame, layer, dtype
+        self.shape_map = shape_map
+        if shape_map is not None:
+            self.shape_map = torch.as_tensor(shape_map, dtype=dtype).to(flame.faces.device)
         self.fit_graphs: dict = {}  # CUDA graphs of the fit and their buffers, kept by fit.multiview
         n_vert = flame.n_vertices
         with torch.no_grad():

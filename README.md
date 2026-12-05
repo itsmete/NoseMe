@@ -49,7 +49,7 @@ Python 3.12, uv, and an NVIDIA GPU with a current driver (CUDA 13.0 wheels, RTX 
 
    Without it `warmup()` fails and `/healthz` never turns ready (#268).
 
-   Then measure where MediaPipe reads its landmarks on rendered heads (GPU, about 3 minutes; it writes
+   Then calibrate the fit on rendered heads (GPU, about 3 minutes; it writes
    `assets/learned/landmark_bias.npz`, see `docs/EVAL.md`). Without the file the fit runs uncalibrated:
 
    ```bash
