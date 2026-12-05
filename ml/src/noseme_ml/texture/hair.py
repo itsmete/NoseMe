@@ -22,7 +22,7 @@ from dataclasses import dataclass
 import numpy as np
 import trimesh
 from scipy import sparse
-from scipy.sparse.csgraph import dijkstra
+from scipy.sparse.csgraph import connected_components, dijkstra
 from scipy.sparse.linalg import spsolve
 
 from noseme_ml.texture.segment import HAIR
@@ -145,8 +145,14 @@ def hair_thickness(
     taper = np.clip(to_nape / cfg.taper_mm, 0, 1)
     thickness = np.maximum(spread(thick, measured), floor * taper * taper * (3 - 2 * taper))
     seen = hair_weight > 0
-    covered = spread(hair_sum / np.maximum(hair_weight, 1e-9), seen, within) if seen.any() else np.ones(n)
-    covered = np.where(seen, hair_sum / np.maximum(hair_weight, 1e-9), covered)
+    share = hair_sum / np.maximum(hair_weight, 1e-9)
+    # A piece of the scalp that no photo faces has nothing to take its share from (the solve would have no
+    # answer there): it counts as hair, as the whole scalp does when no photo faces any of it.
+    _, piece = connected_components(links[ids][:, ids], directed=False)
+    lost = np.zeros(n, bool)
+    lost[ids] = ~np.isin(piece, piece[seen[ids]])
+    covered = spread(np.where(lost, 1.0, share), seen | lost, within) if seen.any() else np.ones(n)
+    covered = np.where(seen, share, np.where(np.isfinite(covered), covered, 1.0))
     covered = np.clip((covered - 0.3) / 0.4, 0, 1)  # under 30 percent hair: skin; over 70: hair
 
     fade = np.clip(to_edge / cfg.fade_mm, 0, 1)

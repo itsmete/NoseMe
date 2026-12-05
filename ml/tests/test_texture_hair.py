@@ -47,3 +47,14 @@ def test_a_head_without_hair_in_the_photos_stays_bald():
     vertices, faces, scalp, views = ball_with_hair()
     classes = np.where(views[0][0] == HAIR, BACKGROUND, views[0][0])
     assert hair_thickness(vertices, faces, scalp, [(classes, views[0][1])]).max() == 0
+
+
+def test_a_piece_of_scalp_no_photo_faces_still_gets_a_number():
+    vertices, faces, scalp, views = ball_with_hair()
+    island = (vertices[:, 2] < -80) & (vertices[:, 1] < -20)  # low on the back, apart from the rest
+    assert island.sum() > 5
+    thickness = hair_thickness(vertices, faces, scalp | island, views)
+    assert np.isfinite(thickness).all() and thickness[~(scalp | island)].max() == 0
+    high = vertices[:, 1] > 45
+    rim = high & (np.abs(vertices[:, 2]) < 8)
+    assert abs(np.median(thickness[rim]) - HAIR_MM) < 5  # the seen piece is measured as before
