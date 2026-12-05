@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/itsmete/NoseMe/shared/contracts/api_job.schema.json",
+  "title": "NoseMe API job v1.0",
+  "type": "object",
+  "required": ["id", "capture_id", "status", "queue_position", "stage", "stage_progress", "progress", "message",
+               "created_at", "started_at", "finished_at", "elapsed_ms", "error", "files"],
+  "properties": {
+    "id": {"$ref": "#/$defs/id"},
+    "capture_id": {"$ref": "#/$defs/id"},
+    "status": {"enum": ["queued", "running", "done", "failed"]},
+    "queue_position": {"type": "integer", "minimum": 0},
+    "stage": {"enum": [null, "qc", "landmarks", "fit", "nose", "texture", "tools", "export"]},
+    "stage_progress": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+    "progress": {"type": "number", "minimum": 0, "maximum": 1},
+    "message": {"type": "string"},
+    "created_at": {"type": "string", "format": "date-time"},
+    "started_at": {"type": ["string", "null"], "format": "date-time"},
+    "finished_at": {"type": ["string", "null"], "format": "date-time"},
+    "elapsed_ms": {"type": "integer", "minimum": 0},
+    "error": {
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "required": ["code", "stage", "message"],
+          "properties": {
+            "code": {"enum": ["photo_rejected", "reconstruction_failed", "timeout", "internal"]},
+            "stage": {"enum": [null, "qc", "landmarks", "fit", "nose", "texture", "tools", "export"]},
+            "message": {"type": "string"}
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "files": {
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "required": ["head.glb", "head.obj", "head.mtl", "texture.png", "tools.json", "landmarks.json",
+                       "views.json", "report.json"],
+          "additionalProperties": {"type": "string", "pattern": "^/api/v1/jobs/[A-Za-z0-9_-]{22}/files/"}
+        }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {"id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{22}$"}}
+}

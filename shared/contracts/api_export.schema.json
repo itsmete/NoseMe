@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/itsmete/NoseMe/shared/contracts/api_export.schema.json",
+  "title": "NoseMe API export request v1.0",
+  "type": "object",
+  "required": ["format", "changes"],
+  "properties": {
+    "format": {"enum": ["glb", "obj"]},
+    "changes": {"$ref": "changes.schema.json"}
+  },
+  "additionalProperties": false
+}
