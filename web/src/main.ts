@@ -47,8 +47,7 @@ function showWipeError(message: string) {
  */
 function showHome() {
   stop();
-  // The guide is for phones (web/design/README.md, "Capture: phone only"): a laptop, the demo machine included,
-  // goes straight to upload, where "Kamerayla çek" still works per slot.
+  // Phones only (design README): a laptop, the demo machine too, goes to upload ("Kamerayla çek" per slot).
   const phone = matchMedia("(pointer: coarse)").matches;
   stop = homeScreen(root, () => (phone && cameraAvailable() ? showCapture() : showUpload()));
 }

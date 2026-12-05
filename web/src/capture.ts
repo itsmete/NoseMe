@@ -14,10 +14,7 @@ export const SHOTS = REQUIRED_SLOTS as readonly PhotoSlot[];
 export type Shots = Partial<Record<PhotoSlot, File>>;
 export interface Checks { light: boolean; center: boolean; angle: boolean; one: boolean; yaw: number | null }
 
-/**
- * Where MediaPipe reads a well-turned head: it under-reads a real 45° turn as about 39° (analysis/pose.ts,
- * ml/src/noseme_ml/qc/settings.py), so a check "within 5° of 45" would ask for a 50–57° turn.
- */
+/** MediaPipe reads a real 45° turn as about 39° (analysis/pose.ts), so the check aims at what it reads. */
 export const MEASURED_TARGET: Record<PhotoSlot, number> = { front: 0, right45: -39, left45: 39, right90: -70, left90: 70 };
 
 /** The draft's four checks for one preview frame; the measured yaw must be within 5° of the slot's measured target. */
