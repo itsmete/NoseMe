@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Durumlar taslağı</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<style>
+body { min-height: 100vh; display: grid; grid-template-rows: auto 1fr; }
+.wrap { width: min(520px, 100%); margin: 0 auto; padding: var(--s-40) var(--s-24) 18vh; align-self: center; display: grid; gap: var(--s-20); }
+.mark { width: 56px; height: 56px; color: var(--ink); }
+.mark.failed { color: var(--accent-dark); }
+.mark svg { width: 100%; height: 100%; display: block; }
+.wait { display: flex; align-items: center; gap: var(--s-12); font: var(--t-small); color: var(--mid); font-variant-numeric: tabular-nums; }
+.wait .track { flex: 1; max-width: 200px; height: 4px; border-radius: 2px; background: var(--row); overflow: hidden; }
+.wait .track i { display: block; height: 100%; background: var(--ink); border-radius: 2px; transform-origin: 0 50%; }
+.wait .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--mid); animation: pulse 1.6s var(--ease) infinite; }
+@keyframes pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .wait .pulse { animation: none; } }
+.acts { display: flex; gap: var(--s-8); flex-wrap: wrap; margin-top: var(--s-8); }
+.sheet p { margin: var(--s-8) 0 0; }
+.sheet ul { margin: var(--s-16) 0 0; padding: 0; list-style: none; display: grid; gap: var(--s-4); }
+.sheet li { display: flex; align-items: center; gap: var(--s-8); font: var(--t-small); color: var(--body); }
+.sheet li::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--mid); }
+@media (max-width: 760px) {
+  .wrap { padding: var(--s-24) var(--s-16) var(--s-56); align-self: start; }
+  .acts .btn { flex: 1; }
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html">NoseMe</a>
+  <span style="flex:1"></span>
+  <button class="link" id="delete" hidden></button>
+</header>
+<main class="wrap" id="main" aria-live="polite"></main>
+
+<div class="scrim" id="scrim" hidden>
+  <div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="d-title" aria-describedby="d-text">
+    <h2 class="h2" id="d-title"></h2>
+    <p class="body" id="d-text"></p>
+    <ul id="d-list"></ul>
+    <div class="sheet-foot"><button class="btn btn-quiet" id="d-cancel"></button><button class="btn btn-primary" id="d-do"></button></div>
+  </div>
+</div>
+
+<script type="module">
+const S = await (await fetch('../strings.tr.json')).json();
+const $ = s => document.querySelector(s);
+const fill = (t, p) => t.replace(/\{(\w+)\}/g, (_, k) => p[k]);
+
+// Status is a shape: ring = nothing there, half disc = waiting, triangle = needs attention, check = done, diamond = failed.
+const SHAPE = {
+  ring: '<svg viewBox="0 0 56 56"><circle cx="28" cy="28" r="22" fill="none" stroke="currentColor" stroke-width="4"/></svg>',
+  half: '<svg viewBox="0 0 56 56"><circle cx="28" cy="28" r="22" fill="none" stroke="currentColor" stroke-width="4"/><path d="M28 6a22 22 0 0 1 0 44z" fill="currentColor"/></svg>',
+  triangle: '<svg viewBox="0 0 56 56"><path d="M28 7l23 41H5z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/></svg>',
+  check: '<svg viewBox="0 0 56 56"><circle cx="28" cy="28" r="22" fill="none" stroke="currentColor" stroke-width="4"/><path d="M18 29l7 7 13-14" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  diamond: '<svg viewBox="0 0 56 56"><path d="M28 5l23 23-23 23L5 28z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/></svg>',
+};
+// Which shape each state uses, where its button goes, and whether "delete my data" makes sense there.
+const STATES = {
+  notFound:   { shape: 'ring',     href: 'upload.html?state=empty', del: false },
+  queueFull:  { shape: 'half',     href: 'processing.html',         del: true, retry: 30 },
+  offline:    { shape: 'triangle', href: null,                      del: true },
+  deleted:    { shape: 'check',    href: 'home.html',               del: false },
+  loadFailed: { shape: 'diamond',  href: 'processing.html',         del: true, failed: true, back: 'upload.html' },
+};
+
+const params = new URLSearchParams(location.search);
+let id = params.get('s') || 'notFound';
+if (id === 'confirm') { id = 'loadFailed'; queueMicrotask(openDelete); }
+const st = STATES[id] || STATES.notFound, T = S.states[id] || S.states.notFound;
+
+$('#delete').textContent = S.app.deleteData;
+$('#delete').hidden = !st.del;
+$('#main').innerHTML = `
+  <div class="mark ${st.failed ? 'failed' : ''}" aria-hidden="true">${SHAPE[st.shape]}</div>
+  <h1 class="h1">${T.title}</h1>
+  <p class="lead">${T.text}</p>
+  ${id === 'queueFull' ? `<div class="wait"><span class="track"><i id="track"></i></span><span id="left"></span></div>` : ''}
+  ${id === 'offline' ? `<div class="wait"><span class="pulse"></span><span>${T.waiting}</span></div>` : ''}
+  <div class="acts">
+    ${st.back ? `<a class="btn" href="${st.back}">${S.processing.backToPhotos}</a>` : ''}
+    ${st.href ? `<a class="btn btn-primary" href="${st.href}">${T.action}</a>` : `<button class="btn btn-primary" id="retry">${T.action}</button>`}
+  </div>`;
+
+// Queue full: the app retries by itself; the bar empties toward the next try.
+if (st.retry) {
+  const t0 = performance.now(), total = st.retry * 1000;
+  (function tick(now) {
+    const left = Math.max(0, total - (now - t0));
+    $('#track').style.transform = `scaleX(${left / total})`;
+    $('#left').textContent = fill(T.retryIn, { s: Math.ceil(left / 1000) });
+    if (left > 0) requestAnimationFrame(tick);
+  })(t0);
+}
+
+/* ---------- delete confirmation: the same sheet everywhere the top-bar link shows ---------- */
+const scrim = $('#scrim');
+$('#d-title').textContent = S.app.deleteData;
+$('#d-text').textContent = S.app.deleteConfirm;
+$('#d-list').innerHTML = [S.app.steps.photos, S.app.steps.model, S.sheet.changes].map(x => `<li>${x}</li>`).join('');
+$('#d-cancel').textContent = S.app.cancel;
+$('#d-do').textContent = S.app.deleteDo;
+function openDelete() { scrim.hidden = false; $('#d-cancel').focus(); }
+function closeDelete() { scrim.hidden = true; $('#delete').focus(); }
+$('#delete').onclick = openDelete;
+$('#d-cancel').onclick = closeDelete;
+scrim.addEventListener('click', e => { if (e.target === scrim) closeDelete(); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && !scrim.hidden) closeDelete(); });
+$('#d-do').onclick = () => { location.href = 'states.html?s=deleted'; };      // DELETE /api/v1/captures/{id}, then this
+</script>
+</body>
+</html>
