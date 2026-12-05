@@ -4,6 +4,8 @@
 import { type CompareMode, keepInside, labelsShown, splitAt, splitKey } from "./compare";
 import { diffColors, largest, legend, signedMove } from "./diffmap";
 import { h } from "./dom";
+import type { LandmarksFile } from "./measure";
+import { measurePanel } from "./measure-panel";
 import { canUndo, changes, commit, type Change, type EditorState, initial, preview, reset, undo } from "./editor-state";
 import { formatValue, splitLevels, toolsCheck } from "./panel";
 import { t } from "./strings";
@@ -19,7 +21,7 @@ export interface Editor {
   dispose(): void;
 }
 
-export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile): Editor {
+export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile, landmarks: LandmarksFile | null = null): Editor {
   const viewer = createViewer(head, views.fov_deg);
   const viewButtons = new Map<ViewId, HTMLElement>();
   let current: ViewId | null = null; // the standard view on screen, null once the user turns the head
@@ -45,6 +47,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile)
       frame = 0;
       viewer.setPositions(applyTools(head.base, tools, state.values, out));
       if (diff) paintDiff();
+      measure(true);
     });
   };
 
@@ -115,6 +118,13 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile)
     : [h("p", { class: "status warning", role: "status" }, check === "empty" ? t.toolsEmpty : t.toolsMismatch)];
   undoBtn.disabled = true;
 
+  // Aesthetic analysis (F15): only while comparing, and only with landmarks.json.
+  const analysis = landmarks && measurePanel(landmarks, () => setMode("single"));
+  function measure(fresh = false) { // fresh: `out` already holds the edited head
+    if (!analysis || analysis.el.hidden) return;
+    analysis.update(head.base, fresh ? out : applyTools(head.base, tools, state.values, out), changes(state, tools).length > 0);
+  }
+
   // Before and after (F8, F9). The labels and the curtain sit over the canvas, so a drag on them never turns the head.
   let mode: CompareMode = "single";
   let split = 0.5;
@@ -149,6 +159,8 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile)
     viewer.el.dataset.compare = mode;
     for (const [m, b] of modeButtons) b.setAttribute("aria-pressed", String(m === mode));
     moveSplit(split);
+    if (analysis) analysis.el.hidden = mode === "single";
+    measure();
   }
   viewer.el.append(...tags, handle);
   const compareBar = h("div", { class: "views compare", role: "group", "aria-label": t.compare },
@@ -168,7 +180,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile)
   show("front", false);
 
   const el = h("section", { class: "editor" },
-    h("div", { class: "stage" }, compareBar, viewer.el, viewBar), h("div", { class: "panel" }, ...body));
+    h("div", { class: "stage" }, compareBar, viewer.el, viewBar), h("div", { class: "panel" }, analysis?.el ?? null, ...body));
   return {
     el,
     state: () => state,

@@ -121,4 +121,26 @@ export const t = {
   frameNone: "Videoda bu açıya uyan net bir kare bulunamadı. Bir fotoğraf seçin.",
   networkError: "Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.",
   unexpectedError: "Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin.",
+  // Aesthetic analysis (#110), word for word from web/design/strings.tr.json "analysis" and "compare".
+  analysisTitle: "Estetik analiz",
+  inRange: (total: number, n: number) => `${total} ölçümden ${n} tanesi ideal aralıkta`,
+  band: "Aralık",
+  bands: { general: "Genel", female: "Kadın", male: "Erkek" },
+  ideal: (range: string) => `İdeal ${range}`,
+  measureCaveat: "İdeal aralıklar yaşa, cinsiyete ve kökene göre değişir. Bu bir simülasyondur, ameliyat sonucu tahmini değildir.",
+  measures: {
+    nasofrontal: "Alın-burun açısı", nasolabial: "Burun-dudak açısı", nasofacial: "Burun-yüz açısı",
+    nasomental: "Burun-çene açısı", goode: "Goode oranı", eline: "E çizgisi, üst dudak",
+    chin: "Çene, sıfır meridyeni", alarIntercanthal: "Kanat genişliği / göz arası",
+  },
+  measureNotes: {
+    overRotated: "Burun ucu fazla kalkık görünebilir.",
+    overProjected: "Burun ucu fazla çıkık görünebilir.",
+    lowRadix: "Burun kökü fazla alçak görünebilir.",
+  },
+  rawTitle: "Ölçüler",
+  rawMeasures: { tipProjection: "Burun ucu çıkıklığı", noseLength: "Burun uzunluğu", alarBase: "Kanat tabanı genişliği" },
+  measureHint: "Bir ölçünün üstüne gelin, çizgisi kafada görünür.",
+  noChange: "Henüz değişiklik yok. Düzenleme ekranında bir araç kullanın.",
+  backToEdit: "Düzenlemeye dön",
 };

@@ -32,7 +32,7 @@ export function editorScreen(root: HTMLElement, ctx: EditorCtx): () => void {
       body.replaceChildren(h("p", { class: "status error", role: "alert" }, r.message), h("button", { onclick: open }, t.tryAgain));
       return;
     }
-    editor = createEditor(r.head, r.tools, r.views);
+    editor = createEditor(r.head, r.tools, r.views, r.landmarks);
     body.replaceChildren(editor.el);
     editor.el.querySelector(".panel")?.append(exportPanel(ctx.job.id, editor.changes)); // F12
   }
