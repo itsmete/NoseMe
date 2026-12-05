@@ -14,8 +14,8 @@ describe("frameWanted", () => {
   it("offers a frame for a required photo with any warning", () =>
     expect([frameWanted("front", true, ["blurry"]), frameWanted("front", true, ["too_dark"])]).toEqual([true, true]));
   it("does not offer one for a good required photo", () => expect(frameWanted("front", true, [])).toBe(false));
-  it("does not offer one for an optional slot, empty or not (drafts/upload.html)", () =>
-    expect([frameWanted("left90", false, []), frameWanted("right90", true, ["blurry"])]).toEqual([false, false]));
+  it("offers one for an empty or weak profile too (MC via TM)", () =>
+    expect([frameWanted("left90", false, []), frameWanted("right90", true, ["blurry"]), frameWanted("right90", true, [])]).toEqual([true, true, false]));
   it("never offers one for the video slot", () => expect(frameWanted("video", false, [])).toBe(false));
   it("offers a frame for any required photo marked unusable", () => expect(frameWanted("left45", true, ["wrong_pose"], true)).toBe(true));
   it("does not offer the same video twice", () => expect(frameWanted("front", false, [], false, true)).toBe(false));

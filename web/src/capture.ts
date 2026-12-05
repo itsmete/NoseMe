@@ -10,7 +10,7 @@ import { playShutter, playTick, unlockSound } from "./shutter";
 import { slotText, t } from "./strings";
 import { REQUIRED_SLOTS } from "./types";
 import { statusIcon } from "./upload-view";
-import { bigEnough, CAMERA, grab, lightOk, requestCamera, sharpEnough, TARGET } from "./webcam";
+import { bigEnough, CAMERA, grab, lightOk, MIN_SHARPNESS, requestCamera, TARGET } from "./webcam";
 
 export const SHOTS = REQUIRED_SLOTS as readonly PhotoSlot[];
 /** What the guide aims at: a photo slot, or an extra photo from any angle (row 25). */
@@ -74,6 +74,22 @@ export function aimState(c: Checks, sharp: boolean, aim: Aim): { ready: boolean;
   return { ready: rows && sharp, line: rows && !sharp ? t.camSteady : t.capGuides[aim]! };
 }
 
+/**
+ * Sharp enough for the automatic shot (row 23): the server's limit, or, on a camera that is soft by itself (a laptop
+ * webcam reads about 6 when perfectly still), 80 % of the best this camera gave in the last 2 s. Only recent frames
+ * count, because sharpness changes with the pose (a front view reads higher than a 45° turn). Motion blur still drops
+ * below that; the camera's own softness no longer blocks the shot. A floor of 5 keeps a steadily blurry camera from
+ * ever shooting by itself (row 23, main #903). The server's QC stays the judge of the photo.
+ */
+export const sharpOk = (sharpness: number, best: number) => sharpness >= Math.max(5, Math.min(MIN_SHARPNESS, 0.8 * best));
+
+/** The best sharpness of the readings in the last `ms`, keeping only those in `recent` (oldest first). */
+export function recentBest(recent: { at: number; s: number }[], now: number, s: number, ms = 2000): number {
+  recent.push({ at: now, s });
+  while (recent.length && recent[0]!.at < now - ms) recent.shift();
+  return Math.max(...recent.map((r) => r.s));
+}
+
 /** The shot after `i` of `total`, or null after the last one (then the upload screen opens). */
 export const nextShot = (i: number, total = SHOTS.length) => (i + 1 < total ? i + 1 : null);
 
@@ -107,14 +123,16 @@ export function checkRows(c: Checks, aim: Aim): { state: "ok" | "warning" | "inf
 /**
  * Draws the guide into `root`; `done` gets the kept shots (also on Vazgeç), and a notice when the camera is refused.
  * `only` takes that one slot or an extra (designs #336, #342: a Çek on upload), named at the top instead of "1 / 3".
- * Esc is Vazgeç. Returns a cleanup that stops the camera.
+ * Esc is Vazgeç. `gallery` replaces the guide's own file picker (#355: over upload, upload's picker for the slot).
+ * Returns a cleanup that stops the camera.
  */
 export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: string) => void, analyze = analyzePhoto,
-  only?: Aim): () => void {
+  only?: Aim, gallery?: () => void): () => void {
   const slots = shotList(only);
   unlockSound(); // runs inside the tap on Başla, so iOS lets the shutter sound play later
   const shots: Shots = {};
   let auto = IDLE, holding = false;
+  const recent: { at: number; s: number }[] = []; // sharpness of the last 2 s of readings
   let i = 0, shot: File | null = null, checks = captureChecks(null, slots[0]!), sharp = false, stopped = false, stream: MediaStream | null = null;
   let lastUrl = "", stillUrl = "", seen: Analysis | null = null, drawn = "";
   const video = h("video", { autoplay: true, muted: true, playsinline: true }) as HTMLVideoElement;
@@ -136,7 +154,7 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
     if (f) review(f);
   } }) as HTMLInputElement;
   const shutter = h("button", { type: "button", class: "shutter", "aria-label": t.capShutter, onclick: () => { unlockSound(); void take(); } }, h("i"));
-  const aim = h("div", { class: "bottom" }, file, h("button", { type: "button", class: "gallery", onclick: () => file.click() }, t.capGallery), shutter, last);
+  const aim = h("div", { class: "bottom" }, file, h("button", { type: "button", class: "gallery", onclick: () => (gallery ? gallery() : file.click()) }, t.capGallery), shutter, last);
   const use = h("button", { type: "button", class: "btn btn-primary", onclick: () => keep() }, t.useShot);
   const choose = h("div", { class: "choose", hidden: true }, h("button", { type: "button", class: "btn", onclick: () => review(null) }, t.retake), use);
   root.replaceChildren(h("div", { class: "capture" }, h("div", { class: "cam" },
@@ -232,7 +250,7 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
         if (!stopped && !shot && slot === slots[i]) {
           checks = captureChecks(a, slot);
           seen = a;
-          sharp = !!a && "slot" in a && sharpEnough(a); // not on the draft's list, but row 23 asks for it
+          sharp = !!a && "slot" in a && sharpOk(a.sharpness, recentBest(recent, performance.now(), a.sharpness)); // row 23
           const step = autoStep(auto, reading(a, aimState(checks, sharp, slot).ready), performance.now());
           if (step.act.kind === "hold" && step.act.since !== auto.holdSince) { // a new hold, or one restarted
             playTick();

@@ -13,7 +13,7 @@ import { splitLevels, toolsCheck } from "./panel";
 import { drawSheet, type SheetChange, sheetChanges } from "./sheet";
 import { t } from "./strings";
 import { toolRegion } from "./region";
-import { hoverDelay, shownRow, toolRow } from "./tool-row";
+import { type End, hoverDelay, shownRow, toolRow } from "./tool-row";
 import { glideAt, glideEase, idealValues, improveNote, menuKey, snapValues } from "./improve";
 import { applyTools, computeNormals, weldGroups } from "./tools";
 import type { Tool, ToolsFile, Vec3, View, ViewId, ViewsFile } from "./types";
@@ -142,6 +142,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   const rows = new Map<string, ReturnType<typeof toolRow>>();
   let openId: string | null = null;
   let hoverId: string | null = null;
+  let hoverEnd: End | null = null; // the step button under the pointer: only that end's arrow stays ink
   let intent = 0;
   const hover = (id: string | null) => {
     clearTimeout(intent);
@@ -224,6 +225,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     const shown = shownRow(hoverId, openId);
     for (const tool of tools) rows.get(tool.id)?.sync(state.values[tool.id], tool.id === shown);
     region.show(editing && !held.down ? tools.find((x) => x.id === shown) ?? null : null);
+    if (shown) region.mark(state.values[shown] ?? 0, hoverId && hoverId !== openId ? null : hoverEnd);
     const n = changes(state, tools).length;
     undoBtn.disabled = !canUndo(state);
     resetBtn.disabled = n === 0;
@@ -242,6 +244,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
       input: (v) => { byHand(); set(preview(state, tool, v)); },
       change: () => set(commit(state)),
       set: (v) => { byHand(); set(setValue(state, tool, v)); },
+      end: (e) => { hoverEnd = e; sync(); },
     });
     rows.set(tool.id, r);
     r.el.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") hover(tool.id); });
