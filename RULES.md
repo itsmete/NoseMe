@@ -48,6 +48,8 @@ One issue, one agent, one branch, one PR, one squash commit on `master`.
 - Only docs (`docs/**`, `*.md`) may be pushed to `master` directly. Everything else goes through a PR.
 - Never force push. Never delete `master`. Never rewrite pushed history.
 - `git add` with explicit paths only. Never `git add .` or `-A` from the root.
+- No AI attribution in commits, PRs or issues: no `Co-Authored-By` trailer for an AI, no "Generated with"
+  line. AI tools are credited once, in the README.
 - PRs stay under 300 changed lines (lockfiles and fixtures do not count). Split larger work. Only MC or the
   main orchestrator may set the `big-pr-ok` label.
 - Branches live at most four hours. Merge, then delete.

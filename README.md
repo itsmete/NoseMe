@@ -18,3 +18,7 @@ TBD. Development runs on an NVIDIA RTX 5080 Laptop GPU (16 GB).
 ## Models and licenses
 
 See `docs/LICENSES.md`. Non-commercial items are flagged there.
+
+## Credits
+
+Built by Mete Cakir and TM. Coding assistants: Claude Code (Anthropic). Final wording: TBD by the team.
