@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canUndo, changes, commit, HISTORY, initial, preview, reset, setValue, snap, undo } from "./editor-state";
+import { canUndo, changes, commit, HISTORY, initial, isUndoKey, preview, reset, setValue, snap, undo } from "./editor-state";
 import type { Tool } from "./types";
 
 const tool = (id: string, extra: Partial<Tool> = {}): Tool => ({
@@ -126,4 +126,21 @@ describe("changes", () => {
     ]);
     expect(changes(initial(tools), tools)).toEqual([]);
   });
+});
+
+describe("the undo key", () => {
+  const key = (k: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }> = {}) =>
+    ({ key: k, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods });
+  it("is Ctrl+Z on the page", () => expect(isUndoKey(key("z", { ctrlKey: true }), "body")).toBe(true));
+  it("is Cmd+Z on a Mac", () => expect(isUndoKey(key("z", { metaKey: true }), "body")).toBe(true));
+  it("is Ctrl+Z with caps lock on", () => expect(isUndoKey(key("Z", { ctrlKey: true }), "body")).toBe(true));
+  it("is Ctrl+Z on a slider", () => expect(isUndoKey(key("z", { ctrlKey: true }), "input:range")).toBe(true));
+  it("is Ctrl+Z on a button", () => expect(isUndoKey(key("z", { ctrlKey: true }), "button")).toBe(true));
+  it("is not a plain z", () => expect(isUndoKey(key("z"), "body")).toBe(false));
+  it("is not Ctrl+Shift+Z, as there is no redo", () => expect(isUndoKey(key("Z", { ctrlKey: true, shiftKey: true }), "body")).toBe(false));
+  it("is not Ctrl+Y", () => expect(isUndoKey(key("y", { ctrlKey: true }), "body")).toBe(false));
+  it("is not Ctrl+Alt+Z", () => expect(isUndoKey(key("z", { ctrlKey: true, altKey: true }), "body")).toBe(false));
+  it("is not Ctrl+Z in a text input", () => expect(isUndoKey(key("z", { ctrlKey: true }), "input:text")).toBe(false));
+  it("is not Ctrl+Z in a text area", () => expect(isUndoKey(key("z", { ctrlKey: true }), "textarea")).toBe(false));
+  it("is not Ctrl+Z in an editable element", () => expect(isUndoKey(key("z", { ctrlKey: true }), "editable")).toBe(false));
 });

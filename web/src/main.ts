@@ -3,7 +3,7 @@ import { api, ApiError } from "./api";
 import { captureScreen, type Shots } from "./capture";
 import { h } from "./dom";
 import { homeScreen } from "./home";
-import { editorClock, loadEditorModule } from "./prefetch";
+import { loadEditorModule } from "./prefetch";
 import { progressScreen } from "./progress";
 import { landing, resumeTarget, startScreen } from "./resume";
 import { t } from "./strings";
@@ -65,12 +65,11 @@ function showUpload(notice?: string, shots?: Shots) {
 function showProgress(job: Job) {
   stop();
   loadEditorModule().catch(() => {}); // #115: three.js loads while the job runs; a failure is retried on open
-  stop = progressScreen(root, { pollMs: limits.poll_ms, job, capture, done: (j, shown) => showEditor(j, true, editorClock(j, true, capture, () => performance.now(), shown)), back: (m) => showUpload(m || undefined), restart: showProgress, wipe });
+  stop = progressScreen(root, { pollMs: limits.poll_ms, job, done: showEditor, back: (m) => showUpload(m || undefined), restart: showProgress, wipe });
 }
 
-// The model is ready: the editor opens by itself (#115). Straight from the progress screen (`live`) the clock
-// runs until the first frame (F18); it starts here, before the module wait. three.js comes with the editor module.
-async function showEditor(job: Job, live = false, clock = editorClock(job, live, capture, () => performance.now())) {
+// The model is ready: the editor opens by itself (#115). three.js comes with the editor module.
+async function showEditor(job: Job) {
   stop();
   let cancelled = false;
   stop = () => { cancelled = true; };
@@ -81,10 +80,10 @@ async function showEditor(job: Job, live = false, clock = editorClock(job, live,
   } catch {
     if (cancelled) return;
     root.replaceChildren(h("p", { class: "status error", role: "alert" }, t.networkError),
-      h("button", { onclick: () => showEditor(job, live, clock) }, t.tryAgain));
+      h("button", { onclick: () => showEditor(job) }, t.tryAgain));
     return;
   }
-  if (!cancelled) stop = mod.editorScreen(root, { job, wipe, clock });
+  if (!cancelled) stop = mod.editorScreen(root, { job, wipe });
 }
 
 async function boot() {

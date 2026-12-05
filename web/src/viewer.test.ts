@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import type { View } from "./types";
-import { colorsFit, viewCamera } from "./viewer";
+import { diffFits, viewCamera } from "./viewer";
 
 const right90: View = {
   id: "right90", label: { tr: "Sağ profil", en: "Right profile" },
@@ -31,16 +31,7 @@ describe("viewCamera", () => {
   });
 });
 
-describe("colorsFit", () => {
-  it("accepts one RGB triple per vertex", () => {
-    expect(colorsFit(new Float32Array(12), 4)).toBe(true);
-  });
-
-  it("refuses an array with one number too few", () => {
-    expect(colorsFit(new Float32Array(11), 4)).toBe(false);
-  });
-
-  it("refuses colors made for another mesh", () => {
-    expect(colorsFit(new Float32Array(15), 4)).toBe(false);
-  });
+describe("diffFits", () => {
+  it("accepts one move per vertex", () => expect(diffFits(new Float32Array(4), 4)).toBe(true));
+  it("refuses moves made for another mesh", () => expect(diffFits(new Float32Array(5), 4)).toBe(false));
 });
