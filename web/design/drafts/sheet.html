@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pafta taslağı</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<style>
+/* Screen: a toolbar and the A4 page scaled to fit. Print: the page alone. */
+.bar { max-width: 1180px; margin: 0 auto; display: flex; align-items: center; gap: var(--s-8); padding: var(--s-20) var(--s-24); flex-wrap: wrap; }
+.bar .state { margin-right: auto; }
+.fit { max-width: 1180px; margin: 0 auto; padding: 0 var(--s-24) var(--s-56); }
+.fit .scaler { transform-origin: 0 0; width: 297mm; }
+
+.page { width: 297mm; height: 210mm; padding: 11mm 12mm 9mm; box-sizing: border-box; background: #FFFFFF; color: var(--ink);
+  display: grid; grid-template-rows: auto auto 1fr auto; gap: 5mm; border-radius: 6px; overflow: hidden; }
+.p-head { display: flex; align-items: baseline; gap: 6mm; }
+.p-head .brand { font: 600 15px/1 var(--font); }
+.p-head h1 { font: 600 22px/1 var(--font); letter-spacing: -.4px; margin: 0; }
+.p-head dl { margin: 0 0 0 auto; display: flex; gap: 6mm; font: 400 11px/14px var(--font); color: var(--mid); }
+.p-head dt { display: inline; color: var(--muted); }
+.p-head dd { display: inline; margin: 0 0 0 1.5mm; color: var(--ink); font-variant-numeric: tabular-nums; }
+
+.grid { display: grid; grid-template-columns: 9mm repeat(6, 1fr); grid-template-rows: auto 1fr 1fr; gap: 1.6mm; height: 104mm; }
+.grid .vl { font: 500 10px/12px var(--font); color: var(--mid); text-align: center; align-self: end; }
+.grid .rl { writing-mode: vertical-rl; transform: rotate(180deg); font: 600 11px/1 var(--font); color: var(--ink); text-align: center; align-self: center; justify-self: center; }
+.grid .rl.before { color: var(--mid); font-weight: 500; }
+.cell { border-radius: 3px; background: var(--bg); overflow: hidden; display: grid; place-items: center; min-height: 0; }
+.cell.after { background: var(--sage); }
+.cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.facts { display: grid; grid-template-columns: 1fr 1.55fr; gap: 9mm; min-height: 0; }
+.facts h2 { font: 600 12px/16px var(--font); margin: 0 0 1.8mm; display: flex; justify-content: space-between; }
+.facts h2 span { font-weight: 400; color: var(--mid); }
+.facts table { width: 100%; border-collapse: collapse; font: 400 10.5px/14px var(--font); font-variant-numeric: tabular-nums; }
+.facts td, .facts th { padding: 1.15mm 0; text-align: left; vertical-align: middle; box-shadow: 0 -0.25mm 0 var(--line); }
+.facts th { font-weight: 500; color: var(--muted); font-size: 9.5px; box-shadow: none; padding-top: 0; }
+.facts td.r, .facts th.r { text-align: right; padding-left: 3mm; white-space: nowrap; }
+.facts td.verb { color: var(--muted); }
+.facts .was { color: var(--muted); }
+.facts .ok svg, .facts .warn svg { width: 10px; height: 10px; vertical-align: -1px; }
+.facts .warn { color: var(--accent-dark); }
+.facts .none { font: 400 10.5px/14px var(--font); color: var(--mid); margin: 0; }
+
+.p-foot { display: flex; justify-content: space-between; gap: 6mm; font: 400 9px/12px var(--font); color: var(--muted); }
+
+@page { size: A4 landscape; margin: 0; }
+@media print {
+  body { background: #FFFFFF; }
+  .bar { display: none; }
+  .fit { padding: 0; max-width: none; }
+  .fit .scaler { transform: none !important; height: auto !important; }
+  .fit .scaler-box { height: auto !important; }
+  .page { border-radius: 0; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+@media (max-width: 760px) {
+  .bar { padding: var(--s-16); }
+  .bar .state { width: 100%; }
+  .bar .btn { flex: 1; }
+  .fit { padding: 0 var(--s-16) var(--s-40); }
+}
+</style>
+</head>
+<body>
+<div class="bar">
+  <a class="link" href="compare.html" id="back"></a>
+  <span class="status state small mid" id="state" aria-live="polite"></span>
+  <button class="btn" id="print"></button>
+  <button class="btn btn-primary" id="pdf"></button>
+</div>
+<div class="fit"><div class="scaler-box" id="box"><div class="scaler" id="scaler">
+  <article class="page" id="page">
+    <header class="p-head">
+      <span class="brand">NoseMe</span>
+      <h1 id="title"></h1>
+      <dl><div><dt id="l-case"></dt><dd id="case"></dd></div><div><dt id="l-date"></dt><dd id="date"></dd></div></dl>
+    </header>
+    <section class="grid" id="grid"></section>
+    <section class="facts">
+      <div><h2 id="h-changes"></h2><div id="changes"></div></div>
+      <div><h2 id="h-measures"></h2><table id="measures"></table></div>
+    </section>
+    <footer class="p-foot"><span id="foot"></span><span id="caveat"></span></footer>
+  </article>
+</div></div></div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { TOOLS, VIEW_DIR, loadHead, makeMesh, setupLook, applyTools, landmarkPoints, measure, MEASURES } from './head3d.js';
+const S = await (await fetch('../strings.tr.json')).json();
+const $ = s => document.querySelector(s);
+const nf = (v, d = 1) => Math.abs(v).toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const sgn = v => v < 0 ? '−' : v > 0 ? '+' : '';
+const params = new URLSearchParams(location.search);
+
+// Same input as compare: ?c=id:value,...  ?band=general|female|male  ?case=...
+const values = Object.fromEntries(TOOLS.map(t => [t.id, 0]));
+for (const kv of (params.get('c') ?? 'dorsal_hump:-2,tip_rotation:6,tip_projection:1,alar_base_width:-1.5').split(',').filter(Boolean)) {
+  const [k, v] = kv.split(':'); if (k in values) values[k] = +v;
+}
+const band = params.get('band') || 'general';
+const changed = TOOLS.filter(t => values[t.id]);
+
+/* ---------- text ---------- */
+$('#back').textContent = S.app.back;
+$('#print').textContent = S.sheet.print;
+$('#pdf').textContent = S.sheet.pdf;
+$('#title').textContent = S.sheet.title;
+$('#l-case').textContent = S.sheet.case; $('#case').textContent = params.get('case') || 'NM-0412';
+$('#l-date').textContent = S.sheet.date;
+$('#date').textContent = new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
+$('#h-changes').innerHTML = `${S.sheet.changes}<span>${changed.length}</span>`;
+$('#foot').textContent = S.sheet.footer;
+$('#caveat').textContent = S.analysis.caveat.split('. ')[0] + '.';
+
+const fmtTool = (t, v) => t.unit === 'deg' ? `${sgn(v)}${nf(v)}°` : t.unit === 'percent' ? `%${Math.round(v)}` : `${sgn(v)}${nf(v)} mm`;
+$('#changes').innerHTML = changed.length
+  ? `<table>${changed.map(t => `<tr><td>${t.tr}</td><td class="verb">${S.tools[t.id][values[t.id] < 0 ? 'min' : 'max']}</td><td class="r">${fmtTool(t, values[t.id])}</td></tr>`).join('')}</table>`
+  : `<p class="none">${S.compare.noChange.split('. ')[0]}.</p>`;
+
+const VIEWS = ['front', 'right45', 'right90', 'left45', 'left90', 'below'];
+$('#grid').innerHTML = '<span></span>' + VIEWS.map(v => `<span class="vl">${S.views[v]}</span>`).join('')
+  + `<span class="rl before">${S.compare.before}</span>` + VIEWS.map(v => `<div class="cell" id="b-${v}"></div>`).join('')
+  + `<span class="rl">${S.compare.after}</span>` + VIEWS.map(v => `<div class="cell after" id="a-${v}"></div>`).join('');
+
+/* ---------- fit the A4 page to the screen ---------- */
+function fit() {
+  const box = $('#box'), sc = $('#scaler'), k = Math.min(1, box.clientWidth / sc.offsetWidth);
+  sc.style.transform = `scale(${k})`; box.style.height = sc.offsetHeight * k + 'px';
+}
+new ResizeObserver(fit).observe($('#box')); fit();
+
+/* ---------- 12 views, drawn once, kept as images ---------- */
+const state = $('#state');
+state.textContent = S.sheet.rendering;
+$('#print').disabled = $('#pdf').disabled = true;
+
+const CW = 420, CH = 520;                                          // cell aspect of the grid
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(CW, CH, false);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(22, CW / CH, 10, 5000);
+scene.add(camera); setupLook(renderer, scene, camera);
+const head = await loadHead(params.get('head') || '../../../outputs/design/flame_head.json');
+const before = makeMesh(head), after = makeMesh(head, before.geo.index);
+applyTools(head, values, after.geo.attributes.position.array);
+after.geo.attributes.position.needsUpdate = true; after.geo.computeVertexNormals();
+
+const target = head.rig.target.clone();
+for (const v of VIEWS) {
+  const d = new THREE.Vector3(...VIEW_DIR[v]).normalize();
+  camera.position.copy(target).addScaledVector(d, 560);
+  camera.up.set(0, 1, 0); camera.lookAt(target);
+  for (const [m, id] of [[before, 'b'], [after, 'a']]) {
+    scene.add(m.mesh); renderer.render(scene, camera); scene.remove(m.mesh);
+    const img = new Image(); img.alt = `${S.views[v]}, ${id === 'b' ? S.compare.before : S.compare.after}`;
+    img.src = renderer.domElement.toDataURL('image/png');
+    $(`#${id}-${v}`).append(img);
+    await new Promise(requestAnimationFrame);                       // keep the page responsive
+  }
+}
+renderer.dispose();
+
+/* ---------- measures ---------- */
+const pts = [landmarkPoints(head, head.base), landmarkPoints(head, after.geo.attributes.position.array)];
+const vals = [measure(pts[0]), measure(pts[1])];
+const ICON = {
+  ok: '<svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  warn: '<svg viewBox="0 0 16 16"><path d="M8 2.5l6 11H2z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>',
+};
+const fmtM = (m, v) => m.unit === 'deg' ? `${Math.round(v)}°` : m.unit === 'mm' ? `${v < 0 ? '−' : ''}${nf(v)} mm` : nf(v, 2);
+const fmtBand = (m, [a, b]) => m.unit === 'deg' ? `${a}–${b}°` : m.unit === 'mm' ? `${a < 0 ? '−' : ''}${nf(a, 0)} ile ${b < 0 ? '−' : ''}${nf(b, 0)} mm` : `${nf(a, 2)}–${nf(b, 2)}`;
+let inside = 0;
+const rows = MEASURES.map(m => {
+  const r = m.bands[band] || m.bands.general, a = vals[0][m.id], b = vals[1][m.id], ok = b >= r[0] && b <= r[1];
+  const wide = m.wide && ((m.wide.max != null && b > m.wide.max) || (m.wide.min != null && b < m.wide.min));
+  if (ok) inside++;
+  const mark = wide ? `<span class="warn">${ICON.warn}</span>` : ok ? `<span class="ok">${ICON.ok}</span>` : '';
+  return `<tr><td>${S.analysis.measures[m.id]}</td><td class="r was">${fmtM(m, a)}</td><td class="r">${fmtM(m, b)}</td><td class="r was">${fmtBand(m, r)}</td><td class="r" style="width:4mm">${mark}</td></tr>`;
+}).join('');
+$('#h-measures').innerHTML = `${S.sheet.measures}<span>${S.analysis.bands[band]} · ${S.analysis.inRange.replace('{total}', MEASURES.length).replace('{n}', inside)}</span>`;
+$('#measures').innerHTML = `<tr><th></th><th class="r">${S.compare.before}</th><th class="r">${S.compare.after}</th><th class="r">${S.analysis.ideal.replace(' {range}', '')}</th><th></th></tr>${rows}`;
+
+state.textContent = '';
+$('#print').disabled = $('#pdf').disabled = false;
+$('#print').onclick = $('#pdf').onclick = () => print();          // the browser's dialog offers "Save as PDF"
+</script>
+</body>
+</html>
