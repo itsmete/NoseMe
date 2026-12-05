@@ -5,6 +5,7 @@ import { type CompareMode, keepInside, labelsShown, splitAt, splitKey } from "./
 import { diffColors, largest, legend, signedMove } from "./diffmap";
 import { h } from "./dom";
 import type { LandmarksFile } from "./measure";
+import { measureLines } from "./measure-lines";
 import { measurePanel } from "./measure-panel";
 import { canUndo, changes, commit, type Change, type EditorState, initial, preview, reset, undo } from "./editor-state";
 import { formatValue, splitLevels, toolsCheck } from "./panel";
@@ -36,7 +37,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   const check = toolsCheck(head.base.length / 3, toolsFile);
   const tools = check === "ok" ? toolsFile.tools : [];
   let state = initial(tools);
-  const out = new Float64Array(head.base.length);
+  const out = applyTools(head.base, tools, state.values, new Float64Array(head.base.length)); // the edited head, mm
   const inputs = new Map<string, { input: HTMLInputElement; value: HTMLElement }>();
 
   // Slider events come faster than the screen; apply the tools at most once per frame.
@@ -120,6 +121,15 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
 
   // Aesthetic analysis (F15): only while comparing, and only with landmarks.json.
   const analysis = landmarks && measurePanel(landmarks, () => setMode("single"));
+  const lines = landmarks && measureLines(viewer, head.mesh, landmarks, views.fov_deg, () => ({ before: head.base, after: out }));
+  if (analysis && lines) {
+    const linesBtn = h("button", { type: "button", class: "ghost", "aria-pressed": "true", onclick: () => {
+      const on = linesBtn.getAttribute("aria-pressed") !== "true";
+      linesBtn.setAttribute("aria-pressed", String(on));
+      lines.show(on);
+    } }, t.measureLines);
+    analysis.el.querySelector("h2")!.after(h("div", { class: "row" }, linesBtn));
+  }
   function measure(fresh = false) { // fresh: `out` already holds the edited head
     if (!analysis || analysis.el.hidden) return;
     analysis.update(head.base, fresh ? out : applyTools(head.base, tools, state.values, out), changes(state, tools).length > 0);
@@ -151,6 +161,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     tags[1].hidden = !shown.after;
     handle.style.left = `${split * 100}%`;
     handle.setAttribute("aria-valuenow", String(Math.round(split * 100)));
+    lines?.set(mode, split);
     viewer.setCompare(mode, split);
   }
   const modeButtons = new Map<CompareMode, HTMLElement>();
@@ -185,6 +196,6 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     el,
     state: () => state,
     changes: () => changes(state, tools),
-    dispose() { cancelAnimationFrame(frame); viewer.dispose(); el.remove(); },
+    dispose() { cancelAnimationFrame(frame); lines?.dispose(); viewer.dispose(); el.remove(); },
   };
 }

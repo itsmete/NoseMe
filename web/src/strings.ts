@@ -143,4 +143,5 @@ export const t = {
   measureHint: "Bir ölçünün üstüne gelin, çizgisi kafada görünür.",
   noChange: "Henüz değişiklik yok. Düzenleme ekranında bir araç kullanın.",
   backToEdit: "Düzenlemeye dön",
+  measureLines: "Ölçüm çizgileri",
 };
