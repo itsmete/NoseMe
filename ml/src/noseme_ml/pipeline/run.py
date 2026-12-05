@@ -39,9 +39,11 @@ class Job:
     images: dict = field(default_factory=dict)  # view -> the decoded photo (H, W, 3), for the texture
     fit: Any = None  # pipeline.fit.HeadFit, or #7's FitResult
     texture: np.ndarray | None = None
-    vertices_mm: np.ndarray | None = None  # the head as exported: the fit plus hair volume
+    vertices_mm: np.ndarray | None = None  # the head as exported: the fit (hair is laid on it, in shell)
     tools: list = field(default_factory=list)  # the nose tools of tools.json, built on that head
-    shell: tuple | None = None  # the mesh as exported when the hair has relief (texture.relief)
+    shell: tuple | None = (
+        None  # the mesh as exported when there is hair: the head plus its locks (texture.locks)
+    )
     ms: dict = field(default_factory=dict)  # milliseconds per stage
 
 
@@ -111,9 +113,10 @@ def _texture(job: Job):
     from noseme_ml.export.mesh import vertex_normals
     from noseme_ml.texture.bake import TextureBaker
     from noseme_ml.texture.hair import beard_zone, grow_hair, hair_thickness, hair_zone
-    from noseme_ml.texture.relief import hair_shell
+    from noseme_ml.texture.locks import hair_locks, lock_shade
 
     models, vertices = job.models, job.fit.vertices_mm
+    surface, thickness, shown = vertices, None, []  # the hair's outer surface: there the photos are read
     mesh, steps = models.mesh, len(cameras) + 2
     classes = {view: None for view in job.views}  # what each photo shows: background, hair, skin, clothes
     if models.segmenter is not None:
@@ -131,13 +134,12 @@ def _texture(job: Job):
         named["beard"] = beard_zone(vertices, mesh.flame_faces, masks)
         regions = {name: mesh.split(mask.astype(float)) for name, mask in named.items()}
         if models.segmenter is not None:
-            seen = [(classes[view], camera) for view, camera in zip(job.views, cameras, strict=True)]
-            thickness = hair_thickness(vertices, mesh.flame_faces, scalp, seen)
-            vertices = grow_hair(vertices, mesh.flame_faces, thickness, seen)
-            job.shell = hair_shell(mesh, vertices, thickness)
-    job.vertices_mm = vertices
+            shown = [(classes[view], camera) for view, camera in zip(job.views, cameras, strict=True)]
+            thickness = hair_thickness(vertices, mesh.flame_faces, scalp, shown)
+            surface = grow_hair(vertices, mesh.flame_faces, thickness, shown)
+    job.vertices_mm = vertices  # the head never moves: the hair is laid on it
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    points, normals = mesh.split(vertices), vertex_normals(vertices, mesh)
+    points, normals = mesh.split(surface), vertex_normals(surface, mesh)
     baker = TextureBaker(
         models.texels, mesh, points, normals, device, regions=regions, anchors=_anchors(mesh)
     )
@@ -156,7 +158,23 @@ def _texture(job: Job):
             landmarks.get(view),
         )
     yield (steps - 1) / steps
-    job.texture = baker.finish()
+
+    def layers(hair: torch.Tensor) -> torch.Tensor:
+        """The hair as locks on the head, now that the texture says where the hair is; and their shade."""
+        size = models.texels.size
+        image = torch.ones(size * size, device=hair.device)
+        image[torch.as_tensor(models.texels.index, dtype=torch.long, device=hair.device)] = hair
+        # A few texels in from the hair's edge: there the texture is hair for sure, not half skin.
+        margin = max(1, size // 512)
+        image = -torch.nn.functional.max_pool2d(-image.view(1, 1, size, size), 2 * margin + 1, 1, margin)
+        image = image[0, 0].cpu().numpy()
+        locks = hair_locks(mesh, vertices, surface, thickness, scalp, image, shown)
+        if locks is None:
+            return torch.ones_like(hair)
+        job.shell = locks.shell
+        return lock_shade(locks, models.texels, hair)
+
+    job.texture = baker.finish(layers if thickness is not None else None)
 
 
 _EMBEDDINGS: dict = {}  # the landmark embedding file, read once

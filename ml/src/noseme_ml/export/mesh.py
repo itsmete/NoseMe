@@ -168,7 +168,7 @@ def write_mesh_files(
 ) -> None:
     """Write the four mesh files for FLAME vertices in millimeters. ``shell``, if given, is the mesh to
     write instead: (positions mm, normals, uv, faces) whose first vertices are the template's split
-    vertices in order, with more after them (``texture.relief``)."""
+    vertices in order, with more after them (``texture.locks``)."""
     vertices_m = np.asarray(vertices_mm, dtype=np.float64) / 1000.0
     split, normals, uv, faces = mesh.split(vertices_m), vertex_normals(vertices_m, mesh), mesh.uv, mesh.faces
     if shell is not None:

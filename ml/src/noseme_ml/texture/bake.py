@@ -26,6 +26,7 @@ never pulls in the color of a neighboring island.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -206,6 +207,9 @@ class TextureBaker:
         self.weights: list[torch.Tensor] = []  # (T,)
         self.hair: list[torch.Tensor] = []  # (T,) 1 where the photo shows hair
         self.ear_weights: list[torch.Tensor] = []  # (T,) skin the photo shows where the fitted ear lands
+        self.hair_texels = torch.zeros_like(
+            self.open_texels
+        )  # (T,) how much the texture is hair, once filled
         self.eye_view: dict | None = None  # the front photo, its camera, eye openings and irises
         self.anchors = None
         if anchors is not None:
@@ -466,8 +470,10 @@ class TextureBaker:
         outline = _ramp(torch.isfinite(nearest).float(), *cfg.outline_cells).view(-1)[cell]
         return visible * clear / cfg.edge_cells * outline
 
-    def finish(self) -> np.ndarray:
-        """The (size, size, 3) uint8 texture."""
+    def finish(self, shade: Callable[[torch.Tensor], torch.Tensor] | None = None) -> np.ndarray:
+        """The (size, size, 3) uint8 texture. ``shade``, if given, is called with (T,) how much each texel
+        is hair in the texture (0 to 1) and returns (T,) a factor on each texel's color: the hair's layers
+        (``locks.lock_shade``)."""
         cfg = self.cfg
         colors = torch.stack(self.colors)  # (V, T, 3); the first photo is the front one
         weights = torch.stack(self.weights)  # (V, T)
@@ -506,6 +512,8 @@ class TextureBaker:
             out = torch.where(eyeballs[:, None], blend, out)
             if self.eye_view is not None:
                 out = self._built_eyes(out)
+        if shade is not None:
+            out = out * shade(self.hair_texels).to(out)[:, None]
         return (self._padded(out).clamp(0, 1) * 255 + 0.5).byte().permute(1, 2, 0).cpu().numpy()
 
     def _lined_up(self, i: int, colors: torch.Tensor, weights: torch.Tensor) -> torch.Tensor:
@@ -1061,6 +1069,7 @@ class TextureBaker:
         fill = hairy[:, None] * hair_fill * strands
         fill = fill + beardy[:, None] * (beard_fill + quilt(seen * is_beard, 2))
         fill = fill + (1 - hairy - beardy)[:, None] * skin
+        self.hair_texels = seen * is_hair + (1 - seen) * hairy
         return seen[:, None] * color + (1 - seen[:, None]) * fill * shade[:, None]
 
     def _ear_skin(self, ear_color, ear_known, shade, skin, skin_quilt, spread, light) -> torch.Tensor:
