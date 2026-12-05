@@ -23,6 +23,8 @@ function glyph(markup: string, viewBox: string, width: string): SVGElement {
 export interface ExtrasOn {
   add: (files: File[]) => void;
   remove: (key: string) => void;
+  /** The browser could not draw this extra's picture: remember it, so it is never tried again. */
+  unreadable: (key: string) => void;
 }
 
 /** What an extra tile says: the status beside its name, and the angle chip on its picture once QC measured it. */
@@ -33,8 +35,9 @@ export function extraLook(x: Pick<Extra, "state" | "progress" | "yaw_deg" | "pit
 }
 
 /** The extra's picture: the photo, the front silhouette while a HEIC decodes (breathing) or after it failed (still). */
-function picture(p: ReturnType<typeof pictureState>): Node {
-  if (p.kind === "img") return h("img", { class: "face", src: p.url, alt: "" });
+function picture(p: ReturnType<typeof pictureState>, broken: () => void): Node {
+  if (p.kind === "img") return h("img", { class: "face", src: p.url, alt: "",
+    onerror: (e) => { (e.target as HTMLElement).replaceWith(poseSilhouette(0, true)); broken(); } }); // never the broken icon (#361 review)
   if (p.kind !== "none") return poseSilhouette(0, p.kind === "failed");
   return h("span", { class: "pict" }, glyph(PICT, "0 0 22 22", "1.6"));
 }
@@ -43,7 +46,7 @@ function tile(x: Extra, i: number, preview: string | undefined, heic: "decoding"
   const look = extraLook(x), name = `${t.extras.asExtra} ${i + 1}`;
   const icon = look.tone === "busy" ? statusIcon(busyIcon(x.state === "uploading" ? t.uploading : "")) : statusIcon(look.tone);
   return h("article", { class: `slot compact filled extra${look.tone === "notOk" ? " error" : ""}` },
-    h("div", { class: "pose" }, picture(pictureState(preview, heic)),
+    h("div", { class: "pose" }, picture(pictureState(preview, heic), () => on.unreadable(x.key)),
       look.chip ? h("span", { class: "chip ang" }, look.chip) : null),
     h("div", { class: "meta" },
       h("div", { class: "name" }, h("h3", { class: "h3" }, name),

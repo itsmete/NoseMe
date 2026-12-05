@@ -159,7 +159,20 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
 
   // The browser could not show a slot's preview (HEIC is decoded before it ever gets here): the still silhouette
   // (#260) stands in, nothing is loading any more.
-  const unreadable = (slot: Slot, img: HTMLImageElement) => img.replaceWith(poseSilhouette(YAW[slot], true));
+  // Remembered as failed, so the next render shows the still silhouette and never the broken <img> again (#361 review).
+  const unreadable = (slot: Slot, img: HTMLImageElement) => {
+    const url = previews.get(slot);
+    if (url) URL.revokeObjectURL(url);
+    previews.delete(slot);
+    heicSlots.set(slot, "failed");
+    img.replaceWith(poseSilhouette(YAW[slot], true));
+  };
+  // The same for an extra the browser cannot draw.
+  const extraUnreadable = (key: string) => {
+    if (extraPics.has(key)) URL.revokeObjectURL(extraPics.get(key)!);
+    extraPics.delete(key);
+    heicExtras.set(key, "failed");
+  };
 
   function remember(slot: Slot, file: File | null) {
     setPreview(slot, file);
@@ -697,7 +710,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         h("section", { class: "group" }, ...optionalHead(extras.length),
           h("div", { class: "slots" }, ...SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s)).map(slotCard),
             ...pickers(SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s))),
-            ...(extrasApi() ? extraTiles(extras, extraPics, heicExtras, photoAccept(), { add: addExtras, remove: removeExtra },
+            ...(extrasApi() ? extraTiles(extras, extraPics, heicExtras, photoAccept(), { add: addExtras, remove: removeExtra, unreadable: extraUnreadable },
               (open) => h("button", { class: "btn btn-small btn-cam", onclick: open }, svgIcon(FILE, "0 0 16 16"), t.pick), null) : [])), // "Fotoğraf çek" here comes with the guide's extra mode (#731 b)
           ...optionalFoot())),
       h("aside", { class: tipsIn ? "tips intro" : "tips" },
