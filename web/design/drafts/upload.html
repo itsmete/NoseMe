@@ -293,8 +293,8 @@ const fill = (t, p) => t.replace(/\{(\w+)\}/g, (_, k) => p[k]);
 const LIMITS = { photo: { max_bytes: 20971520 }, video: { max_bytes: 104857600, max_seconds: 15 } };
 const SCENES = {
   mixed: {
-    front:   { state: 'ok', type: 'JPEG', bytes: 2483021, deg: 2 },
-    right45: { state: 'warning', deg: 41, type: 'JPEG', bytes: 3102450, message: 'Fotoğraf bulanık. Daha net bir fotoğraf sonucu iyileştirir.' },
+    front:   { state: 'ok', type: 'JPEG', bytes: 2483021, yaw_deg: 2 },
+    right45: { state: 'warning', yaw_deg: -41, type: 'JPEG', bytes: 3102450, message: 'Fotoğraf bulanık. Daha net bir fotoğraf sonucu iyileştirir.' },
     left45:  { state: 'error', type: 'HEIC', bytes: 1840112, yaw: -8, message: 'Bu fotoğraftaki baş açısı 8°. Bu alan için yaklaşık 45° gerekli.' },
     right90: { state: 'tooLarge', type: 'JPEG', bytes: 27262976 },
     left90:  { state: 'uploading', type: 'JPEG', bytes: 2900000, progress: .62 },
@@ -354,17 +354,20 @@ const SCENES = {
   },
   empty: Object.fromEntries(['front', 'right45', 'left45', 'right90', 'left90', 'video'].map(k => [k, { state: 'empty' }])),
   ready: {
-    front: { state: 'ok', type: 'JPEG', bytes: 2483021, deg: 1 }, right45: { state: 'ok', type: 'JPEG', bytes: 3102450, deg: 44 },
-    left45: { state: 'ok', type: 'HEIC', bytes: 1840112, deg: -47 }, right90: { state: 'checking', type: 'JPEG', bytes: 2500000 },
+    front: { state: 'ok', type: 'JPEG', bytes: 2483021, yaw_deg: 1 }, right45: { state: 'ok', type: 'JPEG', bytes: 3102450, yaw_deg: -44 },
+    left45: { state: 'ok', type: 'HEIC', bytes: 1840112, yaw_deg: 47 }, right90: { state: 'checking', type: 'JPEG', bytes: 2500000 },
     left90: { state: 'empty' }, video: { state: 'ok', type: 'MP4', bytes: 31457280 },
   },
 };
-// Extra photos (row 25). Placeholder shape until dk's contract PR (#249 part A): one entry per file, with the QC's
-// measured pose (yaw, pitch, roll in degrees; yaw > 0 shows the right cheek) or a reason. `pic` is only the draft's picture.
+// Extra photos (row 25), after the contract (#253, ML_INTERFACE section 2): one entry per file with the QC's measured
+// yaw_deg (also pitch_deg, roll_deg; only yaw is shown), or a warning: extra_no_face → noFace, extra_duplicate → duplicate;
+// noAngle is report.json's angle_unknown. Contract yaw_deg < 0: the person's right side faces the camera → "sağ".
+// `pic` is only the draft's picture (the renders use the other sign: pic > 0 shows the right cheek).
 const EXTRAS = {
-  mixed: [{ state: 'ok', pic: 30, yaw: 28 }, { state: 'ok', pic: -66, yaw: -63 }, { state: 'ok', pic: 6, yaw: 4 },
-    { state: 'checking', pic: -15 }, { state: 'uploading', pic: 54, progress: .4 }, { state: 'noFace', pic: null }, { state: 'noAngle', pic: -90 }],
-  ready: [{ state: 'ok', pic: 30, yaw: 31 }, { state: 'ok', pic: -18, yaw: -17 }],
+  mixed: [{ state: 'ok', pic: 30, yaw_deg: -28 }, { state: 'ok', pic: -66, yaw_deg: 63 }, { state: 'ok', pic: 6, yaw_deg: -4 },
+    { state: 'checking', pic: -15 }, { state: 'uploading', pic: 54, progress: .4 }, { state: 'noFace', pic: null },
+    { state: 'duplicate', pic: 30 }, { state: 'noAngle', pic: -90 }],
+  ready: [{ state: 'ok', pic: 30, yaw_deg: -31 }, { state: 'ok', pic: -18, yaw_deg: 17 }],
 };
 const extras = EXTRAS[new URLSearchParams(location.search).get('state') || 'mixed'] || [];
 const scene = SCENES[new URLSearchParams(location.search).get('state')] || SCENES.mixed;
@@ -485,7 +488,7 @@ function slot(id, small) {
   if (IMG && isVideo && !d.preview) pic = `<svg class="turn" viewBox="0 0 120 40" aria-hidden="true"><path class="far" d="M11.1 15.9A52 12 0 0 1 108.9 15.9"/></svg>`   // far half: behind the head
     + `<img class="face" data-turn src="${IMG[0]}" alt=""><svg class="turn" viewBox="0 0 120 40" aria-hidden="true"><path d="M108.9 24.1A52 12 0 0 1 11.1 24.1"/><path d="M13.8 30.6L11.1 24.1 18.1 23.8"/></svg>`
     + (filled && d.seconds ? `<span class="chip len">${d.seconds} sn</span>` : '');
-  if (filled && !isVideo && d.deg !== undefined && IMG) pic += `<span class="chip ang">${ang(d.deg)}</span>`;
+  if (filled && !isVideo && d.yaw_deg !== undefined && IMG) pic += `<span class="chip ang">${ang(d.yaw_deg)}</span>`;
   return `<article class="${cls}" data-slot="${id}">
     <div class="pose">${pic}</div>
     <div class="meta">
@@ -498,21 +501,21 @@ function slot(id, small) {
   </article>`;
 }
 
-// The measured angle in words: front within 7°, else "Yaklaşık 30° sağ" (yaw > 0, right cheek) or "sol".
+// The measured angle in words: front within 7°; contract yaw_deg < 0 → "Yaklaşık {d}° sağ", > 0 → "sol".
 const X = S.upload.extras;
-const ang = y => Math.abs(y) <= 7 ? X.front : fill(y > 0 ? X.right : X.left, { d: Math.round(Math.abs(y)) });
+const ang = y => Math.abs(y) <= 7 ? X.front : fill(y < 0 ? X.right : X.left, { d: Math.round(Math.abs(y)) });
 const near = y => Object.keys(IMG).map(Number).reduce((b, k) => (Math.abs(k - y) < Math.abs(b - y) ? k : b));
 const PLUS = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 2.5v11M2.5 8h11"/></svg>';
 function xtile(x, i) {
-  const bad = x.state === 'noFace';   // no angle: a dash, not red; whether it is used is the contract's call (#249 A)
+  const bad = x.state === 'noFace';   // no angle and duplicate: a dash, not red
   const pic = x.pic === null ? PICT : IMG ? `<img src="${IMG[near(x.pic)]}" alt="">` : pose(x.pic);
   const st = x.state === 'uploading' ? `${ICON.uploading}${S.upload.uploading} %${Math.round(x.progress * 100)}`
-    : x.state === 'checking' ? `${ICON.checking}${X.measuring}` : x.state === 'ok' ? `${ICON.ok}${ang(x.yaw)}`
+    : x.state === 'checking' ? `${ICON.checking}${X.measuring}` : x.state === 'ok' ? `${ICON.ok}${ang(x.yaw_deg)}`
     : `${x.state === 'noFace' ? ICON.notOk : ICON.usable}${X[x.state]}`;
   return `<div class="xt${bad ? ' bad' : ''}"><div class="pic">${pic}</div>
     <button class="x" data-x-remove="${i}" aria-label="${fill(X.removeOne, { name: `${X.asExtra} ${i + 1}` })}">${ICON.notOk}</button>
     ${x.state === 'uploading' ? `<div class="bar"><i style="width:${x.progress * 100}%"></i></div>` : ''}
-    <span class="st" role="status">${st}</span>${x.state === 'noFace' ? `<p class="why">${X.unused}</p>` : ''}</div>`;
+    <span class="st" role="status">${st}</span>${x.state === 'noFace' || x.state === 'duplicate' ? `<p class="why">${X.unused}</p>` : ''}</div>`;
 }
 function renderExtras() {
   $('#k-extras').textContent = X.title;
@@ -527,7 +530,7 @@ function addExtra(pic) {
   const x = { state: 'uploading', pic, progress: .2 }; extras.push(x); render();
   setTimeout(() => { x.progress = .7; render(); }, 400);
   setTimeout(() => { x.state = 'checking'; render(); }, 800);
-  setTimeout(() => { x.state = 'ok'; x.yaw = pic + 2; render(); }, 1700);
+  setTimeout(() => { x.state = 'ok'; x.yaw_deg = -pic - 2; render(); }, 1700);
 }
 document.addEventListener('click', e => {
   const r = e.target.closest('[data-x-remove]'); if (r) { extras.splice(+r.dataset.xRemove, 1); render(); }
@@ -725,7 +728,7 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-act=
 const DROP = [
   { name: 'IMG_2041.jpg', yaw: 0, deg: 2, slot: 'front' },
   { name: 'IMG_2042.jpg', yaw: 45, deg: 44, slot: 'right45' },
-  { name: 'IMG_2043.jpg', yaw: 30, deg: 28, extra: true },   // row 25: a photo no slot takes becomes an extra
+  { name: 'IMG_2043.jpg', yaw: 30, deg: -28, extra: true },   // row 25: a photo no slot takes becomes an extra
   { name: 'IMG_2045.jpg', yaw: -45, deg: 47, slot: 'left45' },
   { name: 'IMG_2050.jpg', yaw: 90, deg: 86, slot: 'right90' },
   { name: 'ekran-goruntusu.png', yaw: null, reason: 'noFace' },
@@ -748,7 +751,7 @@ function openPlacement(reading) {
   el.querySelector('#place-go').onclick = () => {   // the draft: the tiles fill; the app uploads each file to its slot
     el.querySelectorAll('select').forEach((sel, i) => { if (sel.value === 'extra') extras.push({ state: 'checking', pic: placed[i].yaw }); else if (sel.value) scene[sel.value] = { state: 'checking', type: 'JPEG', bytes: 2600000, yaw: placed[i].yaw }; });
     el.remove(); render(); setTimeout(() => { for (const s2 of PHOTO_SLOTS) if (scene[s2].state === 'checking') scene[s2].state = 'ok';
-      for (const x of extras) if (x.state === 'checking') Object.assign(x, { state: 'ok', yaw: x.pic - 2 }); render(); }, 1200);
+      for (const x of extras) if (x.state === 'checking') Object.assign(x, { state: 'ok', yaw_deg: 2 - x.pic }); render(); }, 1200);
   };
   return el;
 }

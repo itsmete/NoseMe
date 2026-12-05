@@ -190,6 +190,7 @@
       "left": "Yaklaşık {d}° sol",
       "noFace": "Yüz bulunamadı",
       "noAngle": "Açı ölçülemedi",
+      "duplicate": "Neredeyse aynısı var",
       "unused": "Bu fotoğraf modelde kullanılmaz.",
       "removeOne": "Kaldır: {name}",
       "asExtra": "Ek fotoğraf",
