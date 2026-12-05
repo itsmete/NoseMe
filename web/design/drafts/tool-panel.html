@@ -20,12 +20,13 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
 .canvas canvas, .canvas svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .canvas svg { pointer-events: none; overflow: visible; }
 .canvas .state { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 400 16px/24px var(--font); color: var(--muted); text-align: center; padding: 24px; }
-.boundary { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.boundary { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .guide { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 6; }
-.arrow { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: opacity .18s; }
+.arrow { fill: none; stroke: var(--ink); stroke-width: 2.64; stroke-linecap: round; stroke-linejoin: round; transition: opacity .18s; }
 .arrow.dim { opacity: .22; }
 
-.views { position: relative; z-index: 1; margin-top: auto; align-self: center; display: flex; gap: 4px; padding: 4px; background: var(--row); border-radius: var(--r-pill); }
+.views { position: relative; z-index: 1; margin-top: auto; align-self: center; display: flex; gap: 4px; padding: 4px; border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--panel) 62%, transparent); backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1); }   /* glass, like the compare bars */
 .views button { position: relative; z-index: 1; height: 44px; padding: 0 18px; border-radius: var(--r-pill); font: 500 15px/20px var(--font); color: var(--body); white-space: nowrap; transition: color .2s var(--ease); }
 .views button[aria-pressed="true"] { background: var(--deep); color: var(--panel); }
 .views .ghost { position: absolute; top: 4px; left: 0; height: 44px; border-radius: var(--r-pill); background: var(--row-hover); opacity: 0; transition: transform .26s var(--ease), width .26s var(--ease), opacity .16s; pointer-events: none; }
@@ -42,14 +43,21 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
 .tool { border-radius: var(--r-row); transition: background .15s; }
 .tool + .tool { margin-top: 2px; }
 .tool:hover { background: var(--sage); }
-.tool.open { background: var(--row); }
+.tool.shown { background: var(--row); }
 .tool-head { width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-height: 52px; padding: 14px 16px; text-align: left; border-radius: var(--r-row); }
 .tool-name { font: 500 15px/20px var(--font); color: var(--ink); }
 .tool-value { font: 600 16px/22px var(--font); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tool.changed .tool-value { color: var(--ink); }
-.tool.open .tool-value { font-size: 20px; line-height: 26px; }
-.tool-body { display: none; padding: 0 16px 14px; }
-.tool.open .tool-body { display: block; }
+.tool-value { transition: font-size .2s var(--ease); }
+.tool.shown .tool-value { font-size: 20px; line-height: 26px; }
+/* One slider shows at a time: the row under the pointer, else the chosen one. It slides open, no jump. */
+.tool-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .18s var(--ease); }
+.tool-body > .in { min-height: 0; overflow: hidden; padding: 0 16px; visibility: hidden; transition: visibility 0s .18s, padding .18s var(--ease); }
+.tool.shown .tool-body { grid-template-rows: 1fr; }
+.tool.shown .tool-body > .in { visibility: visible; padding-bottom: 14px; transition: visibility 0s, padding .18s var(--ease); }
+@media (prefers-reduced-motion: reduce) { .tool-body, .tool-body > .in { transition: none; } }
+#compare { display: inline-flex; align-items: center; gap: 10px; }
+#compare svg { width: 18px; height: 18px; flex: none; }
 
 .slider { position: relative; height: 44px; }
 .slider input { position: absolute; inset: 0; width: 100%; height: 44px; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; }
@@ -119,7 +127,6 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
   <aside class="panel" aria-label="Burun araçları">
     <header class="panel-head">
       <h2 id="t-title"></h2>
-      <p id="summary"></p>
     </header>
     <div class="tools" id="tools"></div>
     <footer class="panel-foot">
@@ -154,7 +161,7 @@ const HEAD_URL = new URLSearchParams(location.search).get('head') || '../../../o
 
 const state = Object.fromEntries(TOOLS.map(t => [t.id, 0]));
 const history = [];
-let openId = 'dorsal_hump', hoverId = null, hoverEnd = null, view = 'right90';
+let openId = 'dorsal_hump', hoverId = null, hoverRow = null, hoverEnd = null, view = 'right90';
 const $ = s => document.querySelector(s);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -189,19 +196,36 @@ function deform() {
   dirty = true;
 }
 
-let painted = null;
+// The tool's region on the head: diagonal hatching at 25 % in the accent (MC, 5 Dec), drawn in the skin shader so
+// it stays crisp; the per-vertex `sel` says where (inside the region's 0.2 boundary, soft at the edge).
+let painted = null, sel = null;
+function hatch(mesh) {
+  sel = new Float32Array(geo.attributes.position.count);
+  geo.setAttribute('sel', new THREE.BufferAttribute(sel, 1));
+  const skin = mesh.material[0], prev = skin.onBeforeCompile;
+  skin.onBeforeCompile = (sh, r) => {
+    prev?.(sh, r);
+    sh.uniforms.uHatch = { value: 7 * renderer.getPixelRatio() };
+    sh.fragmentShader = '#define HATCH_A ' + (new URLSearchParams(location.search).get('hatch') || '.25') + '\n' + sh.fragmentShader;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float sel; varying float vSel;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSel = sel;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSel; uniform float uHatch;')
+      .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+        float hv = (gl_FragCoord.x + gl_FragCoord.y) / uHatch, hw = fwidth(hv);
+        float stripe = 1. - smoothstep(.22 - hw, .22 + hw, abs(fract(hv) - .5));
+        if (gl_FrontFacing) gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.91, .278, .173), vSel * stripe * HATCH_A);`);
+  };
+  skin.customProgramCacheKey = () => 'hatch';
+  skin.needsUpdate = true;
+}
 function paint() {
   const focus = hoverId || openId;
-  if (focus === painted) return;
-  const col = geo.attributes.color.array;
-  if (painted && weights[painted]) for (const i of weights[painted].idx) col.set(baseColor.subarray(3 * i, 3 * i + 3), 3 * i);
-  const wt = weights[focus], c = new THREE.Color();
-  if (wt) wt.idx.forEach((i, k) => {
-    c.setRGB(baseColor[3 * i], baseColor[3 * i + 1], baseColor[3 * i + 2]).lerp(C.accent, Math.min(1, wt.w[k]) * .42);
-    col[3 * i] = c.r; col[3 * i + 1] = c.g; col[3 * i + 2] = c.b;
-  });
+  if (focus === painted || !sel) return;
+  sel.fill(0);
+  const wt = weights[focus];
+  if (wt) for (let i = 0; i < sel.length; i++) sel[i] = Math.min(1, Math.max(0, (wt.full[i] - .15) / .1));
   painted = focus;
-  geo.attributes.color.needsUpdate = true;
+  geo.attributes.sel.needsUpdate = true;
   dirty = true;
 }
 
@@ -313,6 +337,7 @@ async function loadHead() {
     head = await loadHeadData(HEAD_URL);
     ({ base, faces, color: baseColor, rig, weights } = head);
     ({ mesh, geo } = makeMesh(head));
+    hatch(mesh);
     scene.add(mesh);
     controls.target.copy(rig.target);
     camera.position.copy(rig.target).addScaledVector(V(...VIEW_DIR[view]), 470);
@@ -338,23 +363,25 @@ function moveGhost(b) {
   g.style.width = b.offsetWidth + 'px'; g.style.transform = `translateX(${b.offsetLeft}px)`;
   g.classList.add('on');
 }
+// Step buttons say the step itself (MC, 5 Dec): "−0,5 mm" and "+0,5 mm"; the words stay as their accessible names.
+const stepLabel = (t, s) => t.unit === 'percent' ? `${s < 0 ? '−' : '+'}%${STEP_BUTTON.percent}` : fmt(t, s * STEP_BUTTON[t.unit]);
 function toolRow(t) {
   const pct = (0 - t.min) / (t.max - t.min) * 100;
   return `<div class="tool" data-id="${t.id}">
     <button type="button" class="tool-head" aria-expanded="false">
       <span class="tool-name">${t.tr}</span><span class="tool-value"></span>
     </button>
-    <div class="tool-body">
+    <div class="tool-body"><div class="in">
       <div class="slider">
         <div class="track"><div class="fill"></div><div class="zero" style="left:${pct}%"></div></div>
         <input type="range" min="${t.min}" max="${t.max}" step="${t.step}" value="0" aria-label="${t.tr}">
       </div>
       <div class="steps">
-        <button type="button" class="step" data-end="neg">${S.tools[t.id].min}</button>
+        <button type="button" class="step" data-end="neg" aria-label="${S.tools[t.id].min}">${stepLabel(t, -1)}</button>
         <button type="button" class="reset-one" hidden>${S.resetOne}</button>
-        <button type="button" class="step" data-end="pos">${S.tools[t.id].max}</button>
+        <button type="button" class="step" data-end="pos" aria-label="${S.tools[t.id].max}">${stepLabel(t, 1)}</button>
       </div>
-    </div>
+    </div></div>
   </div>`;
 }
 function renderTools() {
@@ -366,7 +393,7 @@ function sync() {
   for (const t of TOOLS) {
     const row = document.querySelector(`.tool[data-id="${t.id}"]`), v = state[t.id];
     const pct = x => (x - t.min) / (t.max - t.min) * 100;
-    row.classList.toggle('open', t.id === openId);
+    row.classList.toggle('shown', t.id === (hoverRow ?? openId));
     row.classList.toggle('changed', v !== 0);
     row.querySelector('.tool-head').setAttribute('aria-expanded', t.id === openId);
     row.querySelector('.tool-value').textContent = fmt(t, v);
@@ -379,7 +406,6 @@ function sync() {
     row.querySelector('.reset-one').hidden = v === 0;
   }
   const n = TOOLS.filter(t => state[t.id] !== 0).length;
-  $('#summary').textContent = n ? S.changed(n) : S.noChange;
   $('#undo').disabled = !history.length;
   $('#reset-all').disabled = !n;
   if (mesh) { deform(); paint(); }
@@ -404,7 +430,7 @@ function init() {
   $('#t-title').textContent = S.title;
   $('#undo').textContent = S.undo;
   $('#reset-all').textContent = S.resetAll;
-  $('#compare').textContent = S.compare;
+  $('#compare').innerHTML = `<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="14" height="12" rx="2.5"/><path d="M9 1.5v15"/><path d="M5 7.5L3.8 9 5 10.5M13 7.5l1.2 1.5-1.2 1.5"/></svg>${S.compare}`;
   $('#compare').addEventListener('click', () => {   // hand the values to the compare screen
     location.href = 'compare.html?c=' + TOOLS.filter(t => state[t.id]).map(t => `${t.id}:${state[t.id]}`).join(',');
   });
@@ -419,17 +445,20 @@ function init() {
     if (e.target.closest('.reset-one')) commit(id, 0);
   });
   let dragStart = null;
-  tools.addEventListener('pointerdown', e => { if (e.target.matches('input')) dragStart = { ...state }; });
+  tools.addEventListener('pointerdown', e => { if (e.target.matches('input')) { dragStart = { ...state }; const id = e.target.closest('.tool').dataset.id; if (id !== openId) { openId = id; sync(); } } });
   tools.addEventListener('input', e => { state[e.target.closest('.tool').dataset.id] = +e.target.value; sync(); });
   tools.addEventListener('change', () => { if (dragStart) { history.push(dragStart); dragStart = null; } sync(); });
+  let intent = null;
+  const showRow = id => { clearTimeout(intent); intent = setTimeout(() => { if (hoverRow !== id) { hoverRow = id; sync(); } }, id ? 40 : 160); };
   tools.addEventListener('mouseover', e => {
     const row = e.target.closest('.tool'), stepBtn = e.target.closest('.step');
     const id = row ? row.dataset.id : null;
+    if (id && id !== hoverRow) showRow(id);
     if (id !== hoverId) { hoverId = id; if (mesh) paint(); }
     hoverEnd = stepBtn && !stepBtn.disabled ? stepBtn.dataset.end : null;
     dirty = true;
   });
-  tools.addEventListener('mouseleave', () => { hoverId = null; hoverEnd = null; dirty = true; if (mesh) paint(); });
+  tools.addEventListener('mouseleave', () => { hoverId = null; hoverEnd = null; showRow(null); dirty = true; if (mesh) paint(); });
   // Views: hover previews the angle, leaving flies back, a click keeps it.
   const views = $('#views');
   views.addEventListener('pointerover', e => {

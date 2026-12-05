@@ -2,7 +2,7 @@
 // and after side by side or under a curtain, with the same camera.
 // The sliders change the model live; a drag is one undo step (editor-state.ts).
 import { type CompareMode, keepInside, labelsShown, splitAt, splitKey } from "./compare";
-import { diffColors, largest, legend, moveSizes, noseMask } from "./diffmap";
+import { diffColors, largest, legend, noseMask, signedMove } from "./diffmap";
 import { h } from "./dom";
 import { analyse, type LandmarksFile, MEASURES, type MeasureId, pointsAt } from "./measure";
 import { measureLines } from "./measure-lines";
@@ -12,7 +12,7 @@ import { splitLevels, toolsCheck } from "./panel";
 import { drawSheet, sheetChanges, sheetPanel } from "./sheet";
 import { t } from "./strings";
 import { hoverDelay, shownRow, toolRow } from "./tool-row";
-import { applyTools } from "./tools";
+import { applyTools, computeNormals, weldGroups } from "./tools";
 import type { Tool, ToolsFile, ViewId, ViewsFile } from "./types";
 import { createViewer, type Head } from "./viewer";
 
@@ -55,13 +55,13 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   };
 
   // Difference map (F16): off by default; while on, it follows every slider move.
-  let diff: { sizes: Float32Array; colors: Float32Array; nose: Uint8Array } | null = null;
+  let diff: { normals: Float32Array; moves: Float32Array; colors: Float32Array; nose: Uint8Array } | null = null;
   const diffLegend = legend();
   diffLegend.el.hidden = true;
   function paintDiff() {
-    moveSizes(head.base, out, diff!.sizes);
-    viewer.setColors(diffColors(diff!.sizes, diff!.colors));
-    diffLegend.setOutside(largest(diff!.sizes, diff!.nose));
+    signedMove(head.base, out, diff!.normals, diff!.moves);
+    viewer.setColors(diffColors(diff!.moves, diff!.colors));
+    diffLegend.setOutside(largest(diff!.moves, diff!.nose));
   }
   const diffToggle = toggle(t.diffMap, false, (on) => {
     if (!on) {
@@ -69,7 +69,8 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
       viewer.setColors(null);
     } else {
       const n = head.base.length / 3;
-      diff = { sizes: new Float32Array(n), colors: new Float32Array(3 * n), nose: noseMask(n, tools) };
+      const index = head.mesh.geometry.index?.array ?? Uint32Array.from({ length: n }, (_, i) => i);
+      diff = { normals: computeNormals(head.base, index, weldGroups(head.base)), moves: new Float32Array(n), colors: new Float32Array(3 * n), nose: noseMask(n, tools) };
       applyTools(head.base, tools, state.values, out);
       paintDiff();
     }
