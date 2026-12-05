@@ -12,7 +12,7 @@ import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, video
 import { hasError, warningsFor } from "./qc";
 import { startOutcome } from "./start";
 import { topbar } from "./topbar";
-import { barText, busyIcon, fileMeta, limitChips, menuStep, poseGlyph, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon, tipIcon, tooBigView, type Work, workView } from "./upload-view";
+import { barText, busyIcon, fileMeta, limitChips, menuStep, poseGlyph, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon, tipIcon, tooBigView, type Work, workView } from "./upload-view";
 import { slotText, t } from "./strings";
 import type { Capture, Job, Limits, QcWarning, Slot } from "./types";
 import { REQUIRED_SLOTS, SLOTS } from "./types";
@@ -387,7 +387,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         screen?.querySelector<HTMLElement>(".menu:not([hidden]) [role=menuitem]")?.focus();
       } }, t.manage)];
     if (kind === "failed") return [h("button", { class: "btn btn-small", onclick: choose }, isVideo ? t.chooseOtherVideo : t.chooseOther),
-      h("button", { class: "link", onclick: () => { set(slot, {}); render(); } }, t.remove)];
+      h("button", { class: "link", onclick: () => clear(slot) }, t.remove)];
     if (kind === "search") return [h("button", { class: "link", onclick: () => { set(slot, {}); render(); } }, t.cancel)];
     if (kind === "none") return [];
     const frame = video && frameWanted(slot, filled, warningsFor(ctx.capture?.qc ?? null, slot).map((w) => w.code),
@@ -398,10 +398,17 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     if (kind === "empty") return [h("button", { class: "btn btn-small", onclick: choose }, isVideo ? t.pickVideo : t.pick), cam, frame];
     return [input ? h("span", { class: "tiny muted" }, fileMeta(input)) : null, h("span", { class: "grow" }),
       h("button", { class: "link", onclick: choose }, t.replace),
-      h("button", { class: "link", onclick: () => run(slot, t.checking, async () => {
-        remember(slot, null);
-        return api.removeInput(ctx.capture!.id, slot);
-      }) }, t.remove), frame];
+      h("button", { class: "link", onclick: () => clear(slot) }, t.remove), frame];
+  }
+
+  // "Kaldır" everywhere (filled, failed, the "Yönet" menu): a photo already on the server is deleted there too,
+  // or it comes back in the tile (main-rev2 on #221); otherwise only the tile's state goes.
+  function clear(slot: Slot) {
+    if (removeKind(!!ctx.capture?.inputs[slot]) === "local") { set(slot, {}); render(); return; }
+    run(slot, t.checking, async () => {
+      remember(slot, null);
+      return api.removeInput(ctx.capture!.id, slot);
+    });
   }
 
   // A video being compressed or clipped: a bar and "6 / 15 sn · Bu sekmeyi açık tutun." (#199).
@@ -422,7 +429,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       h("span", { class: "menu-head" }, v.head),
       item(v.action === t.clip ? MENU.clip : MENU.shrink, v.action, v.note, () => accept(ask, slot)), // only clipping cuts
       item(MENU.other, v.other, t.chooseOtherNote, choose),
-      item(MENU.remove, t.remove, t.removeNote, () => { set(slot, {}); render(); }));
+      item(MENU.remove, t.remove, t.removeNote, () => clear(slot)));
     return menu;
   }
   const closeMenu = (focus: boolean) => {
