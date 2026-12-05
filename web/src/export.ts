@@ -31,36 +31,18 @@ export function zipName(disposition: string | null): string {
   return m ? m[1] : "noseme.zip";
 }
 
-/** The export buttons for the editor panel. A failed export shows the API's message and the buttons work again. */
-export function exportPanel(jobId: string, changes: () => Change[]): HTMLElement {
-  const status = h("p", { class: "status", role: "status" });
-  const buttons: HTMLButtonElement[] = [];
-  async function run(format: ExportFormat) {
-    for (const b of buttons) b.disabled = true;
-    status.className = "status busy";
-    status.textContent = t.exporting;
-    try {
-      const { blob, disposition } = await api.exportZip(jobId, exportRequest(format, changes(), localIso(new Date())));
-      const a = h("a", { href: URL.createObjectURL(blob), download: zipName(disposition) }) as HTMLAnchorElement;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-      status.className = "status ok";
-      status.textContent = t.exported;
-    } catch (e) {
-      status.className = "status error";
-      status.textContent = e instanceof ApiError ? e.message : t.unexpectedError;
-    } finally {
-      for (const b of buttons) b.disabled = false;
-    }
+/** Downloads the zip (the model and the changes list). `say` gets "busy", "ok" or "error" and the line to show. */
+export async function downloadZip(jobId: string, format: ExportFormat, changes: Change[], say: (kind: string, text: string) => void) {
+  say("busy", t.exporting);
+  try {
+    const { blob, disposition } = await api.exportZip(jobId, exportRequest(format, changes, localIso(new Date())));
+    const a = h("a", { href: URL.createObjectURL(blob), download: zipName(disposition) }) as HTMLAnchorElement;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    say("ok", t.exported);
+  } catch (e) {
+    say("error", e instanceof ApiError ? e.message : t.unexpectedError);
   }
-  for (const [format, label] of [["glb", t.exportGlb], ["obj", t.exportObj]] as const) {
-    buttons.push(h("button", { type: "button", class: "ghost", onclick: () => run(format) }, label) as HTMLButtonElement);
-  }
-  const title = h("strong", { class: "with-ic" });
-  title.innerHTML = IC_EXPORT; // fixed markup: down into a tray (design #352)
-  title.append(t.exportTitle);
-  return h("div", { class: "tools export" }, title, h("p", { class: "hint" }, t.exportHint),
-    h("div", { class: "row" }, ...buttons), status);
 }
 
-const IC_EXPORT = '<svg class="ic" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2.5v8.5M5.5 7.5L9 11l3.5-3.5"/><path d="M2.5 11.5v2a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-2"/></svg>';
+export const IC_EXPORT = '<svg class="ic" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2.5v8.5M5.5 7.5L9 11l3.5-3.5"/><path d="M2.5 11.5v2a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-2"/></svg>';
