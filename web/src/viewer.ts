@@ -60,6 +60,17 @@ const meters = (v: View): Pose => ({
   target: v.target.map((c) => c / 1000) as Pose["target"],
   up: v.up,
 });
+
+/**
+ * The on-screen framing of the design (#230): brow to chin, the draft's camera at 530 mm with a 24° fov. At the
+ * views.json fov the camera sits where it sees the same height, 530·tan 12° / tan(fov/2) mm from the target, along
+ * the views.json line of sight. The sheet keeps the views.json cameras.
+ */
+export function framed(v: Pick<View, "position" | "target" | "up">, fovDeg: number): Pose {
+  const p = meters(v as View), d = (0.53 * Math.tan((12 * Math.PI) / 180)) / Math.tan((fovDeg * Math.PI) / 360);
+  const dir = p.position.map((c, i) => c - p.target[i]!), len = Math.hypot(...dir) || 1;
+  return { ...p, position: p.target.map((c, i) => c + (dir[i]! / len) * d) as Pose["position"] };
+}
 /** A camera that sees a view (mm) at this aspect, for drawing off screen. */
 export function viewCamera(view: View, fovDeg: number, aspect: number): THREE.PerspectiveCamera {
   const p = meters(view);
@@ -236,11 +247,11 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
     },
     setView(view) {
       cancelAnimationFrame(swing);
-      place(meters(view));
+      place(framed(view, fovDeg));
     },
     flyTo(view, ms = 500) {
       cancelAnimationFrame(swing);
-      const to = meters(view);
+      const to = framed(view, fovDeg);
       if (ms <= 0 || reducedMotion()) return place(to);
       const from: Pose = {
         position: camera.position.toArray(), target: controls.target.toArray(), up: camera.up.toArray(),

@@ -208,7 +208,11 @@ button:disabled { opacity: .4; cursor: default; }
   .stage > .controls { position: absolute; z-index: 2; top: 0; left: 0; right: 0; padding: var(--s-16); pointer-events: none; }
   .stage > .controls > * { pointer-events: auto; }
   .stage > .views { position: absolute; z-index: 2; bottom: var(--s-16); left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); overflow-x: auto; }
-  .viewer .tag { top: var(--controls-h, 84px); } /* under the controls, which carry 16 px padding below */
+  .viewer .tag { top: var(--controls-h, 84px); }
+  /* #230: the overlay toggles sit at the bottom, over the views switch, so no glass covers a face. */
+  .stage > .controls { bottom: 0; align-items: flex-start; }
+  .stage > .controls .toggles { position: absolute; left: 50%; bottom: calc(var(--s-16) + 60px); transform: translateX(-50%); margin: 0; }
+  .editor .legend { bottom: 152px; } /* under the controls, which carry 16 px padding below */
 }
 @media (max-width: 899px) { /* the head stays in sight while the sliders scroll under it */
   .stage { position: sticky; top: 0; z-index: 1; background: var(--bg); padding-bottom: 6px; }
