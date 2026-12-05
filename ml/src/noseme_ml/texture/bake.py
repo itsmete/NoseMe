@@ -80,9 +80,7 @@ class BakeSettings:
     match_error: float = 1.0  # flow there and back must agree this well (texels of half the map)
     match_limit: float = 40.0  # a flow longer than this (texels) is not believed
     # The built eyes.
-    catchlight: float = (
-        0.0  # strength of one small light painted on each iris (0: none; the viewer has its own)
-    )
+    catchlight: float = 0.6  # strength of the one small light painted on each iris (0: none)
     lid_shade: bool = True  # shade the eyeballs and the lids' rims by where the fitted lids are
     lid_shadow: float = 0.5  # how much darker the eyeball is right under the upper lid
     lid_shadow_mm: float = 2.0  # that shadow fades over this distance
