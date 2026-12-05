@@ -1,0 +1,144 @@
+// Temporary: remove when #57 is merged and `npm run dev` can use the real API (NOSEME_API=...).
+// In-memory stand-in for docs/API.md v1.0, for `npm run dev:mock` until the real API (#16) has captures and jobs.
+// Development only: never built into web/dist. Keeps no file content, only type and size.
+// Test hooks by file name: "blur" gives a blurry warning, "pose" a wrong_pose error, "fail" a failed job.
+import { randomBytes } from "node:crypto";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import type { Plugin } from "vite";
+import type { Capture, Job, QcWarning, Slot, Stage } from "../src/types";
+import { REQUIRED_SLOTS, SLOTS } from "../src/types";
+
+const MB = 1024 * 1024;
+const limits = {
+  photo: { max_bytes: 20 * MB, types: ["image/jpeg", "image/png", "image/heic"] },
+  video: { max_bytes: 100 * MB, max_seconds: 15, types: ["video/mp4", "video/quicktime"] },
+  job_timeout_s: 600,
+  poll_ms: 500,
+};
+const FAKE_MS = 6000;
+const weights: [Stage, number, string][] = [
+  ["qc", 0.05, "Fotoğraflar kontrol ediliyor"],
+  ["landmarks", 0.05, "Yüz noktaları bulunuyor"],
+  ["fit", 0.35, "Kafa modeli oturtuluyor"],
+  ["nose", 0.2, "Burun kişiye uyarlanıyor"],
+  ["texture", 0.2, "Ten dokusu giydiriliyor"],
+  ["tools", 0.1, "Burun araçları hazırlanıyor"],
+  ["export", 0.05, "Model kaydediliyor"],
+];
+// What the user reads for {view} in missing_photo: the same words as VIEW_LABEL in ml/src/noseme_ml/qc/messages.py.
+const VIEW_LABEL: Record<string, string> = {
+  front: "ön", right45: "sağ çapraz (45°)", left45: "sol çapraz (45°)", right90: "sağ profil", left90: "sol profil",
+};
+const FILES = ["head.glb", "head.obj", "head.mtl", "texture.png", "tools.json", "landmarks.json", "views.json", "report.json"];
+
+const id = () => randomBytes(16).toString("base64url");
+const now = () => new Date().toISOString();
+const captures = new Map<string, Capture & { names: Partial<Record<Slot, string>> }>();
+const jobs = new Map<string, { job: Job; start: number; fail: boolean }>();
+
+function qc(c: Capture & { names: Partial<Record<Slot, string>> }) {
+  const warnings: QcWarning[] = [];
+  for (const s of REQUIRED_SLOTS)
+    if (!c.inputs[s]) warnings.push({ code: "missing_photo", severity: "error", view: s, message: `Zorunlu fotoğraf eksik: ${VIEW_LABEL[s]}.`, params: { view: s } });
+  for (const [s, name = ""] of Object.entries(c.names) as [Slot, string][]) {
+    if (name.includes("blur")) warnings.push({ code: "blurry", severity: "warning", view: s, message: "Fotoğraf bulanık. Daha net bir fotoğraf sonucu iyileştirir." });
+    if (name.includes("pose")) warnings.push({ code: "wrong_pose", severity: "error", view: s, message: "Bu fotoğraftaki baş açısı 8°. Bu alan için yaklaşık 45° gerekli.", params: { measured: 8, expected: 45 } });
+  }
+  const photos = SLOTS.filter((s) => c.inputs[s]).map((view) => ({ view, face_found: true }));
+  c.qc = { version: "1.0", ok: !warnings.some((w) => w.severity === "error"), photos, warnings };
+  c.ready = c.qc.ok;
+}
+
+function jobView(j: { job: Job; start: number; fail: boolean }): Job {
+  const job = j.job;
+  if (job.status === "done" || job.status === "failed") return job;
+  const elapsed = Date.now() - j.start;
+  let p = Math.min(1, elapsed / FAKE_MS);
+  if (j.fail && p >= 0.3) {
+    Object.assign(job, { status: "failed", finished_at: now(), elapsed_ms: elapsed, error: { code: "reconstruction_failed", stage: "fit", message: "Kafa modeli fotoğraflara oturtulamadı." } });
+    return job;
+  }
+  let acc = 0;
+  for (const [stage, w, message] of weights) {
+    if (p < acc + w || stage === "export") Object.assign(job, { stage, message, stage_progress: Math.min(1, (p - acc) / w) });
+    if (p < acc + w) break;
+    acc += w;
+  }
+  Object.assign(job, { status: "running", progress: p, elapsed_ms: elapsed, started_at: job.created_at });
+  if (p >= 1) Object.assign(job, { status: "done", stage: null, stage_progress: null, message: "Model hazır.", finished_at: now(), files: Object.fromEntries(FILES.map((f) => [f, `/api/v1/jobs/${job.id}/files/${f}`])) });
+  return job;
+}
+
+const err = (code: string, message: string) => ({ error: { code, message } });
+
+async function handle(req: IncomingMessage, url: string): Promise<[number, unknown]> {
+  const m = req.method;
+  if (url === "/healthz") return [200, { status: "ok", api_version: "1.0", pipeline: "fake", ready: true, queue: { running: 0, waiting: 0 } }];
+  if (url === "/api/v1/limits") return [200, limits];
+  if (url === "/api/v1/captures" && m === "POST") {
+    const inputs = Object.fromEntries(SLOTS.map((s) => [s, null])) as Capture["inputs"];
+    const c = { id: id(), created_at: now(), inputs, qc: null, ready: false, job_id: null, names: {} };
+    captures.set(c.id, c);
+    return [201, c];
+  }
+  let r = url.match(/^\/api\/v1\/captures\/([\w-]{22})(?:\/(inputs\/(\w+)|jobs))?$/);
+  if (r) {
+    const c = captures.get(r[1]);
+    if (!c) return [404, err("not_found", "Kayıt bulunamadı. Silinmiş ya da süresi dolmuş olabilir.")];
+    const active = c.job_id && ["queued", "running"].includes(jobView(jobs.get(c.job_id)!).status);
+    if (!r[2] && m === "GET") return [200, c];
+    if (!r[2] && m === "DELETE") { captures.delete(c.id); return [204, null]; }
+    if (r[3]) {
+      const slot = r[3] as Slot;
+      if (!SLOTS.includes(slot)) return [422, err("invalid_request", "İstek geçersiz.")];
+      if (active) return [409, err("job_active", "Bu fotoğraflar için model zaten hazırlanıyor.")];
+      if (m === "DELETE") { c.inputs[slot] = null; delete c.names[slot]; qc(c); return [200, c]; }
+      const chunks: Buffer[] = [];
+      for await (const ch of req) chunks.push(ch as Buffer);
+      const form = await new Response(Buffer.concat(chunks), { headers: { "content-type": req.headers["content-type"] ?? "" } }).formData();
+      const file = form.get("file");
+      if (!(file instanceof File)) return [422, err("invalid_request", "İstek geçersiz.")];
+      const lim = slot === "video" ? limits.video : limits.photo;
+      if (file.size > lim.max_bytes) return [413, err("file_too_large", `Dosya çok büyük. En fazla ${lim.max_bytes / MB} MB yükleyebilirsiniz.`)];
+      if (!lim.types.includes(file.type)) return [415, err("unsupported_file", slot === "video" ? "Bu video açılamadı. MP4 ya da MOV yükleyin." : "Bu dosya açılamadı. JPEG, PNG ya da HEIC yükleyin.")];
+      c.inputs[slot] = { type: file.type, bytes: file.size, uploaded_at: now() };
+      c.names[slot] = file.name.toLowerCase();
+      qc(c);
+      return [200, c];
+    }
+    if (r[2] === "jobs" && m === "POST") {
+      if (active) return [409, err("job_active", "Bu fotoğraflar için model zaten hazırlanıyor.")];
+      if (!c.ready) return [409, err("not_ready", "Önce üç zorunlu fotoğrafı yükleyin ve hataları düzeltin.")];
+      const job: Job = { id: id(), capture_id: c.id, status: "queued", queue_position: 1, stage: null, stage_progress: null, progress: 0, message: "Sırada bekliyor. Sıranız: 1.", created_at: now(), started_at: null, finished_at: null, elapsed_ms: 0, error: null, files: null };
+      jobs.set(job.id, { job, start: Date.now() + 1000, fail: Object.values(c.names).some((n) => n?.includes("fail")) });
+      c.job_id = job.id;
+      return [202, job];
+    }
+  }
+  r = url.match(/^\/api\/v1\/jobs\/([\w-]{22})$/);
+  if (r && m === "GET") {
+    const j = jobs.get(r[1]);
+    if (!j || !captures.has(j.job.capture_id)) return [404, err("not_found", "Kayıt bulunamadı. Silinmiş ya da süresi dolmuş olabilir.")];
+    if (Date.now() < j.start) return [200, { ...j.job, elapsed_ms: Date.now() - j.start + 1000 }];
+    return [200, jobView(j)];
+  }
+  return [422, err("invalid_request", "İstek geçersiz.")];
+}
+
+export function mockApi(): Plugin {
+  return {
+    name: "noseme-mock-api",
+    configureServer(server) {
+      server.middlewares.use(async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
+        const url = (req.url ?? "").split("?")[0];
+        if (!url.startsWith("/api/") && url !== "/healthz") return next();
+        const [status, body] = await handle(req, url);
+        res.statusCode = status;
+        res.setHeader("Cache-Control", "no-store");
+        if (body === null) return void res.end();
+        res.setHeader("Content-Type", "application/json");
+        res.end(JSON.stringify(body));
+      });
+    },
+  };
+}

@@ -1,12 +1,16 @@
 import { defineConfig } from "vite";
+import { mockApi } from "./dev/mock-api";
 
 // Development: requests to /api and /healthz go to the API on NOSEME_API (default localhost:8000), so the
-// browser sees one origin and needs no CORS. Production: the API serves web/dist at / (docs/API.md section 1).
+// browser sees one origin and needs no CORS. `npm run dev:mock` answers them in memory instead (dev/mock-api.ts).
+// Production: the API serves web/dist at / (docs/API.md section 1).
 const api = process.env.NOSEME_API ?? "http://localhost:8000";
+const mock = process.env.NOSEME_WEB_MOCK === "1";
 
 export default defineConfig({
+  plugins: mock ? [mockApi()] : [],
   server: {
     host: true,
-    proxy: { "/api": api, "/healthz": api },
+    proxy: mock ? undefined : { "/api": api, "/healthz": api },
   },
 });
