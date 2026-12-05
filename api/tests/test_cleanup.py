@@ -66,6 +66,7 @@ def test_the_app_sweeps_at_start_and_its_thread_stops_with_it_at_once(tmp_path):
     old.mkdir(parents=True)
     (old / "capture.json").write_text(changed(48), "utf-8")
     app = create_app(Settings(pipeline="fake", data_dir=tmp_path))
+    app.state.pipeline.demo_head = tmp_path / "no-demo-head.glb"  # tests never read the repo's outputs/
     with TestClient(app):
         thread = app.state.retention._thread
         assert thread.is_alive() and not old.exists()  # the start did a sweep
