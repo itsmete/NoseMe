@@ -99,6 +99,8 @@ def test_the_front_photo_is_the_front_slot_even_when_an_extra_stands_nearer_to_a
     monkeypatch.setattr(
         stage, "eyelid_offsets", lambda *args, template: args[5].azimuth_deg
     )  # the camera it was given
+    eyes = []  # the camera the eyeball step was given
+    monkeypatch.setattr(stage, "eyeball_offsets", lambda *args: eyes.append(args[4].azimuth_deg) or 0.0)
     asked = []  # what the nose's two solves were given: profile lines, then landmarks
     monkeypatch.setattr(stage, "region_offsets", lambda *args, **more: asked.append(args[4:]) or 0.0)
     names = ("eye_region", "left_eyeball", "right_eyeball", "nose")
@@ -117,6 +119,7 @@ def test_the_front_photo_is_the_front_slot_even_when_an_extra_stands_nearer_to_a
             return done.value
 
     assert (run(["extra_0", "front"]) == -4.0).all()  # zeros plus the front camera's azimuth
+    assert eyes == [-4.0]
     (lines, across, _), (profiles,) = asked[:2]
     assert (
         across[2][0][0].azimuth_deg == -4.0 and lines == profiles == []
