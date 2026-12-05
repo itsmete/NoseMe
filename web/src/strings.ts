@@ -78,8 +78,6 @@ export const t = {
   undo: "Geri al",
   // Tool panel (#139, web/design/drafts/tool-panel.html), from strings.tr.json "editor" and "tools".
   toolsTitle: "Burun araçları",
-  toolsNone: "Değişiklik yok",
-  toolsChanged: (n: number) => `${n} araç değişti`,
   coreTools: "Temel araçlar",
   extraTools: "Ek araçlar",
   resetAll: "Tümünü sıfırla",
