@@ -170,7 +170,8 @@ def _export(job: Job):
     vertices = job.vertices_mm if job.vertices_mm is not None else job.fit.vertices_mm
     write_mesh_files(job.out_dir, job.models.mesh, vertices, job.texture, job.shell)
     yield 0.5
-    write_json_files(job.out_dir, job.models.mesh, vertices)  # tools.json is empty until #10
+    count = len(job.shell[0]) if job.shell is not None else None  # the hair's extra vertices count too
+    write_json_files(job.out_dir, job.models.mesh, vertices, count)  # tools.json is empty until #10
 
 
 # None: no work yet. nose is #8 (no change to the head), tools is #10 (tools.json stays empty).

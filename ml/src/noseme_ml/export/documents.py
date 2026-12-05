@@ -70,14 +70,16 @@ def tools_doc(vertex_count: int) -> dict:
     }
 
 
-def write_json_files(out_dir: Path, mesh: UVMesh, flame_vertices_mm: np.ndarray) -> None:
+def write_json_files(
+    out_dir: Path, mesh: UVMesh, flame_vertices_mm: np.ndarray, vertex_count: int | None = None
+) -> None:
     """Write ``landmarks.json``, ``views.json`` and ``tools.json``; views aim at the nose."""
     landmarks = landmarks_doc(flame_vertices_mm, mesh)
     nose = [np.array(landmarks["points"][name]["position"]) for name in ("nasion", "pronasale")]
     docs = {
         "landmarks.json": landmarks,
         "views.json": views_doc((nose[0] + nose[1]) / 2),
-        "tools.json": tools_doc(mesh.n_vertices),
+        "tools.json": tools_doc(vertex_count or mesh.n_vertices),  # head.glb's own count,
     }
     for name, doc in docs.items():
         (out_dir / name).write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", "utf-8")

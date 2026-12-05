@@ -43,3 +43,12 @@ def test_clumps_are_smooth_and_the_same_for_the_same_point():
     at = np.random.default_rng(0).uniform(-5, 5, (2000, 3))
     assert np.array_equal(clumps(at), clumps(at.copy()))
     assert np.abs(clumps(at + 0.01) - clumps(at)).max() < 0.1 and 0.3 < clumps(at).std() < 1.0
+
+
+def test_no_hair_passes_the_front_most_skin():
+    mesh, vertices, _ = ball()
+    thickness = np.where(vertices[:, 2] > 60, 20.0, 0.0)  # hair on the very front
+    points, _, _, _ = hair_shell(mesh, vertices + [0, 0, 1.0] * (thickness[:, None] / 2), thickness)
+    skin = thickness == 0
+    hair = np.r_[~skin, np.ones(len(points) - len(vertices), bool)]
+    assert points[hair, 2].max() <= vertices[skin, 2].max() - 1.0 + 1e-9

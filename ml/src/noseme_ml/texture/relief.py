@@ -63,6 +63,10 @@ def hair_shell(
     normals = normals[welded]
     strength = cfg.amplitude_mm * np.clip(hair / cfg.full_mm, 0, 1)
     points = points + normals * (strength * clumps(points / np.array(cfg.clump_mm)))[:, None]
+    # The nose tip stays the front-most point of the head (the web takes the largest z as the tip).
+    is_hair = np.concatenate([haired, np.ones(len(found), bool)])
+    front = points[~is_hair, 2].max() - 1.0 if (~is_hair).any() else np.inf
+    points[is_hair, 2] = np.minimum(points[is_hair, 2], front)
     after = np.asarray(trimesh.Trimesh(_first(points, welded), welded[faces], process=False).vertex_normals)
     return points, after[welded], uv, faces
 
