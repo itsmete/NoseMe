@@ -144,4 +144,5 @@ export const t = {
   noChange: "Henüz değişiklik yok. Düzenleme ekranında bir araç kullanın.",
   backToEdit: "Düzenlemeye dön",
   measureLines: "Ölçüm çizgileri",
+  balance: "Profil dengesi",
 };
