@@ -35,8 +35,10 @@ def test_team_and_all_messages_reach_only_their_members_and_never_the_sender(cal
     send(call, "main", "team:tm", "to tm")
     send(call, "main", "all", "to all")
     send(call, "main", "team:mc", "to mc")
+    send(call, "main", "team:dk", "to dk")
     assert inbox(call, "tm-orch") == ["to tm", "to all"]
     assert inbox(call, "backend") == ["to all", "to mc"]
+    assert inbox(call, "dk-orch") == ["to all", "to dk"]
     assert inbox(call, "main") == []
 
 
@@ -115,8 +117,10 @@ def test_thread_lists_one_issue_in_order_and_accepts_a_bare_number(call):
 def test_who_lists_the_names_seen_with_their_team(call):
     send(call, "tm-orch", "main", "hi")
     inbox(call, "backend")
+    inbox(call, "dk-12")
+    inbox(call, "dkx")  # only dk and dk-* are DK's
     agents = {a["name"]: a["team"] for a in call("GET", "/who")[1]["agents"]}
-    assert agents == {"tm-orch": "tm", "backend": "mc"}
+    assert agents == {"tm-orch": "tm", "backend": "mc", "dk-12": "dk", "dkx": "mc"}
 
 
 def test_the_61st_send_in_a_minute_from_one_name_is_429(call):

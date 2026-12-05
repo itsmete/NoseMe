@@ -4,7 +4,7 @@
 import { type CompareMode, keepInside, labelsShown, splitAt, splitKey } from "./compare";
 import { diffColors, largest, legend, signedMove } from "./diffmap";
 import { h } from "./dom";
-import type { LandmarksFile } from "./measure";
+import { type LandmarksFile, MEASURES, type MeasureId } from "./measure";
 import { measureLines } from "./measure-lines";
 import { measurePanel } from "./measure-panel";
 import { canUndo, changes, commit, type Change, type EditorState, initial, preview, reset, setValue, undo } from "./editor-state";
@@ -139,7 +139,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   if (check === "ok") sync();
 
   // Aesthetic analysis (F15): only while comparing, and only with landmarks.json.
-  const analysis = landmarks && measurePanel(landmarks, () => setMode("single"));
+  const analysis = landmarks && measurePanel(landmarks, () => setMode("single"), focusMeasure);
   const lines = landmarks && measureLines(viewer, head.mesh, landmarks, views.fov_deg, () => ({ before: head.base, after: out }));
   if (analysis && lines) {
     const linesBtn = h("button", { type: "button", class: "ghost", "aria-pressed": "true", onclick: () => {
@@ -147,7 +147,25 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
       linesBtn.setAttribute("aria-pressed", String(on));
       lines.show(on);
     } }, t.measureLines);
-    analysis.el.querySelector("h2")!.after(h("div", { class: "row" }, linesBtn));
+    const balanceBtn = h("button", { type: "button", class: "ghost", "aria-pressed": "false", onclick: () => {
+      const on = balanceBtn.getAttribute("aria-pressed") !== "true";
+      balanceBtn.setAttribute("aria-pressed", String(on));
+      lines.balance(on);
+      if (on && current !== "right90") show("right90"); // the balance lines are profile lines
+    } }, t.balance);
+    analysis.el.querySelector("h2")!.after(h("div", { class: "row" }, linesBtn, balanceBtn));
+  }
+  // A focused row shows only its lines and flies to its view; losing the focus flies back to where it was.
+  let back: ViewId | null | undefined;
+  function focusMeasure(id: MeasureId | null) {
+    lines?.focus(id);
+    if (id) {
+      const want = MEASURES.find((m) => m.id === id)!.view;
+      if (current !== want) { if (back === undefined) back = current; show(want); }
+    } else if (back !== undefined) {
+      if (back && back !== current) show(back);
+      back = undefined;
+    }
   }
   function measure(fresh = false) { // fresh: `out` already holds the edited head
     if (!analysis || analysis.el.hidden) return;

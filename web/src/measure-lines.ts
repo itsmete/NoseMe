@@ -3,7 +3,7 @@
 // to its pane or its part of the curtain. Before: dashed. After: solid. No accent color on lines.
 import * as THREE from "three";
 import { type CompareMode, layout, paneFov } from "./compare";
-import { angleYZ, type Landmark, type LandmarksFile, pointsAt, type Points } from "./measure";
+import { type Landmark, type LandmarksFile, MEASURES, type MeasureId, pointsAt, type Points } from "./measure";
 import { formatMeasure } from "./measure-panel";
 import type { Vec3 } from "./types";
 import type { Viewer } from "./viewer";
@@ -15,28 +15,56 @@ export function facing(dir: { x: number; y: number; z: number }): Facing {
   return Math.abs(dir.x) > Math.max(Math.abs(dir.y), Math.abs(dir.z)) ? "profile" : "front";
 }
 
-export interface Mark { id: string; path: Vec3[]; label: { at: Vec3; text: string } }
+/** A measure's lines. `kind`: "line" for the default lines, "balance" for the dashed E-line and zero meridian. */
+export interface Mark { id: string; paths: Vec3[][]; label: { at: Vec3; text: string }; kind: "line" | "balance" }
 
 const mid = (a: Vec3, b: Vec3): Vec3 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
 const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const along = (a: Vec3, b: Vec3, t: number): Vec3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
-/** The lines for one head: profile angles from the side, widths from the front. A missing point drops its line. */
-export function marks(p: Points, f: Facing): Mark[] {
+/** Which marks a panel row lights up. */
+export const FOCUS: Record<MeasureId, string[]> = {
+  nasofrontal: ["nasofrontal"], nasolabial: ["nasolabial"], nasofacial: ["nasofacial"], nasomental: ["nasomental"],
+  goode: ["goode"], eline: ["eline"], chin: ["chin"], alarIntercanthal: ["alar", "intercanthal"],
+};
+
+/**
+ * The lines for one head. From the side: the two angles, the other profile measures only when their row is in
+ * focus, and the E-line and zero meridian with "Profil dengesi". From the front: the two widths. With a focus,
+ * only that measure's lines. A missing point drops its line.
+ */
+export function marks(p: Points, f: Facing, focus: MeasureId | null = null, balance = false): Mark[] {
   const out: Mark[] = [];
-  const add = (id: string, names: Landmark[], label: (pts: Vec3[]) => Mark["label"]) => {
-    const pts = names.map((n) => p[n]);
-    if (pts.every(Boolean)) out.push({ id, path: pts as Vec3[], label: label(pts as Vec3[]) });
+  const value = (id: MeasureId) => {
+    const m = MEASURES.find((x) => x.id === id)!;
+    const v = m.value(p);
+    return v === null ? "" : formatMeasure(v, m.unit);
   };
-  const angle = ([a, v, b]: Vec3[]) => ({ at: v, text: formatMeasure(angleYZ(v, a, b), "deg") });
-  const width = ([a, b]: Vec3[]) => ({ at: mid(a, b), text: formatMeasure(dist(a, b), "mm") });
+  const add = (id: string, names: Landmark[], draw: (q: Vec3[]) => Omit<Mark, "id" | "kind">, kind: Mark["kind"] = "line") => {
+    const q = names.map((n) => p[n]);
+    if (q.every(Boolean)) out.push({ id, kind, ...draw(q as Vec3[]) });
+  };
+  const angle = (id: MeasureId) => ([a, v, b]: Vec3[]) => ({ paths: [[a, v, b]], label: { at: v, text: value(id) } });
+  const width = ([a, b]: Vec3[]) => ({ paths: [[a, b]], label: { at: mid(a, b), text: formatMeasure(dist(a, b), "mm") } });
+  const extra = (id: MeasureId) => focus === id || (balance && (id === "eline" || id === "chin"));
   if (f === "profile") {
-    add("nasofrontal", ["glabella", "nasion", "pronasale"], angle);
-    add("nasolabial", ["columella", "subnasale", "labrale_superius"], angle);
+    add("nasofrontal", ["glabella", "nasion", "pronasale"], angle("nasofrontal"));
+    add("nasolabial", ["columella", "subnasale", "labrale_superius"], angle("nasolabial"));
+    if (extra("nasofacial")) add("nasofacial", ["glabella", "pogonion", "nasion", "pronasale"], ([g, pg, n, t]) =>
+      ({ paths: [[g, pg], [n, t]], label: { at: t, text: value("nasofacial") } }));
+    if (extra("nasomental")) add("nasomental", ["nasion", "pronasale", "pogonion"], angle("nasomental"));
+    if (extra("goode")) add("goode", ["nasion", "pronasale"], ([n, t]) => ({ paths: [[n, t]], label: { at: mid(n, t), text: value("goode") } }));
+    if (extra("eline")) add("eline", ["pronasale", "pogonion", "labrale_superius"], ([t, pg, lip]) =>
+      ({ paths: [[along(t, pg, -0.15), along(t, pg, 1.15)]], label: { at: lip, text: value("eline") } }), "balance");
+    if (extra("chin")) add("chin", ["nasion", "pogonion"], ([n, pg]) => { // the zero meridian: straight down from nasion
+      const foot: Vec3 = [pg[0], pg[1], n[2]];
+      return { paths: [[n, foot], [foot, pg]], label: { at: pg, text: value("chin") } };
+    }, "balance");
   } else {
     add("alar", ["alar_left", "alar_right"], width);
     add("intercanthal", ["endocanthion_left", "endocanthion_right"], width);
   }
-  return out;
+  return focus ? out.filter((m) => FOCUS[focus].includes(m.id)) : out;
 }
 
 const NS = "http://www.w3.org/2000/svg";
@@ -58,13 +86,15 @@ export function measureLines(viewer: Viewer, mesh: THREE.Object3D, landmarks: La
   let mode: CompareMode = "single";
   let split = 0.5;
   let on = true;
+  let focus: MeasureId | null = null;
+  let balance = false;
   const cam = new THREE.PerspectiveCamera();
   const v = new THREE.Vector3();
 
   function draw(camera: THREE.PerspectiveCamera) {
     el.replaceChildren();
     const w = viewer.el.clientWidth, h = viewer.el.clientHeight;
-    if (!on || mode === "single" || !w || !h) return;
+    if ((!on && !focus && !balance) || mode === "single" || !w || !h) return;
     el.setAttribute("viewBox", `0 0 ${w} ${h}`);
     const f = facing(camera.getWorldDirection(v));
     const mm = heads();
@@ -81,12 +111,14 @@ export function measureLines(viewer: Viewer, mesh: THREE.Object3D, landmarks: La
       const s = pass.scissor; // GL rects count y from the bottom
       const pane = svg("svg", { class: pass.side, x: s.x, y: h - s.y - s.h, width: s.w, height: s.h,
         viewBox: `${s.x} ${h - s.y - s.h} ${s.w} ${s.h}`, overflow: "hidden" });
-      for (const m of marks(pointsAt(landmarks, mm[pass.side]), f)) {
+      const all = marks(pointsAt(landmarks, mm[pass.side]), f, focus, balance);
+      for (const m of on || focus ? all : all.filter((x) => x.kind === "balance")) {
         const [lx, ly] = xy(m.label.at);
-        pane.append(
-          svg("polyline", { points: m.path.map((p) => xy(p).join(",")).join(" ") }),
+        const g = svg("g", { class: `${m.kind}${focus ? " focus" : ""}` },
+          ...m.paths.map((path) => svg("polyline", { points: path.map((p) => xy(p).join(",")).join(" ") })),
           svg("text", { x: lx + 6, y: ly - 6 }));
-        pane.lastChild!.textContent = m.label.text;
+        g.lastChild!.textContent = m.label.text;
+        pane.append(g);
       }
       el.append(pane);
     }
@@ -98,6 +130,10 @@ export function measureLines(viewer: Viewer, mesh: THREE.Object3D, landmarks: La
     /** The compare mode and curtain line the viewer is about to draw. */
     set(nextMode: CompareMode, nextSplit: number) { mode = nextMode; split = nextSplit; },
     show(next: boolean) { on = next; viewer.render(); },
+    /** Only this measure's lines, thicker (a hovered or tapped panel row), or all again with null. */
+    focus(id: MeasureId | null) { focus = id; viewer.render(); },
+    /** "Profil dengesi": the E-line and the zero meridian, dashed. */
+    balance(next: boolean) { balance = next; viewer.render(); },
     dispose() { off(); el.remove(); },
   };
 }
