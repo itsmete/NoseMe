@@ -69,6 +69,8 @@ class ToolSettings:
     columella: tuple[float, float] = (2.0, 9.0)  # columella_show: a little of the tip, not the lip
     flare: tuple[float, float] = (3.0, 9.0)  # alar_flare: the alar lobules, the creases less
     nose: tuple[float, float] = (5.0, 7.0)  # deviation_fix: plateau and ramp, each grown by the lean
+    lip_fade: float = 6.0  # deviation_fix: mm below the subnasale (and above the nasion) to fade out over
+    eye_guard: tuple[float, float] = (6.0, 12.0)  # deviation_fix: nothing within 6 mm of an eye corner
     break_height: tuple[float, float] = (1.0, 4.5)  # supratip_break: up and down from the supratip
     break_across: tuple[float, float] = (3.0, 9.0)
 
@@ -165,8 +167,14 @@ def build_tools(
     )
     lean = np.interp(v[:, 1], mid[order, 1], mid[order, 0]) - face_x
     most = np.abs(mid[:, 0] - face_x).max()
-    nose_parts = (*ridge, "pronasale", "alar_left", "alar_right")
+    nose_parts = (*ridge, "pronasale", "columella", "subnasale", "alar_left", "alar_right")
     inner, ramp = cfg.nose[0] + most, max(cfg.nose[1], 3 * most)
+    # The nose only: fade out below the subnasale (the lip) and above the nasion; keep off the eye corners.
+    nose_height = _falloff(y[at["subnasale"]] - y, 0, cfg.lip_fade) * _falloff(
+        y - y[at["nasion"]], 0, cfg.lip_fade
+    )
+    corners = v[[at["endocanthion_left"], at["endocanthion_right"]]]
+    off_eyes = 1 - _falloff(np.linalg.norm(v[:, None] - corners, axis=2).min(1), *cfg.eye_guard)
     into = vertex_normals(v, faces, np.arange(len(v)))[at["supratip"]]
     into = -into if into[2] >= 0 else into  # into the face
 
@@ -200,7 +208,7 @@ def build_tools(
             {"vectors": sideways(cfg.alar_half_width)},
         ),
         "deviation_fix": (  # a bigger lean moves a wider zone, so the shift never folds the nose's flanks
-            _falloff(distance(*nose_parts, limit=inner + ramp), inner, inner + ramp),
+            _falloff(distance(*nose_parts, limit=inner + ramp), inner, inner + ramp) * nose_height * off_eyes,
             {"vectors": np.stack([-lean / 100, np.zeros(len(v)), np.zeros(len(v))], 1)},
         ),
         "supratip_break": (

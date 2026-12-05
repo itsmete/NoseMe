@@ -50,6 +50,14 @@ export const t = {
   deleteDo: "Sil",
   // The deleted state after "Verilerimi sil" (strings.tr.json states.deleted, #731 c).
   deletedState: { title: "Verileriniz silindi", text: "Fotoğraflar, model ve tüm değişiklikler bu bilgisayardan silindi.", action: "Yeniden başla" },
+  // Full-screen states (strings.tr.json states, web/design/drafts/states.html).
+  states: {
+    notFound: { title: "Kayıt bulunamadı", text: "Silinmiş ya da süresi dolmuş olabilir. Fotoğraflar en geç 12 saat sonra kendiliğinden silinir.", action: "Baştan başla" },
+    queueFull: { title: "Sistem şu an dolu", text: "Önünüzde bekleyen modeller var. Yer açılınca kendiliğinden başlar, bu sayfayı açık tutun.", waiting: "Yer bekleniyor", action: "Şimdi dene" },
+    offline: { title: "Bağlantı koptu", text: "Sunucuya ulaşılamıyor. Bağlantı gelince kaldığınız yerden devam edersiniz, hiçbir şey kaybolmaz.", waiting: "Bağlantı bekleniyor", action: "Tekrar dene" },
+    loadFailed: { title: "Model açılamadı", text: "Dosya eksik ya da bozuk olabilir. Modeli yeniden oluşturabilirsiniz.", action: "Modeli yeniden oluştur" },
+    deleted: { title: "Verileriniz silindi", text: "Fotoğraflar, model ve tüm değişiklikler bu bilgisayardan silindi.", action: "Yeniden başla" },
+  },
   tooBigPhoto: (mb: string) => `Bu fotoğraf ${mb} MB. Yüklemeden önce küçültelim mi?`,
   tooBigVideo: (sec: number, size: string, maxSec: number, maxMb: number) =>
     `Video ${sec > 0 ? `${sec} sn, ` : ""}${size}. En fazla ${maxSec} sn ve ${maxMb} MB olabilir. İlk ${maxSec} saniyesini kesip yükleyelim mi?`,

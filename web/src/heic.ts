@@ -24,3 +24,20 @@ export function heicPreview(file: Blob): Promise<Blob> {
   }
   return job;
 }
+
+/** What a tile shows for its photo: the picture, or a silhouette while a HEIC decodes (breathing) or after it failed
+ *  (still). A HEIC file never goes into <img> before it is decoded, so no broken-image icon shows (#811). */
+export type PictureState = { kind: "img"; url: string } | { kind: "decoding" } | { kind: "failed" } | { kind: "none" };
+export function pictureState(url: string | undefined, decoding: "decoding" | "failed" | undefined): PictureState {
+  if (url) return { kind: "img", url };
+  return decoding ? { kind: decoding } : { kind: "none" };
+}
+
+/** A picture the browser could not draw: its URL is freed and dropped and its state is failed, so every later render
+ *  shows the still silhouette (pictureState) and never tries the broken <img> again (#361 review). */
+export function markUnreadable<K>(urls: Map<K, string>, state: Map<K, "decoding" | "failed">, key: K, revoke = URL.revokeObjectURL) {
+  const url = urls.get(key);
+  if (url) revoke(url);
+  urls.delete(key);
+  state.set(key, "failed");
+}
