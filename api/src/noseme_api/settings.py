@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 
 class SettingsError(ValueError):
@@ -29,8 +29,18 @@ class Settings(BaseModel):
     queue_max: int = Field(4, ge=0)
     captures_max: int = Field(50, ge=1)
     retention_h: int = Field(12, ge=1)
+    # DECISION: `exclude` keeps it out of model_dump, so the exact dumps in test_settings.py stay as they are
+    demo_dir: Path = Field(Path("data/demo"), exclude=True)  # filled from data_dir below when not set
     web_dist: Path = Path("web/dist")
     cors_origins: tuple[str, ...] = ()
+
+    @model_validator(mode="before")
+    @classmethod
+    def default_demo_dir(cls, data):
+        # CASE: NOSEME_DEMO_DIR not set, or empty: the folder is <data_dir>/demo
+        if isinstance(data, dict) and not data.get("demo_dir"):
+            data = {**data, "demo_dir": Path(data.get("data_dir", "data")) / "demo"}
+        return data
 
     @field_validator("cors_origins", mode="before")
     @classmethod
