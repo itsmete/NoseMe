@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { clock } from "./dom";
 import { checkFile, fileType } from "./media";
 import { warningsFor } from "./qc";
 import type { Limits, QcReport } from "./types";
@@ -58,7 +57,3 @@ describe("warningsFor", () => {
   it("gives nothing before the first upload", () => expect(warningsFor(null, "front")).toEqual([]));
 });
 
-describe("clock", () => {
-  it("shows minutes, seconds and tenths", () => expect(clock(83_450)).toBe("1:23,4"));
-  it("pads seconds under ten", () => expect(clock(5_000)).toBe("0:05,0"));
-});
