@@ -83,10 +83,14 @@ export function arrowSpecs(pos: ArrayLike<number>, normals: ArrayLike<number>, t
   if (tool.kind === "rotate") return [{ at: all.at, normal: all.normal, center: tool.pivot!.map((c) => c * mm) as Vec3, axis: unit(tool.axis!) }];
   const l = sum((x) => x < -side), r = sum((x) => x > side);
   if (l && r && Math.sign(l.u[0]) !== Math.sign(r.u[0]) && Math.abs(unit(l.u)[0]) > 0.5) {
-    return [l, r].map((s) => ({ at: s.at, normal: s.normal, u: unit(s.u) }));
+    return [l, r].map((s) => ({ at: add(s.at, unit(s.u), OFF * mm), normal: s.normal, u: unit(s.u) }));
   }
-  return Math.hypot(...all.u) ? [{ at: all.at, normal: all.normal, u: unit(all.u) }] : [];
+  // Off the skin, as the draft anchors them (head3d.js: 15 mm out along the move), so the − half stays in front of the nose.
+  return Math.hypot(...all.u) ? [{ at: add(all.at, unit(all.u), OFF * mm), normal: all.normal, u: unit(all.u) }] : [];
 }
+
+/** How far a straight arrow's anchor floats off the skin along its move, in mm (the draft's 15). */
+export const OFF = 15;
 
 /** Which arrow is dimmed: the end the pointer is on keeps its arrow ink; otherwise the one against the value's sign. */
 export function dimmed(value: number, end: End | null): { pos: boolean; neg: boolean } {

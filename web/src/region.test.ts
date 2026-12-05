@@ -58,12 +58,13 @@ describe("direction arrows (#367, the draft's arrowHalves)", () => {
     const a = arrowSpecs(pos, normals, { ...base, kind: "displace", vectors: [[0, 0, 1], [0, 0, 1], [0, 0, 1], [0, 0, 1]] });
     expect(a).toHaveLength(1);
     expect("u" in a[0]! && a[0].u).toEqual([0, 0, 1]);
-    expect(a[0]!.at[2]).toBeCloseTo(0.02, 9);
+    expect(a[0]!.at[2]).toBeCloseTo(0.02 + 0.015, 9); // 15 mm off the skin along the move
   });
   it("draws one arrow per side when the sides move apart (a width tool)", () => {
     const a = arrowSpecs(pos, normals, { ...base, kind: "displace", vectors: [[-1, 0, 0], [-1, 0, 0], [1, 0, 0], [1, 0, 0]] });
     expect(a.map((x) => ("u" in x ? x.u[0] : 0))).toEqual([-1, 1]);
-    expect(a[0]!.at[0]).toBeLessThan(0);
+    expect(a[0]!.at[0]).toBeCloseTo(-0.003 - 0.015, 9); // each side 15 mm out along its own move
+    expect(a[1]!.at[0]).toBeCloseTo(0.003 + 0.015, 9);
   });
   it("leaves out vertices under weight .6", () => {
     const a = arrowSpecs(pos, normals, { ...base, kind: "displace", vectors: [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, -9, 0]] });
@@ -81,3 +82,4 @@ describe("direction arrows (#367, the draft's arrowHalves)", () => {
     expect(dimmed(2, "neg")).toEqual({ pos: true, neg: false });
   });
 });
+
