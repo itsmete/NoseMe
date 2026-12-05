@@ -20,11 +20,22 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
 .canvas canvas, .canvas svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .canvas svg { pointer-events: none; overflow: visible; }
 .state { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
-.controls { position: relative; z-index: 2; display: flex; align-items: center; gap: var(--s-16); flex-wrap: wrap; pointer-events: none; }
+.controls { position: relative; z-index: 2; display: flex; align-items: center; gap: var(--s-16); flex-wrap: wrap; pointer-events: none; padding: var(--s-16) var(--s-16) 0; }
 .controls > * { pointer-events: auto; }
-.controls .toggles { display: flex; gap: var(--s-16); margin-left: auto; }
-.views { position: relative; z-index: 2; margin-top: auto; align-self: center; }
-.label { position: absolute; z-index: 1; font: var(--t-h2); color: var(--ink); pointer-events: none; }
+.controls .toggles { display: flex; gap: var(--s-20); margin-left: auto; padding: 0 var(--s-20) 0 var(--s-16); border-radius: var(--r-pill); min-height: 52px; align-items: center;
+  background: color-mix(in srgb, var(--panel) 62%, transparent); backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1); }
+/* Mode tabs carry an icon: two panes, or one pane with the curtain line. */
+#mode button { display: inline-flex; align-items: center; gap: var(--s-8); }
+#mode button svg { width: 18px; height: 18px; flex: none; }
+.views { position: relative; z-index: 2; margin-top: auto; margin-bottom: var(--s-16); align-self: center; }
+/* The bars over the head share one glass: view switch, mode tabs, overlay toggles. */
+.stage .tabs { background: color-mix(in srgb, var(--panel) 62%, transparent); backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1); }
+/* Before / after: a small chip with the same marks as the panel (ring = before, disc = after), 16 px in from its pane. */
+.label { position: absolute; z-index: 1; display: inline-flex; align-items: center; gap: var(--s-8); height: 32px; padding: 0 var(--s-12) 0 var(--s-8); border-radius: 16px;
+  font: var(--t-label); color: var(--ink); pointer-events: none; background: color-mix(in srgb, var(--panel) 70%, transparent);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.label svg { width: 14px; height: 14px; }
+#l-before { color: var(--mid); }
 
 /* Overlay marks */
 .m-line { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -44,7 +55,8 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
 .curtain .knob svg { width: 26px; height: 26px; }
 
 /* Diff map legend: stepped, no gradient */
-.legend { position: absolute; z-index: 2; left: 0; bottom: 72px; display: grid; gap: var(--s-8); padding: var(--s-12) var(--s-16); border-radius: var(--r-row); background: var(--bg); }
+.legend { position: absolute; z-index: 2; left: var(--s-16); bottom: 88px; display: grid; gap: var(--s-8); padding: var(--s-12) var(--s-16) var(--s-16); border-radius: var(--r-row);
+  background: color-mix(in srgb, var(--panel) 70%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 .legend[hidden] { display: none; }
 .legend .steps-row { display: flex; gap: 2px; }
 .legend .sw { width: 36px; height: 10px; border-radius: 2px; }
@@ -53,7 +65,7 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
 /* Analysis panel */
 .panel { display: flex; flex-direction: column; min-height: 0; }
 .panel-head { padding: var(--s-24) var(--s-24) var(--s-8); display: grid; gap: var(--s-12); }
-.summary { display: flex; align-items: baseline; gap: var(--s-8); }
+.summary { display: flex; align-items: baseline; gap: var(--s-12); }
 .summary .big { font: var(--t-h1); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .list { flex: 1; overflow-y: auto; padding: 0 var(--s-12) var(--s-12); }
 .measure { padding: var(--s-12) var(--s-12); border-radius: var(--r-row); display: grid; gap: var(--s-8); }
@@ -69,7 +81,8 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
 .track .mk { position: absolute; top: 2px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; }
 .track .mk.before { border: 2px solid var(--mid); background: var(--panel); }
 .track .mk.after { background: var(--deep); }
-.measure .ideal { margin-left: 26px; font: var(--t-tiny); color: var(--muted); }
+.measure .ideal { margin-left: 26px; font: var(--t-tiny); color: var(--muted); display: none; }
+.measure.on .ideal { display: block; }   /* the range shows on the row under the pointer only */
 .measure .note { margin-left: 26px; display: flex; gap: var(--s-8); font: var(--t-small); color: var(--body); }
 .measure .note svg { flex: none; width: 14px; height: 14px; margin-top: 3px; }
 .measure[data-id] { cursor: default; }
@@ -95,14 +108,14 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
   body { overflow: auto; display: block; }
   .app { grid-template-columns: 1fr; grid-template-rows: 56vh auto; gap: 0; padding: 0; }
   .stage { position: sticky; top: 0; z-index: 4; background: var(--bg); padding: 0 var(--s-16) var(--s-12); overflow: hidden; }
-  .controls { flex-wrap: nowrap; flex-direction: column; align-items: stretch; gap: var(--s-8); padding-top: var(--s-8); }
-  .controls .toggles { margin: 0 calc(-1 * var(--s-16)); padding: 0 var(--s-16); gap: var(--s-16); overflow-x: auto; scrollbar-width: none; }
+  .controls { flex-wrap: nowrap; flex-direction: column; align-items: stretch; gap: var(--s-8); padding: var(--s-8) 0 0; }
+  .controls .toggles { margin: 0; padding: 0 var(--s-16); gap: var(--s-16); overflow-x: auto; scrollbar-width: none; min-height: 48px; }
   .controls .toggles .toggle { min-height: 36px; font-size: 14px; }
-  .label { top: auto !important; bottom: 68px; font: var(--t-h3); }
+  .label { top: auto !important; bottom: 76px; }
   #l-after { right: var(--s-16) !important; left: auto !important; }
   #l-before { left: var(--s-16) !important; }
   .views { align-self: stretch; overflow-x: auto; scrollbar-width: none; }
-  .legend { bottom: 64px; left: var(--s-16); }
+  .legend { bottom: 72px; left: var(--s-16); }
   .panel { border-radius: var(--r-panel) var(--r-panel) 0 0; }
   .list { overflow: visible; }
   .panel-foot { position: sticky; bottom: 0; background: var(--panel); }
@@ -143,7 +156,6 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
       <h2 class="h2" id="a-title"></h2>
       <div class="summary"><span class="big" id="sum-after"></span><span class="small muted" id="sum-text"></span></div>
       <div class="tabs tabs-small" id="bands" role="group"></div>
-      <p class="hint" id="hint"></p>
     </header>
     <div class="list" id="list"></div>
     <p class="caveat" id="caveat"></p>
@@ -192,14 +204,15 @@ $('#steps').innerHTML = Object.entries(S.app.steps).map(([k, v], i) =>
   `<li class="${k !== 'compare' ? 'done' : ''}" ${k === 'compare' ? 'aria-current="step"' : ''}><span class="num">${i + 1}</span><span class="step-name">${v}</span></li>`).join('');
 $('#back').textContent = S.compare.backToEdit;
 $('#back').href = 'tool-panel.html';
-$('#l-before').textContent = S.compare.before;
-$('#l-after').textContent = S.compare.after;
+const RING = '<svg viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.2" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+const DISC = '<svg viewBox="0 0 14 14"><circle cx="7" cy="7" r="6" fill="currentColor"/></svg>';
+$('#l-before').innerHTML = RING + S.compare.before;
+$('#l-after').innerHTML = DISC + S.compare.after;
 $('#tl-measures').textContent = S.compare.measures;
 $('#tl-diff').textContent = S.compare.diffMap;
 $('#tl-balance').textContent = S.compare.balance;
 $('#a-title').textContent = S.analysis.title;
-$('#caveat').textContent = S.analysis.caveat;
-$('#hint').textContent = S.analysis.hint;
+$('#caveat').textContent = S.analysis.caveatShort;
 $('#open-sheet').textContent = S.compare.sheet;
 $('#open-export').textContent = S.compare.export;
 
@@ -210,7 +223,9 @@ function tabs(el, items, current, onPick) {
   el.onpointerleave = () => g.classList.remove('on');
   el.onclick = e => { const b = e.target.closest('button'); if (!b) return; el.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); onPick(b.dataset.id); };
 }
-tabs($('#mode'), [['side', S.compare.sideBySide], ['curtain', S.compare.curtain]], mode, m => { mode = m; if (m === 'curtain' && head) curtainX = Math.min(.9, Math.max(.1, project(pts[1].pronasale, { x: 0, y: 0, w: W, h: H })[0] / W - .01)); layout(); });
+const I_SIDE = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="1.8" y="3.5" width="6.2" height="11" rx="1.6"/><rect x="10" y="3.5" width="6.2" height="11" rx="1.6"/></svg>';
+const I_CURTAIN = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="3.5" width="14.4" height="11" rx="2"/><path d="M9 1.5v15M6.2 7.6L4.8 9l1.4 1.4M11.8 7.6L13.2 9l-1.4 1.4"/></svg>';
+tabs($('#mode'), [['side', I_SIDE + S.compare.sideBySide], ['curtain', I_CURTAIN + S.compare.curtain]], mode, m => { mode = m; if (m === 'curtain' && head) curtainX = Math.min(.9, Math.max(.1, project(pts[1].pronasale, { x: 0, y: 0, w: W, h: H })[0] / W - .01)); layout(); });
 tabs($('#bands'), Object.entries(S.analysis.bands), band, b => { band = b; renderPanel(); });
 
 /* ---------- 3D: one camera, two heads ---------- */
@@ -226,23 +241,38 @@ let dirty = true, head, before, after, pts = {}, vals = {}, raw = {}, fly = null
 controls.addEventListener('change', () => { dirty = true; });
 controls.addEventListener('start', () => { fly = null; preview = null; view = null; renderViews(); });
 
-// Diff map: stepped bands in mm; the top band is the one place the accent shows.
+// Diff map: stepped bands in mm; the top band is the one place the accent shows. The bands are cut in the fragment
+// shader from the interpolated distance, so the edges are smooth curves with a thin line, not vertex steps.
 const DIFF = [[.1, '#C8D0DE'], [.5, '#A9B5CC'], [1, '#7686A8'], [1.5, '#56658A'], [2, '#E8472C']];
+const uDiff = { value: 0 };
+function diffShader(m) {
+  const skin = m.mesh.material[0], prev = skin.onBeforeCompile;
+  const cols = DIFF.map(([, c]) => { const k = new THREE.Color(c); return `vec3(${k.r.toFixed(3)}, ${k.g.toFixed(3)}, ${k.b.toFixed(3)})`; });
+  skin.onBeforeCompile = (sh, r) => {
+    prev?.(sh, r); sh.uniforms.uDiff = uDiff;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float dmm; varying float vD;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvD = dmm;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vD; uniform float uDiff;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        if (uDiff > .5) {
+          float w = fwidth(vD) * .8; vec3 band = diffuseColor.rgb; float on = 0., edge = 0.;
+          ${DIFF.map(([t], i) => `{ float k = smoothstep(${t.toFixed(2)} - w, ${t.toFixed(2)} + w, vD); band = mix(band, ${cols[i]}, k); on = max(on, k);
+            edge = max(edge, 1. - smoothstep(0., w * 1.6, abs(vD - ${t.toFixed(2)}))); }`).join('\n          ')}
+          diffuseColor.rgb = mix(diffuseColor.rgb, band, .85 * on);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.11, .11, .12), edge * .35);
+        }`);
+  };
+  skin.customProgramCacheKey = () => 'diff'; skin.needsUpdate = true;
+}
 function paintDiff(on) {
-  const col = after.geo.attributes.color.array, a = after.geo.attributes.position.array, b = head.base, c = new THREE.Color(), d = new THREE.Color();
-  let outside = 0;
-  for (let i = 0; i < col.length / 3; i++) {
-    c.setRGB(head.color[3 * i], head.color[3 * i + 1], head.color[3 * i + 2]);
-    const m = Math.hypot(a[3 * i] - b[3 * i], a[3 * i + 1] - b[3 * i + 1], a[3 * i + 2] - b[3 * i + 2]);
-    if (!head.nose[i]) outside = Math.max(outside, m);
-    if (on) { let k = -1; DIFF.forEach(([t], j) => { if (m >= t) k = j; }); if (k >= 0) c.lerp(d.set(DIFF[k][1]), .85); }
-    col[3 * i] = c.r; col[3 * i + 1] = c.g; col[3 * i + 2] = c.b;
-  }
-  after.geo.attributes.color.needsUpdate = true; dirty = true;
+  const a = after.geo.attributes.position.array, b = head.base, n = a.length / 3;
+  let dm = after.geo.attributes.dmm?.array;
+  if (!dm) { dm = new Float32Array(n); after.geo.setAttribute('dmm', new THREE.BufferAttribute(dm, 1)); diffShader(after); }
+  for (let i = 0; i < n; i++) dm[i] = Math.hypot(a[3 * i] - b[3 * i], a[3 * i + 1] - b[3 * i + 1], a[3 * i + 2] - b[3 * i + 2]);
+  after.geo.attributes.dmm.needsUpdate = true; uDiff.value = on ? 1 : 0; dirty = true;
   const L = $('#legend'); L.hidden = !on;
   if (on) L.innerHTML = `<span class="tiny mid">${S.compare.diffLegend}</span><div class="steps-row">${DIFF.map(([, c]) => `<span class="sw" style="background:${c}"></span>`).join('')}</div>
-    <div class="ticks"><span>0,1</span><span>0,5</span><span>1</span><span>1,5</span><span>2+</span></div>
-    <span class="tiny muted">Burnun dışında en çok ${nf(outside)} mm</span>`;
+    <div class="ticks"><span>0,1</span><span>0,5</span><span>1</span><span>1,5</span><span>2+</span></div>`;
 }
 
 /* layout: viewport rects for the two heads, in CSS px of the canvas */
@@ -256,11 +286,11 @@ function layout() {
   $('#curtain').hidden = mode !== 'curtain';
   const off = host.offsetLeft, top = host.offsetTop;
   if (mode === 'side') {
-    Object.assign($('#l-before').style, { left: off + rects[0].x + 'px', top: top + rects[0].y + 76 + 'px', right: '' });
-    Object.assign($('#l-after').style, { left: off + rects[1].x + (stack ? 0 : 16) + 'px', top: top + rects[1].y + (stack ? 8 : 76) + 'px', right: '' });
+    Object.assign($('#l-before').style, { left: off + rects[0].x + 16 + 'px', top: top + rects[0].y + 84 + 'px', right: '' });
+    Object.assign($('#l-after').style, { left: off + rects[1].x + 16 + 'px', top: top + rects[1].y + (stack ? 16 : 84) + 'px', right: '' });
   } else {
-    Object.assign($('#l-before').style, { left: off + 'px', top: top + 76 + 'px', right: '' });
-    Object.assign($('#l-after').style, { left: '', right: (host.parentElement.clientWidth - off - W) + 'px', top: top + 76 + 'px' });
+    Object.assign($('#l-before').style, { left: off + 16 + 'px', top: top + 84 + 'px', right: '' });
+    Object.assign($('#l-after').style, { left: '', right: (host.parentElement.clientWidth - off - W) + 16 + 'px', top: top + 84 + 'px' });
     $('#curtain').style.left = off + W * curtainX + 'px';
   }
   dirty = true;
@@ -418,7 +448,7 @@ function renderPanel() {
       <div class="top"><span class="name">${S.analysis.raw[id]}</span><span class="vals">${nf(raw[0][id])} → <b>${nf(raw[1][id])} mm</b></span></div></div>`).join('');
   if (changed.length) $('#list').innerHTML = html;
   $('#sum-after').textContent = `${inA} / ${MEASURES.length}`;
-  $('#sum-text').textContent = `${fill(S.analysis.inRange, { total: MEASURES.length, n: inA })}. ${S.compare.before}: ${inB}.`;
+  $('#sum-text').innerHTML = `${S.analysis.inRangeShort}<span class="muted" style="margin-left:12px">${fill(S.analysis.beforeCount, { n: inB })}</span>`;
 }
 
 /* hover a row: only its line on the head, in the view it is read in (previewed like the view buttons) */

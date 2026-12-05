@@ -20,6 +20,20 @@
     "title": "Ameliyattan önce, kendi yüzünüzde görün.",
     "lead": "Telefonla çekilmiş üç fotoğraftan yaklaşık bir dakikada size ait 3B bir kafa oluşur. Burnu milimetreyle düzenleyin, öncesini ve sonrasını aynı açılardan karşılaştırın.",
     "start": "Başla",
+    "facts": [
+      {
+        "value": "3",
+        "label": "fotoğraf yeter"
+      },
+      {
+        "value": "1 dk",
+        "label": "içinde 3B model"
+      },
+      {
+        "value": "0,1 mm",
+        "label": "hassas düzenleme"
+      }
+    ],
     "how": "Nasıl çalışır",
     "steps": [
       {
@@ -236,6 +250,8 @@
   "analysis": {
     "title": "Estetik analiz",
     "inRange": "{total} ölçümden {n} tanesi ideal aralıkta",
+    "inRangeShort": "ideal aralıkta",
+    "beforeCount": "Öncesi {n}",
     "band": "Aralık",
     "bands": {
       "general": "Genel",
@@ -244,6 +260,7 @@
     },
     "ideal": "İdeal {range}",
     "caveat": "İdeal aralıklar yaşa, cinsiyete ve kökene göre değişir. Bu bir simülasyondur, ameliyat sonucu tahmini değildir.",
+    "caveatShort": "Aralıklar kişiye göre değişir. Bu bir simülasyondur.",
     "measures": {
       "nasofrontal": "Alın-burun açısı",
       "nasolabial": "Burun-dudak açısı",

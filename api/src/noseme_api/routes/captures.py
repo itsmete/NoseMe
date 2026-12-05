@@ -40,7 +40,7 @@ def receive(source: BinaryIO, slot: str, max_mb: int, folder: Path) -> tuple[Pat
                 out.write(chunk)
                 chunk = source.read(MB)
         except BaseException:
-            Path(out.name).unlink()
+            Path(out.name).unlink(missing_ok=True)  # CASE: the folder went with a delete, so did the file
             raise
     return Path(out.name), mime
 
@@ -62,7 +62,7 @@ def put_input(capture_id: str, slot: Slot, file: UploadFile, request: Request, s
     max_mb = settings.video_max_mb if slot == "video" else settings.photo_max_mb
     part, mime = receive(file.file, slot, max_mb, folder)
     try:
-        with store.lock:  # a job cannot start while the input changes
+        with store.lock(capture_id):  # a job cannot start while the input changes
             check_idle(store.get(capture_id), request.app.state.jobs)
             record = store.put_input(capture_id, slot, part, mime, request.app.state.pipeline.check_photos)
         return public(record)
@@ -72,7 +72,7 @@ def put_input(capture_id: str, slot: Slot, file: UploadFile, request: Request, s
 
 @router.delete("/{capture_id}/inputs/{slot}")
 def delete_input(capture_id: str, slot: Slot, request: Request, store: StoreDep) -> dict:
-    with store.lock:  # a job cannot start while the input changes
+    with store.lock(capture_id):  # a job cannot start while the input changes
         check_idle(store.get(capture_id), request.app.state.jobs)
         return public(store.remove_input(capture_id, slot, request.app.state.pipeline.check_photos))
 
