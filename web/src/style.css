@@ -290,7 +290,8 @@ main:has(.upload) { max-width: 1240px; }
 }
 
 /* Home, web/design/drafts/home.html (#139) */
-main:has(.home) { max-width: none; padding: 0; } /* the home page uses its own 1320 px grid */
+main:has(.home) { padding: 0; } /* the home page uses its own 1320 px grid */
+main:has(.home) > .home { max-width: none; }
 .home .topbar { margin: 0; }
 .home .topbar .grow { flex: 1; }
 a.link { font: var(--t-label); color: var(--mid); text-decoration: none; padding: var(--s-8) var(--s-4); white-space: nowrap; }
