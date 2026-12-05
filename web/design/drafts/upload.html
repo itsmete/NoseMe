@@ -47,8 +47,11 @@
 .slot .pose img.face { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: grayscale(1) contrast(.9); opacity: .4; }
 .slot.filled .pose img.face { object-fit: cover; object-position: 50% 30%; filter: none; opacity: 1; }
 /* Video: the head turns right to left in the tile (rendered frames), under a thin arc that says the same. */
-.slot .pose .turn { position: absolute; left: 50%; top: 10px; width: 120px; height: 28px; transform: translateX(-50%); overflow: visible; }
-.slot .pose .turn path { fill: none; stroke: var(--mid); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+/* An orbit seen from a little above (isometric): the near half, toward the viewer (+z), carries the arrow, right to
+   left like the head; the far half is faint behind. */
+.slot .pose .turn { position: absolute; left: 50%; top: 50%; width: 148px; height: 48px; transform: translate(-50%, -50%); overflow: visible; }
+.slot .pose .turn path { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.slot .pose .turn .far { stroke: var(--mid); opacity: .5; stroke-dasharray: 2 4; }
 .slot .pose .len { position: absolute; right: 10px; bottom: 10px; }
 
 /* Tips: a framed example on top (the face fills the frame, eyes on the level line), then one icon per tip. */
@@ -96,7 +99,7 @@
   .slot, .slot.small { min-height: 0; flex-direction: row; gap: var(--s-16); padding: var(--s-12); border-radius: var(--r-row); align-items: center; }
   .slot .pose, .slot.small .pose { flex: none; width: 76px; height: 92px; border-radius: var(--r-chip); }
   .slot .pose svg, .slot.small .pose svg { width: 56px; }
-  .slot .pose .turn { width: 60px; top: 4px; }
+  .slot .pose .turn { width: 72px; height: 24px; }
   .slot .pose .len { display: none; }
   .slot .meta { padding: 0; }
   .slot .actions { padding-top: var(--s-4); }
@@ -262,7 +265,8 @@ function slot(id, small) {
   let pic = pose(YAW[id]);
   if (d.preview) pic = `<img class="face" src="${d.preview}" alt="">`;
   else if (IMG && !isVideo) pic = `<img class="face" src="${IMG[filled && d.yaw !== undefined ? d.yaw : YAW[id]]}" alt="">`;
-  if (IMG && isVideo && !d.preview) pic = `<img class="face" data-turn src="${IMG[0]}" alt=""><svg class="turn" viewBox="0 0 120 28" aria-hidden="true"><path d="M8 24C30 6 90 6 112 24"/><path d="M14 15.5L8 24l10 .5"/></svg>`
+  if (IMG && isVideo && !d.preview) pic = `<svg class="turn" viewBox="0 0 120 40" aria-hidden="true"><path class="far" d="M11.1 15.9A52 12 0 0 1 108.9 15.9"/></svg>`   // far half: behind the head
+    + `<img class="face" data-turn src="${IMG[0]}" alt=""><svg class="turn" viewBox="0 0 120 40" aria-hidden="true"><path d="M108.9 24.1A52 12 0 0 1 11.1 24.1"/><path d="M13.8 30.6L11.1 24.1 18.1 23.8"/></svg>`
     + (filled && d.seconds ? `<span class="chip len">${d.seconds} sn</span>` : '');
   return `<article class="${cls}" data-slot="${id}">
     <div class="pose">${pic}</div>
