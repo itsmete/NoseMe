@@ -68,9 +68,8 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
       viewer.setColors(null);
     } else {
       const n = head.base.length / 3;
-      const index = head.mesh.geometry.index?.array ?? Uint32Array.from({ length: n }, (_, i) => i);
-      diff = { normals: computeNormals(head.base, index, weldGroups(head.base)), sizes: new Float32Array(n),
-        colors: new Float32Array(3 * n), nose: noseMask(n, tools) };
+      const index = head.mesh.geometry.index?.array ?? Uint32Array.from({ length: n }, (_, i) => i), sizes = new Float32Array(n);
+      diff = { normals: computeNormals(head.base, index, weldGroups(head.base)), sizes, colors: new Float32Array(3 * n), nose: noseMask(n, tools) };
       applyTools(head.base, tools, state.values, out);
       paintDiff();
     }

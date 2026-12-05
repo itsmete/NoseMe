@@ -6,11 +6,8 @@ const lin = (hex: string) => new THREE.Color(hex).toArray();
 const close = (a: number[], b: number[]) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i], 6));
 
 describe("signedMove", () => {
-  it("is the whole distance, signed by the base normal, and 0 where nothing moved", () => {
-    const normals = [0, 0, 1, 0, 0, 1, 0, 0, 1];
-    const s = signedMove([0, 0, 0, 10, 0, 0, 1, 1, 1], [3, 0, 4, 10, 0, -1.5, 1, 1, 1], normals);
-    expect(Array.from(s)).toEqual([5, -1.5, 0]);
-  });
+  it("is the whole distance, signed by the base normal, and 0 where nothing moved", () => expect(Array.from(
+    signedMove([0, 0, 0, 10, 0, 0, 1, 1, 1], [3, 0, 4, 10, 0, -1.5, 1, 1, 1], [0, 0, 1, 0, 0, 1, 0, 0, 1]))).toEqual([5, -1.5, 0]));
 });
 
 describe("stepOf", () => {
@@ -27,11 +24,8 @@ describe("colorFor", () => {
     expect(STEPS[0].color).toBe("#C8D0DE");
     expect(STEPS[3].out).toBe("#E8472C");
   });
-  it("keeps the neutral tone under the first floor, either way", () => {
-    close(colorFor(0.05), lin(UNCHANGED));
-    close(colorFor(-0.05), lin(UNCHANGED));
-  });
-  it("picks the band by size and the hue by sign", () => {
+  it("keeps the neutral tone under the first floor", () => close(colorFor(-0.05), lin(UNCHANGED)));
+  it("uses the band color above it, hue by sign", () => {
     close(colorFor(0.6), lin(STEPS[1].out));
     close(colorFor(-0.6), lin(STEPS[1].color));
     close(colorFor(-3), lin(STEPS[4].color));

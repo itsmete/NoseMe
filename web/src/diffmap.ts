@@ -1,8 +1,7 @@
 // Difference map (F16, web/design/drafts/compare.html): how far each point moved from before to after, in mm, as
-// stepped bands on the head, no gradient. Floors 0.1 / 0.5 / 1 / 1.5 / 2 mm. Signed (MC, DECISIONS row 21): inward
-// takes the draft's lavender steps, outward warm steps up to the accent, so a reduction never reads as an augmentation.
-// Under 0.1 mm the head keeps a neutral tone. The size is the whole distance, so sideways moves show too; the sign
-// comes from the unedited surface normal.
+// stepped bands on the head, no gradient. Floors 0.1 / 0.5 / 1 / 1.5 / 2 mm; signed (DECISIONS row 21): lavender inward,
+// warm up to the accent outward. Under 0.1 mm the head keeps a neutral tone. The size is the whole distance, so sideways
+// moves show too; the sign comes from the unedited surface normal.
 import * as THREE from "three";
 import { h } from "./dom";
 import { t } from "./strings";
