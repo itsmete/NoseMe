@@ -135,7 +135,7 @@ button:disabled { opacity: .4; cursor: default; }
 .clock-chip b { font-size: 22px; font-weight: 600; color: var(--text); }
 .clock-chip.ready .icon { color: var(--ok); }
 .clock-chip.ready { pointer-events: auto; cursor: default; } /* its title shows the done sentence on hover */
-.clock-chip.small { transform: scale(.72); opacity: .8; }
+.clock-chip.shrunk { transform: scale(.72); opacity: .8; }
 @media (prefers-reduced-motion: reduce) { .clock-chip { transition: none; } }
 
 /* Guided webcam: a full screen layer, so the view never squeezes into a slot card. */
