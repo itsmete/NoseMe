@@ -80,7 +80,9 @@ class BakeSettings:
     match_error: float = 1.0  # flow there and back must agree this well (texels of half the map)
     match_limit: float = 40.0  # a flow longer than this (texels) is not believed
     # The built eyes.
-    catchlight: float = 0.6  # strength of the one small light painted on each iris (0: none)
+    catchlight: float = (
+        0.0  # strength of one small light painted on each iris (0: none; the viewer has its own)
+    )
     lid_shade: bool = True  # shade the eyeballs and the lids' rims by where the fitted lids are
     lid_shadow: float = 0.5  # how much darker the eyeball is right under the upper lid
     lid_shadow_mm: float = 2.0  # that shadow fades over this distance
@@ -544,7 +546,7 @@ class TextureBaker:
                 detail[:, take] = (color - base)[:, :, order][:, take]
                 have |= take
             # The photo's eye is shaded by its own lids, which are not the fitted ones. So the smooth colors
-            # are evened out: the iris takes one color per ring, the white the color of its brighter half
+            # are evened out: the iris takes one color per ring, the white the color of its brightest part
             # everywhere. The fitted lids shade it again below. Next to the iris' rim the detail fades: there
             # it is mostly the rim itself, a little off.
             rim = ((rings - 1.0).abs() / 0.15).clamp(0, 1)[None, :, None]
@@ -1179,7 +1181,7 @@ def _ring_profile(color: torch.Tensor, known: torch.Tensor, fallback: torch.Tens
 
 
 def _white(color: torch.Tensor, known: torch.Tensor, fallback: torch.Tensor) -> torch.Tensor:
-    """(3, R, T) the white of the eye as one color: the mean of the brighter half of the ``known`` cells
+    """(3, R, T) the white of the eye as one color: the mean of the brightest 30 % of the ``known`` cells
     (the rest is lashes, shade and the pink corners). ``fallback`` when too few are known."""
     cells = color[:, known]  # (3, N)
     if cells.shape[1] < 50:
