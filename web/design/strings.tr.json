@@ -80,14 +80,27 @@
     "ok": "Uygun",
     "usable": "Kullanılabilir",
     "notOk": "Uygun değil",
+    "tooLargeLabel": "Çok büyük",
+    "tooLongLabel": "Çok uzun",
     "replace": "Değiştir",
     "remove": "Kaldır",
-    "photoTypes": "JPEG, PNG ya da HEIC, en çok {max_mb} MB",
-    "videoTypes": "MP4 ya da MOV, en çok {max_mb} MB ve {max_s} sn",
+    "photoTypes": "JPEG, PNG ya da HEIC, maks {max_mb} MB",
+    "videoTypes": "MP4 ya da MOV, maks {max_mb} MB ve {max_s} sn",
     "tooLarge": "Bu fotoğraf {size_mb} MB. Yüklemeden önce küçültelim mi?",
     "shrink": "Küçült ve yükle",
     "tooLong": "Bu video {seconds} sn. İlk {max_s} saniyesini kullanalım mı?",
     "clip": "Kırp ve yükle",
+    "manage": "Yönet",
+    "tooLargeShort": "{size_mb} MB. Sınır {max_mb} MB.",
+    "tooLongShort": "{seconds} sn. Sınır {max_s} sn.",
+    "menu": {
+      "shrinkNote": "Yaklaşık {size_mb} MB olur. Yüz ayrıntısı korunur.",
+      "clipNote": "Videonun ilk {max_s} saniyesi kullanılır.",
+      "chooseOther": "Başka fotoğraf seç",
+      "chooseOtherVideo": "Başka video seç",
+      "chooseOtherNote": "Bu dosya yüklenmez.",
+      "removeNote": "Bu alan boş kalır."
+    },
     "tipsTitle": "İyi bir çekim için",
     "tips": [
       "Gün ışığı ya da eşit, yumuşak ışık",
@@ -96,6 +109,13 @@
       "Yüz kadrajın büyük kısmını kaplasın",
       "Telefon göz hizasında"
     ],
+    "limits": {
+      "title": "Dosyalar",
+      "photo": "Fotoğraf",
+      "video": "Video",
+      "maxSize": "Maks {max_mb} MB",
+      "maxLen": "Maks {max_s} sn"
+    },
     "missing": "{n} zorunlu fotoğraf eksik",
     "fix": "Kırmızı işaretli fotoğrafı değiştirin",
     "ready": "Hazır. Model yaklaşık 1 dakikada oluşur.",
