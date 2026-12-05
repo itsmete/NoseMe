@@ -44,6 +44,11 @@ ASSETS = (
         "face_landmarker/float16/1/face_landmarker.task)",
     ),
     Asset(
+        "mediapipe/selfie_multiclass_256x256.tflite",
+        f"{FETCH} (https://storage.googleapis.com/mediapipe-models/image_segmenter/"
+        "selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite)",
+    ),
+    Asset(
         "face_parsing/resnet34_v2.pt",
         f"{FETCH} (https://github.com/yakhyo/face-parsing/releases/download/weights/resnet34_v2.pt)",
     ),

@@ -17,7 +17,7 @@ def test_missing_assets_are_reported_but_exit_code_stays_zero(empty_assets, caps
     out = capsys.readouterr().out
     assert code == 0
     assert out.count("MISSING") == len(doctor.ASSETS)
-    assert "0 of 6 assets present" in out
+    assert "0 of 7 assets present" in out
 
 
 def test_present_asset_is_listed_as_ok_with_its_size(empty_assets, capsys, monkeypatch):
@@ -27,7 +27,7 @@ def test_present_asset_is_listed_as_ok_with_its_size(empty_assets, capsys, monke
     doctor.main([])
     out = capsys.readouterr().out
     assert "OK       flame/head_template.obj (2.0 KB)" in out
-    assert "1 of 6 assets present" in out
+    assert "1 of 7 assets present" in out
 
 
 def test_require_gpu_fails_when_torch_sees_no_cuda_device(empty_assets, capsys, monkeypatch):
