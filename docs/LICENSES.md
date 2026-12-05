@@ -8,6 +8,7 @@ Add a row the same day you add a model, checkpoint, dataset or large library. Fl
 | MediaPipe `0.10.35` | Face landmarks, head pose (Tasks API) | Apache-2.0 | none (the model is the next row) | Yes | `uv sync` |
 | `face_landmarker.task` (MediaPipe Face Landmarker, float16) | 478 landmarks, 52 blendshapes, head transform | Apache-2.0 | Apache-2.0 | Yes | `scripts/fetch_assets.sh` |
 | MediaPipe Tasks Vision for the web (`@mediapipe/tasks-vision` 0.10) | Face check in the browser before upload (#99): head angle, sharpness, slot hint. Runs locally, nothing is sent | Apache-2.0 | `face_landmarker.task`, Apache-2.0 (row above) | Yes | `npm ci`, `npm run vision` in `web/` |
+| Schibsted Grotesk font (`@fontsource/schibsted-grotesk` 5.3.0, weights 400, 500, 600) | The web app's type (#139, MC's design). Bundled by Vite into `web/dist`, so it loads offline on the demo LAN; no Google Fonts or CDN | OFL-1.1 (SIL Open Font License 1.1), notice in the package LICENSE file | none | Yes. Keep the OFL notice; do not sell the font by itself | `npm ci` in `web/` |
 | OpenCV `opencv-contrib-python` (comes with MediaPipe) | PnP, image ops, multi-band texture blend | Apache-2.0 (wheel packaging MIT) | none | Yes | `uv sync`. Install no other OpenCV package. |
 | trimesh | Mesh loading, OBJ and GLB export | MIT | none | Yes | `uv sync` |
 | pygltflib | Writing the GLB | MIT | none | Yes | `uv sync` |
