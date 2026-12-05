@@ -126,7 +126,7 @@
   <header class="head">
     <p class="kicker">Tasarım, TM'in açık işleri için</p>
     <h1 class="display" style="font-size:44px;line-height:48px">TM istekleri</h1>
-    <p class="lead">Her iş için solda davranış ve metin anahtarları, sağda durumlarıyla çalışan taslak. Metinler <code>strings.tr.json</code> içinde; renk ve ölçüler <code>tokens.css</code>.</p>
+    <p class="lead">TM'in istediği tasarımlar: her iş için solda kullanıcının gördüğü davranış ve metin anahtarları, sağda durumlarıyla taslak. Bağlama ve API mantığı TM'de. Metinler <code>strings.tr.json</code> içinde; renk ve ölçüler <code>tokens.css</code>.</p>
     <nav class="jump" aria-label="İşler">
       <a class="btn btn-small" href="#r102">#102 Videodan kare, tekrar dene, kamera</a>
       <a class="btn btn-small" href="#r115">#115 Editöre geçiş ve saat</a>
@@ -144,7 +144,7 @@
       <p class="body mid" style="margin:0">Boş ya da bulanık bir açı alanını, yüklenen videodan bir kareyle doldurmak.</p>
       <ul>
         <li><span>Giriş: video yüklüyse boş ya da "Kullanılabilir / Uygun değil" alanlarında <code>assist.fromVideo</code> butonu, "Seç"in yanında.</span></li>
-        <li><span>Açılınca hedef açıya en yakın kare seçili gelir (beyaz nokta). Şeritteki her kare <code>analyzePhoto</code> ile okunur; açı okunamayan kare gösterilmez.</span></li>
+        <li><span>Açılınca hedef açıya en yakın kare seçili gelir (beyaz nokta). Şeritteki her karenin baş açısı okunur; açısı okunamayan kare gösterilmez.</span></li>
         <li><span>Kare yalnız "Bu kareyi kullan" ile alana girer. Video değişmeden yüklenir (<code>assist.videoStays</code>).</span></li>
         <li><span>Önizlemede açı: "Baş açısı 41°, hedef 45°". 5° içinde ise yanında tik.</span></li>
         <li><span>Klavye: şeritte sol ve sağ ok ile kare değişir, Enter kullanır, Esc kapatır.</span></li>
@@ -203,7 +203,7 @@
         <li><span>Saat, MC kararı: ilk <code>uploaded_at</code>'ten beri, büyük; altında modelin kendi süresi küçük.</span></li>
         <li><span>İş bitince ilerleme ekranı beklemeden editöre geçer; saat sol üstte bir çip olarak devam eder: "Model açılıyor".</span></li>
         <li><span>İlk çizilen karede saat durur, tik çıkar: "Düzenlemeye hazır". 4 sn sonra çip küçülür ve orada kalır.</span></li>
-        <li><span>Saat başlangıcı tek bir fonksiyonda: <code>clockStart(capture, job)</code>.</span></li>
+        <li><span>MC kararı: bitiş cümlesi <code>processing.doneSinceUpload</code> ekranda görünmez; çipin ekran okuyucu etiketi ve üstüne gelince çıkan ipucu olur.</span></li>
       </ul>
     </div>
     <div class="board">
@@ -382,7 +382,7 @@ function renderEd(state) {
   st.innerHTML = `<div class="ed">
     ${ready ? `<div class="head3">${pose(-30)}</div>` : '<div class="skel"><span></span></div>'}
     <div class="panelx">${'<i></i>'.repeat(6)}</div>
-    <div class="chip ${small ? 'small' : ''}">${ready ? ICON.ok : ICON.half}<b id="ct">${t10(ready ? 48600 : 47300)}</b><span>${ready ? S.handoff.ready : S.handoff.opening}</span></div>
+    <div class="chip ${small ? 'small' : ''}" ${ready ? `title="${S.processing.doneSinceUpload.replace('{seconds}', 49)}" aria-label="${S.processing.doneSinceUpload.replace('{seconds}', 49)}"` : ''}>${ready ? ICON.ok : ICON.half}<b id="ct">${t10(ready ? 48600 : 47300)}</b><span>${ready ? S.handoff.ready : S.handoff.opening}</span></div>
   </div>`;
   if (!ready) { let t = 0; edTimer = setInterval(() => { t += 100; $('#ct').innerHTML = t10(47300 + t); }, 100); }
 }
