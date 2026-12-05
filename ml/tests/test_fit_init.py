@@ -98,3 +98,17 @@ def test_a_hint_that_scores_well_is_not_second_guessed(monkeypatch):
     monkeypatch.setattr(init, "_try_azimuth", fake_search(true=45.0, tried=tried))
     initial_pose(np.zeros((9, 3)), np.zeros((9, 3)), np.ones((9, 2)), np.ones(9), F, 500.0, 666.5, 45.0)
     assert sorted(tried) == sorted(candidate_azimuths(45.0))
+
+
+def test_the_measured_yaw_comes_first_then_the_slot_angle_then_everything(monkeypatch):
+    tried: list[float] = []
+    monkeypatch.setattr(init, "_try_azimuth", fake_search(true=-45.0, tried=tried))
+    args = (np.zeros((9, 3)), np.zeros((9, 3)), np.ones((9, 2)), np.ones(9), F, 500.0, 666.5)
+
+    guess = initial_pose(
+        *args, azimuth_hint=60.0, fallback_hint=-40.0
+    )  # measured 60 is wrong, the slot is near
+
+    assert guess is not None and guess.azimuth_deg in (-50.0, -40.0)  # both are within 10 degrees of -45
+    assert tried[:5] == candidate_azimuths(60.0) and tried[5:10] == candidate_azimuths(-40.0)
+    assert len(tried) == 10  # the slot window scored well, so the half circle was never searched

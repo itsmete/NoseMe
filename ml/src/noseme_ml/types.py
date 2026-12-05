@@ -9,6 +9,7 @@ azimuth of ``views.json``: negative when the person's right side faces the camer
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -125,3 +126,12 @@ class ReconstructionError(Exception):
         self.stage = stage
         self.message = message
         super().__init__(message)
+
+
+@dataclass(frozen=True)
+class ReconstructionResult:
+    """What ``reconstruct`` returns: the folder, the names of its files and the milliseconds per stage."""
+
+    out_dir: Path
+    files: list[str]
+    stage_ms: dict[str, float]
