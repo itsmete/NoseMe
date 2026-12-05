@@ -5,6 +5,8 @@ import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from noseme_api import API_VERSION
 from noseme_api.cleanup import Retention
@@ -51,6 +53,15 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.worker = Worker(settings, app.state.pipeline, app.state.jobs)  # `ready` is its warmup
     app.state.retention = Retention(settings, app.state.store, app.state.jobs, app.state.worker)
     add_error_handlers(app)
+    if settings.cors_origins:  # CASE: empty (the default) adds no CORS header at all
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(settings.cors_origins),
+            allow_methods=["GET", "POST", "PUT", "DELETE"],
+            allow_headers=["*"],
+            allow_credentials=False,
+            expose_headers=["Content-Disposition", "Retry-After"],  # the export zip name, the 429 wait
+        )
     app.middleware("http")(log_request)
 
     # One include_router line per route file.
@@ -59,4 +70,8 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(jobs.router)
     app.include_router(results.router)
     app.include_router(demo.router)
+    # DECISION: the web app goes last, so every route above keeps its path. A path nobody answers falls to the
+    # mount, whose 404 the error handler turns into our JSON `not_found`. No index fallback needed.
+    if settings.web_dist.is_dir():  # CASE: no folder (not built yet): no mount, `/` is the JSON 404
+        app.mount("/", StaticFiles(directory=settings.web_dist, html=True), name="web")
     return app
