@@ -287,6 +287,8 @@
     "diffMap": "Fark haritası",
     "balance": "Profil dengesi",
     "diffLegend": "Değişim, mm",
+    "diffIn": "İçeri",
+    "diffOut": "Dışarı",
     "noChange": "Henüz değişiklik yok. Düzenleme ekranında bir araç kullanın.",
     "backToEdit": "Düzenlemeye dön",
     "sheet": "Pafta indir",
