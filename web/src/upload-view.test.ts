@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Capture, Limits, QcWarning, Slot } from "./types";
-import { barText, busyIcon, fileMeta, fileSize, limitChips, menuStep, searchSpent, slotActionKinds, slotLook, slotStatus, tooBigView } from "./upload-view";
+import { barText, busyIcon, fileMeta, fileSize, limitChips, menuStep, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, tooBigView, workView } from "./upload-view";
 
 const input = { type: "image/jpeg", bytes: 2_483_021, uploaded_at: "" };
 function capture(filled: Slot[], warnings: QcWarning[] = [], ready = true): Capture {
@@ -78,9 +78,10 @@ describe("tooBigView", () => {
       action: "Kırp ve yükle", note: "Videonun ilk 15 saniyesi kullanılır.", other: "Başka video seç" }));
   it("calls a long video of unknown length too large", () =>
     expect(tooBigView({ kind: "video", compress: false, bytes: 150 * MB, maxBytes: 100 * MB, seconds: 0, maxSec: 15 }).label).toBe("Çok büyük"));
-  it("offers to compress a short video that is too large, with no note", () =>
-    expect(tooBigView({ kind: "video", compress: true, bytes: 150 * MB, maxBytes: 100 * MB, seconds: 10, maxSec: 15 })).toMatchObject({
-      label: "Çok büyük", short: "150 MB. Sınır 100 MB.", action: "Sıkıştır ve yükle", note: "" }));
+  it("offers to compress a short video that is too large, keeping its length", () =>
+    expect(tooBigView({ kind: "video", compress: true, bytes: 140 * MB, maxBytes: 100 * MB, seconds: 9, maxSec: 15 })).toMatchObject({
+      label: "Çok büyük", short: "140 MB. Sınır 100 MB.", head: "Bu video 140 MB. Süresini koruyarak sıkıştıralım mı?",
+      action: "Sıkıştır ve yükle", note: "Süre korunur, görüntü biraz küçülür." }));
 });
 
 describe("limitChips", () => {
@@ -106,4 +107,19 @@ describe("searchSpent", () => {
     expect(searchSpent({})).toBe(false);
     expect(searchSpent({ frames: { list: [], pick: 0, best: 0 } } as { noFrame?: unknown })).toBe(false);
   });
+});
+
+describe("too-big work and failure (#199)", () => {
+  it("names a file the browser could not prepare before any offer", () => expect(slotStatus({ failed: "x", ask: {} }, "empty")).toBe("failed"));
+  it("offers another file and Kaldır after a failure", () => expect(slotActionKinds({ failed: "x" }, false)).toBe("failed"));
+  it("shows a lost connection before a failure", () => expect(slotStatus({ lost: true, failed: "x" }, "empty")).toBe("lost"));
+  it("counts a video's seconds with the keep-open note", () => expect(workView({ mode: "clip", done: 6.7, total: 15 })).toEqual({
+    label: "Video kırpılıyor", line: "6 / 15 sn · Bu sekmeyi açık tutun.", share: 6.7 / 15 }));
+  it("shows only the word while a photo shrinks", () => expect(workView({ mode: "shrink", done: 0, total: 0 })).toEqual({ label: "Küçültülüyor", line: null, share: 0 }));
+  it("never fills the bar past the end", () => expect(workView({ mode: "compress", done: 20, total: 9 }).share).toBe(1));
+});
+
+describe("removeKind", () => {
+  it("deletes the photo on the server when the slot already has one, so it does not come back", () => expect(removeKind(true)).toBe("server"));
+  it("only clears the tile when nothing was uploaded", () => expect(removeKind(false)).toBe("local"));
 });
