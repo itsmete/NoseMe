@@ -44,7 +44,7 @@ select = ["E", "F", "W", "I", "B", "UP"]
 "mock/**" = ["E501"]
 
 [tool.pytest.ini_options]
-testpaths = ["ml/tests", "api/tests", "scripts/dataset"]
+testpaths = ["ml/tests", "api/tests", "scripts/dataset", "tools/agentbus/tests"]
 addopts = "-ra"
 markers = [
   "gpu: needs a CUDA GPU (skipped in CI)",
