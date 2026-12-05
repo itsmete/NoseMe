@@ -2,13 +2,14 @@
 
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 from noseme_ml.doctor import assets_dir
 from noseme_ml.pipeline import models
-from noseme_ml.pipeline.fit import HeadFit, fit_head
+from noseme_ml.pipeline.fit import fit_head
 from noseme_ml.pipeline.messages import FIT_PHOTO_UNUSABLE, STAGE_FAILED, STAGES
 
 
@@ -40,13 +41,15 @@ def test_every_stage_has_a_turkish_failure_message_in_contract_order():
     assert FIT_PHOTO_UNUSABLE.format(view="Ön").startswith("Ön fotoğrafındaki")
 
 
-def test_the_stub_fit_is_the_mean_head_with_nothing_measured():
-    head = np.arange(15.0).reshape(5, 3)
+def test_fit_head_runs_the_fitter_on_the_views(monkeypatch):
+    from noseme_ml.fit import Fitter
 
-    result = fit_head([], models.Models("mesh", head, "detector"))
+    seen = []
+    fitter = SimpleNamespace(fit=lambda views: seen.append(views) or "the fit")
+    monkeypatch.setattr(Fitter, "load", classmethod(lambda cls, device=None, assets=None: fitter))
 
-    assert isinstance(result, HeadFit) and result.vertices_mm is head and result.scale == 1.0
-    assert result.iris is None and result.rmse_px is None and result.pitch_deg is None
+    assert fit_head(["view"], models.Models("mesh", np.zeros((1, 3)), "detector")) == "the fit"
+    assert seen == [["view"]]
 
 
 @pytest.mark.parametrize(

@@ -42,6 +42,7 @@ def models(monkeypatch) -> Models:
     detector = FakeDetector({WIDTH[v]: face(WIDTH[v], H, YAW[v]) for v in WIDTH})
     stand_in = Models(mesh, points, detector)
     monkeypatch.setattr(run, "get_models", lambda: stand_in)
+    monkeypatch.setattr(run, "fit_head", lambda views, models: HeadFit(models.mean_head_mm))  # no real fit
     return stand_in
 
 
@@ -161,7 +162,9 @@ def test_a_fit_error_names_the_photo_to_retake(capture, tmp_path, monkeypatch):
     assert raised.value.stage == "fit" and raised.value.message.startswith("Sağ çapraz (45°) fotoğrafındaki")
 
 
-def test_the_fit_gets_one_observation_per_photo_with_its_azimuth_and_width(capture, tmp_path, monkeypatch):
+def test_the_fit_gets_one_observation_per_photo_with_its_measured_yaw_slot_angle_and_width(
+    capture, tmp_path, monkeypatch
+):
     seen = []
 
     def spy(views, models):
@@ -172,7 +175,11 @@ def test_the_fit_gets_one_observation_per_photo_with_its_azimuth_and_width(captu
 
     reconstruct(capture, tmp_path / "out")
 
-    assert [(v.azimuth_deg, v.image_size[0]) for v in seen] == [(0.0, 400), (-45.0, 402), (45.0, 404)]
+    assert [(v.azimuth_deg, v.azimuth_fallback_deg, v.image_size[0]) for v in seen] == [
+        (2.0, 0.0, 400),
+        (-43.0, -45.0, 402),
+        (43.0, 45.0, 404),
+    ]
     assert seen[0].landmarks_px.shape == (478, 3)
 
 
