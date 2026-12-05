@@ -377,9 +377,9 @@ function toolRow(t) {
         <input type="range" min="${t.min}" max="${t.max}" step="${t.step}" value="0" aria-label="${t.tr}">
       </div>
       <div class="steps">
-        <button type="button" class="step" data-end="neg" aria-label="${S.tools[t.id].min}">${stepLabel(t, -1)}</button>
+        <button type="button" class="step" data-end="neg" aria-label="${S.tools[t.id].min}, ${stepLabel(t, -1)}">${stepLabel(t, -1)}</button>
         <button type="button" class="reset-one" hidden>${S.resetOne}</button>
-        <button type="button" class="step" data-end="pos" aria-label="${S.tools[t.id].max}">${stepLabel(t, 1)}</button>
+        <button type="button" class="step" data-end="pos" aria-label="${S.tools[t.id].max}, ${stepLabel(t, 1)}">${stepLabel(t, 1)}</button>
       </div>
     </div></div>
   </div>`;
