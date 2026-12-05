@@ -60,8 +60,9 @@ export function largest(moves: ArrayLike<number>, nose?: Uint8Array): number {
   return m;
 }
 
-const num = (v: number, digits?: number) =>
+export const mmText = (v: number, digits?: number) => // the Turkish decimal comma, 0.6 → "0,6"; `digits` fixes the decimals
   v.toLocaleString("tr-TR", digits === undefined ? {} : { minimumFractionDigits: digits, maximumFractionDigits: digits });
+export const tickLabels = () => STEPS.map((s, i) => `${mmText(s.mm)}${i === STEPS.length - 1 ? "+" : ""}`); // "0,1" … "2+"
 
 /** The legend: the five bands, their floors, and the largest change outside the nose as a caption. */
 export function legend(): { el: HTMLElement; setOutside(mm: number): void } {
@@ -69,7 +70,7 @@ export function legend(): { el: HTMLElement; setOutside(mm: number): void } {
   const el = h("div", { class: "legend", role: "group", "aria-label": t.diffLegend },
     h("span", { class: "title" }, t.diffLegend),
     h("div", { class: "steps-row", "aria-hidden": "true" }, ...STEPS.map((s) => h("span", { class: "sw", style: `background: ${s.color}` }))),
-    h("div", { class: "ticks" }, ...STEPS.map((s, i) => h("span", {}, `${num(s.mm)}${i === STEPS.length - 1 ? "+" : ""}`))),
+    h("div", { class: "ticks" }, ...tickLabels().map((s) => h("span", {}, s))),
     outside);
-  return { el, setOutside: (mm) => { outside.textContent = t.diffOutside(num(mm, 1)); } };
+  return { el, setOutside: (mm) => { outside.textContent = t.diffOutside(mmText(mm, 1)); } };
 }
