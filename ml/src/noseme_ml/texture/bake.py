@@ -275,10 +275,8 @@ class TextureBaker:
             pixel = v.long().clamp(0, h - 1), u.long().clamp(0, w - 1)
             inside_open = mask[pixel]
             weight = weight * ~(self.regions["eyeballs"] & ~inside_open)
-            # And the other way around: where a lid's rim lands inside the photo's eye opening it would take
-            # the white of the eye, a pale band under the eyeball. It reads the photo's own lid instead: the
-            # nearest pixel outside the opening. Only the rim, next to the eyeball: further out the
-            # opening's landmarks say little.
+            # And where a lid's rim lands inside the photo's opening it would take the white of the eye, a pale
+            # band under the eyeball. It reads the photo's own lid instead: the nearest pixel outside.
             wide = eye_openings(landmarks_px, rgb.shape, -2)
             rows, cols = np.nonzero(wide)
             hit = self.lid_rims & torch.as_tensor(wide, device=dev)[pixel]
