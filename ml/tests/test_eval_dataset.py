@@ -1,9 +1,11 @@
 """The synthetic set on a toy head: no assets and no real faces. Expected numbers are worked out by hand."""
 
+import json
+
 import numpy as np
 import pytest
 
-from noseme_ml.eval.dataset import condition_of, make_scene, nose_distance
+from noseme_ml.eval.dataset import SynthSet, condition_of, generate, load, make_scene, nose_distance, save
 from noseme_ml.eval.harness import World
 from noseme_ml.eval.metrics import NoseLandmarks
 from noseme_ml.fit.synthetic import toy_head
@@ -92,3 +94,79 @@ def test_the_true_shape_is_the_next_6_normal_draws_after_the_conditions_times_th
     sigma = condition_of(rng, i).shape_sigma
     expected = rng.standard_normal(6) * sigma  # the toy head has 6 shape components
     np.testing.assert_allclose(make_scene(world, 0, i)[0].shape.numpy(), expected, rtol=0, atol=1e-15)
+
+
+@pytest.fixture(scope="module")
+def two_cycles(world) -> SynthSet:
+    return generate(world, 48, seed=3)
+
+
+def test_any_24_heads_in_a_row_cover_each_of_the_24_cells_once(two_cycles):
+    c = two_cycles.conditions
+    for start in (0, 24):
+        cells = {
+            (c["noise_px"][i], c["bias_mm"][i], bool(c["pass_focal"][i]), int(c["n_views"][i]))
+            for i in range(start, start + 24)
+        }
+        assert len(cells) == 24
+
+
+def test_a_set_of_3_is_the_first_3_heads_of_a_set_of_5_and_another_seed_gives_other_heads(world):
+    a, b = generate(world, 5, seed=5), generate(world, 3, seed=5)
+    np.testing.assert_array_equal(a.shape[:3], b.shape)
+    np.testing.assert_array_equal(a.landmarks[:3], b.landmarks)
+    assert not np.array_equal(generate(world, 3, seed=6).shape, b.shape)
+
+
+def test_a_reloaded_head_has_exactly_the_vertices_and_photos_it_was_made_with(world, tmp_path):
+    save(generate(world, 4, seed=1), tmp_path)
+    back = load(tmp_path)
+    for i in range(4):
+        made, cond = make_scene(world, 1, i)
+        again = back.scene(i, world)
+        np.testing.assert_array_equal(again.vertices, made.vertices)  # exact, not close
+        assert len(again.views) == len(made.views) == cond.n_views
+        for got, want in zip(again.views, made.views, strict=True):
+            np.testing.assert_array_equal(got.landmarks_px, want.landmarks_px)
+            assert (got.focal_35mm, got.image_size) == (want.focal_35mm, want.image_size)
+        np.testing.assert_array_equal(again.rotation, made.rotation)
+        np.testing.assert_array_equal(again.translation, made.translation)
+
+
+def test_a_head_with_3_views_has_3_and_one_with_5_has_5_and_no_focal_means_none(world, two_cycles):
+    c = two_cycles.conditions
+    three, five = int(np.flatnonzero(c["n_views"] == 3)[0]), int(np.flatnonzero(c["n_views"] == 5)[0])
+    assert len(two_cycles.scene(three, world).views) == 3
+    assert len(two_cycles.scene(five, world).views) == 5
+    assert np.isnan(two_cycles.landmarks[three, 3:]).all()  # the unused views are NaN, not zero
+    hidden = int(np.flatnonzero(~c["pass_focal"])[0])
+    assert {v.focal_35mm for v in two_cycles.scene(hidden, world).views} == {None}
+    assert {v.focal_35mm for v in two_cycles.scene(0, world).views} == {26.0}
+
+
+def test_the_set_records_its_seed_counts_conditions_and_code_version(world, two_cycles, tmp_path):
+    save(two_cycles, tmp_path)
+    manifest = json.loads((tmp_path / "manifest.json").read_text())
+    assert (manifest["seed"], manifest["heads"], manifest["views"][:3]) == (
+        3,
+        48,
+        ["front", "right45", "left45"],
+    )
+    assert manifest["conditions"]["noise_px"] == [0.5, 1.5, 3.0]
+    assert manifest["conditions"]["bias_mm"] == [0.0, 1.0]
+    assert manifest["code_version"]
+    assert (manifest["image_size"], manifest["focal_35mm"]) == ([1000, 1333], 26.0)
+
+
+def test_a_set_is_stored_without_vertices_at_under_25_kb_a_head(two_cycles, tmp_path):
+    save(two_cycles, tmp_path)
+    # 5 views x 478 landmarks x 2 pixels x 4 bytes = 19 kB at most; the 5023 vertices of a FLAME head would
+    # add 120 kB (float64)
+    assert (tmp_path / "heads.npz").stat().st_size / len(two_cycles) < 25_000
+
+
+def test_a_set_that_is_already_there_is_not_replaced_unless_asked(two_cycles, tmp_path):
+    save(two_cycles, tmp_path)
+    with pytest.raises(FileExistsError, match="--force"):
+        save(two_cycles, tmp_path)
+    save(two_cycles, tmp_path, force=True)
