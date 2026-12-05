@@ -15,12 +15,12 @@ export type Shots = Partial<Record<PhotoSlot, File>>;
 export interface Checks { light: boolean; center: boolean; angle: boolean; one: boolean; yaw: number | null }
 
 /** MediaPipe reads a real 45° turn as about 39° (analysis/pose.ts), so the check aims at what it reads. */
-export const MEASURED_TARGET: Record<PhotoSlot, number> = { front: 0, right45: -39, left45: 39, right90: -70, left90: 70 };
+const MEASURED_TARGET: Record<PhotoSlot, number> = { front: 0, right45: -39, left45: 39, right90: -70, left90: 70 };
 
 /** The draft's four checks for one preview frame; the measured yaw must be within 5° of the slot's measured target. */
 export function captureChecks(a: Analysis | null, slot: PhotoSlot): Checks {
   if (!a || !("slot" in a)) return { light: false, center: false, angle: false, one: false, yaw: null };
-  return { light: lightOk(a.brightness), center: bigEnough(a) && Math.abs((a.centerX ?? 0.5) - 0.5) <= 0.15,
+  return { light: lightOk(a.brightness), center: bigEnough(a) && Math.abs(a.centerX - 0.5) <= 0.15,
     angle: Math.abs(a.angles.yaw - MEASURED_TARGET[slot]) <= 5, one: a.faceCount === 1, yaw: Math.round(Math.abs(a.angles.yaw)) };
 }
 
@@ -30,8 +30,8 @@ export const allPass = (c: Checks) => c.light && c.center && c.angle && c.one;
 /** The shot after `i`, or null after the last one (then the upload screen opens). */
 export const nextShot = (i: number) => (i + 1 < SHOTS.length ? i + 1 : null);
 
-/** Draws the guide into `root`; `done` gets the kept shots (also on Vazgeç). Returns a cleanup that stops the camera. */
-export function captureScreen(root: HTMLElement, done: (shots: Shots) => void, analyze = analyzePhoto): () => void {
+/** Draws the guide into `root`; `done` gets the kept shots (also on Vazgeç), and a notice when the camera is refused. Returns a cleanup that stops the camera. */
+export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: string) => void, analyze = analyzePhoto): () => void {
   const shots: Shots = {};
   let i = 0, shot: File | null = null, checks = captureChecks(null, SHOTS[0]!), stopped = false, stream: MediaStream | null = null;
   let lastUrl = "", stillUrl = "";
@@ -95,7 +95,7 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots) => void, a
   async function take() {
     if (video.readyState < 2) return;
     const image = await grab(video);
-    if (!image || stopped) return;
+    if (!image || stopped || shot) return; // a gallery pick may have come first
     flash.classList.remove("go");
     void flash.offsetWidth; // restart the flash
     flash.classList.add("go");
@@ -133,6 +133,6 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots) => void, a
       video.srcObject = s;
       void watch();
     })
-    .catch(() => { if (!stopped) done(shots); }); // camera refused: straight to upload, as without a camera
+    .catch(() => { if (!stopped) done(shots, t.camDenied); }); // camera refused: straight to upload, saying why
   return stop;
 }
