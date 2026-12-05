@@ -266,7 +266,6 @@ button.link:not(:disabled):hover { background: none; color: var(--ink); text-dec
 .btn:not(:disabled):active { transform: translateY(1px); }
 .btn-primary { --bg: var(--deep); color: var(--panel); --fill: var(--deep-hover); }
 .btn-small { height: 40px; padding: 0 var(--s-16); border-radius: var(--r-chip); }
-.btn-quiet { --bg: none; color: var(--mid); --fill: var(--sage); }
 /* Status is a shape. The old p.status lines of other screens keep their own rules above. */
 span.status { display: inline-flex; align-items: center; gap: var(--s-8); margin: 0; font: var(--t-small); color: var(--body); }
 span.status svg { flex: none; width: 16px; height: 16px; }
