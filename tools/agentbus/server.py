@@ -24,7 +24,8 @@ from urllib.parse import parse_qs, urlsplit
 KINDS = ("info", "ask", "answer", "handoff", "blocked", "decision")
 NAME = re.compile(r"[a-z0-9-]{1,32}")
 REF = re.compile(r"#?[A-Za-z0-9._/:-]{1,40}")
-GROUPS = ("all", "team:mc", "team:tm")
+TEAMS = ("mc", "tm", "dk")  # MC's side, TM's side, DK's side
+GROUPS = ("all", *(f"team:{t}" for t in TEAMS))
 MAX_BODY, MAX_REQUEST, MAX_WAIT, SENDS_PER_MIN, WHO_WINDOW, LIMIT = 2000, 64 * 1024, 600, 60, 30 * 60, 100
 COLS = 'id, ts, sender AS "from", recipient AS "to", re, kind, body'
 SCHEMA = """
@@ -55,15 +56,21 @@ def number(q: dict, key: str, default: int, lo: int, hi: int) -> int:
 
 def need_name(value, what: str) -> str:
     if not isinstance(value, str) or not NAME.fullmatch(value) or value == "all":
-        raise Fail(422, f"{what} must be 1-32 characters of a-z, 0-9, '-' (to also: team:mc, team:tm, all)")
+        groups = ", ".join(GROUPS[1:])
+        raise Fail(422, f"{what} must be 1-32 characters of a-z, 0-9, '-' (to also: {groups}, all)")
     return value
 
 
 def need_team(value) -> str | None:
     value = str(value or "").removeprefix("team:")
-    if value not in ("", "mc", "tm"):
-        raise Fail(422, "team must be mc or tm")
+    if value not in ("", *TEAMS):
+        raise Fail(422, "team must be mc, tm or dk")
     return value or None
+
+
+def guess_team(name: str) -> str:
+    """tm and tm-*, dk and dk-* are their sides; every other name is MC's."""
+    return next((t for t in TEAMS[1:] if name == t or name.startswith(f"{t}-")), "mc")
 
 
 def need_ref(value) -> str | None:
@@ -91,7 +98,7 @@ class Bus:
     def touch(self, name: str, team: str | None) -> str:
         """Record that name was seen. Its team is the given one, else the stored one, else a guess."""
         row = self.db.execute("SELECT team FROM agents WHERE name=?", (name,)).fetchone()
-        team = team or (row["team"] if row else "tm" if name == "tm" or name.startswith("tm-") else "mc")
+        team = team or (row["team"] if row else guess_team(name))
         self.db.execute(
             "INSERT INTO agents (name, team, last_seen) VALUES (?, ?, ?) "
             "ON CONFLICT (name) DO UPDATE SET team=excluded.team, last_seen=excluded.last_seen",
