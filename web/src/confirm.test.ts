@@ -1,6 +1,6 @@
 // The confirm sheet's decisions; the dialog itself (focus, Esc, scrim) is checked by hand in the browser.
 import { describe, expect, it } from "vitest";
-import { confirmed, onScrim } from "./confirm";
+import { closeMs, confirmed, onScrim } from "./confirm";
 import { t } from "./strings";
 
 describe("confirm sheet", () => {
@@ -11,6 +11,10 @@ describe("confirm sheet", () => {
     expect(onScrim(scrim, scrim)).toBe(true);
   });
   it("does not cancel on a click inside the sheet", () => expect(onScrim({} as EventTarget, {} as EventTarget)).toBe(false));
+  it("closes with a 180 ms exit motion, at once under reduced motion", () => {
+    expect(closeMs(false)).toBe(180);
+    expect(closeMs(true)).toBe(0);
+  });
   it("uses the design's words", () => {
     expect([t.deleteDo, t.cancel]).toEqual(["Sil", "Vazgeç"]);
     expect(t.deleteConfirm).toBe("Fotoğraflar, model ve tüm değişiklikler silinecek. Bu geri alınamaz.");

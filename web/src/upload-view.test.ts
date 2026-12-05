@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Capture, Limits, QcWarning, Slot } from "./types";
-import { barText, busyIcon, fileMeta, fileSize, finalPlacement, limitChips, menuStep, removeKind, searchSpent, silhouetteClass, silhouetteMarkup, slotActionKinds, slotLook, slotStatus, stripText, tooBigView, TURN, turnNext, workView } from "./upload-view";
+import { barText, busyIcon, fileMeta, fileSize, finalPlacement, limitChips, menuStep, removeKind, searchSpent, silhouetteClass, silhouetteMarkup, slotActionKinds, slotLook, slotStatus, stripText, tileEnter, tileKeys, tooBigView, TURN, turnNext, workView } from "./upload-view";
 
 const input = { type: "image/jpeg", bytes: 2_483_021, uploaded_at: "" };
 function capture(filled: Slot[], warnings: QcWarning[] = [], ready = true): Capture {
@@ -171,4 +171,18 @@ describe("silhouetteMarkup", () => {
 describe("silhouetteClass", () => {
   it("breathes while the stills load", () => expect(silhouetteClass(false)).toBe("sil"));
   it("stays still for a filled slot whose photo cannot be shown", () => expect(silhouetteClass(true)).toBe("sil still"));
+});
+
+describe("a tile eases in only where it changed (design #319)", () => {
+  const empty = tileKeys(undefined, null, {});
+  it("stays still on the first render", () => expect(tileEnter(undefined, empty)).toEqual([]));
+  it("stays still when nothing changed", () => expect(tileEnter(empty, tileKeys(undefined, null, {}))).toEqual([]));
+  it("fades the picture in when a photo arrives, and lifts the text when the status changes", () =>
+    expect(tileEnter(empty, tileKeys("blob:a", "ok", {}))).toEqual(["enter-pic", "enter-meta"]));
+  it("lifts only the text when QC's judgement changes under the same picture", () =>
+    expect(tileEnter(tileKeys("blob:a", "busy", {}), tileKeys("blob:a", "usable", {}))).toEqual(["enter-meta"]));
+  it("does not replay while the upload percent redraws the busy tile", () =>
+    expect(tileEnter(tileKeys(undefined, "busy", {}), tileKeys(undefined, "busy", {}))).toEqual([]));
+  it("lifts the text when an error appears", () =>
+    expect(tileEnter(empty, tileKeys(undefined, null, { error: "Desteklenmeyen dosya" }))).toEqual(["enter-meta"]));
 });
