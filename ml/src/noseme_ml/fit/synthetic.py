@@ -16,6 +16,7 @@ import trimesh
 
 from noseme_ml.embedding import Embedding, EmbeddingLayer
 from noseme_ml.fit.camera import focal_px, look_at, project, so3_exp
+from noseme_ml.fit.frame import Anchors
 from noseme_ml.fit.landmark_model import LandmarkFlame
 from noseme_ml.fit.observation import ViewObservation
 from noseme_ml.fit.scale import IRIS_RADIUS_MM, IRIS_RING
@@ -56,6 +57,22 @@ def toy_head(n_landmarks: int = 300, seed: int = 0, landmark_ids: np.ndarray | N
         distance = np.linalg.norm(verts - np.array([x, 0.03, 0.1]), axis=1)
         eyeballs[side] = np.argsort(distance)[:12]
     return model, emb.landmark_indices, eyeballs
+
+
+def toy_anchors(model: LandmarkFlame, ids: np.ndarray) -> Anchors:
+    """Frame anchors for the toy head: the vertices and landmark numbers nearest to where a face has them."""
+    zero_s, zero_e = torch.zeros(6, dtype=model.dtype), torch.zeros(2, dtype=model.dtype)
+    verts, points = model.vertices(zero_s, zero_e).numpy(), model.points(zero_s, zero_e).numpy()
+
+    def nearest(table: np.ndarray, spot: list[float]) -> int:
+        return int(np.argmin(np.linalg.norm(table - np.array(spot), axis=1)))
+
+    return Anchors(
+        tragion_left=nearest(verts, [88.0, -10.0, -30.0]),
+        tragion_right=nearest(verts, [-88.0, -10.0, -30.0]),
+        lid_left=int(ids[nearest(points, [31.0, 20.0, 80.0])]),
+        lid_right=int(ids[nearest(points, [-31.0, 20.0, 80.0])]),
+    )
 
 
 @dataclass
