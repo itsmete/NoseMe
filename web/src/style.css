@@ -348,6 +348,8 @@ main:has(.upload) > :not(.topbar) { max-width: 1320px; } /* three 300 px tiles b
 .slot .meta p { margin: 0; }
 .slot .name { display: flex; align-items: center; justify-content: space-between; gap: var(--s-12); min-height: 28px; }
 .slot .name .h3 { margin: 0; }
+.slot.extra .name { flex-wrap: wrap; row-gap: 2px; } /* an extra tile: a long status goes under its name (#331) */
+.slot.extra .name .h3 { white-space: nowrap; }
 .slot .name .status { flex: none; padding-right: var(--s-4); }
 .status .up { animation: up-nudge 1.2s var(--ease) infinite; }
 @keyframes up-nudge { 0%, 100% { transform: translateY(1px); } 50% { transform: translateY(-1.5px); } }
@@ -360,29 +362,16 @@ main:has(.upload) > :not(.topbar) { max-width: 1320px; } /* three 300 px tiles b
 @media (max-width: 760px) { .slot .pose .ang { display: none; } }
 .upload .x-hint, .upload .x-video { display: flex; align-items: center; gap: var(--s-8); margin: 0; }
 .upload .x-hint svg, .upload .x-video svg { flex: none; width: 16px; height: 16px; }
-.xs { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: var(--s-12); }
-.xt { position: relative; display: grid; gap: var(--s-8); align-content: start; padding: var(--s-8) var(--s-8) var(--s-12); border-radius: var(--r-row); background: var(--panel); }
-.xt .pic { position: relative; overflow: hidden; aspect-ratio: 4 / 5; display: grid; place-items: center; border-radius: 16px; background: var(--sage); color: var(--muted); }
-.xt .pic img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
-.xt .pic svg { width: 22px; height: 22px; }
-.xt .st { display: flex; align-items: center; gap: 6px; min-height: 20px; padding: 0 var(--s-4); font: var(--t-small); color: var(--ink); }
-.xt .st svg { flex: none; width: 14px; height: 14px; }
-.xt.bad .st { color: var(--accent-dark); }
-.xt .why { margin: 0; padding: 0 var(--s-4); font: var(--t-small); color: var(--body); }
-.xt .bar { height: 4px; margin: 0 var(--s-4); border-radius: 2px; background: var(--line); overflow: hidden; }
-.xt .bar i { display: block; height: 100%; background: var(--ink); }
-.xt .x { position: absolute; top: 14px; right: 14px; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 50%; cursor: pointer;
-  background: color-mix(in srgb, var(--panel) 78%, transparent); backdrop-filter: blur(8px); color: var(--ink); transition: background var(--t-fast); }
-.xt .x svg { width: 12px; height: 12px; }
-.xt .x:hover { background: var(--panel); }
-.xadd { display: grid; align-content: center; justify-items: center; gap: var(--s-4); min-height: 260px; padding: var(--s-12) var(--s-8); border-radius: var(--r-row);
-  border: 1.5px dashed var(--row-hover); transition: background var(--t-fast), border-color var(--t-fast); }
-.xadd.over { background: var(--row); border-color: var(--ink); }
-.xadd .add { display: grid; justify-items: center; gap: var(--s-8); padding: var(--s-8); border: 0; background: none; font: var(--t-label); color: var(--ink); cursor: pointer; }
-.xadd .add i { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--panel); transition: background var(--t-fast); }
-.xadd .add:hover i { background: var(--row-hover); }
-.xadd .add svg { width: 16px; height: 16px; }
-@media (max-width: 760px) { .xs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-8); } .xadd { min-height: 0; } }
+/* İsteğe bağlı is one grid (#331): extras are slot tiles, the last one adds more; empty profiles say "Hazır poz". */
+.slot .pose .sug { position: absolute; left: 10px; top: 10px; height: 24px; padding: 0 10px; font: var(--t-tiny); letter-spacing: .02em;
+  background: color-mix(in srgb, var(--panel) 82%, transparent); backdrop-filter: blur(8px); color: var(--mid); }
+.slot .pose .pict { color: var(--muted); }
+.slot .pose .pict svg { width: 22px; height: 22px; }
+.slot.add .pose { background: none; box-shadow: inset 0 0 0 1.5px var(--row-hover); transition: background var(--t-fast), box-shadow var(--t-fast); }
+.slot.add.over .pose { background: var(--row); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.slot.add .plus { width: 52px; height: 52px; display: grid; place-items: center; border-radius: 50%; background: var(--sage); color: var(--ink); }
+.slot.add .plus svg { width: 18px; height: 18px; }
+@media (max-width: 760px) { .slot .pose .sug { display: none; } .slot.add .plus { width: 36px; height: 36px; } }
 .msg { margin: var(--s-4) 0 0; font: var(--t-small); color: var(--body); } /* slot messages and the capture-wide QC lines */
 .msg.error { color: var(--accent-dark); }
 .slot .msg { margin: 0; } /* the tile spaces its lines with its gap */

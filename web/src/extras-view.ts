@@ -1,11 +1,11 @@
-// The "Ek fotoğraflar" area of the upload screen (web/design/drafts/upload.html, #254; DECISIONS row 25). Each tile
-// shows the angle QC measured, or why it could not; nothing here asks for an angle. The video line waits for #249 C.
+// "İsteğe bağlı" as one grid (design #331, web/design/drafts/upload.html; DECISIONS rows 25 and 29): after the
+// profiles and the video, each extra photo is a slot tile of its own (its picture, the angle QC measured as a chip,
+// Kaldır), and the last tile adds more with the same two buttons as an empty slot. Nothing here asks for an angle.
 import { h } from "./dom";
 import { type Extra, extraStatus } from "./extras";
 import { t } from "./strings";
 import { busyIcon, statusIcon } from "./upload-view";
 
-const ICON = { ok: "ok", usable: "usable", notOk: "notOk" } as const;
 const PICT = '<rect x="3" y="4" width="16" height="14" rx="2.5"/><circle cx="8" cy="9" r="1.6"/><path d="M3.5 16l5-4.5 3.5 3 2.5-2 4 3.5"/>';
 const PLUS = '<path d="M8 2.5v11M2.5 8h11"/>';
 // The photo-from-below hint's up arrow (#279 draft).
@@ -24,34 +24,59 @@ export interface ExtrasOn {
   remove: (key: string) => void;
 }
 
-function tile(x: Extra, i: number, preview: string | undefined, on: ExtrasOn): HTMLElement {
+/** What an extra tile says: the status beside its name, and the angle chip on its picture once QC measured it. */
+export function extraLook(x: Pick<Extra, "state" | "progress" | "yaw_deg" | "pitch_deg" | "code" | "measured">) {
   const st = extraStatus(x);
-  const icon = st.tone === "busy" ? statusIcon(busyIcon(x.state === "uploading" ? t.uploading : "")) : statusIcon(ICON[st.tone]);
-  return h("div", { class: st.tone === "notOk" ? "xt bad" : "xt" },
-    h("div", { class: "pic" }, preview ? h("img", { src: preview, alt: "" }) : glyph(PICT, "0 0 22 22", "1.6")),
-    h("button", { class: "x", "aria-label": t.extras.removeOne(`${t.extras.asExtra} ${i + 1}`), onclick: () => on.remove(x.key) }, statusIcon("notOk")),
-    x.state === "uploading" ? h("div", { class: "bar" }, h("i", { style: `width:${Math.round((x.progress ?? 0) * 100)}%` })) : null,
-    st.text ? h("span", { class: "st", role: "status" }, icon, st.text) : null, // no QC entry yet: no chip
-    st.unused ? h("p", { class: "why" }, t.extras.unused) : null);
+  const angle = st.tone === "ok" ? st.text || null : null; // no QC entry yet (#301): calm, no status and no chip
+  return { tone: st.tone, status: st.tone === "ok" ? (angle ? t.ok : "") : st.text, chip: angle, unused: st.unused };
 }
 
-/** The whole area: title and count, the lead, a tile per extra, and the add box (click or drop, many at once). */
-export function extrasSection(list: readonly Extra[], previews: ReadonlyMap<string, string>, accept: string, on: ExtrasOn): HTMLElement {
+function tile(x: Extra, i: number, preview: string | undefined, on: ExtrasOn): HTMLElement {
+  const look = extraLook(x), name = `${t.extras.asExtra} ${i + 1}`;
+  const icon = look.tone === "busy" ? statusIcon(busyIcon(x.state === "uploading" ? t.uploading : "")) : statusIcon(look.tone);
+  return h("article", { class: `slot compact filled extra${look.tone === "notOk" ? " error" : ""}` },
+    h("div", { class: "pose" }, preview ? h("img", { class: "face", src: preview, alt: "" }) : h("span", { class: "pict" }, glyph(PICT, "0 0 22 22", "1.6")),
+      look.chip ? h("span", { class: "chip ang" }, look.chip) : null),
+    h("div", { class: "meta" },
+      h("div", { class: "name" }, h("h3", { class: "h3" }, name),
+        look.status ? h("span", { class: `status${look.tone === "notOk" ? " failed" : ""}`, role: "status" }, icon, look.status) : null), // no QC entry yet: no status
+      x.state === "uploading" ? h("div", { class: "meter" }, h("i", { style: `width:${Math.round((x.progress ?? 0) * 100)}%` })) : null,
+      look.unused ? h("p", { class: "msg" }, t.extras.unused) : null,
+      h("div", { class: "actions" }, h("span", { class: "grow" }),
+        h("button", { class: "link", "aria-label": t.extras.removeOne(name), onclick: () => on.remove(x.key) }, t.remove))));
+}
+
+/** The last tile: a drop zone with the choose button (many files at once) and, where it fits, the take button. */
+function addTile(accept: string, on: ExtrasOn, choose: (open: () => void) => HTMLElement, take: HTMLElement | null): HTMLElement {
   const input = h("input", { type: "file", multiple: true, hidden: true, accept,
-    onchange: (e: Event) => { const f = [...((e.target as HTMLInputElement).files ?? [])]; if (f.length) on.add(f); } }) as HTMLInputElement;
-  const drop = h("div", { class: "xadd",
-    ondragover: (e: Event) => { e.preventDefault(); drop.classList.add("over"); },
-    ondragleave: () => drop.classList.remove("over"),
+    onchange: (e: Event) => { const el = e.target as HTMLInputElement, f = [...(el.files ?? [])]; el.value = ""; if (f.length) on.add(f); } }) as HTMLInputElement;
+  const el = h("article", { class: "slot compact add",
+    ondragover: (e: Event) => { e.preventDefault(); el.classList.add("over"); },
+    ondragleave: () => el.classList.remove("over"),
     ondrop: (e: Event) => {
-      e.preventDefault(); e.stopPropagation(); drop.classList.remove("over");
+      e.preventDefault(); e.stopPropagation(); el.classList.remove("over");
       const f = [...((e as DragEvent).dataTransfer?.files ?? [])]; if (f.length) on.add(f);
     } },
-  h("button", { class: "add", onclick: () => input.click() }, h("i", {}, glyph(PLUS, "0 0 16 16", "2")), t.extras.add), input);
-  return h("section", { class: "group extras" },
-    h("div", { class: "g-head" }, h("p", { class: "kicker" }, t.extras.title),
-      h("span", { class: "small muted" }, list.length ? t.extras.count(list.length) : "")),
-    h("p", { class: "small muted x-lead" }, t.extras.lead),
-    h("p", { class: "small muted x-hint" }, glyph(BELOW, "0 0 16 16", "1.6"), h("span", {}, t.extras.belowHint)),
-    h("div", { class: "xs" }, ...list.map((x, i) => tile(x, i, previews.get(x.key), on)), drop),
-    h("p", { class: "small muted x-video" }, glyph(FILM, "0 0 16 16", "1.6"), h("span", {}, t.extras.video)));
+  h("div", { class: "pose" }, h("span", { class: "plus" }, glyph(PLUS, "0 0 16 16", "2"))),
+  h("div", { class: "meta" }, h("div", { class: "name" }, h("h3", { class: "h3" }, t.extras.add)),
+    h("p", { class: "small muted" }, t.extras.addHint),
+    h("div", { class: "actions" }, h("span", { class: "pair" }, choose(() => input.click()), take), input)));
+  return el;
+}
+
+/** The extra tiles and the add tile, to follow the optional slots in the same grid. */
+export function extraTiles(list: readonly Extra[], previews: ReadonlyMap<string, string>, accept: string, on: ExtrasOn,
+  choose: (open: () => void) => HTMLElement, take: HTMLElement | null): HTMLElement[] {
+  return [...list.map((x, i) => tile(x, i, previews.get(x.key), on)), addTile(accept, on, choose, take)];
+}
+
+/** The lines above the grid: the kicker with the count of extras, then the lead. */
+export function optionalHead(count: number): HTMLElement[] {
+  return [h("div", { class: "g-head" }, h("p", { class: "kicker" }, t.optional), h("span", { class: "small muted" }, count ? t.extras.count(count) : "")),
+    h("p", { class: "small muted x-lead" }, t.optionalLead)];
+}
+/** The lines under the grid: the photo-from-below hint and the video line. */
+export function optionalFoot(): HTMLElement[] {
+  return [h("p", { class: "small muted x-hint" }, glyph(BELOW, "0 0 16 16", "1.6"), h("span", {}, t.extras.belowHint)),
+    h("p", { class: "small muted x-video" }, glyph(FILM, "0 0 16 16", "1.6"), h("span", {}, t.extras.video))];
 }
