@@ -23,7 +23,12 @@ const MB = 1024 * 1024;
 
 interface Ask { file: File; text: string; action: string; busy: string; run: () => Promise<File> }
 interface Frame { url: string; file: File; yaw: number }
-interface SlotState { busy?: string; error?: string; lost?: boolean; ask?: Ask; retry?: () => void; frames?: { list: Frame[]; pick: number } }
+// A frame search reads `n` of `total` frames; it ends in the strip or in `none` (no fitting frame) or `unreadable`.
+interface Search { n: number; total: number }
+interface SlotState {
+  busy?: string; error?: string; lost?: boolean; ask?: Ask; retry?: () => void;
+  search?: Search; noFrame?: "none" | "unreadable"; frames?: { list: Frame[]; pick: number; best: number };
+}
 
 export interface UploadCtx {
   limits: Limits;
@@ -47,6 +52,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
   let screen: HTMLElement | undefined;
   let camera: { slot: PhotoSlot; box: HTMLElement } | null = null; // one at a time, kept across renders
   let video: File | undefined; // kept to offer frames from it; it is uploaded unchanged
+  const tried = new Map<Slot, File>(); // the video each slot already searched: not offered again (MC, #150)
   let drop: { files: File[]; plan: DropPlan } | "busy" | null = null;
   let queue = Promise.resolve();
   let starting = false;
@@ -142,21 +148,33 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
   }
 
   async function takeFrame(slot: PhotoSlot, from: File) {
-    state[slot] = { busy: t.frameSearching };
+    const search: Search = { n: 0, total: 0 };
+    const mine = () => state[slot].search === search && !!screen?.isConnected; // Vazgeç drops the search
+    state[slot] = { search };
+    tried.set(slot, from); // whatever the outcome, this video is offered for this slot once
     render();
     try {
       const frames = await videoFrames(from, frameTimes((await videoSeconds(from)) ?? 0, 12));
+      search.total = frames.length;
       const measured: (Analysis | null)[] = [];
-      for (const f of frames) measured.push(await analyze(f.image));
+      for (const f of frames) {
+        if (!mine()) return;
+        measured.push(await analyze(f.image));
+        search.n = measured.length;
+        render();
+      }
+      if (!mine()) return;
       const pick = nearestFrame(measured, slot);
-      if (!screen?.isConnected) return;
       // The strip shows only frames whose angle can be read; the nearest to the target comes selected.
-      const list = readableFrames(measured).map((i) => ({ url: URL.createObjectURL(frames[i]!.image),
+      const readable = readableFrames(measured);
+      const list = readable.map((i) => ({ url: URL.createObjectURL(frames[i]!.image),
         file: new File([frames[i]!.image], `${slot}-video.jpg`, { type: "image/jpeg" }),
         yaw: (measured[i] as { angles: { yaw: number } }).angles.yaw }));
-      state[slot] = pick === null ? { error: t.frameNone } : { frames: { list, pick: readableFrames(measured).indexOf(pick) } };
+      const best = pick === null ? -1 : readable.indexOf(pick);
+      state[slot] = best < 0 ? { noFrame: "none" } : { frames: { list, pick: best, best } };
     } catch {
-      state[slot] = { error: t.frameNone };
+      if (!mine()) return;
+      state[slot] = { noFrame: "unreadable" };
     }
     render();
   }
@@ -171,22 +189,23 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
     };
     const select = (i: number) => { st.frames!.pick = Math.max(0, Math.min(list.length - 1, i)); render(); };
     const angle = frameAngle(chosen.yaw, slot);
-    const box = h("div", { class: "ask frames", role: "dialog", tabindex: "-1", "aria-label": t.fromVideoTitle(slotText[slot].label),
+    const box = h("div", { class: "frames", role: "dialog", tabindex: "-1", "aria-label": t.fromVideoTitle(slotText[slot].label),
       onkeydown: (e) => {
         const key = (e as KeyboardEvent).key;
         if (key === "ArrowLeft" || key === "ArrowRight") { e.preventDefault(); select(pick + (key === "ArrowLeft" ? -1 : 1)); }
         else if (key === "Enter") done(true);
         else if (key === "Escape") done(false);
       } },
-      h("h3", {}, t.fromVideoTitle(slotText[slot].label)),
-      h("p", {}, t.fromVideoLead(slotText[slot].label)),
-      h("img", { src: chosen.url, alt: "" }),
-      h("p", { class: "frame-angle" }, t.frameAngle(angle.deg, angle.target), angle.close ? " ✓" : ""),
-      h("div", { class: "frame-strip" }, ...list.map((f, i) => h("button", { class: i === pick ? "frame selected" : "frame ghost",
-        "aria-pressed": String(i === pick), onclick: () => select(i) }, h("img", { src: f.url, alt: "", width: "96" })))),
-      h("p", { class: "hint" }, t.videoStays),
-      h("button", { onclick: () => done(true) }, t.useFrame),
-      h("button", { class: "ghost", onclick: () => done(false) }, t.cancel));
+      h("div", {}, h("h3", { class: "h2" }, t.fromVideoTitle(slotText[slot].label)),
+        h("p", { class: "small mid" }, t.fromVideoLead(slotText[slot].label))),
+      h("div", { class: "preview" }, h("img", { src: chosen.url, alt: "" }),
+        h("span", { class: "read" }, angle.close ? "✓ " : "", t.frameAngle(angle.deg, angle.target))),
+      h("div", { class: "strip", role: "group", "aria-label": t.nearest }, ...list.map((f, i) =>
+        h("button", { type: "button", class: i === st.frames!.best ? "best" : "", "aria-pressed": String(i === pick),
+          "aria-label": `${Math.round(Math.abs(f.yaw))}°`, onclick: () => select(i) }, h("img", { src: f.url, alt: "" })))),
+      h("div", { class: "foot" }, h("span", { class: "small muted note" }, t.videoStays),
+        h("div", { class: "pair" }, h("button", { class: "btn", onclick: () => done(false) }, t.cancel),
+          h("button", { class: "btn btn-primary", onclick: () => done(true) }, t.useFrame))));
     queueMicrotask(() => { if (box.isConnected && !box.contains(document.activeElement)) box.focus(); });
     return box;
   }
@@ -285,10 +304,12 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
     const preview = previews.get(slot);
     const glyph = () => poseGlyph(YAW[slot]);
     const status = st.lost ? h("span", { class: "status failed" }, statusIcon("warning"), t.netLost)
+      : st.search ? h("span", { class: "status" }, statusIcon("running"), t.searching)
+      : st.noFrame ? h("span", { class: "status mid" }, statusIcon("warning"), st.noFrame === "none" ? t.noFrameTitle : t.videoUnreadableTitle)
       : look === "busy" ? h("span", { class: "status" }, statusIcon("running"), st.busy!)
       : filled ? h("span", { class: `status${look === "notOk" ? " failed" : ""}` }, statusIcon(STATUS[look][0]), STATUS[look][1]) : null;
     const small = !REQUIRED_SLOTS.includes(slot);
-    const card = h("article", { class: `slot${small ? " small" : ""}${filled ? " filled" : ""}${look === "notOk" || st.error ? " error" : ""}`,
+    const card = h("article", { class: `slot${small ? " small" : ""}${filled ? " filled" : ""}${look === "notOk" || st.error ? " error" : ""}${st.frames ? " wide" : ""}`,
       ondragover: (e) => { e.preventDefault(); card.classList.add("drag"); },
       ondragleave: () => card.classList.remove("drag"),
       ondrop: (e) => {
@@ -300,10 +321,13 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
       h("div", { class: "pose" }, preview ? h("img", { class: "face", src: preview, alt: "", onerror: (e) => (e.target as HTMLElement).replaceWith(glyph()) }) : glyph()),
       h("div", { class: "meta" },
         h("div", { class: "name" }, h("h3", { class: "h3" }, slotText[slot].label), status),
-        filled ? null : h("p", { class: "small muted" }, slotText[slot].hint),
+        filled || st.search || st.noFrame ? null : h("p", { class: "small muted" }, slotText[slot].hint),
         st.error ? h("p", { class: st.lost ? "msg" : "msg error", role: "alert" }, st.error) : null,
         ...(filled ? warningList(warningsFor(ctx.capture!.qc, slot)) : []),
         st.ask ? h("p", { class: "msg" }, st.ask.text) : null,
+        st.noFrame ? h("p", { class: "msg" }, st.noFrame === "none" ? t.noFrame(slotText[slot].label) : t.videoUnreadable) : null,
+        st.search ? h("div", { class: "meter" }, h("i", { style: `width:${st.search.total ? (st.search.n / st.search.total) * 100 : 0}%` })) : null,
+        st.search?.total ? h("p", { class: "small mid num" }, t.searchCount(st.search.n, st.search.total)) : null,
         st.frames ? frameBox(slot as PhotoSlot, st) : null,
         camera?.slot === slot ? camera.box : null,
         filled ? moveBox(slot) : null,
@@ -318,8 +342,9 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
       h("button", { class: "link", onclick: () => { state[slot] = {}; render(); } }, t.remove)];
     if (st.ask) return [h("button", { class: "btn btn-small", onclick: () => accept(st.ask!, slot) }, st.ask.action),
       h("button", { class: "link", onclick: () => { state[slot] = {}; render(); } }, t.cancel)];
+    if (st.search) return [h("button", { class: "link", onclick: () => { state[slot] = {}; render(); } }, t.cancel)];
     if (st.busy || st.frames) return [];
-    const frame = video && frameWanted(slot, filled, warningsFor(ctx.capture?.qc ?? null, slot).map((w) => w.code),
+    const frame = video && tried.get(slot) !== video && frameWanted(slot, filled, warningsFor(ctx.capture?.qc ?? null, slot).map((w) => w.code),
       filled && hasError(ctx.capture!.qc, slot))
       ? h("button", { class: "link", onclick: () => takeFrame(slot as PhotoSlot, video!) }, t.fromVideo) : null;
     const cam = !camera && !isVideo && cameraAvailable()
