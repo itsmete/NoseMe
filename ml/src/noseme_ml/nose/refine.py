@@ -1,0 +1,153 @@
+"""Per-vertex offsets in one region of the head (the nose) that put it where the photos show it.
+
+The fit can only give a nose that FLAME's shape space holds. Here every vertex of a region
+gets its own offset, from two kinds of data. The midline vertices should lie on the profile line of every
+profile photo (one equation along the line's normal). The MediaPipe landmarks inside the region should
+project onto their pixels in every photo that sees them. A Laplacian term keeps the offsets smooth, so the
+vertices between the data follow, and the offsets fade to zero at the region's border.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+from scipy import sparse
+from scipy.sparse.linalg import spsolve
+
+from noseme_ml.nose.profile import line_distance, on_outline, project
+
+
+@dataclass(frozen=True)
+class OffsetConfig:
+    grow_rings: int = 3  # the region is the mask grown by this many vertex rings
+    fade_rings: int = 3  # the offsets fade to zero over this many rings at the region's border
+    iterations: int = 4  # rounds of "match the midline to the line, solve"
+    sigma_mm: float = 0.5  # how well a profile line is trusted
+    outlier_mm: float = 6.0  # a midline point farther than this from the line is not on it (hidden, hair)
+    smooth: float = 1.0  # weight of the Laplacian of the offsets
+    small: float = 0.01  # weight of the offsets themselves
+    landmark_sigma_mm: float = 0.7  # how well a MediaPipe landmark is trusted, at the wings
+    # Landmark trust ramps from 0 to 1 over this distance from the midline (None: full everywhere). On the
+    # nose the landmarks are good for the width, and worse than a profile line for the dorsum and the tip.
+    lateral_mm: tuple[float, float] | None = (3.0, 10.0)
+    facing: float = 0.2  # a landmark counts in a view when its surface faces the camera at least this much
+
+
+def _neighbors(faces: np.ndarray, n: int) -> sparse.csr_matrix:
+    a, b = faces[:, [0, 1, 2]].ravel(), faces[:, [1, 2, 0]].ravel()
+    return sparse.csr_matrix((np.ones(2 * len(a)), (np.r_[a, b], np.r_[b, a])), shape=(n, n)).sign()
+
+
+def region_of(mask: np.ndarray, faces: np.ndarray, config: OffsetConfig) -> tuple[np.ndarray, np.ndarray]:
+    """The vertices that may move, and each one's fade (0 at the border, 1 from ``fade_rings`` inside)."""
+    near = _neighbors(faces, len(mask))
+    inside = mask.astype(bool)
+    for _ in range(config.grow_rings):
+        inside = inside | (near @ inside > 0)
+    hops, outside = np.full(len(mask), config.fade_rings + 1.0), ~inside
+    for ring in range(1, config.fade_rings + 1):  # rings from the border inward
+        grown = outside | (near @ outside > 0)
+        hops[grown & ~outside] = ring
+        outside = grown
+    t = hops / (config.fade_rings + 1)
+    return np.flatnonzero(inside), (t * t * (3 - 2 * t))[inside]
+
+
+def _gradient(camera, cam: np.ndarray, direction: np.ndarray) -> np.ndarray:
+    """d(pixel . direction) / d(head-frame point), ``(N, 3)``, for camera-space points ``cam``."""
+    ray = cam[:, :2] / cam[:, 2:3]
+    grad = direction[:, 0, None] * (camera.rotation[0] - ray[:, 0, None] * camera.rotation[2])
+    grad += direction[:, 1, None] * (camera.rotation[1] - ray[:, 1, None] * camera.rotation[2])
+    return grad * (camera.focal_px / cam[:, 2])[:, None]
+
+
+def region_offsets(
+    vertices: np.ndarray,
+    faces: np.ndarray,
+    mask: np.ndarray,
+    midline: np.ndarray,
+    profiles: list,
+    landmarks: tuple | None = None,
+    config: OffsetConfig | None = None,
+) -> np.ndarray:
+    """Offsets ``(V, 3)`` mm to add to ``vertices`` (head frame).
+
+    ``mask`` is the region's vertex mask ``(V,)``, ``midline`` the midline vertex numbers, ``profiles`` pairs
+    of (camera, profile line in pixels). ``landmarks`` is (corners ``(N, 3)``, weights ``(N, 3)``, views): a
+    landmark is a weighted mix of three vertices, and ``views`` pairs a camera with the landmarks' pixels.
+    """
+    cfg = config or OffsetConfig()
+    region, fade = region_of(mask, faces, cfg)
+    n = len(region)
+    slot = np.full(len(vertices), -1)
+    slot[region] = np.arange(n)
+    rows = midline[slot[midline] >= 0]
+    near = _neighbors(faces, len(vertices))
+    degree = np.asarray(near.sum(1)).ravel()
+    # Rows of the region only: a neighbor outside it has offset zero, which pulls the border to zero.
+    laplace = (sparse.identity(len(vertices), format="csr") - sparse.diags(1 / degree) @ near)[region][
+        :, region
+    ]
+    prior = cfg.smooth * (laplace.T @ laplace) + cfg.small * sparse.identity(n)
+    prior = sparse.kron(prior, sparse.identity(3), format="csr")  # unknowns: x, y, z of each region vertex
+    corners, weights, views = landmarks or (np.zeros((0, 3), int), np.zeros((0, 3)), [])
+    inside = (slot[corners] >= 0).all(1)  # landmarks that move with the region
+    corners, weights = corners[inside], weights[inside]
+    trust = np.ones(len(corners))
+    if cfg.lateral_mm is not None and len(rows):
+        aside = np.abs((vertices[corners] * weights[:, :, None]).sum(1)[:, 0] - np.median(vertices[rows, 0]))
+        trust = np.clip((aside - cfg.lateral_mm[0]) / (cfg.lateral_mm[1] - cfg.lateral_mm[0]), 0, 1)
+    offsets = np.zeros((n, 3))
+    for _ in range(cfg.iterations if profiles or views else 0):
+        moved = vertices.copy()
+        moved[region] += offsets
+        equations = []  # (vertex slots (M, C), d residual / d offset (M, C, 3), residual (M,)) in sigmas
+        for camera, line in profiles:
+            everything, cam = project(camera, moved)
+            distance, normal, inner = line_distance(everything[rows], line)
+            mm = cam[rows, 2] / camera.focal_px  # of one pixel, at each point
+            keep = inner & (np.abs(distance) * mm < cfg.outlier_mm)
+            keep &= on_outline(everything, rows, normal, 2.0 / float(mm.mean()))
+            scale = (mm / cfg.sigma_mm)[keep]
+            grad = _gradient(camera, cam[rows], normal)[keep] * scale[:, None]
+            equations.append((slot[rows[keep], None], grad[:, None], distance[keep] * scale))
+        for camera, pixels in views:
+            triangle = moved[corners]
+            point = (triangle * weights[:, :, None]).sum(1)
+            seen, cam = project(camera, point)
+            facing = (
+                np.cross(triangle[:, 1] - triangle[:, 0], triangle[:, 2] - triangle[:, 0]) @ camera.rotation.T
+            )
+            facing = -(facing * cam).sum(1) / np.linalg.norm(facing, axis=1) / np.linalg.norm(cam, axis=1)
+            error = seen - pixels[inside]
+            mm = cam[:, 2] / camera.focal_px
+            keep = (facing > cfg.facing) & (np.linalg.norm(error, axis=1) * mm < cfg.outlier_mm)
+            scale = (mm * trust / cfg.landmark_sigma_mm)[keep]
+            for axis in (0, 1):
+                grad = _gradient(camera, cam[keep], np.eye(2)[[axis] * int(keep.sum())]) * scale[:, None]
+                equations.append(
+                    (
+                        slot[corners[keep]],
+                        grad[:, None] * weights[keep][:, :, None],
+                        error[keep, axis] * scale,
+                    )
+                )
+        row_start, row, col, val, rhs = 0, [], [], [], []
+        for slots, grad, residual in equations:
+            count, width = slots.shape
+            index = row_start + np.arange(count)
+            row.append(np.repeat(index, width * 3))
+            col.append((3 * slots[:, :, None] + np.arange(3)).ravel())
+            val.append(grad.ravel())
+            # Solve for the whole offset, not a step: grad . (offset - old offset) = -residual.
+            rhs.append(np.einsum("mcx,mcx->m", grad, offsets[slots]) - residual)
+            row_start += count
+        data = sparse.csr_matrix(
+            (np.concatenate(val), (np.concatenate(row), np.concatenate(col))), (row_start, 3 * n)
+        )
+        solved = spsolve((data.T @ data + prior).tocsc(), data.T @ np.concatenate(rhs))
+        offsets = solved.reshape(n, 3) * fade[:, None]
+    out = np.zeros_like(vertices)
+    out[region] = offsets
+    return out

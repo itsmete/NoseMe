@@ -1,0 +1,94 @@
+"""The nose offsets on a toy ridge (no faces): a strip of surface with a crest, seen from side and front."""
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from noseme_ml.nose.profile import line_distance, midline, project, side_rotation
+from noseme_ml.nose.refine import OffsetConfig, region_of, region_offsets
+
+NX, NY, STEP = 21, 41, 2.0
+
+
+@dataclass(frozen=True)
+class Camera:
+    rotation: np.ndarray
+    translation: np.ndarray
+    focal_px: float = 1000.0
+    center_px: tuple = (500.0, 500.0)
+    azimuth_deg: float = 0.0
+    rmse_px: float = 0.0
+
+
+def ridge(bump: float = 0.0, wide: float = 0.0):
+    """A crest along Y (the "dorsum") on a plate. ``bump`` raises a hump on the crest, ``wide`` pushes the
+    flanks apart. Returns vertices (mm), faces, the region mask and the crest's vertex numbers."""
+    x, y = np.meshgrid((np.arange(NX) - NX // 2) * STEP, (np.arange(NY) - NY // 2) * STEP)
+    x, y = x.ravel(), y.ravel()
+    z = 20 * np.exp(-(x**2) / 60) + bump * np.exp(-(x**2 + (y - 6) ** 2) / 40)
+    flank = wide * np.sign(x) * np.exp(-((np.abs(x) - 8) ** 2 + y**2) / 30)
+    quad = np.array(
+        [[j * NX + i, j * NX + i + 1, (j + 1) * NX + i] for j in range(NY - 1) for i in range(NX - 1)]
+    )
+    faces = np.concatenate([quad, np.stack([quad[:, 1], quad[:, 1] + NX, quad[:, 2]], 1)])
+    mask = (np.abs(x) < 13) & (np.abs(y) < 24)
+    return np.stack([x + flank, y, z], 1), faces, mask, np.flatnonzero(x == 0)
+
+
+SIDE = Camera(side_rotation(90.0), np.array([0.0, 0.0, 400.0]), azimuth_deg=90.0)
+FRONT = Camera(np.diag([1.0, -1.0, -1.0]), np.array([0.0, 0.0, 400.0]))
+
+
+def test_the_region_fades_from_its_border_inward_and_never_reaches_outside():
+    _, faces, mask, _ = ridge()
+    region, fade = region_of(mask, faces, OffsetConfig(grow_rings=1, fade_rings=3))
+    assert mask[region].sum() == mask.sum() and len(region) > mask.sum()  # grown by a ring
+    assert 0 < fade.min() < 0.3 and fade.max() == 1.0
+
+
+def test_midline_is_the_template_vertices_on_the_symmetry_plane():
+    template = ridge()[0]
+    assert set(midline(template)) == set(np.flatnonzero(template[:, 0] == 0))
+
+
+def test_a_profile_line_moves_the_crest_onto_it_smoothly_and_only_inside_the_region():
+    flat, faces, mask, crest = ridge()
+    truth = ridge(bump=3.0)[0]
+    line = project(SIDE, truth[crest])[0]
+    offsets = region_offsets(flat, faces, mask, crest, [(SIDE, line)])
+    inner = crest[np.abs(flat[crest, 1]) < 16]
+
+    def gap(vertices):
+        distance, _, ok = line_distance(project(SIDE, vertices[inner])[0], line)
+        return np.abs(distance[ok]).mean() * 0.4  # mm: 400 mm away with a focal length of 1000 px
+
+    assert gap(flat) > 0.5 and gap(flat + offsets) < 0.2 * gap(flat)
+    region, _ = region_of(mask, faces, OffsetConfig())
+    assert not offsets[np.setdiff1d(np.arange(len(flat)), region)].any()
+    # The crest's neighbors follow it: no step between a moved vertex and the next one.
+    steps = np.linalg.norm(offsets[faces[:, 0]] - offsets[faces[:, 1]], axis=1)
+    assert steps.max() < 0.5 * np.linalg.norm(offsets, axis=1).max()
+
+
+def test_landmarks_widen_the_flanks_and_leave_the_crest_to_the_profile():
+    flat, faces, mask, crest = ridge()
+    truth = ridge(wide=2.0)[0]
+    corners = faces[mask[faces].all(1)][::3]  # a landmark in the middle of every third triangle
+    weights = np.full((len(corners), 3), 1 / 3)
+    views = []
+    for azimuth in (0.0, 40.0, -40.0):
+        camera = Camera(side_rotation(azimuth), np.array([0.0, 0.0, 400.0]), azimuth_deg=azimuth)
+        views.append((camera, project(camera, truth[corners].mean(1))[0]))
+    offsets = region_offsets(flat, faces, mask, crest, [], (corners, weights, views))
+    left, right = (
+        np.flatnonzero((flat[:, 0] == 8) & (flat[:, 1] == 0)),
+        np.flatnonzero((flat[:, 0] == -8) & (flat[:, 1] == 0)),
+    )
+    widened = (offsets[left, 0] - offsets[right, 0]).item()
+    assert 2.0 < widened < 4.5  # the truth is 4 mm wider there
+    assert np.abs(offsets[crest]).max() < 0.5  # no landmark is trusted on the midline
+
+
+def test_without_data_nothing_moves():
+    flat, faces, mask, crest = ridge()
+    assert not region_offsets(flat, faces, mask, crest, []).any()
