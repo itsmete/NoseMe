@@ -35,6 +35,8 @@ export const t = {
   connecting: "Sunucuya bağlanılıyor…",
   required: "Zorunlu",
   optional: "İsteğe bağlı",
+  optionalLead: "Hazır pozlar, kısa bir video ya da her açıdan istediğiniz kadar fotoğraf. Açılarını ölçer, en farklı açıları modelde kullanırız.",
+  suggested: "Hazır poz", // on an empty profile tile (#331)
   pick: "Fotoğraf seç",
   pickVideo: "Video seç",
   replace: "Değiştir",
@@ -297,6 +299,7 @@ export const t = {
     lead: "Her açıdan, istediğiniz kadar. Açılarını ölçer, en farklı açıları modelde kullanırız.", // at most 12 views (DECISIONS row 29)
     count: (n: number) => `${n} ek fotoğraf`,
     add: "Fotoğraf ekle",
+    addHint: "Her açı işe yarar. Birden çok seçebilirsiniz.",
     measuring: "Açı ölçülüyor",
     front: "Önden",
     right: (d: number) => `Yaklaşık ${d}° sağ`,
