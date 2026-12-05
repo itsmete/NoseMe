@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { curtainSpan, demoChange, fillSpan, frameDue, HUMP, mmLabel, onGrid, pressed, prints, scanCut, shownValue, STEP_YAWS, sweep } from "./home-head";
+import { curtainSpan, demoChange, fillSpan, frameDue, HUMP, mmLabel, onGrid, pressed, prints, SCAN_MS, scanCut, shownValue, STEP_YAWS, sweep } from "./home-head";
 import { stepCount, titleTones } from "./home";
 
 describe("home head", () => {
@@ -44,8 +44,13 @@ describe("demoChange", () => {
 
 describe("scanCut", () => {
   it("starts above the head", () => expect(scanCut(0, -1, 1)).toBe(1));
-  it("comes down fast, then slows", () => expect(scanCut(1100, -1, 1)!).toBeCloseTo(1 - 2 * (1 - 0.5 ** 2.2), 9));
-  it("ends after 2,2 s", () => expect(scanCut(2200, -1, 1)).toBeNull());
+  it("comes down fast, then slows", () => expect(scanCut(750, -1, 1)!).toBeCloseTo(1 - 2 * (1 - 0.5 ** 2.2), 9));
+  it("ends after 1,5 s at most", () => {
+    expect(SCAN_MS).toBe(1500);
+    expect(scanCut(1499, -1, 1)).not.toBeNull();
+    expect(scanCut(1500, -1, 1)).toBeNull();
+  });
+  it("skips straight to the head when the wall clock ran ahead", () => expect(scanCut(60_000, -1, 1)).toBeNull());
 });
 
 describe("titleTones", () => {
