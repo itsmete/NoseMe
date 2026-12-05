@@ -69,7 +69,7 @@ def test_a_running_job_shows_the_line_of_its_stage(store, stage, line):
 def test_a_started_job_is_in_stage_qc_with_a_start_time_and_a_deadline(store):
     job = running(store)
     assert (job.status, job.stage, job.stage_progress, job.progress) == ("running", "qc", 0.0, 0.0)
-    assert (job.started_at, job.deadline) == ("2026-12-06T12:31:20+03:00", T0 + timedelta(seconds=600))
+    assert (job.started_at, job.deadline) == ("2026-12-06T12:31:20.000+03:00", T0 + timedelta(seconds=600))
     assert public(job, 0, True)["message"] == LINES["qc"]
 
 
@@ -111,10 +111,10 @@ def test_elapsed_ms_runs_from_created_at_to_now_and_stops_at_finished_at(store, 
     job = running(store)
     clock[0] = T0 + timedelta(seconds=3, milliseconds=150)
     assert public(job, 0, True)["elapsed_ms"] == 3150
-    clock[0] = T0 + timedelta(seconds=6, milliseconds=400)  # finished_at keeps whole seconds: 12:31:26
+    clock[0] = T0 + timedelta(seconds=6, milliseconds=400)
     done = store.finish(job.id)
     clock[0] = T0 + timedelta(hours=1)
-    assert public(done, 0, True)["elapsed_ms"] == 6000
+    assert (done.finished_at, public(done, 0, True)["elapsed_ms"]) == ("2026-12-06T12:31:26.400+03:00", 6400)
 
 
 QC = {"version": "1.0", "ok": False, "photos": [], "warnings": [
@@ -164,7 +164,7 @@ def test_load_keeps_done_and_failed_jobs_and_fails_the_others_as_internal(store,
     queued, was_running, done, failed = (fresh.get(i) for i in ids)
     assert [j.status for j in (queued, was_running, done, failed)] == ["failed", "failed", "done", "failed"]
     assert queued.error == was_running.error == {"code": "internal", "stage": None, "message": INTERNAL}
-    assert queued.finished_at == "2026-12-06T12:36:20+03:00"  # T0 + 5 minutes
+    assert queued.finished_at == "2026-12-06T12:36:20.000+03:00"  # T0 + 5 minutes
     assert (failed.error, done.progress, done.out_dir) == (error, 1.0, tmp_path / "jobs" / done.id / "out")
 
 
@@ -176,3 +176,14 @@ def test_get_returns_a_copy_and_an_unknown_or_malformed_id_is_not_found(store):
         with pytest.raises(ApiError) as raised:
             store.get(bad)
         assert (raised.value.status, raised.value.code) == (404, "not_found")
+
+
+def test_a_job_json_saved_with_whole_seconds_still_loads(store, tmp_path):
+    job = store.finish(running(store).id)
+    path = tmp_path / "jobs" / job.id / "job.json"
+    old = json.loads(path.read_text("utf-8")) | {"created_at": "2026-12-06T12:31:20+03:00",
+                                                 "finished_at": "2026-12-06T12:31:26+03:00"}  # fmt: skip
+    path.write_text(json.dumps(old), "utf-8")
+    fresh = JobStore(tmp_path / "jobs")
+    fresh.load()
+    assert public(fresh.get(job.id), 0, True)["elapsed_ms"] == 6000
