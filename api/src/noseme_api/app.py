@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from noseme_api import API_VERSION
 from noseme_api.errors import add_error_handlers
 from noseme_api.pipeline import get_pipeline
-from noseme_api.routes import health
+from noseme_api.routes import captures, health
 from noseme_api.settings import Settings
 
 LOG = logging.getLogger("noseme_api.access")
@@ -36,4 +36,5 @@ def create_app(settings: Settings) -> FastAPI:
 
     # One include_router line per route file.
     app.include_router(health.router)
+    app.include_router(captures.router)
     return app
