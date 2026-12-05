@@ -103,7 +103,7 @@ function showEditor(job: Job) {
   stop = openEditor({
     prev: stop, keep: !!root.querySelector(".processing"), load: loadEditorModule,
     notice: () => root.replaceChildren(h("p", { class: "notice", role: "status" }, t.opening)),
-    open: (mod) => mod.editorScreen(root, { job, wipe }),
+    open: (mod, release) => mod.editorScreen(root, { job, wipe, keep: !!root.querySelector(".processing"), release }), // no blink after the hand-off
     failed: () => showOffline(() => showEditor(job)),
   });
 }

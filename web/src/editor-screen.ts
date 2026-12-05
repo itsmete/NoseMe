@@ -14,6 +14,10 @@ import { loadHead } from "./viewer";
 export interface EditorCtx {
   job: Job;
   wipe(): void;
+  /** The processing screen is still up (#396): leave it until the editor can draw, so nothing blinks in between. */
+  keep?: boolean;
+  /** Stops the processing screen; called when this page replaces it. */
+  release?: () => void;
 }
 
 /** Shows the editor for a done job. Returns a stop function that frees the 3D view. */
@@ -27,12 +31,15 @@ export function editorScreen(root: HTMLElement, ctx: EditorCtx): () => void {
     const next = deleteLink(step) === "shown" ? topbar(step, ctx.wipe) : topbar(step, null, true);
     bar.replaceWith(next); bar = next;
   };
-  root.replaceChildren(bar, h("h1", { class: "sr-only" }, t.editorTitle), body);
+  let shown = false;
+  const showPage = () => { if (!shown) { shown = true; ctx.release?.(); root.replaceChildren(bar, h("h1", { class: "sr-only" }, t.editorTitle), body); } };
+  if (!ctx.keep) showPage();
 
   async function open() {
-    body.replaceChildren(h("p", { class: "notice", role: "status" }, t.loadingModel));
+    if (shown) body.replaceChildren(h("p", { class: "notice", role: "status" }, t.opening)); // "Model açılıyor" until the first frame (README, #396)
     const r = await loadEditor(ctx.job, { json: api.jsonFile, head: loadHead });
     if (stopped) return; // the user left (or deleted the data) while it was loading
+    showPage(); // the processing screen gives way only now
     if (r.kind === "error") {
       body.replaceChildren(h("p", { class: "status error", role: "alert" }, r.message), h("button", { onclick: open }, t.tryAgain));
       return;

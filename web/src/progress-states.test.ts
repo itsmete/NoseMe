@@ -67,10 +67,10 @@ describe("retryJob", () => {
 });
 
 describe("openEditor", () => {
-  const deps = (keep: boolean, load: Promise<string>) => {
+  const deps = (keep: boolean, load: Promise<string>, shows = true) => {
     const log: string[] = [];
     return { log, d: { keep, load: () => load, prev: () => log.push("prev"), notice: () => log.push("notice"),
-      open: (m: string) => { log.push(`open ${m}`); return () => log.push("stop editor"); }, failed: () => log.push("failed") } };
+      open: (m: string, release: () => void) => { log.push(`open ${m}`); if (shows) release(); return () => log.push("stop editor"); }, failed: () => log.push("failed") } };
   };
   it("keeps the processing screen until the editor module is there, then swaps it", async () => {
     let done!: (m: string) => void;
@@ -78,9 +78,17 @@ describe("openEditor", () => {
     const stop = openEditor(d);
     expect(log).toEqual([]); // no bare notice: the processing screen stays as it is
     done("editor"); await Promise.resolve(); await Promise.resolve();
-    expect(log).toEqual(["prev", "open editor"]);
+    expect(log).toEqual(["open editor", "prev"]); // the editor shows first, then the processing screen goes: no blink
     stop();
     expect(log.at(-1)).toBe("stop editor");
+  });
+  it("stops the processing screen with the editor when the editor never showed", async () => {
+    const { log, d } = deps(true, Promise.resolve("editor"), false);
+    const stop = openEditor(d);
+    await Promise.resolve(); await Promise.resolve();
+    expect(log).toEqual(["open editor"]);
+    stop();
+    expect(log).toEqual(["open editor", "prev", "stop editor"]);
   });
   it("shows Model açılıyor at once when there is no processing screen", () => {
     const { log, d } = deps(false, new Promise(() => {}));
