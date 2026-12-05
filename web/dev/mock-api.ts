@@ -181,6 +181,9 @@ async function handle(req: IncomingMessage, url: string): Promise<[number, unkno
       return [202, job];
     }
   }
+  // Home head (API.md 3.7): the invented mock head as head.glb, no hero.png, like the fake pipeline.
+  r = url.match(/^\/api\/v1\/demo\/([\w.]+)$/);
+  if (r && m === "GET") return r[1] === "head.glb" ? resultFile("demo", "head.glb") : [404, notFound];
   r = url.match(/^\/api\/v1\/jobs\/([\w-]{22}|demo)\/files\/([\w.]+)$/);
   if (r && m === "GET") return resultFile(r[1], r[2]);
   r = url.match(/^\/api\/v1\/jobs\/([\w-]{22}|demo)\/export$/);
