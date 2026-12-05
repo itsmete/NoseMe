@@ -1,0 +1,20 @@
+{
+  "photo": {
+    "max_bytes": 20971520,
+    "types": [
+      "image/jpeg",
+      "image/png",
+      "image/heic"
+    ]
+  },
+  "video": {
+    "max_bytes": 104857600,
+    "max_seconds": 15,
+    "types": [
+      "video/mp4",
+      "video/quicktime"
+    ]
+  },
+  "job_timeout_s": 600,
+  "poll_ms": 500
+}
