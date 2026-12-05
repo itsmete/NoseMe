@@ -130,13 +130,16 @@ def fit_views(
     prior_w = prior_w.sqrt().to(dt).to(dev)
     eye_v = torch.eye(n_view, dtype=dt, device=dev)
     # On the GPU both halves of an LM try are CUDA graphs, captured on the first fit of a kind and replayed
-    # after: a try costs two launches instead of hundreds. A graph reads fixed addresses, so this fit's inputs
-    # go into buffers kept with the graphs. One fit at a time per model, as everywhere in the pipeline.
+    # after: a try costs a few launches instead of hundreds. A graph reads fixed addresses, so this fit's
+    # inputs go into buffers kept with the graphs. One fit at a time per model, as everywhere in the pipeline.
     graphs = None
     if dev.type == "cuda" and cfg.jacobian == "analytic":
-        graphs = model.fit_graphs.setdefault((n_view, focal_sigma, cfg), {})
+        kind = (n_view, focal_sigma, cfg)
+        if kind not in model.fit_graphs and len(model.fit_graphs) >= 4:  # each kind holds ~50 MB of GPU
+            model.fit_graphs.pop(next(iter(model.fit_graphs)))
+        graphs = model.fit_graphs.setdefault(kind, {})
         fresh = (obs, centers, focal0, sigma, static_w, prior_w, eye_v)
-        held = graphs.setdefault("inputs", [a.clone() for a in fresh])
+        held = graphs.setdefault("inputs", [torch.empty_like(a) for a in fresh])
         obs, centers, focal0, sigma, static_w, prior_w, eye_v = (
             h.copy_(a) for h, a in zip(held, fresh, strict=True)
         )
@@ -251,7 +254,10 @@ def fit_views(
         return torch.cat([data, plan["prior"]])
 
     def stage_steps(active: np.ndarray, c: float):
-        """The two halves of an LM try on ``active``, and the buffers ``s`` they read and write."""
+        """The two halves of an LM try on ``active``, and the buffers ``s`` they read and write.
+
+        Within one kind of fit (``cfg`` is part of it) a stage is known by its size and robust scale.
+        """
         if graphs is not None and (len(active), c) in graphs:
             return graphs[len(active), c]
         plan = column_plan(active)
