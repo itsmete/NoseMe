@@ -6,11 +6,20 @@ import { visionGuard } from "./dev/vision-guard";
 // browser sees one origin and needs no CORS. `npm run dev:mock` answers them in memory instead (dev/mock-api.ts).
 // Production: the API serves web/dist at / (docs/API.md section 1).
 const api = process.env.NOSEME_API ?? "http://localhost:8000";
+// The HEIC decoder chunk (#139) bundles heic2any and gifshot (MIT) and libheif (LGPL-3.0): their notices go on top
+// of it, after minifying, and the license texts ship as /licenses/heic-decoder.txt (from public/).
+const HEIC_NOTICE = `/*! heic2any 0.0.4 - Copyright (c) 2020 Alex Corvi - MIT License - https://github.com/alexcorvi/heic2any
+ * gifshot - Copyright 2017 Yahoo Inc. - MIT License - https://github.com/yahoo/gifshot
+ * libheif (JavaScript build) - Copyright (c) 2017 struktur AG, Dirk Farin - GNU LGPL-3.0 - https://github.com/strukturag/libheif
+ * Full notices and the LGPL-3.0 text: /licenses/heic-decoder.txt */`;
 // `npm run dev:mock` passes --mode mock, which also works on Windows (an inline env variable does not).
 export default defineConfig(({ mode }) => {
   const mock = mode === "mock" || process.env.NOSEME_WEB_MOCK === "1";
   return {
     plugins: mock ? [visionGuard(), mockApi()] : [visionGuard()],
+    build: {
+      rolldownOptions: { output: { postBanner: (chunk) => (chunk.name === "heic2any" ? HEIC_NOTICE : "") } },
+    },
     server: {
       host: true,
       proxy: mock ? undefined : { "/api": api, "/healthz": api },

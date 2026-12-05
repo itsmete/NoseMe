@@ -10,6 +10,7 @@ import { applyCapture, type Extra, extrasApi, newExtraId, setExtrasApi, slotAngl
 import { extrasSection } from "./extras-view";
 import { cameraAvailable, cameraBox } from "./webcam";
 import { h } from "./dom";
+import { heicPreview, isHeic } from "./heic";
 import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, videoSeconds } from "./media";
 import { hasError, warningsFor } from "./qc";
 import { startOutcome } from "./start";
@@ -90,6 +91,8 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     add: async (file) => api.addExtra((await capture()).id, file, file.name),
     remove: async (id) => api.removeExtra((await capture()).id, id),
   });
+  const previewFiles = new Map<Slot, File>(); // the file behind each preview, so a HEIC one can be decoded (#139)
+  const jpegs = new Set<string>(); // previews already decoded from HEIC: if one fails too, the still silhouette stays
   // Files and measured slots live only in this tab's memory: after a reload there is nothing to suggest.
   const files = new Map<Slot, File>();
   const measured = new Map<Slot, PhotoSlot | null>();
@@ -132,6 +135,25 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     if (old) URL.revokeObjectURL(old);
     if (file && slot !== "video") previews.set(slot, URL.createObjectURL(file));
     else previews.delete(slot);
+    if (file && slot !== "video") previewFiles.set(slot, file);
+    else previewFiles.delete(slot);
+  };
+
+  // The browser could not show a slot's preview. A HEIC photo is decoded to a JPEG for it (#139); otherwise, or when
+  // that fails too, the still silhouette (#260) stands in: nothing is loading any more.
+  const unreadable = (slot: Slot, img: HTMLImageElement, url: string) => {
+    const still = () => poseSilhouette(YAW[slot], true);
+    const file = previewFiles.get(slot);
+    if (!file || !isHeic(file) || img.src !== url || jpegs.has(url)) return void img.replaceWith(still());
+    heicPreview(file).then((jpeg) => {
+      if (closed || previewFiles.get(slot) !== file) return;
+      if (previews.get(slot) === url) {
+        URL.revokeObjectURL(url);
+        previews.set(slot, URL.createObjectURL(jpeg));
+        jpegs.add(previews.get(slot)!);
+      }
+      if (img.isConnected) img.src = previews.get(slot)!;
+    }, () => { if (img.isConnected) img.replaceWith(still()); });
   };
 
   function remember(slot: Slot, file: File | null) {
@@ -420,7 +442,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         const f = (e as DragEvent).dataTransfer?.files?.[0];
         if (f && !st.busy && !st.ask && !st.frames && !st.search) picked(slot, f);
       } },
-      h("div", { class: "pose" }, preview ? h("img", { class: "face", src: preview, alt: "", onerror: (e) => (e.target as HTMLElement).replaceWith(poseSilhouette(YAW[slot], true)) }) // e.g. HEIC outside Apple: in, but not shown
+      h("div", { class: "pose" }, preview ? h("img", { class: "face", src: preview, alt: "", onerror: (e) => unreadable(slot, e.target as HTMLImageElement, preview) }) // e.g. HEIC outside Apple: decoded, else the still silhouette
         : !stills ? glyph()
         : slot === "video" ? h("span", { class: "turning" }, turnArc("far"), h("img", { class: "face guide", "data-turn": "", src: stills[TURN[turn[0]]!]!, alt: "" }), turnArc("near"))
         : h("img", { class: "face guide", src: stills[YAW[slot]!]!, alt: "" }),
