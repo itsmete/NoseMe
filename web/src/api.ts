@@ -13,20 +13,25 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, body?: BodyInit): Promise<T> {
+/** The response, or an ApiError for a network failure or an error status. */
+async function send(method: string, path: string, body?: BodyInit, headers?: HeadersInit): Promise<Response> {
   let res: Response;
   try {
-    res = await fetch(path, { method, body });
+    res = await fetch(path, { method, body, headers });
   } catch {
     throw new ApiError("network", t.networkError);
   }
-  if (res.status === 204) return undefined as T;
-  const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {
-    const err = (data as ApiErrorBody | null)?.error;
+    const err = ((await res.json().catch(() => null)) as ApiErrorBody | null)?.error;
     throw new ApiError(err?.code ?? "internal", err?.message ?? t.unexpectedError, res.status, err?.params ?? {});
   }
-  return data as T;
+  return res;
+}
+
+async function request<T>(method: string, path: string, body?: BodyInit): Promise<T> {
+  const res = await send(method, path, body);
+  if (res.status === 204) return undefined as T;
+  return (await res.json().catch(() => null)) as T;
 }
 
 export const api = {
@@ -44,5 +49,10 @@ export const api = {
   getJob: (id: string) => request<Job>("GET", `/api/v1/jobs/${id}`),
   /** A JSON result file, by the link in job.files (docs/API.md 3.4). */
   jsonFile: <T>(path: string) => request<T>("GET", path),
+  /** The export zip (docs/API.md 3.5) and its Content-Disposition, for the file name. */
+  async exportZip(jobId: string, body: object) {
+    const res = await send("POST", `/api/v1/jobs/${jobId}/export`, JSON.stringify(body), { "Content-Type": "application/json" });
+    return { blob: await res.blob(), disposition: res.headers.get("Content-Disposition") };
+  },
   deleteCapture: (id: string) => request<void>("DELETE", `/api/v1/captures/${id}`),
 };

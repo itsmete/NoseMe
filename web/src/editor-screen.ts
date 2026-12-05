@@ -3,6 +3,7 @@ import { api } from "./api";
 import { h } from "./dom";
 import { createEditor, type Editor } from "./editor";
 import { loadEditor } from "./editor-load";
+import { exportPanel } from "./export";
 import { t } from "./strings";
 import type { Job } from "./types";
 import { loadHead } from "./viewer";
@@ -33,6 +34,7 @@ export function editorScreen(root: HTMLElement, ctx: EditorCtx): () => void {
     }
     editor = createEditor(r.head, r.tools, r.views);
     body.replaceChildren(editor.el);
+    editor.el.querySelector(".panel")?.append(exportPanel(ctx.job.id, editor.changes)); // F12
   }
 
   open();
