@@ -8,12 +8,11 @@ import { h } from "./dom";
 // The browser measures a little differently, so these only steer; the server stays the judge.
 const MIN_FACE_FRACTION = 0.25;
 const MIN_FACE_PX = 400;
-const MIN_SHARPNESS = 10;
+export const MIN_SHARPNESS = 10;
 export const TARGET: Record<PhotoSlot, number> = { front: 0, right45: -45, left45: 45, right90: -90, left90: 90 };
 /** Shared with the capture guide (capture.ts): the face is large enough, and the light is even. */
 export const bigEnough = (a: { faceFraction: number; facePx: number }) => a.faceFraction >= MIN_FACE_FRACTION && a.facePx >= MIN_FACE_PX;
 const DARK = 0.25, BRIGHT = 0.85;
-export const sharpEnough = (a: { sharpness: number }) => a.sharpness >= MIN_SHARPNESS;
 export const lightOk = (brightness: number) => brightness >= DARK && brightness <= BRIGHT;
 export const CAMERA: MediaStreamConstraints = { video: { facingMode: "user", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false };
 
