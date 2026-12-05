@@ -81,9 +81,15 @@ button:disabled { opacity: .4; cursor: default; }
   font: var(--t-tiny); color: var(--muted); }
 .legend[hidden] { display: none; }
 .legend .title { color: var(--mid); }
-.legend .steps-row { display: flex; gap: 2px; align-items: center; } .legend .side { width: 36px; color: var(--mid); }
-.legend .sw { width: 36px; height: 10px; border-radius: 2px; }
-.legend .ticks { display: flex; justify-content: space-between; width: 190px; margin-left: 38px; color: var(--mid); } /* no tabular-nums: wide comma */
+/* Signed (DECISIONS row 21, #216): inward on the cool scale, outward on the warm one, mirrored round 0. */
+.legend .scale { display: flex; gap: var(--s-8); }
+.legend .side { display: grid; gap: 4px; }
+.legend .side-name { display: flex; align-items: center; gap: 4px; color: var(--ink); }
+.legend .side.out .side-name { justify-content: flex-end; }
+.legend .side-name svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.legend .steps-row { display: flex; gap: 2px; }
+.legend .sw { width: 26px; height: 10px; border-radius: 2px; }
+.legend .ticks { display: flex; justify-content: space-between; color: var(--mid); } /* no tabular-nums: wide comma */
 .status.warning { color: var(--warn); }
 /* Before and after (#19): the labels as headings in each pane, the curtain an ink line with a dark knob */
 /* Before and after as small glass chips, 16 px into their pane (#186): a ring for before, a disc for after. */

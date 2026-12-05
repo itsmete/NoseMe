@@ -170,7 +170,7 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
   }
 
   const textured = head.mesh.material;
-  let painted: THREE.MeshStandardMaterial | null = null;
+  let painted: THREE.Material | null = null;
   function setDiff(mm: Float32Array | null) {
     if (!mm) {
       head.mesh.material = textured;
@@ -182,7 +182,7 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
       (attr.array as Float32Array).set(mm);
       attr.needsUpdate = true;
     } else geo.setAttribute("dmm", new THREE.BufferAttribute(Float32Array.from(mm), 1));
-    painted ??= diffMaterial();
+    painted ??= diffMaterial([textured].flat()[0]!); // the bands lie on the textured skin (#216)
     head.mesh.material = painted;
     render();
   }
