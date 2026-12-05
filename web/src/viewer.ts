@@ -5,7 +5,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { ease, type Pose, poseAt } from "./camera";
 import { type CompareMode, layout, paneFov } from "./compare";
-import { diffMaterial } from "./diffmap";
+import { diffMaterial, fadeStep } from "./diffmap";
 import { applyLook } from "./look";
 import { mmFromMeters, writeMeters } from "./mesh";
 import { computeNormals, weldGroups } from "./tools";
@@ -177,18 +177,32 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
 
   const textured = head.mesh.material;
   let painted: THREE.Material | null = null;
+  // The map fades in, biggest moves first, and out again (design #275); the skin comes back once it is gone.
+  const fade = { value: 0 };
+  let fadeGoal = 0, fadeFrame = 0, fadeLast = 0;
+  function runFade() {
+    if (fadeFrame || fade.value === fadeGoal) return;
+    fadeLast = performance.now();
+    const step = (now: number) => {
+      fade.value = fadeStep(fade.value, fadeGoal, (now - fadeLast) / 1000, reducedMotion());
+      fadeLast = now;
+      if (fade.value === 0) head.mesh.material = textured;
+      render();
+      fadeFrame = fade.value === fadeGoal ? 0 : requestAnimationFrame(step);
+    };
+    fadeFrame = requestAnimationFrame(step);
+  }
   function setDiff(mm: Float32Array | null) {
-    if (!mm) {
-      head.mesh.material = textured;
-      return render();
-    }
+    fadeGoal = mm ? 1 : 0;
+    runFade();
+    if (!mm) return;
     if (!diffFits(mm, pos.count)) throw new Error(`setDiff needs ${pos.count} numbers, got ${mm.length}`);
     const attr = geo.getAttribute("dmm") as THREE.BufferAttribute | undefined;
     if (attr) {
       (attr.array as Float32Array).set(mm);
       attr.needsUpdate = true;
     } else geo.setAttribute("dmm", new THREE.BufferAttribute(Float32Array.from(mm), 1));
-    painted ??= diffMaterial([textured].flat()[0]!); // the bands lie on the textured skin (#216)
+    painted ??= diffMaterial([textured].flat()[0]!, fade); // the bands lie on the textured skin (#216)
     head.mesh.material = painted;
     render();
   }
@@ -266,6 +280,7 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
     },
     dispose() {
       cancelAnimationFrame(swing);
+      cancelAnimationFrame(fadeFrame);
       resize.disconnect();
       frameListeners.clear();
       unlook();

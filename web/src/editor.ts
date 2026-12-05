@@ -59,8 +59,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
 
   // Difference map (F16): off by default; while on, it follows every slider move.
   let diff: { normals: Float32Array; moves: Float32Array } | null = null; // the signed move of each vertex in mm
-  const diffLegend = legend();
-  diffLegend.hidden = true;
+  const diffLegend = legend(); // shown with the class "on", so it can rise in and out (design #275)
   function paintDiff() {
     viewer.setDiff(signedMove(head.base, out, diff!.normals, diff!.moves));
   }
@@ -75,7 +74,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
       applyTools(head.base, tools, state.values, out);
       paintDiff();
     }
-    diffLegend.hidden = !diff;
+    diffLegend.classList.toggle("on", !!diff);
   });
 
   // The tool panel of MC's draft (#186, drafts/tool-panel.html): the slider of the row under the pointer shows,
