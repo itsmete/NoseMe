@@ -68,16 +68,23 @@ def frame_mapper(model: LandmarkFlame, anchors: Anchors = DEFAULT_ANCHORS) -> Ca
     return to_frame
 
 
-def load_world(device: str = "cpu", assets: str | None = None) -> World:
-    """Real FLAME 2023, its masks and the dense MediaPipe embedding from ``assets/`` (not in Git)."""
+def load_world(device: str = "cpu", assets: str | None = None, bias: bool = True) -> World:
+    """Real FLAME 2023, its masks and the dense MediaPipe embedding from ``assets/`` (not in Git).
+
+    ``bias`` adds the landmark offsets of ``noseme_ml.learn.bias`` when their file exists, as the Fitter does:
+    the scenes' landmarks are then where MediaPipe would read them.
+    """
     from noseme_ml.doctor import assets_dir
     from noseme_ml.embedding import Embedding, EmbeddingLayer
     from noseme_ml.flame import load_default
+    from noseme_ml.learn.bias import load_bias
 
     flame, masks = load_default(device, assets)
     folder = Path(assets) if assets else assets_dir()
     embedding = Embedding.load(folder / "flame" / "mediapipe_dense_embedding.npz")
-    model = LandmarkFlame(flame, EmbeddingLayer(embedding, flame.faces.cpu().numpy()).to(device))
+    layer = EmbeddingLayer(embedding, flame.faces.cpu().numpy()).to(device)
+    offset = load_bias(embedding.landmark_indices, folder) if bias else None
+    model = LandmarkFlame(flame, layer, offset=offset)
 
     def region(name: str) -> np.ndarray:
         return np.flatnonzero(masks[name].cpu().numpy())

@@ -15,12 +15,16 @@ from noseme_ml.flame import Flame, vertex_normals
 class LandmarkFlame:
     """Landmark positions (N, 3) and normals for given coefficients, float64, in the FLAME unit (mm)."""
 
-    def __init__(self, flame: Flame, layer: EmbeddingLayer, dtype=torch.float64):
+    def __init__(self, flame: Flame, layer: EmbeddingLayer, dtype=torch.float64, offset=None):
+        """``offset`` (N, 3) mm moves each landmark off the surface to where MediaPipe reads it on average
+        (``noseme_ml.learn.bias``): ``points`` has it, ``surface_points`` does not."""
         self.flame, self.layer, self.dtype = flame, layer, dtype
         self.fit_graphs: dict = {}  # CUDA graphs of the fit and their buffers, kept by fit.multiview
         n_vert = flame.n_vertices
         with torch.no_grad():
             self.mean = layer(flame.template[None])[0].to(dtype)  # (N, 3)
+            if offset is not None:
+                self.mean += torch.as_tensor(offset, dtype=dtype, device=self.mean.device)
             self.shape_basis = layer(flame.shape_dirs.reshape(-1, n_vert, 3)).to(dtype)  # (K, N, 3)
             self.expr_basis = layer(flame.expression_dirs.reshape(-1, n_vert, 3)).to(dtype)  # (E, N, 3)
 
@@ -32,6 +36,10 @@ class LandmarkFlame:
         """(N, 3) from ``shape`` (<= K,) and ``expression`` (<= E,)."""
         out = self.mean + torch.einsum("k,knc->nc", shape, self.shape_basis[: len(shape)])
         return out + torch.einsum("k,knc->nc", expression, self.expr_basis[: len(expression)])
+
+    def surface_points(self, shape: torch.Tensor, expression: torch.Tensor) -> torch.Tensor:
+        """The embedded points (N, 3) on the head's surface itself, without ``offset``: the frame's lids."""
+        return self.layer(self.vertices(shape, expression)[None])[0]
 
     def vertices(self, shape: torch.Tensor, expression: torch.Tensor) -> torch.Tensor:
         """The full head (V, 3) for the same coefficients."""

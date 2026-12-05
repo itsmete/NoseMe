@@ -68,7 +68,7 @@ def test_the_fitter_takes_the_learned_settings_from_assets_only_when_switched_on
     monkeypatch.setenv("NOSEME_ASSETS", str(tmp_path))
     written = learn.save_settings({"shape_prior": 2.0}, ids, np.full(468, 0.5), "test")
     assert written == tmp_path / "learned" / "fit_weights.json"
-    monkeypatch.setattr(fitter_module, "_load", lambda device, assets: Fitter(model, ids, eyeballs))
+    monkeypatch.setattr(fitter_module, "_load", lambda *args: Fitter(model, ids, eyeballs))
     monkeypatch.delenv("NOSEME_FIT_LEARNED", raising=False)
     assert Fitter.load("cpu").landmark_weights is None
     monkeypatch.setenv("NOSEME_FIT_LEARNED", "1")
@@ -82,7 +82,7 @@ def test_switching_on_without_a_learned_file_fails_at_load_naming_the_file_and_t
 ):
     model, ids, eyeballs = toy
     monkeypatch.setenv("NOSEME_ASSETS", str(tmp_path))
-    monkeypatch.setattr(fitter_module, "_load", lambda device, assets: Fitter(model, ids, eyeballs))
+    monkeypatch.setattr(fitter_module, "_load", lambda *args: Fitter(model, ids, eyeballs))
     with pytest.raises(
         FileNotFoundError, match=r"learned/fit_weights\.json.*scripts/learn_fit_weights\.py train"
     ):

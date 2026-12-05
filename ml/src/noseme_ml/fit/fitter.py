@@ -38,11 +38,21 @@ class Fitter:
 
     @classmethod
     def load(
-        cls, device: str | None = None, assets: str | Path | None = None, learned: bool | None = None
+        cls,
+        device: str | None = None,
+        assets: str | Path | None = None,
+        learned: bool | None = None,
+        bias: bool | None = None,
     ) -> Fitter:
-        """``learned`` (default: env ``NOSEME_FIT_LEARNED=1``) swaps in the settings learned by #74."""
+        """``learned`` (default: env ``NOSEME_FIT_LEARNED=1``) swaps in the settings learned by #74.
+
+        ``bias`` (default on, env ``NOSEME_FIT_BIAS=0`` turns it off) reads the landmarks where MediaPipe
+        puts them (``noseme_ml.learn.bias``), with ``assets/learned/landmark_bias.npz`` if that file exists.
+        """
         device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        fitter = _load(device, str(assets) if assets else None)
+        if bias is None:
+            bias = os.environ.get("NOSEME_FIT_BIAS") != "0"
+        fitter = _load(device, str(assets) if assets else None, bias)
         if learned or (learned is None and os.environ.get("NOSEME_FIT_LEARNED") == "1"):
             from noseme_ml.learn import learned_settings
 
@@ -78,7 +88,7 @@ class Fitter:
             self.model.expr_basis.shape[0], dtype=self.model.dtype, device=self.model.mean.device
         )
         verts = self.model.vertices(zero_s, zero_e).cpu().numpy()
-        points = self.model.points(zero_s, zero_e).cpu().numpy()
+        points = self.model.surface_points(zero_s, zero_e).cpu().numpy()
         row = {int(m): i for i, m in enumerate(self.landmark_ids)}
         rot, origin = head_frame(
             verts, points[row[self.anchors.lid_left]], points[row[self.anchors.lid_right]], self.anchors
@@ -91,12 +101,15 @@ class Fitter:
         self.fit(scene.views)
 
 
-@lru_cache(maxsize=2)
-def _load(device: str, assets: str | None) -> Fitter:
+@lru_cache(maxsize=4)
+def _load(device: str, assets: str | None, bias: bool = True) -> Fitter:
+    from noseme_ml.learn.bias import load_bias
+
     folder = (Path(assets) if assets else assets_dir()) / "flame"
     flame = Flame(load_flame(folder / "flame2023_Open.pkl")).to(device)
     embedding = Embedding.load(folder / "mediapipe_dense_embedding.npz")
     layer = EmbeddingLayer(embedding, flame.faces.cpu().numpy()).to(device)
     masks = load_masks(folder / "FLAME_masks.pkl")
     eyeballs = {"left": masks["left_eyeball"], "right": masks["right_eyeball"]}
-    return Fitter(LandmarkFlame(flame, layer), embedding.landmark_indices, eyeballs)
+    offset = load_bias(embedding.landmark_indices, folder.parent) if bias else None
+    return Fitter(LandmarkFlame(flame, layer, offset=offset), embedding.landmark_indices, eyeballs)

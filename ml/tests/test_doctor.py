@@ -5,7 +5,7 @@ import pytest
 from noseme_ml import doctor
 
 # FLAME needs a login, and the dense embedding is built from it, so a fresh fetch has neither.
-NEEDS_FLAME = {"flame/flame2023_Open.pkl", "flame/mediapipe_dense_embedding.npz"}
+NEEDS_FLAME = {"flame/flame2023_Open.pkl", "flame/mediapipe_dense_embedding.npz", "learned/landmark_bias.npz"}
 
 
 @pytest.fixture

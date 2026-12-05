@@ -32,7 +32,7 @@ def head_in_frame(
 ):
     """Vertices (V, 3) of a FLAME head in the contract frame, with no scale applied."""
     verts = model.vertices(shape, expression).cpu().numpy()
-    pts = model.points(shape, expression).cpu().numpy()
+    pts = model.surface_points(shape, expression).cpu().numpy()
     row = {int(m): i for i, m in enumerate(ids)}
     rot, origin = head_frame(verts, pts[row[anchors.lid_left]], pts[row[anchors.lid_right]], anchors)
     return (verts - origin) @ rot.T
