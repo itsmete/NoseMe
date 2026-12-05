@@ -257,16 +257,18 @@ How this `head.glb` differs from a job's `head.glb`:
 
 | Part | Value |
 |---|---|
-| Meshes | Several: the head mesh (node `head`) and, as its children, the eyes, eyebrows, eyelashes and hair. glTF mesh 0 is not the head. Find the head as the mesh with the nose morph targets. |
+| Meshes | Five: the head mesh (node `head`) and, as its children, the eyes, eyebrows, eyelashes and hair. glTF mesh 0 is not the head. Find the head as the mesh with the nose morph targets. |
 | Nose change | Four morph targets on the head mesh, made from MakeHuman's CC0 nose targets: `humpDown`, `humpUp`, `tipUp`, `tipForward`. The build script prints how far each one moves the nose at weight 1.0, in mm. `web/design/drafts/head3d.js` (`loadHeroGLB`) maps the tool values onto them. |
 | Frame | Blender's: meters, +Y up, the face toward +Z, the figure at standing height (the head about 1.4 to 1.8 m above the origin). Not the head frame of `docs/ML_INTERFACE.md` section 1. A client scales and centers it itself, as `loadHeroGLB` does. |
 | Materials | Its own, with PNG textures inside the file: MakeHuman's CC0 skin, eyes, brows, lashes and hair. It uses `KHR_materials_clearcoat`. |
 | Indices | The vertex indices of `tools.json` and `landmarks.json` never apply to it. |
 
-Put the files in once per machine: build the GLB as the header of `scripts/export_head_glb.py` says, then copy
-it into `NOSEME_DEMO_DIR` as `head.glb`. Copy it to a temporary name in that folder first, then rename it, so no
-half file is served. A `hero.png` goes in the same way. No restart is needed: the API reads the files on each
-request.
+Put the files in only when the web app reads this file as above, finding the head by its morph targets. A web app
+that takes mesh 0, as a job's `head.glb` allows, draws the figure wrong, which is worse than no head. Until then,
+leave the folder empty: home shows no head. Then, once per machine: build the GLB as the header of
+`scripts/export_head_glb.py` says, and copy it into `NOSEME_DEMO_DIR` as `head.glb`. Copy it to a temporary name
+in that folder first, then rename it, so no half file is served. A `hero.png` goes in the same way. No restart is
+needed: the API reads the files on each request.
 
 At warmup, when either file is missing, the real pipeline calls `noseme_ml.write_demo_head` (issue 158) if
 `noseme_ml` has it, and puts in the files it writes. `noseme_ml` has no such function today, so the step above

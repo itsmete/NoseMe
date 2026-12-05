@@ -49,7 +49,8 @@ At the end of the event, stop the API, then run `uv run python -m noseme_api.pur
 `captures`, `jobs` and `fake_cache` in the data folder and keeps the rest.
 
 The demo head of home is not made by the API: copy the CC0 head into `data/demo/` (`NOSEME_DEMO_DIR`) as
-`head.glb`, once per machine. How, and what the file holds: `docs/API.md` section 3.7.
+`head.glb`, once per machine, and only after the web app can read it. How, and what the file holds:
+`docs/API.md` section 3.7.
 
 ## Tests
 
