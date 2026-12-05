@@ -7,7 +7,7 @@
     "dev": "vite",
     "dev:mock": "NOSEME_WEB_MOCK=1 vite",
     "build": "tsc --noEmit && vite build",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
