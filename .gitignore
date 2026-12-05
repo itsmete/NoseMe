@@ -1,0 +1,42 @@
+# Face photos, videos and models made from them are personal data.
+# They never go into Git, never into a PR, never onto the internet.
+data/
+outputs/
+runs/
+*.jpg
+*.jpeg
+*.png
+*.heic
+*.mp4
+*.mov
+*.glb
+*.obj
+*.ply
+# Exception: invented or FLAME-only fixtures that hold no real face.
+!shared/contracts/fixtures/**
+!docs/img/**
+
+# Licensed model files (FLAME, landmark models). Each user downloads them.
+assets/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+dist/
+
+# Agents. Each side keeps its own agent files locally. The shared rules are in RULES.md.
+AGENTS.md
+CLAUDE.md
+CLAUDE.local.md
+.claude/
