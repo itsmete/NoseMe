@@ -40,8 +40,12 @@ extend-exclude = ["assets", "data", "outputs", "runs"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
 
+[tool.ruff.lint.per-file-ignores]
+# Throwaway preview page, owned by the main orchestrator: long lines allowed.
+"mock/**" = ["E501"]
+
 [tool.pytest.ini_options]
-testpaths = ["ml/tests"]
+testpaths = ["ml/tests", "scripts/dataset"]
 addopts = "-ra"
 markers = [
   "gpu: needs a CUDA GPU (skipped in CI)",
