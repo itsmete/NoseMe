@@ -12,7 +12,8 @@ no double images. Around the eyes the detail comes from the front photo alone wh
 
 Everything nobody saw (back and top of the head, under the chin, the gaps between UV islands) is filled
 outward from the seen part by push-pull, hair from hair and skin from skin. The scalp is hair when the photos
-show hair on it, so the top of the head is not bald.
+show hair on it, so the top of the head is not bald. Detail from random well-seen hair squares is quilted
+over the filled hair, so it is not a blur.
 """
 
 from __future__ import annotations
@@ -39,6 +40,7 @@ class BakeSettings:
     smooth_texels: int = 16  # the two bands split at this size (16 texels of 2048: about 3 mm on the face)
     detail_power: float = 8.0  # the detail band takes the photos' weights to this power: the best one wins
     has_hair: float = 0.3  # share of the seen scalp that must be hair to fill the unseen scalp with hair
+    swatch_texels: int = 64  # side of the hair squares whose detail is quilted into the filled hair
 
 
 class TextureBaker:
@@ -155,6 +157,7 @@ class TextureBaker:
             seen_scalp = (seen * scalp).sum()
             if seen_scalp > 0 and (seen * scalp * is_hair).sum() / seen_scalp > cfg.has_hair:
                 hair_where = torch.maximum(hair_where, scalp)
+        hair_fill = hair_fill + self._detail_quilt(color, seen * is_hair)  # hair, not a smooth blur
         fill = hair_where * hair_fill + (1 - hair_where) * skin_fill
         out = seen * color + (1 - seen) * fill
         return (out.clamp(0, 1) * 255 + 0.5).byte().permute(1, 2, 0).cpu().numpy()
@@ -176,6 +179,39 @@ class TextureBaker:
             weight_sum += weight
             power_sum += power
         return smooth_sum / weight_sum.clamp_min(1e-8) + detail_sum / power_sum.clamp_min(1e-30)
+
+    def _detail_quilt(self, color: torch.Tensor, weight: torch.Tensor) -> torch.Tensor:
+        """Fine detail for a filled part. The map is covered with overlapping squares, each the detail of a
+        random well-seen square of ``color`` (``weight`` near 1), blended with a soft window. Random sources
+        and soft edges: no pattern repeats and no seam shows. The colors stay those of the fill."""
+        size = color.shape[-1]
+        k = min(self.cfg.swatch_texels, size // 4)
+        if k < 16:  # a map too small to hold a square with detail in it
+            return torch.zeros_like(color)
+        score = F.avg_pool2d(weight[None], k, stride=k // 4)[0, 0]
+        good = torch.nonzero(score > 0.8)  # top-left corners of well-seen squares, in k/4 steps
+        if len(good) == 0:
+            return torch.zeros_like(color)
+        smooth = F.interpolate(F.avg_pool2d(color[None], 16), size=(size, size), mode="bilinear")[0]
+        detail = color - smooth
+        step = k // 2
+        n = (size - k) // step + 2  # squares per side, so they cover the map
+        pick = good[torch.randint(len(good), (n * n,), generator=torch.Generator().manual_seed(0))].to(
+            self.dev
+        )
+        offsets = torch.arange(k, device=self.dev)
+        rows = (pick[:, 0] * (k // 4))[:, None] + offsets  # (n*n, k)
+        cols = (pick[:, 1] * (k // 4))[:, None] + offsets
+        patches = detail[:, rows[:, :, None], cols[:, None, :]]  # (3, n*n, k, k)
+        window = torch.hann_window(k + 2, periodic=False, device=self.dev)[1:-1]
+        window = window[:, None] * window[None, :]
+        cover = (n - 1) * step + k
+        flat = (patches * window).permute(0, 2, 3, 1).reshape(1, 3 * k * k, n * n)
+        summed = F.fold(flat, (cover, cover), k, stride=step)[0]
+        weights = F.fold(window.reshape(1, k * k, 1).expand(1, k * k, n * n), (cover, cover), k, stride=step)[
+            0
+        ]
+        return (summed / weights.clamp_min(1e-6))[:, :size, :size]
 
 
 def push_pull(rgb: torch.Tensor, alpha: torch.Tensor) -> torch.Tensor:
