@@ -12,6 +12,7 @@ nothing here calls the API. Design lead: MC.
 | `strings.tr.json` | All UI text in Turkish (decision 10) | The one strings file. API and ML messages come ready from the server. |
 | `compare-measures.md` | Measures, bands, lines and states for the compare screen (#110, F15) | The spec for `measure.ts` and the analysis panel |
 | `drafts/index.html` | Links to every screen and state | Start here. |
+| `drafts/tm-requests.html` | Design for TM's open issues (#102, #115, #110, #112, #19) | Spec and live states per issue; start here for those cards |
 | `drafts/home.html` | Landing page | Hero with the live head, how it works, privacy |
 | `drafts/capture.html` | Phone camera guide (F1 on phone) | Dark screen, pose outline, checks, shutter, review |
 | `drafts/upload.html` | Photo upload (F1, F2) | Layout, slot states, action bar |

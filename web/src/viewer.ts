@@ -5,7 +5,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { ease, type Pose, poseAt } from "./camera";
 import { type CompareMode, layout, paneFov } from "./compare";
-import { applyLook } from "./look";
+import { applyLook, darkInside } from "./look";
 import { mmFromMeters, writeMeters } from "./mesh";
 import { computeNormals, weldGroups } from "./tools";
 import type { View } from "./types";
@@ -176,7 +176,7 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
       (attr.array as Float32Array).set(rgb);
       attr.needsUpdate = true;
     } else geo.setAttribute("color", new THREE.BufferAttribute(Float32Array.from(rgb), 3));
-    painted ??= new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, roughness: 0.8 });
+    painted ??= darkInside(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, roughness: 0.8 }));
     head.mesh.material = painted;
     render();
   }
