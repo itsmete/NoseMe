@@ -34,7 +34,7 @@ button { border: 0; background: none; cursor: pointer; padding: 0; }
 /* Buttons. Hover: a darker tone rises from the bottom edge. Press: sinks 1 px. */
 .btn { position: relative; isolation: isolate; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; gap: var(--s-8);
   height: 48px; padding: 0 var(--s-20); border-radius: var(--r-row); font: var(--t-label); white-space: nowrap; text-decoration: none;
-  background: var(--sage); color: var(--body); --fill: var(--row-hover); transition: transform .12s var(--ease); }
+  background: var(--sage); color: var(--body); --fill: var(--row-hover); transition: transform .12s var(--ease), opacity var(--t-fast), background-color var(--t-fast), color var(--t-fast); }
 .btn::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--fill); transform: scaleY(0); transform-origin: 50% 100%; transition: transform .22s var(--ease); }
 .btn:not(:disabled):hover::before { transform: scaleY(1); }
 .btn:not(:disabled):active { transform: translateY(1px); }
@@ -54,12 +54,15 @@ button { border: 0; background: none; cursor: pointer; padding: 0; }
 .btn-cta:active .go { transform: scale(.94); }
 .btn-cta:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .btn-cta .go, .btn-cta .label { transition: none; } }
-.link { font: var(--t-label); color: var(--mid); text-decoration: none; padding: var(--s-8) var(--s-4); }
-.link:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+/* Links: the colour deepens and the underline fades in (MC, 6 Dec: nothing switches without motion). */
+.link { font: var(--t-label); color: var(--mid); padding: var(--s-8) var(--s-4); text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 4px;
+  transition: color var(--t-fast), text-decoration-color var(--t-fast); }
+.link:hover { color: var(--ink); text-decoration-color: currentColor; }
 
 /* Tabs: a track; the selected tab is the dark pill; a light pill glides under the pointer */
 .tabs { position: relative; display: inline-flex; gap: var(--s-4); padding: var(--s-4); background: var(--row); border-radius: var(--r-pill); }
-.tabs button { position: relative; z-index: 1; height: var(--hit); padding: 0 18px; border-radius: var(--r-pill); font: var(--t-label); color: var(--body); white-space: nowrap; }
+.tabs button { position: relative; z-index: 1; height: var(--hit); padding: 0 18px; border-radius: var(--r-pill); font: var(--t-label); color: var(--body); white-space: nowrap;
+  transition: background-color var(--t-fast), color var(--t-fast); }
 .tabs button[aria-pressed="true"], .tabs button[aria-selected="true"] { background: var(--deep); color: var(--panel); }
 .tabs .ghost { position: absolute; top: var(--s-4); left: 0; height: var(--hit); border-radius: var(--r-pill); background: var(--row-hover); opacity: 0;
   transition: transform var(--t-med) var(--ease), width var(--t-med) var(--ease), opacity var(--t-fast); pointer-events: none; }
@@ -69,7 +72,7 @@ button { border: 0; background: none; cursor: pointer; padding: 0; }
 
 /* Panel: a tone, not a box. Rows on a panel use --row. */
 .panel { background: var(--panel); border-radius: var(--r-panel); }
-.row { border-radius: var(--r-row); padding: var(--s-12) var(--s-16); }
+.row { border-radius: var(--r-row); padding: var(--s-12) var(--s-16); transition: background var(--t-fast); }
 .row:hover { background: var(--sage); }
 
 /* Toggle: a small track with a knob; on = deep */
@@ -80,10 +83,11 @@ button { border: 0; background: none; cursor: pointer; padding: 0; }
 .toggle input:checked::after { transform: translateX(16px); }
 
 /* Choice: a large radio row */
-.choice { display: flex; align-items: flex-start; gap: var(--s-12); padding: var(--s-16); border-radius: var(--r-row); cursor: pointer; }
+.choice { display: flex; align-items: flex-start; gap: var(--s-12); padding: var(--s-16); border-radius: var(--r-row); cursor: pointer; transition: background var(--t-fast); }
 .choice:hover { background: var(--sage); }
-.choice input { appearance: none; -webkit-appearance: none; flex: none; width: 22px; height: 22px; margin: 1px 0 0; border-radius: 50%; border: 2px solid var(--mid); }
-.choice input:checked { border: 7px solid var(--deep); }
+.choice input { appearance: none; -webkit-appearance: none; flex: none; width: 22px; height: 22px; margin: 1px 0 0; border-radius: 50%; border: 2px solid var(--mid);
+  transition: border-width var(--t-med) var(--ease), border-color var(--t-fast); }
+.choice input:checked { border-width: 7px; border-color: var(--deep); }
 .choice:has(input:checked) { background: var(--row); }
 
 /* Status is a shape. The name appears next to it or on hover. */
@@ -119,8 +123,18 @@ button { border: 0; background: none; cursor: pointer; padding: 0; }
 .scrim:not([hidden]) > .sheet { animation: sheet-in .3s var(--ease) both; }
 @keyframes scrim-in { from { opacity: 0; } }
 @keyframes sheet-in { from { opacity: 0; transform: translateY(14px) scale(.98); } }
-@media (prefers-reduced-motion: reduce) { .scrim:not([hidden]), .scrim:not([hidden]) > .sheet { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .link, .tabs button, .row, .choice, .choice input { transition: none; } }
+/* Closing: the sheet sinks and fades, then the scrim (drafts/sheets.js closeSheet adds .out for 180 ms). */
+.scrim.out { animation: scrim-out .18s var(--ease) forwards; pointer-events: none; }
+.scrim.out > .sheet { animation: sheet-out .18s var(--ease) forwards; }
+@keyframes scrim-out { to { opacity: 0; } }
+@keyframes sheet-out { to { opacity: 0; transform: translateY(10px) scale(.98); } }
+@media (prefers-reduced-motion: reduce) { .scrim:not([hidden]), .scrim:not([hidden]) > .sheet, .scrim.out, .scrim.out > .sheet { animation: none; } }
 .sheet { width: min(560px, 100%); max-height: calc(100vh - 48px); overflow: auto; padding: var(--s-32); background: var(--panel); border-radius: var(--r-panel); }
+/* A short list in a sheet: a dot, then the item (the delete confirmation). */
+.sheet-list { margin: var(--s-16) 0 0; padding: 0; list-style: none; display: grid; gap: var(--s-4); }
+.sheet-list li { display: flex; align-items: center; gap: var(--s-8); font: var(--t-small); color: var(--body); }
+.sheet-list li::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--mid); }
 .sheet-foot { display: flex; gap: var(--s-8); justify-content: flex-end; margin-top: var(--s-24); }
 @media (max-width: 860px) {
   .scrim { place-items: end stretch; padding: 0; }
