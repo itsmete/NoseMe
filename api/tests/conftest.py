@@ -19,9 +19,12 @@ REGISTRY = Registry().with_resources([(s["$id"], Resource.from_contents(s)) for 
 
 @pytest.fixture
 def client(tmp_path) -> TestClient:
-    """The app with the fake pipeline setting. A crash answers 500, as on the server, instead of raising."""
+    """The app with the fake pipeline setting, its worker started (ready) and stopped by the app's lifespan.
+    A crash answers 500, as on the server, instead of raising."""
     app = create_app(Settings(pipeline="fake", data_dir=tmp_path / "data"))
-    return TestClient(app, raise_server_exceptions=False)
+    with TestClient(app, raise_server_exceptions=False) as client:
+        assert app.state.worker.wait_ready(5)
+        yield client
 
 
 @pytest.fixture

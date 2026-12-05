@@ -5,7 +5,7 @@ import math
 import numpy as np
 import pytest
 
-from noseme_ml.fit.scale import IRIS_RING, IrisScale, iris_diameter_px, iris_scale, iris_weight
+from noseme_ml.fit.scale import IRIS_RING, IrisScale, head_scale, iris_diameter_px, iris_scale, iris_weight
 
 FRONT = np.diag([1.0, -1.0, -1.0])  # a camera in front of the face
 CENTERS = {"left": np.array([31.5, 22.0, 22.2]), "right": np.array([-31.5, 22.0, 22.2])}
@@ -67,9 +67,10 @@ def test_views_turned_more_than_50_degrees_are_not_used():
     assert result.factor == 1.0
 
 
-def test_a_missing_iris_is_skipped():
-    result = measure(1.0)  # a 1 px iris is a detection failure
-    assert result.n_eyes == 0
+def test_an_iris_too_small_to_read_is_skipped():
+    assert measure(1.0).n_eyes == 0  # a detection failure
+    assert measure(11.0).n_eyes == 0  # a face far too small in the photo: a pixel of noise is 9 percent
+    assert measure(13.0).n_eyes == 2
 
 
 def test_with_no_reading_the_iris_has_no_say_and_with_a_clean_one_it_has_half():
@@ -78,3 +79,17 @@ def test_with_no_reading_the_iris_has_no_say_and_with_a_clean_one_it_has_half():
     assert iris_weight(IrisScale(1.0, 4, 0.10)) < iris_weight(
         IrisScale(1.0, 4, 0.01)
     )  # noisy readings count less
+
+
+def test_head_scale_follows_a_sound_reading_part_of_the_way():
+    sure = IrisScale(1.08, 10_000, 0.0)  # weight 0.5, so the head grows by sqrt(1.08)
+    assert head_scale(sure) == pytest.approx(1.08**0.5, rel=1e-3)
+
+
+@pytest.mark.parametrize("factor", [0.61, 0.80, 1.20, 1.60])
+def test_head_scale_ignores_an_iris_factor_no_head_could_have(factor):
+    assert head_scale(IrisScale(factor, 6, 0.05)) == 1.0
+
+
+def test_head_scale_is_one_without_a_reading():
+    assert head_scale(IrisScale(1.0, 0, 0.0)) == 1.0

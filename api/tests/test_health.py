@@ -2,6 +2,12 @@ import logging
 import re
 import subprocess
 import sys
+import threading
+
+from fastapi.testclient import TestClient
+
+from noseme_api.app import create_app
+from noseme_api.settings import Settings
 
 
 def test_healthz_answers_ok_with_an_empty_queue(client, check_schema):
@@ -14,11 +20,21 @@ def test_healthz_answers_ok_with_an_empty_queue(client, check_schema):
     check_schema("api_health", response.json())
 
 
-def test_healthz_still_answers_200_with_ready_false_before_the_models_are_loaded(client, check_schema):
-    client.app.state.ready = False
-    response = client.get("/healthz")
-    assert (response.status_code, response.json()["ready"]) == (200, False)
-    check_schema("api_health", response.json())
+def test_healthz_still_answers_200_with_ready_false_while_warmup_runs_then_true(tmp_path, check_schema):
+    gate = threading.Event()
+    app = create_app(Settings(pipeline="fake", data_dir=tmp_path / "data"))
+    app.state.worker.pipeline.warmup = gate.wait  # the models "load" until the gate opens
+    with TestClient(app) as client:
+        response = client.get("/healthz")
+        assert (response.status_code, response.json()["ready"]) == (200, False)
+        check_schema("api_health", response.json())
+        gate.set()
+        assert app.state.worker.wait_ready(5) and client.get("/healthz").json()["ready"] is True
+
+
+def test_healthz_shows_the_queue_of_the_worker(client, monkeypatch):
+    monkeypatch.setattr(client.app.state.worker, "counts", lambda: {"running": 1, "waiting": 3})
+    assert client.get("/healthz").json()["queue"] == {"running": 1, "waiting": 3}
 
 
 def test_limits_default_to_the_numbers_of_the_contract(client, check_schema):
