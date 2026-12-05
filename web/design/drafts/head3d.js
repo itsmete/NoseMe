@@ -413,9 +413,10 @@ vec3 bumpN(vec3 sp, vec3 sn, float h, float fd) {
   float det = dot(sx, r1) * fd; vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
   return normalize(abs(det) * sn - g); }
 `;
-function heroPatch(mat, skin) {
+// sat: how much colour the skin keeps; the FLAME vertex colours are calmed (.86), a real skin texture keeps all of it.
+function heroPatch(mat, skin, { sat = .86 } = {}) {
   mat.userData.u = { uCut: { value: -1e4 }, uBand: { value: 16 }, uScan: { value: new THREE.Color('#7686A8') } };
-  mat.customProgramCacheKey = () => 'hero' + (skin ? 1 : 0);
+  mat.customProgramCacheKey = () => 'hero' + (skin ? 1 : 0) + sat;
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, mat.userData.u);
     sh.vertexShader = sh.vertexShader
@@ -452,7 +453,7 @@ function heroPatch(mat, skin) {
           float edge = smoothstep(.0, .25, vHair) * (1. - smoothstep(.7, .98, vHair)) * (1. - smoothstep(.3, .8, hpx));
           diffuseColor.rgb = mix(diffuseColor.rgb, cov > vHair ? vec3(.027, .018, .015) : vec3(.58, .31, .21), abs(cov - vHair) * edge * .7);
           diffuseColor.rgb *= mix(1., .82 + .36 * hl, vHair); }
-        diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11))), diffuseColor.rgb, .86);   // studio skin, less orange`)
+        diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11))), diffuseColor.rgb, ${sat.toFixed(2)});   // studio skin, less orange`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
         material.specularColor *= 1. - vCav; material.specularF90 *= 1. - vCav;                // no shine inside folds and the mouth line`)
       .replace('#include <opaque_fragment>', `float rimS = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 3.);
@@ -480,15 +481,15 @@ export function makeHeroMesh(head) {
 }
 // Studio portrait: lights stay in the world while the head turns, so light and shadow move across the face.
 export function setupStudio(renderer, scene, center) {
-  renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = .94;
+  renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = .88;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture;
   scene.add(new THREE.HemisphereLight(0xfff4ec, 0xa8968a, .14));
   const lights = [
-    [0xfff0e2, 2.7, -1, .75, .4, true],       // key, warm, high and to the side: it models the face
-    [0xdfe7ff, .18, 1, .05, .5],              // fill, cool and weak, keeps a soft shadow side
+    [0xfff0e2, 2.9, -.85, .95, .6, true],     // key, warm, higher and a little more frontal: cheekbone, brow and the shade under the nose (MC, 6 Dec)
+    [0xdfe7ff, .22, 1, .05, .5],              // fill, cool and soft, keeps the shadow side open
     [0xffffff, 1.9, -.95, .35, -.85],         // rim left
-    [0xfff6ee, 1.4, .95, .45, -.75],          // rim right
+    [0xfff6ee, .8, .95, .45, -.75],           // rim right, weaker: the turned-away cheek keeps its shade
   ];
   for (const [color, power, x, y, z, shadow] of lights) {
     const l = new THREE.DirectionalLight(color, power);
@@ -538,25 +539,38 @@ export async function loadHeroGLB(url) {
   for (let i = 0; i < pa.count; i++) { const y = pa.getY(i); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
     if (Math.abs(pa.getX(i)) < 4 && (!tip || pa.getZ(i) > tip.z)) tip = V(pa.getX(i), y, pa.getZ(i)); }
   for (const p of parts) { p.geo.computeBoundingBox(); maxY = Math.max(maxY, p.geo.boundingBox.max.y); }   // the hair sits above the scalp
-  const mats = new Map();
+  const mats = new Map(), soft = new Map();
   for (const p of parts) {
     const map = p.src.map, kind = p === headPart ? 'skin' : /high-poly|eye(?!brow|lash)/i.test(p.name) ? 'eye' : 'card';
     let m;
-    if (kind === 'skin') { m = heroPatch(new THREE.MeshPhysicalMaterial({ map, roughness: .52, specularIntensity: .5, envMapIntensity: .2 }), true);
+    // Skin: a soft sheen in a warm tone stands in for the light under the skin at grazing angles, and a little more
+    // specular gives the brow, nose and cheek their highlight (MC, 6 Dec: "ışık açısından makyaj").
+    if (kind === 'skin') { m = heroPatch(new THREE.MeshPhysicalMaterial({ map, roughness: .48, specularIntensity: .62, envMapIntensity: .2,
+      sheen: .35, sheenColor: new THREE.Color('#e8957f'), sheenRoughness: .5 }), true, { sat: 1 });
       m.shadowSide = THREE.BackSide; }   // a coarser mesh than FLAME's: front faces only, depth from the back, no shadow acne
     else if (kind === 'eye') m = heroPatch(new THREE.MeshPhysicalMaterial({ map, alphaTest: .5, roughness: .15, clearcoat: .7, clearcoatRoughness: .05, envMapIntensity: .5 }), false);   // the cornea shell is the texture's clear part
-    else { m = heroPatch(new THREE.MeshStandardMaterial({ map, roughness: .85, alphaTest: .2, alphaToCoverage: true, side: THREE.DoubleSide, envMapIntensity: .2 }), false);
-      m.userData.card = true; }   // cards: soft edges through the MSAA samples, not a dither
+    else {
+      // Hair, brow and lash cards in two passes (MC, 6 Dec: the tips looked pixelated and torn). The core is solid and
+      // writes depth (alpha over .5); a second, blended pass of the same cards draws only the thin fringe under it
+      // without writing depth, so the strand tips taper off instead of stepping. MSAA coverage alone gave 4 levels.
+      m = heroPatch(new THREE.MeshStandardMaterial({ map, roughness: .85, alphaTest: .5, side: THREE.DoubleSide, envMapIntensity: .2 }), false);
+      m.userData.card = true;
+      const f = heroPatch(new THREE.MeshStandardMaterial({ map, roughness: .85, alphaTest: .02, transparent: true, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: .2 }), false);
+      f.customProgramCacheKey = () => 'cc0fringe'; soft.set(p, f);
+    }
+    if (map) map.anisotropy = 8;   // strands and pores stay crisp where the surface turns away
     m.customProgramCacheKey = () => 'cc0' + kind; mats.set(p, m);
   }
   return { tip, minY, maxY, make() {
     // Hair, brow and lash cards cast no shadow: the depth pass ignores their alpha, so they would throw solid blocks.
     const group = new THREE.Group(), meshes = parts.map(p => { const o = new THREE.Mesh(p.geo, mats.get(p)), card = !!mats.get(p).userData.card;
-      o.castShadow = !card; o.receiveShadow = true; o.userData.noShadow = card; group.add(o); return o; });
+      o.castShadow = !card; o.receiveShadow = true; o.userData.noShadow = card; group.add(o);
+      if (soft.has(p)) { const e = new THREE.Mesh(p.geo, soft.get(p)); e.renderOrder = 1; e.userData.noShadow = true; e.receiveShadow = true; group.add(e); }
+      return o; });
     const headMesh = meshes[parts.indexOf(headPart)], D = headPart.names || {};
     return {
       mesh: group,
-      setCut: (y, band) => { for (const m of mats.values()) { m.userData.u.uCut.value = y; if (band) m.userData.u.uBand.value = band; } },
+      setCut: (y, band) => { for (const m of [...mats.values(), ...soft.values()]) { m.userData.u.uCut.value = y; if (band) m.userData.u.uBand.value = band; } },
       setNose(v) {
         const inf = headMesh.morphTargetInfluences, hump = v.dorsal_hump || 0, rot = v.tip_rotation || 0, proj = v.tip_projection || 0;
         const set = (k, x) => { if (D[k] !== undefined) inf[D[k]] = Math.max(0, x); };
