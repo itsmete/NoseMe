@@ -1,0 +1,63 @@
+"""The doctor must be safe on a CPU-only machine (CI) and report assets without needing them."""
+
+import pytest
+
+from noseme_ml import doctor
+
+
+@pytest.fixture
+def empty_assets(tmp_path, monkeypatch):
+    monkeypatch.setenv("NOSEME_ASSETS", str(tmp_path))
+    return tmp_path
+
+
+def test_missing_assets_are_reported_but_exit_code_stays_zero(empty_assets, capsys, monkeypatch):
+    monkeypatch.setattr("torch.cuda.is_available", lambda: False)
+    code = doctor.main([])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert out.count("MISSING") == len(doctor.ASSETS)
+    assert "0 of 6 assets present" in out
+
+
+def test_present_asset_is_listed_as_ok_with_its_size(empty_assets, capsys, monkeypatch):
+    monkeypatch.setattr("torch.cuda.is_available", lambda: False)
+    (empty_assets / "flame").mkdir()
+    (empty_assets / "flame" / "head_template.obj").write_bytes(b"x" * 2048)
+    doctor.main([])
+    out = capsys.readouterr().out
+    assert "OK       flame/head_template.obj (2.0 KB)" in out
+    assert "1 of 6 assets present" in out
+
+
+def test_require_gpu_fails_when_torch_sees_no_cuda_device(empty_assets, capsys, monkeypatch):
+    monkeypatch.setattr("torch.cuda.is_available", lambda: False)
+    assert doctor.main(["--require-gpu"]) == 1
+    assert "torch cannot see a CUDA GPU" in capsys.readouterr().out
+
+
+def test_vision_stack_is_importable_and_opencv_is_the_contrib_build(empty_assets, capsys, monkeypatch):
+    monkeypatch.setattr("torch.cuda.is_available", lambda: False)
+    doctor.main([])
+    out = capsys.readouterr().out
+    assert "mediapipe" in out and "(Tasks API OK)" in out
+    assert "opencv-contrib-python (OK)" in out
+
+
+def test_human_size_uses_binary_units():
+    assert doctor.human_size(512) == "512 B"
+    assert doctor.human_size(95865753) == "91.4 MB"
+
+
+@pytest.mark.assets
+def test_every_asset_that_needs_no_login_is_present():
+    root = doctor.assets_dir()
+    no_login = [a.rel for a in doctor.ASSETS if a.rel != "flame/flame2023_Open.pkl"]
+    assert [rel for rel in no_login if not (root / rel).is_file()] == []
+
+
+@pytest.mark.gpu
+def test_require_gpu_passes_on_the_real_gpu(empty_assets, capsys):
+    assert doctor.main(["--require-gpu"]) == 0
+    out = capsys.readouterr().out
+    assert "scatter_add" in out and "FAIL" not in out
