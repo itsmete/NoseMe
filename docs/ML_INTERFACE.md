@@ -69,20 +69,20 @@ rotate:   delta_i = R(axis, value * weight_i degrees) (p_i - pivot) + pivot - p_
 
 ## 5. Tool ids
 
-| id | Turkish label | Unit | Range | Reference view | Level |
-|---|---|---|---|---|---|
-| `dorsal_hump` | Burun sırtı kemeri | mm | -4 / +2 | `right90` | core |
-| `tip_projection` | Burun ucu çıkıklığı | mm | ±4 | `right90` | core |
-| `tip_rotation` | Burun ucu kalkıklığı | deg | ±15 | `right90` | core |
-| `tip_width` | Burun ucu genişliği | mm | -3 / +1 | `front` | core |
-| `alar_base_width` | Kanat tabanı genişliği | mm | -4 / +2 | `below` | core |
-| `dorsum_width` | Burun sırtı genişliği | mm | ±2 | `front` | core |
-| `radix_height` | Burun kökü | mm | ±3 | `right90` | extra |
-| `nose_length` | Burun uzunluğu | mm | ±5 | `right90` | extra |
-| `columella_show` | Delikler arası köprü | mm | ±3 | `right90` | extra |
-| `alar_flare` | Kanat açıklığı | mm | ±2 | `below` | extra |
-| `deviation_fix` | Eğrilik düzeltme | percent | 0 / 100 | `front` | extra |
-| `supratip_break` | Uç üstü çukurluğu | mm | ±2 | `right45` | extra |
+| id | Turkish label | Unit | Range | Positive value means | Reference view | Level |
+|---|---|---|---|---|---|---|
+| `dorsal_hump` | Burun sırtı kemeri | mm | -4 / +2 | More hump: the dorsum moves out along its normal. Negative takes the hump down. | `right90` | core |
+| `tip_projection` | Burun ucu çıkıklığı | mm | ±4 | The tip moves forward, along +Z. | `right90` | core |
+| `tip_rotation` | Burun ucu kalkıklığı | deg | ±15 | The tip turns up and the nasolabial angle opens. In the head frame this is a rotation about -X. | `right90` | core |
+| `tip_width` | Burun ucu genişliği | mm | -3 / +1 | The tip gets wider. | `front` | core |
+| `alar_base_width` | Kanat tabanı genişliği | mm | -4 / +2 | The alar base gets wider. | `below` | core |
+| `dorsum_width` | Burun sırtı genişliği | mm | ±2 | The dorsum gets wider. | `front` | core |
+| `radix_height` | Burun kökü | mm | ±3 | The radix (nasion) moves forward, along +Z. | `right90` | extra |
+| `nose_length` | Burun uzunluğu | mm | ±5 | Longer: the tip moves away from the nasion. | `right90` | extra |
+| `columella_show` | Delikler arası köprü | mm | ±3 | More columella shows in profile: it moves down. | `right90` | extra |
+| `alar_flare` | Kanat açıklığı | mm | ±2 | The nostril wings flare out more. | `below` | extra |
+| `deviation_fix` | Eğrilik düzeltme | percent | 0 / 100 | 0 keeps the nose as it is. 100 puts it fully on the face midline. | `front` | extra |
+| `supratip_break` | Uç üstü çukurluğu | mm | ±2 | A deeper dip just above the tip. | `right45` | extra |
 
 ## 6. Landmarks and measurements
 
