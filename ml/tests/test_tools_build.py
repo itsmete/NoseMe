@@ -12,7 +12,7 @@ import pytest
 from noseme_ml.export import UVMesh
 from noseme_ml.export.documents import tools_doc
 from noseme_ml.tools import apply_tools
-from noseme_ml.tools.build import CORE_TOOLS, build_tools
+from noseme_ml.tools.build import CORE_TOOLS, EXTRA_TOOLS, FACE_MIDLINE, build_tools
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA = ROOT / "shared" / "contracts" / "tools.schema.json"
@@ -49,6 +49,8 @@ def nose_field(bend_mm: float = 0.0):
     side = bend_mm * 0.9
     anchors |= {"alar_left": at(side + 15, -27), "alar_right": at(side - 15, -27)}
     anchors |= {"alar_crease_left": at(side + 20, -30), "alar_crease_right": at(side - 20, -30)}
+    anchors |= {"glabella": at(0, 38), "labrale_superius": at(0, -47), "pogonion": at(0, -55)}
+    anchors |= {"endocanthion_left": at(17, 10), "endocanthion_right": at(-17, 10)}
     return vertices, faces, anchors
 
 
@@ -58,10 +60,33 @@ def built(bend_mm: float = 0.0):
     return vertices, faces, anchors, {t["id"]: t for t in build_tools(vertices, faces, mesh, anchors)}
 
 
+TOOLS = {**CORE_TOOLS, **EXTRA_TOOLS}
+
+
 def moved_by(tool, base, anchors, value):
-    """What the tool's contract value measures, after minus before."""
+    """What the tool's contract value measures, after minus before (section 6 where it has a formula)."""
     out = apply_tools(base, [tool], {tool["id"]: value})
-    tip, rh = anchors["pronasale"], anchors["rhinion"]
+    tip, rh, na = anchors["pronasale"], anchors["rhinion"], anchors["nasion"]
+    if tool["id"] == "radix_height":
+        return out[na, 2] - base[na, 2]
+    if tool["id"] == "nose_length":
+        return np.linalg.norm(out[tip] - out[na]) - np.linalg.norm(base[tip] - base[na])
+    if tool["id"] == "columella_show":
+        return base[anchors["columella"], 1] - out[anchors["columella"], 1]
+    if tool["id"] == "alar_flare":
+        left, right = anchors["alar_left"], anchors["alar_right"]
+        return np.linalg.norm(out[left] - out[right]) - np.linalg.norm(base[left] - base[right])
+    if tool["id"] == "supratip_break":
+        st = anchors["supratip"]
+        return (out[st] - base[st]) @ tool["vectors"][tool["indices"].index(st)]
+    if tool["id"] == "deviation_fix":  # the share of the tip's offset from the face midline that is gone
+        corners = [anchors["endocanthion_left"], anchors["endocanthion_right"]]
+        face_x = np.mean([base[anchors[n], 0] for n in FACE_MIDLINE] + [base[corners, 0].mean()])
+        before, after = base[tip, 0] - face_x, out[tip, 0] - face_x
+        if abs(before) < 0.05:  # a straight nose: nothing to fix, so nothing moves
+            assert np.abs(out - base).max() < 0.01
+            return value
+        return 100 * (1 - after / before)
     if tool["id"] == "dorsal_hump":
         return (out[rh] - base[rh]) @ tool["vectors"][tool["indices"].index(rh)]
     if tool["id"] == "tip_projection":
@@ -89,26 +114,29 @@ def flipped(base, out, faces):
     return int(((normal(base) * normal(out)).sum(1) <= 0).sum())
 
 
-def test_the_six_core_tools_match_the_contract_schema_and_table():
+def test_the_twelve_tools_match_the_contract_schema_and_table():
     vertices, _, _, tools = built()
     doc = tools_doc(len(vertices), list(tools.values()))
     jsonschema.Draft202012Validator(json.loads(SCHEMA.read_text("utf-8"))).validate(doc)
-    assert list(tools) == list(CORE_TOOLS)
-    for tool_id, (tr, _, unit, low, high, _, view) in CORE_TOOLS.items():
+    assert list(tools) == list(TOOLS)
+    for tool_id, (tr, _, unit, low, high, _, view) in TOOLS.items():
         tool = tools[tool_id]
         assert (tool["label"]["tr"], tool["unit"], tool["min"], tool["max"]) == (tr, unit, low, high)
-        assert tool["reference_view"] == view and tool["level"] == "core" and max(tool["weights"]) == 1
+        level = "core" if tool_id in CORE_TOOLS else "extra"
+        assert tool["reference_view"] == view and tool["level"] == level and max(tool["weights"]) == 1
 
 
-def test_the_table_in_code_is_the_core_rows_of_the_contract_section_5():
+def test_the_table_in_code_is_the_rows_of_the_contract_section_5():
     doc = (ROOT / "docs" / "ML_INTERFACE.md").read_text("utf-8")
-    rows = re.findall(r"^\| `(\w+)` \| ([^|]+) \| (\w+) \| ([^|]+) \|[^|]+\| `(\w+)` \| core \|$", doc, re.M)
+    rows = re.findall(
+        r"^\| `(\w+)` \| ([^|]+) \| (\w+) \| ([^|]+) \|[^|]+\| `(\w+)` \| (?:core|extra) \|$", doc, re.M
+    )
     table = {}
     for tool_id, tr, unit, span, view in rows:
         both = span.startswith("±")
         low, high = (-float(span[1:]), float(span[1:])) if both else map(float, span.split(" / "))
         table[tool_id] = (tr.strip(), unit, low, high, view)
-    code = {k: (tr, unit, low, high, view) for k, (tr, _, unit, low, high, _, view) in CORE_TOOLS.items()}
+    code = {k: (tr, unit, low, high, view) for k, (tr, _, unit, low, high, _, view) in TOOLS.items()}
     assert table == code
 
 
@@ -122,8 +150,12 @@ def test_a_positive_value_moves_the_way_the_contract_says():
     assert moved("dorsal_hump")[rh, 2] > 0.5  # the dorsum comes out of the face
     assert moved("tip_projection")[tip, 2] == pytest.approx(1.0)  # forward
     assert moved("tip_rotation")[tip, 1] > 0  # the tip turns up
-    for tool_id in ("tip_width", "alar_base_width", "dorsum_width"):
+    for tool_id in ("tip_width", "alar_base_width", "dorsum_width", "alar_flare"):
         assert moved_by(tools[tool_id], vertices, anchors, 1.0) > 0.95  # wider
+    assert moved("radix_height")[anchors["nasion"], 2] == pytest.approx(1.0)  # forward
+    assert moved_by(tools["nose_length"], vertices, anchors, 1.0) > 0.95  # longer
+    assert moved("columella_show")[anchors["columella"], 1] == pytest.approx(-1.0)  # down
+    assert moved("supratip_break")[anchors["supratip"], 2] < -0.3  # a deeper dip: into the face
 
 
 @pytest.mark.parametrize("bend_mm", [0.0, 4.0])
@@ -135,7 +167,7 @@ def test_all_six_at_once_at_their_min_or_at_their_max_fold_nothing(bend_mm):
 
 
 @pytest.mark.parametrize("bend_mm", [0.0, 4.0])
-@pytest.mark.parametrize("tool_id", list(CORE_TOOLS))
+@pytest.mark.parametrize("tool_id", list(TOOLS))
 def test_each_tool_moves_its_core_by_the_value_at_both_ends_without_folding(tool_id, bend_mm):
     vertices, faces, anchors, tools = built(bend_mm)
     tool = tools[tool_id]
@@ -144,7 +176,7 @@ def test_each_tool_moves_its_core_by_the_value_at_both_ends_without_folding(tool
         assert flipped(vertices, apply_tools(vertices, [tool], {tool_id: value}), faces) == 0
 
 
-@pytest.mark.parametrize("tool_id", list(CORE_TOOLS))
+@pytest.mark.parametrize("tool_id", list(TOOLS))
 def test_left_and_right_move_alike_and_the_weights_have_no_step(tool_id):
     vertices, faces, _, tools = built()
     tool = tools[tool_id]
@@ -156,6 +188,12 @@ def test_left_and_right_move_alike_and_the_weights_have_no_step(tool_id):
     edges = np.r_[faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]
     length = np.linalg.norm(vertices[edges[:, 0]] - vertices[edges[:, 1]], axis=1)
     assert (np.abs(weight[edges[:, 0]] - weight[edges[:, 1]]) / length).max() < 0.4  # per mm: no step
+
+
+def test_deviation_fix_puts_a_bent_nose_on_the_face_midline_at_100_percent():
+    vertices, faces, anchors, tools = built(bend_mm=4.0)
+    assert moved_by(tools["deviation_fix"], vertices, anchors, 100) == pytest.approx(100, abs=2)
+    assert moved_by(tools["deviation_fix"], vertices, anchors, 50) == pytest.approx(50, abs=1)
 
 
 def test_a_bent_nose_keeps_its_own_midline_still_under_the_width_tools():
@@ -194,7 +232,8 @@ def test_on_the_flame_mean_head_the_tools_hit_their_values_and_stay_on_the_nose(
         flame = mesh.source[tool["indices"]]
         assert not np.isin(flame, keep).any()
         assert np.linalg.norm(head[flame][:, None] - corners, axis=2).min() > 10  # eye corners: 10 mm off
-        assert nose.query(head[flame])[0].max() < 15  # no further onto the cheeks than 15 mm past the nose
+        margin = 15 if tool["level"] == "core" else 20  # the radix sits above FLAME's nose mask
+        assert nose.query(head[flame])[0].max() < margin  # not onto the cheeks
         assert np.isin(mesh.source, flame).sum() == len(tool["indices"])  # every seam copy is listed
         for value in (tool["min"], tool["max"]):
             assert moved_by(tool, base, anchors, value) == pytest.approx(value, rel=0.05)
