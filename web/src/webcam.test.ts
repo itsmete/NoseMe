@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Analysis } from "./analysis/analyze";
-import { cameraAvailable, guide, nextStreak, STREAK } from "./camera";
+import { cameraAvailable, guide, nextStreak, STREAK } from "./webcam";
 import { t } from "./strings";
 
 const face = (yaw: number, extra: Partial<{ faceCount: number; brightness: number }> = {}): Analysis =>

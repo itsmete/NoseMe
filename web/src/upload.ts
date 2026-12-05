@@ -6,7 +6,7 @@ import { placeDrops, type DropPlan } from "./analysis/drop";
 import type { PhotoSlot } from "./analysis/pose";
 import { applyMove, suggestMove, type Suggestion } from "./analysis/relocate";
 import { api, ApiError } from "./api";
-import { cameraAvailable, cameraBox } from "./camera";
+import { cameraAvailable, cameraBox } from "./webcam";
 import { h, poseIcon } from "./dom";
 import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, videoSeconds } from "./media";
 import { hasError, warningsFor } from "./qc";
