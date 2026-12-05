@@ -11,7 +11,7 @@ from noseme_api.cleanup import Retention
 from noseme_api.errors import add_error_handlers
 from noseme_api.jobs import JobStore
 from noseme_api.pipeline import get_pipeline
-from noseme_api.routes import captures, health, jobs, results
+from noseme_api.routes import captures, demo, health, jobs, results
 from noseme_api.settings import Settings
 from noseme_api.store import Store
 from noseme_api.worker import Worker
@@ -58,4 +58,5 @@ def create_app(settings: Settings) -> FastAPI:
     app.include_router(captures.router)
     app.include_router(jobs.router)
     app.include_router(results.router)
+    app.include_router(demo.router)
     return app
