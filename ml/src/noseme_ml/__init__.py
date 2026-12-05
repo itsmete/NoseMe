@@ -5,11 +5,19 @@ from typing import TYPE_CHECKING, Any
 from noseme_ml.types import CaptureSet, PhotoRejected, QCReport, ReconstructionError
 
 if TYPE_CHECKING:
+    from noseme_ml.pipeline import warmup
     from noseme_ml.qc import check_photos
 
 __version__ = "0.1.0"
 
-__all__ = ["CaptureSet", "PhotoRejected", "QCReport", "ReconstructionError", "check_photos"]
+__all__ = [
+    "CaptureSet",
+    "PhotoRejected",
+    "QCReport",
+    "ReconstructionError",
+    "check_photos",
+    "warmup",
+]
 
 
 def __getattr__(name: str) -> Any:
@@ -19,4 +27,8 @@ def __getattr__(name: str) -> Any:
         from noseme_ml.qc import check_photos
 
         return check_photos
+    if name == "warmup":
+        from noseme_ml.pipeline import warmup  # loads torch only when it runs
+
+        return warmup
     raise AttributeError(f"module 'noseme_ml' has no attribute {name!r}")
