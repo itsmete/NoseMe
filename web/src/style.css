@@ -122,10 +122,47 @@ button:disabled { opacity: .4; cursor: default; }
 .panel { display: grid; gap: var(--gap); align-content: start; }
 .tools { display: grid; gap: 10px; background: var(--card); border-radius: var(--radius); padding: 12px; }
 .tools summary { cursor: pointer; color: var(--muted); font-weight: 600; }
-.tool { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; }
-.tool label { font-size: .95rem; }
-.tool .value { font-variant-numeric: tabular-nums; color: var(--muted); }
-.tool input { grid-column: 1 / -1; width: 100%; min-height: 32px; } /* a thumb a finger can hit */
+/* Tool panel, web/design/drafts/tool-panel.html (#139) */
+.panel-head h2 { margin: 0; font: var(--t-h2); color: var(--ink); }
+.panel-head p { margin: 4px 0 0; font: var(--t-small); color: var(--muted); }
+.panel-head { padding: var(--s-8) var(--s-16) 0; }
+.tool-list { display: grid; align-content: start; gap: 2px; background: var(--panel); border-radius: var(--r-panel); padding: var(--s-4) var(--s-12) var(--s-12); }
+.tool-list .kicker { margin: var(--s-16) var(--s-16) 6px; }
+.tool { border-radius: var(--r-row); transition: background .15s; }
+.tool:hover { background: var(--sage); }
+.tool.open { background: var(--row); }
+.tool-head { width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-12); min-height: 52px;
+  padding: 14px var(--s-16); text-align: left; border-radius: var(--r-row); background: none; color: inherit; }
+.tool-head:not(:disabled):hover { background: none; }
+.tool-name { font: var(--t-label); color: var(--ink); }
+.tool-value { font: 600 16px/22px var(--font); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tool.changed .tool-value { color: var(--ink); }
+.tool.open .tool-value { font-size: 20px; line-height: 26px; }
+.tool-body { display: none; padding: 0 var(--s-16) 14px; }
+.tool.open .tool-body { display: block; }
+.slider { position: relative; height: var(--hit); }
+.slider input { position: absolute; inset: 0; width: 100%; height: var(--hit); margin: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; }
+.slider .track { position: absolute; left: 14px; right: 14px; top: 20px; height: 4px; border-radius: 2px; background: var(--line); pointer-events: none; }
+.slider .fill { position: absolute; top: 0; bottom: 0; background: var(--ink); border-radius: 2px; }
+.slider .zero { position: absolute; top: -6px; width: 2px; height: 16px; margin-left: -1px; background: var(--mid); border-radius: 1px; }
+.slider input::-webkit-slider-runnable-track { height: var(--hit); background: transparent; }
+.slider input::-moz-range-track { height: var(--hit); background: transparent; }
+.slider input::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: 8px; border-radius: 50%; background: var(--deep); border: 3px solid var(--row); transition: transform .18s var(--ease), border-width .18s var(--ease); }
+.slider input::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: var(--deep); border: 3px solid var(--row); }
+.slider input:hover::-webkit-slider-thumb { border-width: 6px; }
+.slider input:active::-webkit-slider-thumb { transform: scale(1.12); border-width: 5px; }
+.slider input:focus-visible { outline: none; }
+.slider input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--accent); }
+.tool .steps { display: flex; align-items: center; justify-content: space-between; gap: var(--s-8); margin: 4px 0 0; padding: 0; }
+.tool .step { height: 40px; min-height: 0; padding: 0 var(--s-16); border-radius: var(--r-chip); background: var(--sage); color: var(--body); font: var(--t-label); }
+.tool .step:not(:disabled):hover { background: var(--sage-hover); }
+.tool .step:disabled { opacity: .4; }
+.reset-one { min-height: 0; background: none; color: var(--mid); font: 500 14px/20px var(--font); padding: 8px 10px; border-radius: var(--r-chip); }
+.reset-one:not(:disabled):hover { background: none; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+.reset-one[hidden] { display: inline-block; visibility: hidden; }
+.panel-foot { display: flex; gap: var(--s-8); flex-wrap: wrap; }
+.panel-foot button { height: 48px; padding: 0 var(--s-16); }
+.panel-foot .primary { margin-left: auto; }
 @media (min-width: 900px) {
   main:has(.editor) { max-width: 1280px; }
   .editor { grid-template-columns: minmax(0, 1fr) 340px; }
