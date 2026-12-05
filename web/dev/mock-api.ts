@@ -3,7 +3,8 @@
 // Development only: never built into web/dist. Keeps no file content, only type and size.
 // Test hooks by file name: "blur" gives a blurry warning, "pose" a wrong_pose error, "fail" a failed job.
 // Extras (docs/API.md, #265) by file name: "noface" gives extra_no_face, "dup" extra_duplicate (so does the same size
-// as an earlier extra), "below" a photo from below (pitch 35°). Any other gets a yaw from its size, -60° to 60°.
+// as an earlier extra), "below" a photo from below (pitch 35°), "noqc" no QC entry at all (real mode before #249 C),
+// "noangle" angle_unknown. Any other gets a yaw from its size, -60° to 60°.
 // Result files (#18) come from outputs/demo/, the invented head of `python3 mock/make_demo.py`, for every done
 // job and for the job id "demo" (dev/viewer.html). Temporary too: until the backend posts "jobs live".
 import { randomBytes } from "node:crypto";
@@ -58,6 +59,12 @@ function qc(c: MockCapture) {
     if (name.includes("noface")) {
       photos.push({ view: "extra", extra_index: i, face_found: false });
       warnings.push({ code: "extra_no_face", severity: "warning", view: "extra", extra_index: i, message: "Bu ek fotoğrafta yüz ya da baş açısı bulunamadı. Fotoğraf kullanılmadı." });
+      return;
+    }
+    if (name.includes("noqc")) return; // real mode before #249 C: QC has no entry for this extra
+    if (name.includes("noangle")) {
+      photos.push({ view: "extra", extra_index: i, face_found: true });
+      warnings.push({ code: "angle_unknown", severity: "warning", view: "extra", extra_index: i, message: "Bu ek fotoğrafta baş açısı ölçülemedi." });
       return;
     }
     const below = name.includes("below");

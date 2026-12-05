@@ -69,9 +69,11 @@ button:disabled { opacity: .4; cursor: default; }
 .controls { display: flex; align-items: center; gap: var(--s-16); flex-wrap: wrap; }
 /* Back to the editor (#246): inside the stage, first in the top row, on the same glass as the bars. */
 .controls .back { display: inline-flex; align-items: center; gap: var(--s-8); height: 52px; min-height: 0; padding: 0 var(--s-20) 0 var(--s-16); border-radius: var(--r-pill);
-  font: var(--t-label); color: var(--ink); transition: background var(--t-fast);
-  background: color-mix(in srgb, var(--panel) 62%, transparent); backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1); }
-.controls .back:not(:disabled):hover { background: var(--panel); }
+  font: var(--t-label); transition: background var(--t-fast), transform var(--t-fast);
+  background: var(--deep); color: var(--panel); } /* dark, so it is not missed on the glass (#308) */
+.controls .back:not(:disabled):hover { background: var(--deep-hover); }
+.controls .back:active { transform: translateY(1px); }
+.controls .back:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .controls .back svg { width: 18px; height: 18px; flex: none; }
 .controls .back[hidden] { display: none; }
 .toggles { display: flex; gap: var(--s-20); margin-left: auto; padding: 0 var(--s-20) 0 var(--s-16); border-radius: var(--r-pill); min-height: 52px; align-items: center; }
@@ -758,3 +760,22 @@ dialog.scrim::backdrop { background: transparent; }
   .scrim { place-items: end stretch; padding: 0; }
   .sheet { width: 100%; border-radius: var(--r-panel) var(--r-panel) 0 0; padding: var(--s-24) var(--s-20); }
 }
+/* "Orijinal" (design #307, drafts/tool-panel.html): top right of the head, the view bar's glass; held fills deep. */
+.peek-wrap { position: absolute; z-index: 2; top: var(--s-16); right: var(--s-16); display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.peek { display: inline-flex; align-items: center; gap: 8px; height: 44px; min-height: 0; padding: 0 16px 0 14px; border-radius: var(--r-pill); font: 500 15px/20px var(--font); color: var(--body);
+  background: color-mix(in srgb, var(--panel) 62%, transparent); backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1);
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; transition: background .15s, color .15s, opacity .2s, transform .12s var(--ease); }
+.peek svg { width: 18px; height: 18px; flex: none; }
+.peek kbd { display: none; font: 500 12px/16px var(--font); min-width: 20px; padding: 1px 5px; border: 1px solid currentColor; border-radius: 6px; text-align: center; opacity: .55; }
+@media (pointer: fine) { .peek kbd { display: inline-block; } }
+.peek:not(:disabled):hover { background: color-mix(in srgb, var(--panel) 88%, transparent); }
+.peek[aria-pressed="true"], .peek[aria-pressed="true"]:not(:disabled):hover { background: var(--deep); color: var(--panel); transform: translateY(1px); }
+.peek:disabled { opacity: .4; cursor: default; }
+.peek:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.peek-tip { font: 400 13px/18px var(--font); color: var(--body); padding: 6px 12px; border-radius: var(--r-chip); background: color-mix(in srgb, var(--panel) 80%, transparent);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); opacity: 0; transform: translateY(-4px); transition: opacity .18s, transform .18s var(--ease); pointer-events: none; }
+.peek-tip.on { opacity: 1; transform: none; }
+.viewer svg.region, .viewer svg.lines { transition: opacity .14s; }
+.viewer.peeking svg.region, .viewer.peeking svg.lines { opacity: 0; } /* every overlay belongs to the edit */
+.peek-wrap[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .peek, .peek-tip, .viewer svg.region, .viewer svg.lines { transition: none; } }

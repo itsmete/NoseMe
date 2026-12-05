@@ -8,6 +8,7 @@ import { analyse, type LandmarksFile, MEASURES, type MeasureId, pointsAt } from 
 import { measureLines } from "./measure-lines";
 import { measurePanel } from "./measure-panel";
 import { canUndo, changes, commit, type Change, type EditorState, initial, isUndoKey, preview, reset, setValue, undo } from "./editor-state";
+import { endsHold, HINT_MS, hold, type HoldKey, holdKeyOf, idle, isPeekKey, peekAt, peekDisabled, type Release, shownValues } from "./peek";
 import { splitLevels, toolsCheck } from "./panel";
 import { drawSheet, sheetChanges, sheetPanel } from "./sheet";
 import { t } from "./strings";
@@ -51,11 +52,61 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     if (frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
-      viewer.setPositions(applyTools(head.base, tools, state.values, out));
+      applyTools(head.base, tools, state.values, out);
+      draw();
       if (diff) paintDiff();
       measure(true);
     });
   };
+
+  // "Orijinal" (design #307): while held, the shown values ease to 0 (peek.ts). The sliders and undo never change.
+  const peekBtn = h("button", { type: "button", class: "peek", "aria-pressed": "false", "aria-describedby": "peek-tip", disabled: true },
+    icon(EYE_ICON), t.peek, h("kbd", { "aria-hidden": "true" }, "O")) as HTMLButtonElement;
+  const peekTip = h("span", { class: "peek-tip", id: "peek-tip", role: "status" }, t.peekHint);
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const peekOut = new Float64Array(head.base.length);
+  let held = idle, peek = 0, peekFrom = 0, peekTo = 0, peekT0 = 0, peekFrame = 0, tipTimer = 0;
+  /** The edited head, or with a peek, the head with every value × (1 − peek). Editor only: compare shows the original. */
+  function draw() {
+    viewer.setPositions(peek ? applyTools(head.base, tools, shownValues(state.values, peek), peekOut) : out);
+  }
+  function stepPeek() {
+    peek = peekAt(peekFrom, peekTo, performance.now() - peekT0, reduced.matches);
+    draw();
+    peekFrame = peek === peekTo ? 0 : requestAnimationFrame(stepPeek);
+  }
+  function peekEvent(ev: "press" | Release, key: HoldKey | null = null) {
+    const next = hold(held, ev, performance.now(), peekBtn.disabled, key);
+    if (next.hint) {
+      clearTimeout(tipTimer);
+      peekTip.classList.add("on");
+      tipTimer = window.setTimeout(() => peekTip.classList.remove("on"), HINT_MS);
+    }
+    const changed = next.hold.down !== held.down;
+    held = next.hold;
+    if (!changed) return;
+    peekFrom = peek;
+    peekTo = held.down ? 1 : 0;
+    peekT0 = performance.now();
+    peekBtn.setAttribute("aria-pressed", String(held.down));
+    viewer.el.classList.toggle("peeking", held.down);
+    sync(); // no hatching on the original
+    cancelAnimationFrame(peekFrame);
+    stepPeek();
+  }
+  peekBtn.addEventListener("pointerdown", (e) => {
+    if (e.button) return;
+    try { peekBtn.setPointerCapture(e.pointerId); } catch { /* the pointer is gone already */ }
+    peekEvent("press");
+  });
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"] as const) peekBtn.addEventListener(ev, () => peekEvent(ev));
+  peekBtn.addEventListener("contextmenu", (e) => e.preventDefault()); // a long press on a phone must not open the menu
+  const activates = (e: KeyboardEvent) => e.key === " " || e.key === "Enter";
+  peekBtn.addEventListener("keydown", (e) => { if (activates(e)) { e.preventDefault(); if (!e.repeat) peekEvent("press", holdKeyOf(e.key)); } });
+  peekBtn.addEventListener("keyup", (e) => { if (activates(e)) e.preventDefault(); }); // the release is onKeyUp, wherever the focus went
+  peekBtn.addEventListener("blur", () => peekEvent("blur")); // focus left the button mid-hold (Tab with Space down)
+  const peekWrap = h("div", { class: "peek-wrap" }, peekBtn, peekTip);
+  viewer.el.append(peekWrap);
 
   // Difference map (F16): off by default; while on, it follows every slider move.
   let diff: { normals: Float32Array; moves: Float32Array } | null = null; // the signed move of each vertex in mm
@@ -101,10 +152,12 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   function sync() {
     const shown = shownRow(hoverId, openId);
     for (const tool of tools) rows.get(tool.id)?.sync(state.values[tool.id], tool.id === shown);
-    region.show(editing ? tools.find((x) => x.id === shown) ?? null : null);
+    region.show(editing && !held.down ? tools.find((x) => x.id === shown) ?? null : null);
     const n = changes(state, tools).length;
     undoBtn.disabled = !canUndo(state);
     resetBtn.disabled = n === 0;
+    peekBtn.disabled = peekDisabled(n);
+    if (peekBtn.disabled) peekEvent("disabled"); // back to no change: the original is all there is
   }
 
   function row(tool: Tool): HTMLElement {
@@ -216,6 +269,8 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   function setMode(next: CompareMode) {
     mode = next;
     editing = mode === "single";
+    if (!editing) peekEvent("disabled"); // 'Orijinal' is editor-only (#307): compare already shows the original
+    peekWrap.hidden = !editing;
     sync();
     viewer.el.dataset.compare = mode;
     for (const [m, b] of modeButtons) b.setAttribute("aria-pressed", String(m === mode));
@@ -252,18 +307,28 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   fit.observe(compareBar);
   const el = h("section", { class: "editor" }, stage,
     h("div", { class: "panel" }, analysis?.el ?? null, ...body));
-  // Ctrl+Z is "Geri al" from the keyboard, except in a text field, which keeps its own undo.
+  // Ctrl+Z is "Geri al" from the keyboard, except in a text field, which keeps its own undo. O holds "Orijinal".
   const onKey = (e: KeyboardEvent) => {
-    if (!el.isConnected || !canUndo(state) || !isUndoKey(e, fieldOf(document.activeElement))) return;
+    if (!el.isConnected) return;
+    const field = fieldOf(document.activeElement);
+    if (editing && isPeekKey(e, field)) { e.preventDefault(); peekEvent("press", "o"); return; }
+    if (!canUndo(state) || !isUndoKey(e, field)) return;
     e.preventDefault();
     set(undo(state));
   };
+  const onKeyUp = (e: KeyboardEvent) => { if (endsHold(held, e.key)) peekEvent("keyup"); }; // the key that pressed, anywhere
+  const onBlur = () => peekEvent("blur"); // a release the page never hears about must not leave the original on
   document.addEventListener("keydown", onKey);
+  document.addEventListener("keyup", onKeyUp);
+  window.addEventListener("blur", onBlur);
   return {
     el,
     state: () => state,
     changes: () => changes(state, tools),
-    dispose() { document.removeEventListener("keydown", onKey); cancelAnimationFrame(frame); clearTimeout(intent); fit.disconnect(); lines?.dispose(); region.dispose(); viewer.dispose(); el.remove(); },
+    dispose() {
+      document.removeEventListener("keydown", onKey); document.removeEventListener("keyup", onKeyUp); window.removeEventListener("blur", onBlur);
+      cancelAnimationFrame(peekFrame); clearTimeout(tipTimer); cancelAnimationFrame(frame); clearTimeout(intent); fit.disconnect(); lines?.dispose(); region.dispose(); viewer.dispose(); el.remove();
+    },
   };
 }
 
@@ -273,6 +338,8 @@ const COMPARE_ICON = '<rect x="2" y="3" width="14" height="12" rx="2.5"/><path d
 // The mode tabs' icons (#186): two panes, or one pane with the curtain line. The chips' marks: ring and disc.
 const SIDE_ICON = '<rect x="1.8" y="3.5" width="6.2" height="11" rx="1.6"/><rect x="10" y="3.5" width="6.2" height="11" rx="1.6"/>';
 const CURTAIN_ICON = '<rect x="1.8" y="3.5" width="14.4" height="11" rx="2"/><path d="M9 1.5v15M6.2 7.6L4.8 9l1.4 1.4M11.8 7.6L13.2 9l-1.4 1.4"/>';
+// The eye of the #307 draft for "Orijinal".
+const EYE_ICON = '<path d="M1.5 9s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5S1.5 9 1.5 9z"/><circle cx="9" cy="9" r="2.3"/>';
 const BACK_ICON = '<path d="M15 9H3.5M7.5 5L3.5 9l4 4"/>'; // the back arrow of the #246 draft
 const RING = '<circle cx="7" cy="7" r="5.2" fill="none" stroke="currentColor" stroke-width="2"/>';
 const DISC = '<circle cx="7" cy="7" r="6" fill="currentColor"/>';

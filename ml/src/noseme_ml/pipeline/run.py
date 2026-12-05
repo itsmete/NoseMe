@@ -40,6 +40,7 @@ class Job:
     fit: Any = None  # pipeline.fit.HeadFit, or #7's FitResult
     texture: np.ndarray | None = None
     vertices_mm: np.ndarray | None = None  # the head as exported: the fit plus hair volume
+    tools: list = field(default_factory=list)  # the nose tools of tools.json, built on that head
     ms: dict = field(default_factory=dict)  # milliseconds per stage
 
 
@@ -173,18 +174,24 @@ def _anchors(mesh) -> tuple | None:
     return embedding.landmark_indices, mesh.flame_faces[embedding.face_idx], embedding.bary
 
 
+def _tools(job: Job) -> None:
+    from noseme_ml.tools.build import build_tools
+
+    vertices = job.vertices_mm if job.vertices_mm is not None else job.fit.vertices_mm
+    job.tools = build_tools(vertices, job.models.mesh.flame_faces, job.models.mesh)
+
+
 def _export(job: Job):
     from noseme_ml.export import write_json_files, write_mesh_files
 
     vertices = job.vertices_mm if job.vertices_mm is not None else job.fit.vertices_mm
     write_mesh_files(job.out_dir, job.models.mesh, vertices, job.texture)
     yield 0.5
-    write_json_files(job.out_dir, job.models.mesh, vertices)  # tools.json is empty until #10
+    write_json_files(job.out_dir, job.models.mesh, vertices, job.tools)
 
 
-# None: no work yet. tools is #10 (tools.json stays empty).
 STAGE_FUNCTIONS = dict(
-    zip(STAGES, (_qc, _landmarks, _fit, _nose, _texture, None, _export), strict=True),
+    zip(STAGES, (_qc, _landmarks, _fit, _nose, _texture, _tools, _export), strict=True),
 )
 
 

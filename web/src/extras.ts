@@ -33,6 +33,7 @@ export interface Extra {
   yaw_deg?: number | null;
   pitch_deg?: number | null; // qc.json's sign: positive when the nose points up
   code?: string | null; // extra_no_face, extra_duplicate, angle_unknown, or none
+  measured?: boolean; // false while QC has no entry for it yet (real mode before #249 C): kept, no chip, no error
 }
 
 export type ExtraTone = "ok" | "usable" | "notOk" | "busy";
@@ -42,23 +43,24 @@ export interface ExtraStatus { tone: ExtraTone; text: string; unused: boolean }
  * The status line under an extra. Only a missing face is red; a near copy and an unmeasured angle get a dash.
  * A photo with no face or a near copy is not used in the model, so the tile says so.
  */
-export function extraStatus(x: Pick<Extra, "state" | "progress" | "yaw_deg" | "pitch_deg" | "code">): ExtraStatus {
+export function extraStatus(x: Pick<Extra, "state" | "progress" | "yaw_deg" | "pitch_deg" | "code" | "measured">): ExtraStatus {
   if (x.state === "uploading") return { tone: "busy", text: `${t.uploading} %${Math.round((x.progress ?? 0) * 100)}`, unused: false };
   if (x.state === "checking") return { tone: "busy", text: t.extras.measuring, unused: false };
   if (x.code === "extra_no_face") return { tone: "notOk", text: t.extras.noFace, unused: true };
   if (x.code === "extra_duplicate") return { tone: "usable", text: t.extras.duplicate, unused: true };
+  if (x.measured === false && !x.code) return { tone: "ok", text: "", unused: false }; // no QC entry: kept, no chip
   if (x.code === "angle_unknown" || x.yaw_deg === null || x.yaw_deg === undefined) return { tone: "usable", text: t.extras.noAngle, unused: false };
   return { tone: "ok", text: angleChip(x.yaw_deg, x.pitch_deg), unused: false };
 }
 
-export type ExtraQc = { code: string | null; yaw_deg: number | null; pitch_deg: number | null };
+export type ExtraQc = { code: string | null; yaw_deg: number | null; pitch_deg: number | null; measured: boolean };
 /** What qc.json says about extra number `i`: its warning code if any (no face first), and its measured yaw and pitch. */
 export function extraFromQc(qc: QcReport | null, i: number): ExtraQc {
   const mine = (qc?.warnings ?? []).filter((w) => w.view === "extra" && w.extra_index === i).map((w) => w.code);
   const code = mine.includes("extra_no_face") ? "extra_no_face" : mine.includes("extra_duplicate") ? "extra_duplicate" : (mine[0] ?? null);
   const photo = qc?.photos.find((p) => p.view === "extra" && p.extra_index === i);
   const num = (v: unknown) => (photo?.face_found && typeof v === "number" ? v : null);
-  return { code, yaw_deg: num(photo?.yaw_deg), pitch_deg: num(photo?.pitch_deg) };
+  return { code, yaw_deg: num(photo?.yaw_deg), pitch_deg: num(photo?.pitch_deg), measured: Boolean(photo) || mine.length > 0 };
 }
 
 /** The measured-angle chip on a filled photo slot (#254): QC's yaw and pitch for that view, or null when none. */
