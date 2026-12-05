@@ -49,7 +49,8 @@ img.face { display: block; width: 100%; height: 100%; object-fit: contain; }
 .slot .pic { height: 116px; border-radius: var(--r-chip); background: var(--row); display: grid; place-items: center; }
 .slot .pic svg { width: 70px; }
 .slot .meta { display: grid; gap: var(--s-4); align-content: start; }
-.slot .name { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-8); }
+.slot .name { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px var(--s-8); }
+.slot .name .status { white-space: nowrap; }
 .slot .msg { margin: 0; font: var(--t-small); color: var(--body); }
 .slot .acts { display: flex; flex-wrap: wrap; gap: var(--s-4); align-items: center; margin-top: var(--s-8); }
 .status.warn { color: var(--accent-dark); }
@@ -66,6 +67,8 @@ img.face { display: block; width: 100%; height: 100%; object-fit: contain; }
 .strip button.best::after { content: ""; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: #ECECEA; }
 .frames .foot { display: flex; align-items: center; gap: var(--s-8); flex-wrap: wrap; }
 .frames .foot .note { margin-right: auto; }
+.frames .foot .pair { display: flex; gap: var(--s-8); }
+@media (max-width: 640px) { .frames .foot .pair { width: 100%; } .frames .foot .pair .btn { flex: 1; } }
 
 /* webcam */
 .cam { width: min(720px, 100%); display: grid; grid-template-columns: 1fr 220px; gap: var(--s-20); }
@@ -158,9 +161,13 @@ img.face { display: block; width: 100%; height: 100%; object-fit: contain; }
         <li><span>Kare yalnız "Bu kareyi kullan" ile alana girer. Video değişmeden yüklenir (<code>assist.videoStays</code>).</span></li>
         <li><span>Önizlemede açı: "Baş açısı 41°, hedef 45°". 5° içinde ise yanında tik.</span></li>
         <li><span>Klavye: şeritte sol ve sağ ok ile kare değişir, Enter kullanır, Esc kapatır.</span></li>
+        <li><span><b>Aranıyor:</b> alanda yarım daire ve <code>assist.searching</code>, altında ince çubuk ve <code>assist.searchCount</code> ("5 / 12 kare okundu"). Bağlantı "Vazgeç" aramayı durdurur, alan eski haline döner. Bitince önizleme kendiliğinden açılır.</span></li>
+        <li><span><b>Önizlemede Vazgeç:</b> <code>.btn</code> (ikincil ton, alttan yükselen dolgu), yanında <code>.btn-primary</code> "Bu kareyi kullan". Telefonda ikisi yan yana, eşit genişlikte. Vazgeç ve Esc alanı değiştirmez.</span></li>
+        <li><span><b>Kare yok / Video açılamadı:</b> üçgen, <code>--mid</code> tonunda (hata değil, öneri). Başlık <code>assist.noFrameTitle</code> ya da <code>assist.videoUnreadableTitle</code>, metin <code>assist.noFrame</code> ya da <code>assist.videoUnreadable</code>. Tek eylem "Fotoğraf seç"; kamera varsa yanında "Kamerayla çek" bağlantısı. Aynı video için "Videodan kare seç" bir daha gösterilmez.</span></li>
       </ul>
     </div>
     <div class="board">
+      <div class="tabs tabs-small" id="fv-tabs" role="group"></div>
       <div class="stage"><div class="frames" id="frames"></div></div>
       <p class="cap">Taslakta kareler FLAME demo kafasından çizilir; uygulamada videodan çıkan kareler gelir.</p>
     </div>
@@ -338,11 +345,38 @@ function renderFrames() {
       <p class="small mid" style="margin:4px 0 0">${fill(A.fromVideoLead, { slot: slotName('right45') })}</p></div>
     <div class="preview on-dark">${face(y)}<span class="read">${ok ? '✓ ' : ''}${fill(A.frameAngle, { deg: y, target })}</span></div>
     <div class="strip on-dark" role="group" aria-label="${A.nearest}">${FR.map((f, i) => `<button type="button" class="${i === best ? 'best' : ''}" aria-pressed="${i === pick}" aria-label="${f}°">${face(f)}</button>`).join('')}</div>
-    <div class="foot"><span class="small muted note">${A.videoStays}</span><button class="btn btn-quiet">${S.app.cancel}</button><button class="btn btn-primary">${A.useFrame}</button></div>`;
+    <div class="foot"><span class="small muted note">${A.videoStays}</span><div class="pair"><button class="btn">${S.app.cancel}</button><button class="btn btn-primary">${A.useFrame}</button></div></div>`;
   $('#frames .strip').onclick = e => { const b = e.target.closest('button'); if (!b) return; pick = [...b.parentNode.children].indexOf(b); renderFrames(); $('#frames .strip').children[pick].focus(); };
   $('#frames .strip').onkeydown = e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { pick = Math.max(0, Math.min(11, pick + (e.key === 'ArrowRight' ? 1 : -1))); renderFrames(); $('#frames .strip').children[pick].focus(); } };
 }
-renderFrames();
+
+// The three states around the preview: searching, nothing found, video unreadable. Same slot row as upload.
+let fvState = 'search', fvTimer = null;
+function renderFV(state) {
+  clearInterval(fvTimer); fvState = state;
+  if (state === 'pick') { renderFrames(); return; }
+  const n = slotName('right45'), total = 12;
+  let status = '', body = '', acts = '';
+  if (state === 'search') {
+    status = `<span class="status">${ICON.half}${A.searching}</span>`;
+    body = `<div class="bar" style="height:4px;border-radius:2px;background:var(--line);margin-top:8px;overflow:hidden"><i id="fv-bar" style="display:block;height:100%;width:0;background:var(--ink);border-radius:2px;transition:width .3s var(--ease)"></i></div><p class="small mid num" id="fv-count" style="margin:4px 0 0">${fill(A.searchCount, { n: 0, total })}</p>`;
+    acts = `<button class="link">${S.app.cancel}</button>`;
+  } else {
+    const none = state === 'none';
+    status = `<span class="status" style="color:var(--mid)">${ICON.warn}${none ? A.noFrameTitle : A.videoUnreadableTitle}</span>`;
+    body = `<p class="msg">${none ? fill(A.noFrame, { slot: n }) : A.videoUnreadable}</p>`;
+    acts = `<button class="btn btn-small">${S.upload.choose}</button><button class="link">${A.webcam}</button>`;
+  }
+  $('#frames').innerHTML = `<article class="slot" style="margin:auto"><div class="pic">${face(45, { ghost: true })}</div><div class="meta"><div class="name"><h3 class="h3">${n}</h3>${status}</div>${body}<div class="acts">${acts}</div></div></article>`;
+  if (state === 'search') {
+    let k = 0;
+    fvTimer = setInterval(() => {
+      k++; $('#fv-bar').style.width = (k / total * 100) + '%'; $('#fv-count').textContent = fill(A.searchCount, { n: k, total });
+      if (k >= total) { clearInterval(fvTimer); setTimeout(() => { $('#fv-tabs').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === 'pick')); renderFV('pick'); }, 500); }
+    }, still ? 20 : 260);
+  }
+}
+tabs($('#fv-tabs'), [['search', 'Aranıyor'], ['pick', 'Önizleme'], ['none', 'Kare yok'], ['broken', 'Video açılamadı']], 'search', renderFV);
 
 /* ---------- retry ---------- */
 function slotRow(state) {
@@ -416,8 +450,8 @@ function renderEd(state) {
 tabs($('#ed-tabs'), [['proc', '1 İlerleme'], ['open', '2 Model açılıyor'], ['first', '3 İlk kare'], ['later', '4 Sonra']], 'proc', renderEd);
 
 // Swap the glyphs for rendered FLAME heads once they are drawn (about half a second after the head loads).
-renderYaws(new URLSearchParams(location.search).get('head') || '../../../outputs/design/flame_head.json', [...new Set([...FR, -45, 0, 14, 2, -30])])
-  .then(r => { IMG = r; renderFrames(); $('#retry').innerHTML = slotRow(retryState); renderCam(camState); renderEd(edState); })
+renderYaws(new URLSearchParams(location.search).get('head') || '../../../outputs/design/flame_head.json', [...new Set([...FR, 45, -45, 0, 14, 2, -30])])
+  .then(r => { IMG = r; if (fvState !== 'search') renderFV(fvState); $('#retry').innerHTML = slotRow(retryState); renderCam(camState); renderEd(edState); })
   .catch(e => console.warn('demo head not found, keeping the glyphs', e));
 </script>
 </body>
