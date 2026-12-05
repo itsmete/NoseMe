@@ -65,8 +65,11 @@ export function cameraBox(slot: PhotoSlot, label: string, analyze: (image: Blob)
   let streak = 0;
   let stopped = false;
 
+  // Checked on its own clock, so leaving the page stops the camera at once, even during a slow first reading.
+  const guard = setInterval(() => { if (!box.isConnected && stream) stop(); }, 200);
   const stop = () => {
     stopped = true;
+    clearInterval(guard);
     document.removeEventListener("keydown", onKey);
     stream?.getTracks().forEach((track) => track.stop());
     if (shotImg.src) URL.revokeObjectURL(shotImg.src);
@@ -89,6 +92,7 @@ export function cameraBox(slot: PhotoSlot, label: string, analyze: (image: Blob)
     buttons.replaceChildren(button(t.camShoot, () => void take()), fileButton(), closeButton());
   };
   async function take() {
+    if (video.readyState < 2) return void (text.textContent = t.camStarting); // no frame yet: say so
     text.textContent = t.shotIn;
     const image = await frame();
     if (!image || stopped) return;
@@ -105,7 +109,6 @@ export function cameraBox(slot: PhotoSlot, label: string, analyze: (image: Blob)
   }
   async function watch() {
     while (!stopped) {
-      if (!box.isConnected && stream) return stop(); // the screen changed: never leave the camera on
       if (!shot && video.readyState >= 2) {
         const image = await frame();
         const reading = guide(image ? await analyze(image) : null, slot);
