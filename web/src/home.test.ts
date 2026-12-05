@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { curtainSpan, demoChange, frameDue, scanCut, sweep } from "./home-head";
-import { titleTones } from "./home";
+import { curtainSpan, demoChange, frameDue, mmLabel, prints, scanCut, STEP_YAWS, sweep } from "./home-head";
+import { stepCount, titleTones } from "./home";
 
 describe("home head", () => {
   it("draws at most 30 frames a second", () => {
@@ -52,4 +52,15 @@ describe("titleTones", () => {
   it("draws the words after the first comma lighter", () =>
     expect(titleTones("Ameliyattan önce, kendi yüzünüzde görün.").map((w) => w.soft)).toEqual([false, false, true, true, true]));
   it("keeps a title without a comma in one tone", () => expect(titleTones("Bir iki").every((w) => !w.soft)).toBe(true));
+});
+
+describe("how it works (#252)", () => {
+  it("counts the steps as the draft does", () => expect(stepCount(0, 3)).toBe("1 / 3"));
+  it("lays the prints down front, right, left with their tags", () =>
+    expect(prints(["Ön", "Sağ çapraz", "Sol çapraz"])).toEqual([[0, "Ön"], [45, "Sağ çapraz"], [-45, "Sol çapraz"]]));
+  it("draws every print, the mesh and the profile from the same set of turns", () =>
+    expect(STEP_YAWS).toEqual(expect.arrayContaining([0, 45, -45, 30, 90])));
+  it("writes a negative value with a real minus and a comma", () => expect(mmLabel(-2)).toBe("−2,0 mm"));
+  it("writes a positive value with a plus", () => expect(mmLabel(1.5)).toBe("+1,5 mm"));
+  it("writes zero without a sign, also for a float just off zero", () => expect(mmLabel(-0.0000001)).toBe("0,0 mm"));
 });

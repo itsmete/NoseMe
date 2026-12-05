@@ -1,4 +1,5 @@
-// Home (MC's draft in #185): the promise, one start call, three facts, how it works, privacy. The head comes from the
+// Home (MC's drafts in #185, #252): the promise, one start call, three facts, how it works as three rows with
+// pictures of the demo head, two notes (a simulation; photos stay here) and a closing call. The head comes from the
 // API (docs/API.md 3.7, decision 20) and is drawn by home-head.ts, loaded on its own so this screen stays light.
 import { h } from "./dom";
 import { t } from "./strings";
@@ -7,6 +8,15 @@ const ARROW = '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9h11M10 4
 
 /** The arrow disc of the start call: it waits on the left and slides to the right end on hover. */
 const disc = () => { const s = h("span", { class: "go", "aria-hidden": "true" }); s.innerHTML = ARROW; return s; };
+const cta = (label: string, go: () => void) =>
+  h("button", { type: "button", class: "btn btn-cta", onclick: go }, disc(), h("span", { class: "label" }, label));
+
+// The notes keep their shapes: a half disc for "a simulation, not a result", a screen for "stays on this computer".
+const NOTE_IC = ['<svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="11" r="8"/><path d="M11 3a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></svg>',
+  '<svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="3" y="5" width="16" height="11" rx="2"/><path d="M8 19h6M11 16v3"/></svg>'];
+
+/** The step counter of how it works: "1 / 3". */
+export const stepCount = (i: number, n: number) => `${i + 1} / ${n}`;
 
 /** The title in two tones: the words up to the first comma in ink, the rest a step lighter (`soft`). */
 export function titleTones(title: string): { word: string; soft: boolean }[] {
@@ -30,22 +40,42 @@ export function homeScreen(root: HTMLElement, start: () => void): () => void {
   const title = h("h1", { class: "display" });
   words.forEach((w, i) => title.append(...(i ? [" ", w] : [w])));
   const facts = h("ul", { class: "facts rise" }, ...H.facts.map((f) => h("li", {}, h("b", {}, f.value), h("span", {}, f.label))));
-  const steps = H.steps.map((s, i) => h("li", {}, h("span", { class: "n" }, `0${i + 1}`),
-    h("h3", { class: "h2" }, s.title), h("p", { class: "mid" }, s.text)));
+  const vis = H.steps.map(() => h("div", { class: "vis" }, h("span", { class: "wait" })));
+  const walk = H.steps.map((s, i) => h("li", {},
+    h("div", { class: "txt" }, h("span", { class: "step" }, stepCount(i, H.steps.length)), h("h3", {}, s.title),
+      h("p", { class: "mid" }, s.text), h("ul", { class: "tags" }, ...s.tags.map((tag) => h("li", {}, tag)))),
+    vis[i]!));
+  const notes = H.notes.map((n, i) => {
+    const ic = h("span", { class: "ic", "aria-hidden": "true" });
+    ic.innerHTML = NOTE_IC[i] ?? "";
+    return h("div", { class: "note" }, ic, h("div", {}, h("h3", { class: "h2" }, n.title), h("p", { class: "mid" }, n.text)));
+  });
   root.replaceChildren(h("div", { class: "home" },
     h("header", { class: "topbar" }, h("span", { class: "brand" }, t.title), h("span", { class: "grow" }),
       h("a", { class: "link", href: "#how" }, H.how)),
     h("section", { class: "hero" },
       h("div", { class: "copy" }, title, h("p", { class: "lead rise" }, H.lead),
-        h("div", { class: "acts rise" }, h("button", { type: "button", class: "btn btn-cta", onclick: start }, disc(), h("span", { class: "label" }, H.start))),
+        h("div", { class: "acts rise" }, cta(H.start, start)),
         facts),
       stage),
-    h("section", { class: "how", id: "how" }, h("h2", { class: "h1" }, H.how), h("ol", {}, ...steps)),
-    h("section", { class: "trust" },
-      h("div", {}, h("h2", { class: "h2" }, H.privacyTitle), h("p", {}, H.privacy)),
-      h("div", {}, h("p", { class: "small muted" }, H.disclaimer)))));
+    h("section", { class: "how", id: "how", "aria-labelledby": "how-title" },
+      h("div", { class: "how-head" }, h("p", { class: "kicker" }, H.how), h("h2", { class: "display", id: "how-title" }, H.howTitle)),
+      h("ol", { class: "walk" }, ...walk)),
+    h("section", { class: "notes" }, ...notes),
+    h("section", { class: "closing" }, h("h2", {}, H.closing), cta(H.start, start))));
+  // Each row rises into place once it is in sight; with reduced motion the CSS shows them at once.
+  const io = new IntersectionObserver((es) => es.forEach((e) => {
+    if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
+  }), { threshold: 0.2 });
+  walk.forEach((li) => io.observe(li));
   let stop = () => {};
   let gone = false;
-  import("./home-head").then((m) => { if (!gone) stop = m.showHead(stage); }).catch(() => stage.remove());
-  return () => { gone = true; stop(); };
+  let later = 0;
+  import("./home-head").then((m) => {
+    if (gone) return;
+    stop = m.showHead(stage);
+    // The step pictures come from the same demo head, drawn once after the hero is running (the draft waits 1,2 s).
+    later = window.setTimeout(() => void m.drawSteps(vis, H.steps[0]!.tags, H.demoTool, t.before, t.after), 1200);
+  }).catch(() => stage.remove());
+  return () => { gone = true; clearTimeout(later); io.disconnect(); stop(); };
 }
