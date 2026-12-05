@@ -47,6 +47,8 @@
    it could not; nothing here asks for an angle. */
 .g-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-12); }
 .x-lead { margin: 0; }
+.x-hint { display: flex; align-items: center; gap: var(--s-8); margin: 0; }
+.x-hint svg { flex: none; width: 16px; height: 16px; }
 .xs { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: var(--s-12); }
 .xt { position: relative; display: grid; gap: var(--s-8); align-content: start; padding: var(--s-8) var(--s-8) var(--s-12); border-radius: var(--r-row); background: var(--panel); }
 .xt .pic { position: relative; overflow: hidden; aspect-ratio: 4 / 5; display: grid; place-items: center; border-radius: 16px; background: var(--sage); color: var(--muted); }
@@ -261,6 +263,7 @@
     <section class="group" id="extras-g" data-slot="extra">
       <div class="g-head"><p class="kicker" id="k-extras"></p><span class="small muted" id="x-count"></span></div>
       <p class="small muted x-lead" id="x-lead"></p>
+      <p class="small muted x-hint" id="x-hint"></p>
       <div class="xs" id="extras"></div>
       <p class="small muted x-video" id="x-video"></p>
     </section>
@@ -367,7 +370,7 @@ const SCENES = {
 // noAngle is report.json's angle_unknown. Contract yaw_deg < 0: the person's right side faces the camera → "sağ".
 // `pic` is only the draft's picture (the renders use the other sign: pic > 0 shows the right cheek).
 const EXTRAS = {
-  mixed: [{ state: 'ok', pic: 30, yaw_deg: -28 }, { state: 'ok', pic: -66, yaw_deg: 63 }, { state: 'ok', pic: 6, yaw_deg: -4 },
+  mixed: [{ state: 'ok', pic: 30, yaw_deg: -28 }, { state: 'ok', pic: -66, yaw_deg: 63 }, { state: 'ok', pic: 6, yaw_deg: -4 }, { state: 'ok', pic: 0, yaw_deg: 3, pitch_deg: 34 },
     { state: 'checking', pic: -15 }, { state: 'uploading', pic: 54, progress: .4 }, { state: 'noFace', pic: null },
     { state: 'duplicate', pic: 30 }, { state: 'noAngle', pic: -90 }],
   ready: [{ state: 'ok', pic: 30, yaw_deg: -31 }, { state: 'ok', pic: -18, yaw_deg: 17 }],
@@ -508,13 +511,17 @@ function slot(id, small) {
 // The measured angle in words: front within 7°; contract yaw_deg < 0 → "Yaklaşık {d}° sağ", > 0 → "sol".
 const X = S.upload.extras;
 const ang = y => Math.abs(y) <= 7 ? X.front : fill(y < 0 ? X.right : X.left, { d: Math.round(Math.abs(y)) });
+// A photo from below (MC, 5 Dec: an ordinary extra, for the nostrils and the columella): QC pitch_deg ≥ 25 (positive when
+// the nose points up, the camera below) and |yaw_deg| ≤ 30 → "Alttan"; otherwise the yaw chip.
+const chipOf = x => x.pitch_deg >= 25 && Math.abs(x.yaw_deg) <= 30 ? X.below : ang(x.yaw_deg);
+const BELOW = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13.5V5M4.5 8.5L8 5l3.5 3.5"/><path d="M3 2.5h10" opacity=".5"/></svg>';
 const near = y => Object.keys(IMG).map(Number).reduce((b, k) => (Math.abs(k - y) < Math.abs(b - y) ? k : b));
 const PLUS = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 2.5v11M2.5 8h11"/></svg>';
 function xtile(x, i) {
   const bad = x.state === 'noFace';   // no angle and duplicate: a dash, not red
   const pic = x.pic === null ? PICT : IMG ? `<img src="${IMG[near(x.pic)]}" alt="">` : pose(x.pic);
   const st = x.state === 'uploading' ? `${ICON.uploading}${S.upload.uploading} %${Math.round(x.progress * 100)}`
-    : x.state === 'checking' ? `${ICON.checking}${X.measuring}` : x.state === 'ok' ? `${ICON.ok}${ang(x.yaw_deg)}`
+    : x.state === 'checking' ? `${ICON.checking}${X.measuring}` : x.state === 'ok' ? `${ICON.ok}${chipOf(x)}`
     : `${x.state === 'noFace' ? ICON.notOk : ICON.usable}${X[x.state]}`;
   return `<div class="xt${bad ? ' bad' : ''}"><div class="pic">${pic}</div>
     <button class="x" data-x-remove="${i}" aria-label="${fill(X.removeOne, { name: `${X.asExtra} ${i + 1}` })}">${ICON.notOk}</button>
@@ -525,6 +532,7 @@ function renderExtras() {
   $('#k-extras').textContent = X.title;
   $('#x-count').textContent = extras.length ? fill(X.count, { n: extras.length }) : '';
   $('#x-lead').textContent = X.lead;
+  $('#x-hint').innerHTML = BELOW + `<span>${X.belowHint}</span>`;
   $('#extras').innerHTML = extras.map(xtile).join('') + `<div class="xadd" id="x-drop"><button class="add" data-x-add><i>${PLUS}</i>${X.add}</button>
     ${HAS_CAM ? `<button class="link" data-act="camera">${S.upload.takePhoto}</button>` : ''}</div>`;
   $('#x-video').innerHTML = FILM + `<span>${X.video}</span>`;
