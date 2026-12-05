@@ -59,7 +59,7 @@ Open `http://localhost:8773/web/design/drafts/`. Three.js 0.187.0 and the font l
 | Mouth | The template mouth is an open slit. Draw the skin double-sided with a dark inside, or the page shows through as a pale line between the lips. |
 | Capture | Phone only; desktop goes to upload. Checks come from an on-device detector on preview frames (light, centered, one face, and the yaw as MediaPipe reads it: about 39° for a real 45°, within 5°; the label keeps "hedef 45°"). The shutter fills white when all pass but always works. Review: Yeniden çek / Kullan; after the third shot open upload with the slots filled. Galeriden seç opens the file picker for the same slot. |
 | Pafta | Render the 12 views offscreen once (same camera per view for both heads), then print. `@page A4 landscape`, margin 0. PNG export = the same page rasterized. The band set is the one chosen on compare. |
-| States | `notFound` (404 on a capture or job), `queueFull` (retries by itself, the bar shows time to the next try), `offline` (keeps the user's place), `loadFailed` (head.glb missing or broken), `deleted`. "Verilerimi sil" always opens the same confirm sheet, then `DELETE /api/v1/captures/{id}`. |
+| States | `notFound` (404 on a capture or job), `queueFull` (retries by itself; a pulse and "Yer bekleniyor", no countdown, DECISIONS rows 18 and 22), `offline` (keeps the user's place), `loadFailed` (head.glb missing or broken), `deleted`. "Verilerimi sil" always opens the same confirm sheet, then `DELETE /api/v1/captures/{id}`. |
 | Export | Sheet: GLB or OBJ, what the zip holds, the changes list, then the sheet (PNG or PDF). `POST /api/v1/jobs/{id}/export`. |
 
 ## Placeholders and limits

@@ -18,7 +18,7 @@
   "home": {
     "kicker": "Burun estetiği simülasyonu",
     "title": "Ameliyattan önce, kendi yüzünüzde görün.",
-    "lead": "Telefonla çekilmiş üç fotoğraftan yaklaşık bir dakikada size ait 3B bir kafa oluşur. Burnu milimetreyle düzenleyin, öncesini ve sonrasını aynı açılardan karşılaştırın.",
+    "lead": "Telefonla çekilmiş üç fotoğraftan, ten dokusuyla size ait 3B bir kafa oluşur. Burnu milimetreyle düzenleyin, öncesini ve sonrasını aynı açılardan karşılaştırın.",
     "start": "Başla",
     "facts": [
       {
@@ -26,8 +26,8 @@
         "label": "fotoğraf yeter"
       },
       {
-        "value": "1 dk",
-        "label": "içinde 3B model"
+        "value": "3B",
+        "label": "ten dokusuyla model"
       },
       {
         "value": "0,1 mm",
@@ -41,7 +41,7 @@
         "text": "Önden ve iki yandan. Profil ve kısa bir video isteğe bağlı."
       },
       {
-        "title": "Yaklaşık bir dakika",
+        "title": "Size ait 3B model",
         "text": "Yüzünüz ve ten dokunuz 3B bir modele dönüşür."
       },
       {
@@ -178,7 +178,7 @@
     },
     "missing": "{n} zorunlu fotoğraf eksik",
     "fix": "Kırmızı işaretli fotoğrafı değiştirin",
-    "ready": "Hazır. Model yaklaşık 1 dakikada oluşur.",
+    "ready": "Hazır. Fotoğraflar tamam.",
     "start": "Modeli oluştur"
   },
   "processing": {
@@ -361,8 +361,8 @@
     },
     "queueFull": {
       "title": "Sistem şu an dolu",
-      "text": "Önünüzde bekleyen modeller var. Biraz sonra kendiliğinden tekrar deneyeceğiz.",
-      "retryIn": "{s} sn sonra tekrar denenecek",
+      "text": "Önünüzde bekleyen modeller var. Yer açılınca kendiliğinden başlar, bu sayfayı açık tutun.",
+      "waiting": "Yer bekleniyor",
       "action": "Şimdi dene"
     },
     "offline": {
