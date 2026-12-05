@@ -12,7 +12,7 @@ import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, video
 import { hasError, warningsFor } from "./qc";
 import { startOutcome } from "./start";
 import { topbar } from "./topbar";
-import { barText, fileMeta, mb, poseGlyph, slotActionKinds, slotLook, slotStatus, statusIcon } from "./upload-view";
+import { barText, fileMeta, mb, poseGlyph, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon } from "./upload-view";
 import { slotText, t } from "./strings";
 import type { Capture, Job, Limits, QcWarning, Slot } from "./types";
 import { REQUIRED_SLOTS, SLOTS } from "./types";
@@ -55,7 +55,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   let screen: HTMLElement | undefined;
   let camera: { slot: PhotoSlot; box: HTMLElement } | null = null; // one at a time, kept across renders
   let video: File | undefined; // kept to offer frames from it; it is uploaded unchanged
-  const tried = new Map<Slot, File>(); // the video each slot already searched: not offered again (MC, #150)
+  const tried = new Map<Slot, File>(); // the video each slot searched in vain: not offered again (MC, #150)
   let drop: { files: File[]; plan: DropPlan } | "busy" | null = null;
   let queue = Promise.resolve();
   let starting = false;
@@ -160,8 +160,9 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   async function takeFrame(slot: PhotoSlot, from: File) {
     const search: Search = { n: 0, total: 0 };
     const mine = () => state[slot].search === search && !closed && !!screen?.isConnected; // Vazgeç drops the search
+    // Only a search that found nothing hides the offer for this video; Vazgeç keeps it (MC, #150).
+    const end = (st: SlotState) => { if (searchSpent(st)) tried.set(slot, from); set(slot, st); };
     set(slot, { search });
-    tried.set(slot, from); // whatever the outcome, this video is offered for this slot once
     render();
     try {
       const frames = await videoFrames(from, frameTimes((await videoSeconds(from)) ?? 0, 12));
@@ -181,10 +182,10 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         file: new File([frames[i]!.image], `${slot}-video.jpg`, { type: "image/jpeg" }),
         yaw: (measured[i] as { angles: { yaw: number } }).angles.yaw }));
       const best = pick === null ? -1 : readable.indexOf(pick);
-      set(slot, best < 0 ? { noFrame: "none" } : { frames: { list, pick: best, best } });
+      end(best < 0 ? { noFrame: "none" } : { frames: { list, pick: best, best } });
     } catch {
       if (!mine()) return;
-      set(slot, { noFrame: "unreadable" });
+      end({ noFrame: "unreadable" });
     }
     render();
   }
