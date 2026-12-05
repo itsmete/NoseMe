@@ -2,7 +2,7 @@
 // QC warnings per slot, compress or clip before upload, start the job. docs/API.md 3.1 to 3.3.
 import { api, ApiError } from "./api";
 import { h, poseIcon } from "./dom";
-import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoSeconds } from "./media";
+import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, videoSeconds } from "./media";
 import { hasError, warningsFor } from "./qc";
 import { startOutcome } from "./start";
 import { slotText, t } from "./strings";
@@ -12,7 +12,8 @@ import { REQUIRED_SLOTS, SLOTS } from "./types";
 const YAW: Record<Slot, number | null> = { front: 0, right45: -45, left45: 45, right90: -90, left90: 90, video: null };
 const MB = 1024 * 1024;
 
-interface SlotState { busy?: string; error?: string; ask?: { file: File; text: string; action: string; run: () => Promise<File> } }
+interface Ask { file: File; text: string; action: string; busy: string; run: () => Promise<File> }
+interface SlotState { busy?: string; error?: string; ask?: Ask }
 
 export interface UploadCtx {
   limits: Limits;
@@ -73,21 +74,32 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
     const types = (slot === "video" ? limits.video : limits.photo).types.map((x) => x.split("/")[1].toUpperCase());
     if (check.kind === "wrong_type") state[slot] = { error: t.wrongType(types.join(", ").replace("QUICKTIME", "MOV")) };
     else if (check.kind === "photo_too_big")
-      state[slot] = { ask: { file, action: t.compress, text: t.tooBigPhoto(+(file.size / MB).toFixed(1), limits.photo.max_bytes / MB),
+      state[slot] = { ask: { file, action: t.compress, busy: t.compressing, text: t.tooBigPhoto(+(file.size / MB).toFixed(1), limits.photo.max_bytes / MB),
         run: () => compressPhoto(file, limits.photo.max_bytes).catch(() => Promise.reject(new ApiError("compress", t.compressFailed))) } };
     else if (check.kind === "video_too_big") {
-      const sec = Math.min(limits.video.max_seconds, check.seconds || limits.video.max_seconds);
+      const { max_seconds: maxSec, max_bytes: maxBytes } = limits.video;
+      // Short enough but too big: compress and keep every second. Too long: only clipping helps (it also shrinks).
+      const fix = videoFix(check.seconds, maxSec);
+      const onlyBig = fix.mode === "compress";
+      const sec = fix.seconds;
+      const label = onlyBig ? t.compressingVideo : t.clippingVideo;
+      const progress = (done: number) => {
+        const text = t.working(label, Math.floor(done), Math.round(Math.min(sec, maxSec)));
+        if (state[slot].busy && state[slot].busy !== text) { state[slot] = { busy: text }; render(); }
+      };
+      const mb = Math.round(file.size / MB);
       state[slot] = canClip()
-        ? { ask: { file, action: t.clip, text: t.tooBigVideo(Math.round(check.seconds), Math.round(file.size / MB), limits.video.max_seconds, limits.video.max_bytes / MB),
-            run: () => clipVideo(file, sec, limits.video.max_bytes) } }
+        ? { ask: { file, busy: t.working(label, 0, Math.round(Math.min(sec, maxSec))),
+            action: onlyBig ? t.compressVideo : t.clip,
+            text: onlyBig ? t.bigVideo(mb, maxBytes / MB) : t.tooBigVideo(Math.round(check.seconds), mb, maxSec, maxBytes / MB),
+            run: () => clipVideo(file, sec, maxBytes, progress).catch(() => Promise.reject(new ApiError("clip", t.clipFailed))) } }
         : { error: t.clipUnsupported };
     } else return upload(slot, new File([file], file.name, { type: fileType(file) }));
     render();
   }
 
   function accept(ask: NonNullable<SlotState["ask"]>, slot: Slot) {
-    const sec = ctx.limits.video.max_seconds;
-    run(slot, slot === "video" ? t.clipping(sec) : t.compressing, async () => {
+    run(slot, ask.busy, async () => {
       const file = await ask.run();
       state[slot] = { busy: t.uploading };
       render();
