@@ -332,7 +332,7 @@ main:has(.home) { padding: 0; } /* the home page uses its own 1320 px grid */
 main:has(.home) > .home { max-width: none; }
 .home .topbar { margin: 0; }
 .home .topbar .grow { flex: 1; }
-a.link { font: var(--t-label); color: var(--mid); text-decoration: none; padding: var(--s-8) var(--s-4); white-space: nowrap; }
+a.link { display: inline-flex; align-items: center; min-height: var(--hit); font: var(--t-label); color: var(--mid); text-decoration: none; padding: 0 var(--s-4); white-space: nowrap; }
 a.link:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
 .btn-cta { height: 64px; padding: 0 var(--s-8) 0 var(--s-32); gap: var(--s-24); border-radius: 32px; font: 600 17px/1 var(--font);
   --bg: var(--deep); color: var(--panel); --fill: var(--deep-hover); }
@@ -360,8 +360,9 @@ a.link:hover { color: var(--ink); text-decoration: underline; text-underline-off
 .home .rise { animation: home-rise .9s var(--ease) both; animation-delay: 450ms; }
 @keyframes home-up { to { transform: none; } }
 @keyframes home-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-.home .how { max-width: 1320px; margin: 0 auto; padding: var(--s-56) var(--s-24) var(--s-40); display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-16); }
-.home .how h2 { grid-column: 1 / -1; margin-bottom: var(--s-8); }
+.home .how { max-width: 1320px; margin: 0 auto; padding: var(--s-56) var(--s-24) var(--s-40); }
+.home .how h2 { margin-bottom: var(--s-24); }
+.home .how ol { margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-16); }
 .home .how li { list-style: none; display: grid; gap: var(--s-8); align-content: start; padding: var(--s-24) var(--s-24) var(--s-32); border-radius: var(--r-panel); background: var(--panel); }
 .home .how li p { margin: 0; }
 .home .how .n { font: 600 56px/1 var(--font); letter-spacing: -2px; color: var(--row-hover); margin-bottom: var(--s-16); }
@@ -375,7 +376,8 @@ a.link:hover { color: var(--ink); text-decoration: underline; text-underline-off
   .home .copy { gap: var(--s-16); }
   .home .copy .display { font-size: 40px; line-height: 44px; letter-spacing: -1.4px; }
   .home .acts .btn-cta { flex: 1; justify-content: space-between; }
-  .home .how { grid-template-columns: 1fr; padding: var(--s-40) var(--s-16) var(--s-24); gap: var(--s-8); }
+  .home .how { padding: var(--s-40) var(--s-16) var(--s-24); }
+  .home .how ol { grid-template-columns: 1fr; gap: var(--s-8); }
   .home .how .n { font-size: 40px; margin-bottom: var(--s-8); }
   .home .trust { grid-template-columns: 1fr; gap: var(--s-24); padding: 0 var(--s-16) var(--s-56); }
 }
