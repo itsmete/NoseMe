@@ -11,9 +11,13 @@ returns the capture with the files in their right slots.
 
 from __future__ import annotations
 
+import os
+import threading
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
+from types import MappingProxyType
 
 from noseme_ml.io import UnsupportedImageError, load_image
 from noseme_ml.landmarks import FaceDetection, LandmarkDetector, get_detector
@@ -42,17 +46,64 @@ class CaptureAnalysis:
     metrics: dict[View, Metrics]  # per corrected view, only for photos with a face
 
 
-def _inspect(slot: View, path: Path, detector: LandmarkDetector, settings: QCSettings) -> _Photo:
-    photo = _Photo(slot=slot, view=slot)
+@dataclass(frozen=True)
+class Inspection:
+    """What one photo file holds, whatever slot it sits in. Read-only: the cache hands the same one out."""
+
+    size: tuple[int, int] | None = None  # (width, height); None when the file did not open
+    focal_35mm: float | None = None
+    detection: FaceDetection | None = None
+    metrics: Metrics | None = None
+
+
+CACHE_SIZE = 64  # inspections kept, in memory only: landmarks are face data and never go to disk
+_CACHE: OrderedDict[tuple, Inspection] = OrderedDict()
+_CACHE_LOCK = threading.Lock()
+
+
+def _file_key(path: Path) -> tuple | None:
+    """Changes when the file does. The inode tells a replaced file of the same size and time apart."""
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return None
+    return (os.path.realpath(path), stat.st_ino, stat.st_mtime_ns, stat.st_size)
+
+
+def _read_only(found: FaceDetection) -> FaceDetection:
+    for array in (found.landmarks, found.transform):
+        if array is not None:
+            array.setflags(write=False)
+    shapes = None if found.blendshapes is None else MappingProxyType(dict(found.blendshapes))
+    return FaceDetection(found.num_faces, found.landmarks, found.transform, shapes)
+
+
+def inspect_photo(path: Path, detector: LandmarkDetector, settings: QCSettings = SETTINGS) -> Inspection:
+    """Size, face and metrics of one photo file. An unchanged file is not decoded or detected again."""
+    file = _file_key(path)
+    key = file and (*file, settings, detector)
+    with _CACHE_LOCK:
+        if key in _CACHE:
+            _CACHE.move_to_end(key)
+            return _CACHE[key]
     try:
         image = load_image(path)
     except UnsupportedImageError:
-        return photo
-    photo.size = (image.width, image.height)
-    photo.detection = detector.detect(image.rgb, max_side=settings.max_side)
-    if photo.detection.found:
-        photo.metrics = measure(image.rgb, photo.detection, settings)
-    return photo
+        return Inspection()
+    detection = _read_only(detector.detect(image.rgb, max_side=settings.max_side))
+    metrics = measure(image.rgb, detection, settings) if detection.found else None
+    found = Inspection((image.width, image.height), image.focal_35mm, detection, metrics)
+    if key is not None and _file_key(path) == file:  # a file replaced while it was read is not kept
+        with _CACHE_LOCK:
+            _CACHE[key] = found
+            while len(_CACHE) > CACHE_SIZE:
+                _CACHE.popitem(last=False)
+    return found
+
+
+def _inspect(slot: View, path: Path, detector: LandmarkDetector, settings: QCSettings) -> _Photo:
+    found = inspect_photo(path, detector, settings)
+    return _Photo(slot, found.size, found.detection, found.metrics, view=slot)
 
 
 def _swap_views(photos: dict[View, _Photo], settings: QCSettings) -> bool:
