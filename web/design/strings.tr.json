@@ -133,6 +133,21 @@
     "shrink": "Küçült ve yükle",
     "tooLong": "Bu video {seconds} sn. İlk {max_s} saniyesini kullanalım mı?",
     "clip": "Kırp ve yükle",
+    "compress": "Sıkıştır ve yükle",
+    "bigVideo": "Bu video {size_mb} MB. Süresini koruyarak sıkıştıralım mı?",
+    "work": {
+      "shrink": "Küçültülüyor",
+      "compress": "Video sıkıştırılıyor",
+      "clip": "Video kırpılıyor",
+      "progress": "{done} / {total} sn",
+      "keepOpen": "Bu sekmeyi açık tutun."
+    },
+    "notSent": "Yüklenmedi",
+    "fail": {
+      "shrink": "Bu fotoğraf tarayıcıda küçültülemedi. Daha küçük bir fotoğraf seçin.",
+      "clip": "Bu video tarayıcıda kesilemedi. Daha kısa bir video seçin ya da videosuz devam edin; video isteğe bağlı.",
+      "noClip": "Bu tarayıcı videoyu kesemiyor. Daha kısa bir video seçin ya da videosuz devam edin; video isteğe bağlı."
+    },
     "manage": "Yönet",
     "tooLargeShort": "{size_mb} MB. Sınır {max_mb} MB.",
     "tooLongShort": "{seconds} sn. Sınır {max_s} sn.",
@@ -142,7 +157,8 @@
       "chooseOther": "Başka fotoğraf seç",
       "chooseOtherVideo": "Başka video seç",
       "chooseOtherNote": "Bu dosya yüklenmez.",
-      "removeNote": "Bu alan boş kalır."
+      "removeNote": "Bu alan boş kalır.",
+      "compressNote": "Süre korunur, görüntü biraz küçülür."
     },
     "tipsTitle": "İyi bir çekim için",
     "tips": [
