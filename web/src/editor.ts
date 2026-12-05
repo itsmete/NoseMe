@@ -4,12 +4,12 @@
 import { type CompareMode, keepInside, labelsShown, splitAt, splitKey } from "./compare";
 import { diffColors, largest, legend, noseMask, signedMove } from "./diffmap";
 import { h } from "./dom";
-import { type LandmarksFile, MEASURES, type MeasureId } from "./measure";
+import { analyse, type LandmarksFile, MEASURES, type MeasureId, pointsAt } from "./measure";
 import { measureLines } from "./measure-lines";
 import { measurePanel } from "./measure-panel";
 import { canUndo, changes, commit, type Change, type EditorState, initial, preview, reset, setValue, undo } from "./editor-state";
 import { splitLevels, toolsCheck } from "./panel";
-import { drawSheet, sheetNotes, sheetPanel } from "./sheet";
+import { drawSheet, sheetChanges, sheetPanel } from "./sheet";
 import { t } from "./strings";
 import { toolRow } from "./tool-row";
 import { applyTools, computeNormals, weldGroups } from "./tools";
@@ -24,7 +24,8 @@ export interface Editor {
   dispose(): void;
 }
 
-export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile, landmarks: LandmarksFile | null = null): Editor {
+/** `caseId` names the case on the sheet (the job id). */
+export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile, landmarks: LandmarksFile | null = null, caseId = ""): Editor {
   const viewer = createViewer(head, views.fov_deg);
   const viewButtons = new Map<ViewId, HTMLElement>();
   let current: ViewId | null = null; // the standard view on screen, null once the user turns the head
@@ -126,8 +127,10 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
       sheetPanel(() => { // F17, always with the texture: the diff map is taken off for the sheet and put back
         if (diff) viewer.setColors(null);
         try {
-          return drawSheet(viewer, views.views, head.base, applyTools(head.base, tools, state.values, out),
-            sheetNotes(changes(state, tools), tools), new Date());
+          const after = applyTools(head.base, tools, state.values, out), band = analysis?.band() ?? "general";
+          return drawSheet(viewer, views.views, head.base, after, { caseId, date: new Date(), band,
+            changes: sheetChanges(changes(state, tools), tools),
+            rows: landmarks ? analyse(pointsAt(landmarks, head.base), pointsAt(landmarks, after), band) : [] });
         } finally {
           if (diff) paintDiff(); // also when drawing failed
         }
