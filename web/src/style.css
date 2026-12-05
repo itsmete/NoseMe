@@ -896,6 +896,23 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
 /* On a phone the compare footer stays at the bottom of the screen (drafts/compare.html, #382 review). */
 @media (max-width: 860px) { .panel-foot.compare-foot { position: sticky; bottom: 0; z-index: 3; background: var(--panel); } }
 
+/* The view bar's hover pill (drafts/tool-panel.html .views .ghost, #367): it glides under the pointer, the buttons sit
+   on it; the selected view stays the dark pill. */
+.views { position: relative; }
+.views button { position: relative; z-index: 1; }
+.views button:not(:disabled):not([aria-pressed="true"]):hover { background: none; }
+.views .ghost { position: absolute; top: var(--s-4); left: 0; height: var(--hit); border-radius: var(--r-pill); background: var(--row-hover); opacity: 0;
+  transition: transform .26s var(--ease), width .26s var(--ease), opacity .16s; pointer-events: none; }
+.views .ghost.on { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .views .ghost { transition: none; } }
+/* The diff legend stays inside the stage, so hidden it never widens a phone page (main-rev2 at 320 px, #367). */
+.legend { max-width: calc(100% - 2 * var(--s-16)); }
+.legend .scale { min-width: 0; } /* one row (#393 review): the swatches shrink on a narrow stage */
+.legend { width: max-content; } /* as wide as its content, capped to the stage above */
+.legend .side { min-width: 0; flex: 1 1 auto; }
+.legend .steps-row { min-width: 0; }
+.legend .sw { flex: 0 1 26px; min-width: 6px; }
+@media (max-width: 760px) { .stage { overflow-x: clip; } }
 /* Frame from video: a slider through the frames in place of the strip (MC via TM, 6 Dec). The dot marks the frame
    nearest the target angle. */
 .frames .scrub { position: relative; padding-bottom: var(--s-12); }
