@@ -1,6 +1,7 @@
 // Upload screen (F1, F2): three required photo slots with pose drawings, optional profiles and video,
 // QC warnings per slot, compress or clip before upload, start the job. docs/API.md 3.1 to 3.3.
 import { analyzePhoto } from "./analysis/analyze";
+import { bestFrame, frameTimes, frameWanted, retryable, videoFrames } from "./analysis/assist";
 import { placeDrops, type DropPlan } from "./analysis/drop";
 import type { PhotoSlot } from "./analysis/pose";
 import { applyMove, suggestMove, type Suggestion } from "./analysis/relocate";
@@ -17,7 +18,7 @@ const YAW: Record<Slot, number | null> = { front: 0, right45: -45, left45: 45, r
 const MB = 1024 * 1024;
 
 interface Ask { file: File; text: string; action: string; busy: string; run: () => Promise<File> }
-interface SlotState { busy?: string; error?: string; ask?: Ask }
+interface SlotState { busy?: string; error?: string; ask?: Ask; retry?: () => void; frame?: { url: string; file: File } }
 
 export interface UploadCtx {
   limits: Limits;
@@ -39,6 +40,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
   const measured = new Map<Slot, PhotoSlot | null>();
   const analyze = ctx.analyze ?? analyzePhoto;
   let screen: HTMLElement | undefined;
+  let video: File | undefined; // kept to offer frames from it; it is uploaded unchanged
   let drop: { files: File[]; plan: DropPlan } | "busy" | null = null;
   let queue = Promise.resolve();
   let starting = false;
@@ -54,6 +56,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
   function remember(slot: Slot, file: File | null) {
     setPreview(slot, file);
     measured.delete(slot);
+    if (slot === "video") video = file ?? undefined;
     if (!file || slot === "video") return void files.delete(slot);
     files.set(slot, file);
     // After the upload and in the background, so it never delays the person.
@@ -132,6 +135,37 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
       h("button", { class: "ghost", onclick: () => { drop = null; render(); } }, t.cancel));
   }
 
+  async function takeFrame(slot: PhotoSlot, from: File) {
+    state[slot] = { busy: t.frameSearching };
+    render();
+    try {
+      const frames = await videoFrames(from, frameTimes((await videoSeconds(from)) ?? 0, 12));
+      const measured = [];
+      for (const f of frames) measured.push({ time: f.time, analysis: await analyze(f.image) });
+      const time = bestFrame(measured, slot);
+      const image = frames.find((f) => f.time === time)?.image;
+      if (!screen?.isConnected) return;
+      state[slot] = image
+        ? { frame: { url: URL.createObjectURL(image), file: new File([image], `${slot}-video.jpg`, { type: "image/jpeg" }) } }
+        : { error: t.frameNone };
+    } catch {
+      state[slot] = { error: t.frameNone };
+    }
+    render();
+  }
+
+  function frameBox(slot: Slot, st: SlotState) {
+    const frame = st.frame!;
+    const done = (use: boolean) => {
+      URL.revokeObjectURL(frame.url);
+      state[slot] = {};
+      if (use) upload(slot, frame.file); else render();
+    };
+    return h("div", { class: "ask" }, h("p", {}, t.frameAsk), h("img", { src: frame.url, alt: "" }),
+      h("button", { onclick: () => done(true) }, t.useFrame),
+      h("button", { class: "ghost", onclick: () => done(false) }, t.cancel));
+  }
+
   async function capture(): Promise<Capture> {
     if (!ctx.capture) ctx.setCapture(await api.createCapture());
     return ctx.capture!;
@@ -147,7 +181,8 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
         if (c) ctx.setCapture(c);
         state[slot] = {};
       } catch (e) {
-        state[slot] = { error: e instanceof ApiError ? e.message : t.unexpectedError };
+        state[slot] = { error: e instanceof ApiError ? e.message : t.unexpectedError,
+          retry: retryable(e) ? () => run(slot, busy, work) : undefined };
       }
       render();
     });
@@ -224,6 +259,10 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
         h("p", { class: "hint" }, slotText[slot].hint),
         status,
         st.error ? h("p", { class: "status error", role: "alert" }, st.error) : null,
+        st.retry ? h("button", { onclick: st.retry }, t.tryAgain) : null,
+        st.frame ? frameBox(slot, st) : null,
+        video && !st.busy && !st.ask && !st.frame && frameWanted(slot, filled, warningsFor(ctx.capture?.qc ?? null, slot).map((w) => w.code))
+          ? h("button", { class: "ghost", onclick: () => takeFrame(slot as PhotoSlot, video!) }, t.fromVideo) : null,
         filled ? warningList(warningsFor(ctx.capture!.qc, slot)) : null,
         st.ask ? h("div", { class: "ask" }, h("p", {}, st.ask.text),
           h("button", { onclick: () => accept(st.ask!, slot) }, st.ask.action),

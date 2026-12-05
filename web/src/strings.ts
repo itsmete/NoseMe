@@ -87,6 +87,11 @@ export const t = {
     taken: "o yuvada zaten fotoğraf var",
     sharper: "aynı açıdan daha net bir fotoğraf var",
   } satisfies Record<DropReason, string>,
+  fromVideo: "Videodan kare al",
+  frameSearching: "Videoda uygun kare aranıyor…",
+  frameAsk: "Videonuzdan bu kare bulundu. Bu yuvada kullanalım mı? Video yine olduğu gibi kalır.",
+  useFrame: "Bu kareyi kullan",
+  frameNone: "Videoda bu açıya uyan net bir kare bulunamadı. Bir fotoğraf seçin.",
   networkError: "Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.",
   unexpectedError: "Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin.",
 };
