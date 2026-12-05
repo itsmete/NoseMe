@@ -70,6 +70,15 @@ def test_the_nose_distance_is_cut_at_the_quartiles_of_0_to_100():
     assert sizes == [25, 25, 25, 26]  # [0,25) [25,50) [50,75) [75,100]
 
 
+def test_every_head_is_in_a_quartile_group_even_when_the_ends_round_off_and_skewed_values_split_evenly():
+    t = table(5, nose_distance_mm=[0.536, 1.0, 2.0, 3.0, 7.4549])  # rounded: 0.54 and 7.45
+    found = groups(t, SPLITS[-1])
+    assert [int(m.sum()) for _, m in found] == [1, 1, 1, 2]  # [0.536,1) [1,2) [2,3) [3,7.4549]
+    assert [label for label, _ in found] == ["0.54 to 1", "1 to 2", "2 to 3", "3 to 7.45"]
+    t = table(5000, nose_distance_mm=np.random.default_rng(0).lognormal(size=5000))
+    assert [int(m.sum()) for _, m in groups(t, SPLITS[-1])] == [1250] * 4
+
+
 def test_a_failed_fit_is_counted_in_its_group_and_left_out_of_the_percentiles():
     t = table(4, face=[1.0, 2.0, 3.0, np.nan], failed=[0, 0, 0, 1], error=["", "", "", "no head fits"])
     rows = breakdown(t, Split("Views", "n_views")).splitlines()

@@ -77,7 +77,9 @@ def groups(table: Table, split: Split) -> list[tuple[str, np.ndarray]]:
     """``(label, mask over the heads)`` for each group of ``split``; the distance split uses quartiles."""
     v = table[split.column]
     if split.column == "nose_distance_mm":
-        edges = tuple(round(float(e), 2) for e in np.percentile(v, [0, 25, 50, 75, 100]))
+        edges = tuple(
+            float(e) for e in np.percentile(v, [0, 25, 50, 75, 100])
+        )  # exact: only labels are rounded
     else:
         edges = split.edges
     if not edges:
@@ -86,7 +88,7 @@ def groups(table: Table, split: Split) -> list[tuple[str, np.ndarray]]:
     last = len(edges) - 2
     return [
         (
-            f"{lo:g} to {hi:g}",
+            f"{round(lo, 2):g} to {round(hi, 2):g}",
             (v >= lo) & ((v <= hi) if k == last else (v < hi)),  # the last bin includes its upper edge
         )
         for k, (lo, hi) in enumerate(zip(edges[:-1], edges[1:], strict=True))
