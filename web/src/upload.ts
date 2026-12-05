@@ -4,6 +4,7 @@ import { api, ApiError } from "./api";
 import { h, poseIcon } from "./dom";
 import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoSeconds } from "./media";
 import { hasError, warningsFor } from "./qc";
+import { startOutcome } from "./start";
 import { slotText, t } from "./strings";
 import type { Capture, Job, Limits, QcWarning, Slot } from "./types";
 import { REQUIRED_SLOTS, SLOTS } from "./types";
@@ -18,6 +19,8 @@ export interface UploadCtx {
   capture: Capture | null;
   setCapture(c: Capture | null): void;
   startJob(job: Job): void;
+  /** Asks, deletes the person's data on the server, and returns to an empty upload screen. */
+  wipe(): void;
   notice?: string;
 }
 
@@ -133,24 +136,10 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
     starting = true;
     topError = "";
     render();
-    try {
-      ctx.startJob(await api.startJob(ctx.capture!.id));
-      return;
-    } catch (e) {
-      const err = e as ApiError;
-      if (err.code === "job_active" && typeof err.params.job_id === "string") return ctx.startJob(await api.getJob(err.params.job_id));
-      topError = err.message ?? t.unexpectedError;
-    }
+    const result = await startOutcome(ctx.capture!.id, api);
+    if (result.kind === "job") return ctx.startJob(result.job);
+    topError = result.message; // the button works again: a failed start never leaves it locked
     starting = false;
-    render();
-  }
-
-  async function wipe() {
-    if (!ctx.capture || !confirm(t.deleteConfirm)) return;
-    await api.deleteCapture(ctx.capture.id).catch(() => undefined);
-    for (const s of SLOTS) setPreview(s, null);
-    ctx.setCapture(null);
-    topError = t.deleted;
     render();
   }
 
@@ -169,7 +158,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
       h("footer", { class: "bar" },
         h("button", { class: "primary", disabled: !c?.ready || busy || starting, onclick: start }, starting ? t.checking : t.start),
         !c?.ready ? h("p", { class: "hint" }, t.startHint) : null,
-        c ? h("button", { class: "ghost danger", onclick: wipe }, t.deleteAll) : null),
+        c ? h("button", { class: "ghost danger", onclick: ctx.wipe }, t.deleteAll) : null),
     ));
   }
 
