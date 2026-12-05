@@ -15,7 +15,7 @@ export type Analysis =
       /** Face height over image height, and in pixels of the original photo: the server's face_fraction and face_px. */
       faceFraction: number; facePx: number;
       /** The face box's middle across the image, 0 (left) to 1; the capture guide's "Yüz ortada". */
-      centerX?: number };
+      centerX: number };
 
 let landmarker: Promise<FaceLandmarker> | null = null;
 
