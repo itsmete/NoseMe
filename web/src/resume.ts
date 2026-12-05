@@ -37,3 +37,11 @@ export async function resumeTarget(id: string | null, api: ResumeApi): Promise<R
   }
   return { screen: "upload", capture, forget: false };
 }
+
+/** An upload resume opens home (decision 20) only when there is nothing to show: no photos and no notice. */
+export function landing(r: { capture: Capture | null; notice?: string }): "upload" | "home" {
+  return r.capture || r.notice ? "upload" : "home";
+}
+
+/** "Başla" opens the capture guide only on a phone (a coarse pointer) with a camera, else the upload screen. */
+export const startScreen = (coarse: boolean, camera: boolean): "capture" | "upload" => (coarse && camera ? "capture" : "upload");

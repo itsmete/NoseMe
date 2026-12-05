@@ -60,6 +60,31 @@ export const t = {
   progressTitle: "Model hazırlanıyor",
   modelReady: "Model hazır", // processing.done without the period, as the #184 draft shows it
   keepOpen: "Bu sayfayı kapatmayın. Hazır olunca model açılır.",
+  // Home (web/design/strings.tr.json "home")
+  home: {
+    "kicker": "Burun estetiği simülasyonu",
+    "title": "Ameliyattan önce, kendi yüzünüzde görün.",
+    "lead": "Telefonla çekilmiş üç fotoğraftan yaklaşık bir dakikada size ait 3B bir kafa oluşur. Burnu milimetreyle düzenleyin, öncesini ve sonrasını aynı açılardan karşılaştırın.",
+    "start": "Başla",
+    "how": "Nasıl çalışır",
+    "steps": [
+      {
+        "title": "Üç fotoğraf",
+        "text": "Önden ve iki yandan. Profil ve kısa bir video isteğe bağlı."
+      },
+      {
+        "title": "Yaklaşık bir dakika",
+        "text": "Yüzünüz ve ten dokunuz 3B bir modele dönüşür."
+      },
+      {
+        "title": "Düzenle ve karşılaştır",
+        "text": "Kemer, uç, kanatlar. Her değişiklik mm ya da derece olarak."
+      }
+    ],
+    "privacyTitle": "Fotoğraflarınız bu bilgisayarda kalır",
+    "privacy": "Hiçbir fotoğraf ya da model internete gönderilmez. İşiniz bitince tek tıkla silinir, en geç 12 saat sonra kendiliğinden silinir.",
+    "disclaimer": "Bu bir görsel simülasyondur, ameliyat sonucunun tahmini değildir. Şişlik ve iyileşme modelde yoktur."
+  },
   steps: { photos: "Fotoğraflar", model: "Model", edit: "Düzenle", compare: "Karşılaştır" },
   failedTitle: "Model hazırlanamadı",
   retry: "Fotoğraflara dön",
@@ -102,11 +127,11 @@ export const t = {
   sheetNoChanges: "Değişiklik yok.",
   sheetFooter: "NoseMe görsel simülasyonudur, ameliyat sonucunun tahmini değildir.", // strings.tr.json sheet.footer, first sentence
   sheetPopupBlocked: "Yazdırma penceresi açılamadı. Tarayıcının açılır pencere iznini verin.",
-  diffMap: "Fark haritası (mm)",
-  diffLegend: "Fark haritası renk ölçeği",
-  diffInward: "← içeri",
-  diffOutward: "dışarı →",
-  diffLargest: (mm: string) => `En büyük değişiklik: ${mm} mm`,
+  diffMap: "Fark haritası", // strings.tr.json compare.diffMap
+  diffLegend: "Değişim, mm",
+  diffOutward: "Dışa", // DECISIONS row 21: the sign of the change
+  diffInward: "İçe",
+  diffOutside: (mm: string) => `Burnun dışında en çok ${mm} mm`, // drafts/compare.html legend caption
   exportTitle: "Dışa aktar",
   exportHint: "Düzenlenmemiş model dokusuyla ve yaptığınız değişikliklerin listesiyle tek bir zip dosyası olarak iner.",
   exportGlb: "GLB indir",
@@ -182,6 +207,19 @@ export const t = {
   useShot: "Kullan",
   retake: "Yeniden çek",
   camDenied: "Bu tarayıcı kameraya erişemiyor. Dosyadan seçebilirsiniz.",
+  // Capture guide, web/design/strings.tr.json capture.* (retake, use and cancel are above).
+  capShot: (n: number, total: number) => `${n} / ${total}`,
+  capGuides: { front: "Telefona düz bakın. Yüzünüz çerçeveyi doldursun.",
+    right45: "Başınızı yavaşça sola çevirin, sağ yanağınız görünsün.",
+    left45: "Başınızı yavaşça sağa çevirin, sol yanağınız görünsün." } as Record<string, string>,
+  capViews: { front: "Ön", right45: "Sağ 45°", left45: "Sol 45°" } as Record<string, string>, // strings.tr.json views
+  capLight: "Işık eşit",
+  capCenter: "Yüz ortada",
+  capAngle: (now: string, target: number) => `Açı ${now}°, hedef ${target}°`,
+  capOne: "Tek kişi", // not in strings.tr.json: the draft's "Gözlük yok" has no detector; this is the one-face check
+  capShutter: "Çek",
+  capGallery: "Galeriden seç",
+  capCamera: "Kamera görüntüsü",
   networkError: "Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.",
   unexpectedError: "Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin.",
   // Aesthetic analysis (#110), word for word from web/design/strings.tr.json "analysis" and "compare".

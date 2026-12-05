@@ -98,12 +98,56 @@
     "tooLongLabel": "Çok uzun",
     "replace": "Değiştir",
     "remove": "Kaldır",
+    "many": {
+      "strip": "Birden çok fotoğrafınız mı var? Hepsini buraya bırakın, yerlerini baş açısına göre önerelim.",
+      "pick": "Fotoğrafları seç",
+      "dropHere": "Bırakın, yerlerini biz önerelim",
+      "reading": "Fotoğraflar inceleniyor",
+      "title": "{n} fotoğraf incelendi",
+      "lead": "Her fotoğrafı baş açısına göre bir alana koyduk. Değiştirmek için alanı seçin.",
+      "skippedTitle": "Yerleştirilemedi",
+      "confirm": "Yerleştir ve yükle",
+      "none": "Hiçbir fotoğraf bir alana yerleştirilemedi.",
+      "skip": "Yükleme",
+      "reason": {
+        "duplicate": "Aynı dosya iki kez seçildi.",
+        "notPhoto": "Fotoğraf değil.",
+        "unreadable": "Bu tarayıcı fotoğrafı okuyamadı. Tek tek yükleyin.",
+        "noFace": "Yüz bulunamadı. Tam profilse profil alanına tek tek yükleyin.",
+        "unsure": "Baş açısı hiçbir alana net uymuyor. Tek tek yükleyin.",
+        "taken": "O alanda zaten fotoğraf var.",
+        "sharper": "Aynı açıdan daha net bir fotoğraf var."
+      }
+    },
+    "relocate": {
+      "moveAsk": "Bu fotoğraf {to} gibi görünüyor. Oraya taşıyalım mı?",
+      "swapAsk": "Bu fotoğraf {to} gibi görünüyor. İki fotoğrafın yerini değiştirelim mi?",
+      "move": "Taşı",
+      "swap": "Yer değiştir",
+      "keep": "Olduğu gibi kalsın",
+      "moving": "Taşınıyor"
+    },
     "photoTypes": "JPEG, PNG ya da HEIC, maks {max_mb} MB",
     "videoTypes": "MP4 ya da MOV, maks {max_mb} MB ve {max_s} sn",
     "tooLarge": "Bu fotoğraf {size_mb} MB. Yüklemeden önce küçültelim mi?",
     "shrink": "Küçült ve yükle",
     "tooLong": "Bu video {seconds} sn. İlk {max_s} saniyesini kullanalım mı?",
     "clip": "Kırp ve yükle",
+    "compress": "Sıkıştır ve yükle",
+    "bigVideo": "Bu video {size_mb} MB. Süresini koruyarak sıkıştıralım mı?",
+    "work": {
+      "shrink": "Küçültülüyor",
+      "compress": "Video sıkıştırılıyor",
+      "clip": "Video kırpılıyor",
+      "progress": "{done} / {total} sn",
+      "keepOpen": "Bu sekmeyi açık tutun."
+    },
+    "notSent": "Yüklenmedi",
+    "fail": {
+      "shrink": "Bu fotoğraf tarayıcıda küçültülemedi. Daha küçük bir fotoğraf seçin.",
+      "clip": "Bu video tarayıcıda kesilemedi. Daha kısa bir video seçin ya da videosuz devam edin; video isteğe bağlı.",
+      "noClip": "Bu tarayıcı videoyu kesemiyor. Daha kısa bir video seçin ya da videosuz devam edin; video isteğe bağlı."
+    },
     "manage": "Yönet",
     "tooLargeShort": "{size_mb} MB. Sınır {max_mb} MB.",
     "tooLongShort": "{seconds} sn. Sınır {max_s} sn.",
@@ -113,7 +157,8 @@
       "chooseOther": "Başka fotoğraf seç",
       "chooseOtherVideo": "Başka video seç",
       "chooseOtherNote": "Bu dosya yüklenmez.",
-      "removeNote": "Bu alan boş kalır."
+      "removeNote": "Bu alan boş kalır.",
+      "compressNote": "Süre korunur, görüntü biraz küçülür."
     },
     "tipsTitle": "İyi bir çekim için",
     "tips": [

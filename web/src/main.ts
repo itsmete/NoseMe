@@ -1,13 +1,16 @@
 // Start: read the limits once, resume a capture from this tab's session, then show the right screen.
 import { api, ApiError } from "./api";
+import { captureScreen, type Shots } from "./capture";
 import { h } from "./dom";
+import { homeScreen } from "./home";
 import { loadEditorModule } from "./prefetch";
 import { progressScreen } from "./progress";
-import { resumeTarget } from "./resume";
+import { landing, resumeTarget, startScreen } from "./resume";
 import { t } from "./strings";
 import { wipeOutcome } from "./wipe";
 import type { Capture, Job, Limits } from "./types";
 import { uploadScreen } from "./upload";
+import { cameraAvailable } from "./webcam";
 
 const root = document.getElementById("app")!;
 const KEY = "noseme.capture"; // sessionStorage: gone when the tab closes, so a shared device keeps nothing
@@ -38,9 +41,25 @@ function showWipeError(message: string) {
   scrollTo({ top: 0 });
 }
 
-function showUpload(notice?: string) {
+/**
+ * The landing page (decision 20): only when there is nothing to resume. "Başla" opens the capture guide where the
+ * browser gives a camera, otherwise the upload screen.
+ */
+function showHome() {
   stop();
-  uploadScreen(root, { limits, setCapture, startJob: showProgress, wipe, notice, get capture() { return capture; } });
+  // Phones only (design README): a laptop, the demo machine too, goes to upload ("Kamerayla çek" per slot).
+  const coarse = matchMedia("(pointer: coarse)").matches;
+  stop = homeScreen(root, () => (startScreen(coarse, cameraAvailable()) === "capture" ? showCapture() : showUpload()));
+}
+
+function showCapture() {
+  stop();
+  stop = captureScreen(root, (shots, notice) => showUpload(notice, shots));
+}
+
+function showUpload(notice?: string, shots?: Shots) {
+  stop();
+  stop = uploadScreen(root, { limits, setCapture, startJob: showProgress, wipe, notice, shots, get capture() { return capture; } });
 }
 
 function showProgress(job: Job) {
@@ -84,7 +103,7 @@ async function boot() {
   if (r.screen === "upload") {
     if (r.forget) setCapture(null);
     else if (r.capture) setCapture(r.capture);
-    return showUpload(r.notice);
+    return landing(r) === "upload" ? showUpload(r.notice) : showHome();
   }
   setCapture(r.capture);
   if (r.screen === "progress") showProgress(r.job);
