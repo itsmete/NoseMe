@@ -43,7 +43,7 @@ export function homeScreen(root: HTMLElement, start: () => void): () => void {
   const vis = H.steps.map(() => h("div", { class: "vis" }, h("span", { class: "wait" })));
   const walk = H.steps.map((s, i) => h("li", {},
     h("div", { class: "txt" }, h("span", { class: "step" }, stepCount(i, H.steps.length)), h("h3", {}, s.title),
-      h("p", { class: "mid" }, s.text), h("ul", { class: "tags" }, ...s.tags.map((tag) => h("li", {}, tag)))),
+      h("p", { class: "mid" }, s.text)),
     vis[i]!));
   const notes = H.notes.map((n, i) => {
     const ic = h("span", { class: "ic", "aria-hidden": "true" });
@@ -75,7 +75,7 @@ export function homeScreen(root: HTMLElement, start: () => void): () => void {
     if (gone) return;
     stop = m.showHead(stage);
     // The step pictures come from the same demo head, drawn once after the hero is running (the draft waits 1,2 s).
-    later = window.setTimeout(() => void m.drawSteps(vis, H.steps[0]!.tags, H.demoTool, t.before, t.after), 1200);
+    later = window.setTimeout(() => void m.drawSteps(vis, H.steps[0]!.tags ?? [], H.demoTool, t.before, t.after), 1200);
   }).catch(() => stage.remove());
   return () => { gone = true; clearTimeout(later); io.disconnect(); stop(); };
 }
