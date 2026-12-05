@@ -87,6 +87,17 @@ def _fit(job: Job) -> None:
         ) from error
 
 
+def _nose(job: Job):
+    if job.models.flame is None or not getattr(job.fit, "cameras", ()):  # a stand-in fit: nothing to refine
+        return
+    from dataclasses import replace
+
+    from noseme_ml.nose.stage import refine_head
+
+    head = yield from refine_head(job.fit, job.observations, job.models)
+    job.fit = replace(job.fit, vertices_mm=head)
+
+
 def _texture(job: Job):
     cameras = getattr(job.fit, "cameras", ())
     if job.models.texels is None or not cameras:  # nothing to project with: flat skin
@@ -170,9 +181,9 @@ def _export(job: Job):
     write_json_files(job.out_dir, job.models.mesh, vertices)  # tools.json is empty until #10
 
 
-# None: no work yet. nose is #8 (no change to the head), tools is #10 (tools.json stays empty).
+# None: no work yet. tools is #10 (tools.json stays empty).
 STAGE_FUNCTIONS = dict(
-    zip(STAGES, (_qc, _landmarks, _fit, None, _texture, None, _export), strict=True),
+    zip(STAGES, (_qc, _landmarks, _fit, _nose, _texture, None, _export), strict=True),
 )
 
 
