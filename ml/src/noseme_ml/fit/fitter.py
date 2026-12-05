@@ -62,6 +62,15 @@ class Fitter:
                 torch.cuda.empty_cache()
             raise
 
+    def place(self, fit: FitResult, views: list[ViewObservation]) -> list:
+        """A camera on the fitted head for each view that had no part in the fit (``None``: no pose fits)."""
+        from noseme_ml.fit.place import place_views
+
+        layer = self.model.layer
+        where = layer.corners.cpu().numpy(), layer.bary.cpu().numpy().astype(np.float64)
+        factor, oval = fit.focal_factor, self.config.oval_weight
+        return place_views(fit.vertices_mm, factor, views, *where, np.asarray(self.landmark_ids), oval)
+
     @classmethod
     def unload(cls) -> None:
         """Drop the loaded models and give the GPU memory back."""

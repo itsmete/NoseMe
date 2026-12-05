@@ -36,6 +36,9 @@ class FitResult:
     iris: IrisScale
     cameras: list[ViewCamera]
     pitch_deg: float  # how far the head frame is tilted from the FLAME rest frame (about X)
+    focal_factor: float = (
+        1.0  # the fitted focal length over the EXIF (or default) one, the same in every view
+    )
     timings: dict[str, float] = field(default_factory=dict)
 
     @property
@@ -97,5 +100,6 @@ def finish(
         iris=iris,
         cameras=cameras,
         pitch_deg=pitch,
+        focal_factor=float(np.exp(raw.log_focal)),
         timings={**raw.timings, "finish": time.perf_counter() - t0},
     )

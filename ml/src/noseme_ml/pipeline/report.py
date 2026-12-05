@@ -25,6 +25,32 @@ def fit_metrics(job: Any) -> dict[str, Any]:
     return metrics
 
 
+def input_items(job: Any) -> list[dict[str, Any]]:
+    """``inputs.items``: every photo looked at, its angle, and why it was left out if it was.
+
+    A used photo's angles are read from its fitted camera. One that was not used keeps QC's quick estimate,
+    with the pitch turned to the documented sign (positive from above).
+    """
+    from noseme_ml.landmarks.pose import camera_angles
+
+    cameras = dict(zip(job.views, getattr(job.fit, "cameras", ()), strict=False))
+    items = []
+    for record in job.inputs:
+        item = {key: record[key] for key in ("source", "extra_index", "frame", "time_s") if key in record}
+        used = record["view"] in job.views
+        angles = record["qc"] and (record["qc"][0], -record["qc"][1], record["qc"][2])
+        if used and record["view"] in cameras:
+            angles = camera_angles(cameras[record["view"]].rotation)
+        if angles:
+            yaw, pitch, roll = (round(float(angle), 1) + 0.0 for angle in angles)
+            item |= {"yaw_deg": yaw, "pitch_deg": pitch, "roll_deg": roll}
+        item["used"] = used
+        if not used:  # a face that QC accepted and no pose explains has no known angle
+            item["reason"] = record.get("reason") or ("angle_unknown" if record["qc"] else "no_face")
+        items.append(item)
+    return items
+
+
 def build_report(job: Any) -> dict[str, Any]:
     from noseme_ml.qc.messages import make_warning
 
@@ -37,7 +63,12 @@ def build_report(job: Any) -> dict[str, Any]:
         "total_ms": round(sum(job.ms.values()), 1),
         "stages": [{"id": stage, "ms": round(job.ms[stage], 1)} for stage in STAGES],
         "warnings": warnings,
-        "inputs": {"views_used": job.views, "video_frames_used": 0},
+        "inputs": {
+            # A view is a slot's name, ``extra_<i>`` or ``video_<i>``: the report names the kind once.
+            "views_used": list(dict.fromkeys(view.split("_")[0] for view in job.views)),
+            "video_frames_used": sum(view.startswith("video_") for view in job.views),
+            "items": input_items(job),
+        },
         "versions": {
             "noseme_ml": __version__,
             "head_model": "FLAME 2023 Open",
