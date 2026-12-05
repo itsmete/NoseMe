@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from noseme_ml.embedding.geometry import similarity_transform
+from noseme_ml.fit import multiview
 from noseme_ml.fit.init import azimuth_of
 from noseme_ml.fit.multiview import fit_views
 from noseme_ml.fit.observation import FitError, ViewObservation
@@ -66,3 +67,28 @@ def test_a_view_without_a_usable_face_raises_a_fit_error_naming_it(head):
     with pytest.raises(FitError, match="view 2") as err:
         fit_views(views, model, ids)
     assert err.value.view == 2
+
+
+def test_rmse_stays_meaningful_when_landmark_weights_are_set(head):
+    model, ids, eyeballs = head
+    scene = render_scene(model, eyeballs, np.random.default_rng(4), n_shape=6, noise_px=NOISE)
+    plain = fit_views(scene.views, model, ids)
+    halved = fit_views(scene.views, model, ids, landmark_weights=np.full(len(ids), 0.5))
+    assert halved.rmse_px.min() > 1.0  # an empty mask would read 0
+    np.testing.assert_allclose(halved.rmse_px, plain.rmse_px, rtol=0.25)
+
+
+def test_a_view_passes_both_hints_to_the_pose_start(head, monkeypatch):
+    model, ids, eyeballs = head
+    scene = render_scene(model, eyeballs, np.random.default_rng(5), n_shape=6, azimuths=(0.0, -45.0))
+    views = [
+        ViewObservation(v.landmarks_px, v.image_size, v.focal_35mm, measured, slot)
+        for v, measured, slot in zip(scene.views, (None, -43.0), (0.0, -45.0), strict=True)
+    ]
+    seen = []
+    real = multiview.initial_pose
+    monkeypatch.setattr(multiview, "initial_pose", lambda *a: seen.append(a[-2:]) or real(*a))
+
+    fit_views(views, model, ids)
+
+    assert seen == [(None, 0.0), (-43.0, -45.0)]  # (measured yaw, slot angle) of each view
