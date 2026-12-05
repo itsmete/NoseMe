@@ -95,7 +95,7 @@ def _texture(job: Job):
     import torch
 
     from noseme_ml.export.mesh import vertex_normals
-    from noseme_ml.texture.bake import TextureBaker, eye_openings
+    from noseme_ml.texture.bake import TextureBaker
     from noseme_ml.texture.hair import beard_zone, grow_hair, hair_thickness, hair_zone
 
     models, vertices = job.models, job.fit.vertices_mm
@@ -124,12 +124,11 @@ def _texture(job: Job):
     baker = TextureBaker(
         models.texels, mesh, mesh.split(vertices), vertex_normals(vertices, mesh), device, regions=regions
     )
-    # A view without landmarks (only in tests) bakes without the eye opening.
+    # A view without landmarks (only in tests) bakes without the eye openings and irises.
     landmarks = {view: seen.landmarks_px for view, seen in zip(job.views, job.observations, strict=False)}
     for i, (view, camera) in enumerate(zip(job.views, cameras, strict=True)):  # the front photo comes first
         yield (i + 1) / steps
         photo = job.images[view]
-        open_eyes = eye_openings(landmarks[view], photo.shape) if view in landmarks else None
         baker.add(
             photo,
             camera.rotation,
@@ -137,7 +136,7 @@ def _texture(job: Job):
             camera.focal_px,
             camera.center_px,
             classes[view],
-            open_eyes,
+            landmarks.get(view),
         )
     yield (steps - 1) / steps
     job.texture = baker.finish()

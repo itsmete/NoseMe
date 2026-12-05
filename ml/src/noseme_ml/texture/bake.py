@@ -44,6 +44,7 @@ EYE_CONTOURS = (
     (33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7),
     (263, 466, 388, 387, 386, 385, 384, 398, 362, 382, 381, 380, 374, 373, 390, 249),
 )
+WHITE_LUMA = 0.78  # the white of an eye is lifted to at least this brightness, keeping its hue
 EYELID_MM = 10.0  # on the eyeballs, nearer surfaces up to this far in front (the lids) do not hide them
 KNOWN_PULL = 10.0  # in the fill, how hard a seen vertex holds its own color against its neighbors (per mm^2)
 
@@ -143,6 +144,7 @@ class TextureBaker:
         self.weights: list[torch.Tensor] = []  # (T,)
         self.hair: list[torch.Tensor] = []  # (T,) 1 where the photo shows hair
         self.ear_weights: list[torch.Tensor] = []  # (T,) skin the photo shows where the fitted ear lands
+        self.eye_view: dict | None = None  # the front photo, its camera, eye openings and irises
 
     def add(
         self,
@@ -152,10 +154,10 @@ class TextureBaker:
         focal_px: float,
         center_px: tuple[float, float],
         classes: np.ndarray | None = None,
-        open_eyes: np.ndarray | None = None,
+        landmarks_px: np.ndarray | None = None,
     ) -> float:
-        """Project the texels into one photo (H, W, 3 uint8), with its segmenter classes (H, W) and where
-        the eyes are open (H, W bool, ``eye_openings``) if known. Returns the share of texels it sees."""
+        """Project the texels into one photo (H, W, 3 uint8), with its segmenter classes (H, W) and its
+        MediaPipe landmarks (x, y in pixels) if known. Returns the share of texels it sees."""
         cfg, dev = self.cfg, self.dev
         rot = torch.as_tensor(rotation, dtype=torch.float32, device=dev)
         cam = self.points @ rot.T + torch.as_tensor(translation, dtype=torch.float32, device=dev)
@@ -203,12 +205,25 @@ class TextureBaker:
             if "scalp" in self.regions:  # skin on the scalp right around the ear is the real ear, off the fit
                 weight = weight * ~(self.regions["scalp"] & (self.near_ear > 0) & (label != HAIR))
         weight = weight * (1 - self.near_ear * self.below_ears)  # and the real lobe on the neck below it
-        if open_eyes is not None and "eyeballs" in self.regions:
+        if landmarks_px is not None and "eyeballs" in self.regions:
             # The fitted lids never match the real ones: where the eyeball lands on the real lid or lashes,
             # it takes nothing, and is filled from the eye around it instead.
-            mask = torch.as_tensor(open_eyes, device=dev)
+            mask = torch.as_tensor(eye_openings(landmarks_px, rgb.shape), device=dev)
             inside_open = mask[v.long().clamp(0, h - 1), u.long().clamp(0, w - 1)]
             weight = weight * ~(self.regions["eyeballs"] & ~inside_open)
+            if (
+                self.eye_view is None and len(landmarks_px) >= 478
+            ):  # the first photo, the front one, has irises
+                landmarks = torch.as_tensor(np.asarray(landmarks_px)[:, :2], dtype=torch.float32, device=dev)
+                self.eye_view = {
+                    "image": image[0],
+                    "open": mask,
+                    "rotation": rot,
+                    "focal": float(focal_px),
+                    "translation": torch.as_tensor(translation, dtype=torch.float32, device=dev),
+                    "center": (float(center_px[0]), float(center_px[1])),
+                    "landmarks": landmarks,
+                }
 
         grid = torch.stack([u / w * 2 - 1, v / h * 2 - 1], 1)[None, :, None]  # pixel edges at -1 and 1
         color = F.grid_sample(image, grid, mode="bilinear", align_corners=False)[0, :, :, 0].T
@@ -264,7 +279,103 @@ class TextureBaker:
             filled = self._at_texels(push_pull(self._image(color), known))
             blend = seen[:, None] * color + (1 - seen[:, None]) * filled
             out = torch.where(eyeballs[:, None], blend, out)
+            if self.eye_view is not None:
+                out = self._built_eyes(out)
         return (self._padded(out).clamp(0, 1) * 255 + 0.5).byte().permute(1, 2, 0).cpu().numpy()
+
+    def _built_eyes(self, out: torch.Tensor) -> torch.Tensor:
+        """Each eyeball built from the front photo's iris, so the fitted lids, which never match the real
+        ones, show no lid, lash or corner on it. The camera ray through the iris center (landmark 468 or
+        473) meets the eyeball where the iris sits; the iris radius (the mean distance of its four rim
+        landmarks) sets how wide it is. The iris is read from the photo around that center by its angle and
+        its share of the radius; where a lid covers it, from the mirrored side (top and bottom swapped),
+        else the median of its ring. The white is the median of the white the photo shows. A soft dark
+        ring (the limbus) joins them."""
+        view, dev = self.eye_view, self.dev
+        image, open_, rot, trans = view["image"], view["open"], view["rotation"], view["translation"]
+        focal, (cx, cy), marks = view["focal"], view["center"], view["landmarks"]
+        h, w = open_.shape
+        camera = -(rot.T @ trans)  # the camera center in the head frame
+        irises = [(marks[468], (marks[469:473] - marks[468]).norm(dim=1).mean())]
+        irises.append((marks[473], (marks[474:478] - marks[473]).norm(dim=1).mean()))
+        vertices = torch.as_tensor(self.vertices, dtype=torch.float32, device=dev)
+        shade = self._on_texels(self._shade()).clamp(0.8, 1)  # the lids' light shadow on the eye
+        out = out.clone()
+
+        def sample(x: torch.Tensor, y: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+            """Photo colors at pixels (x, y), and whether each lies in an eye opening."""
+            grid = torch.stack([(x + 0.5) / w * 2 - 1, (y + 0.5) / h * 2 - 1], 1)[None, :, None]
+            colors = F.grid_sample(image[None], grid, mode="bilinear", align_corners=False)[0, :, :, 0].T
+            inside = (x >= 0) & (x < w) & (y >= 0) & (y < h)
+            return colors, inside & open_[y.long().clamp(0, h - 1), x.long().clamp(0, w - 1)]
+
+        for sign in (1.0, -1.0):
+            ball = torch.as_tensor(self.vertex_regions["eyeballs"] > 0.5, device=dev) & (
+                sign * vertices[:, 0] > 0
+            )
+            texels = self.regions["eyeballs"] & (sign * self.points[:, 0] > 0)
+            if ball.sum() < 10 or texels.sum() < 50:
+                continue
+            middle = vertices[ball].mean(0)
+            radius = (vertices[ball] - middle).norm(dim=1).mean()
+            seen_at = rot @ middle + trans
+            projected = torch.stack(
+                [seen_at[0] / seen_at[2] * focal + cx, seen_at[1] / seen_at[2] * focal + cy]
+            )
+            center, iris_px = min(irises, key=lambda iris: float((iris[0] - projected).norm()))
+            ray = F.normalize(
+                rot.T
+                @ torch.stack(
+                    [(center[0] - cx) / focal, (center[1] - cy) / focal, torch.ones((), device=dev)]
+                ),
+                dim=0,
+            )
+            off = camera - middle
+            b, c = ray @ off, off @ off - radius**2
+            reach = -b - (b * b - c).clamp_min(0).sqrt()  # the near hit, or the closest approach
+            gaze = F.normalize(camera + reach * ray - middle, dim=0)
+            depth = (rot @ (camera + reach * ray) + trans)[2]
+            angle = torch.asin((iris_px * depth / focal / radius).clamp(0.05, 0.95))
+            across = rot.T @ torch.tensor([1.0, 0.0, 0.0], device=dev)  # image right, then image down
+            e1 = F.normalize(across - (across @ gaze) * gaze, dim=0)
+            e2 = torch.linalg.cross(gaze, e1)
+            if e2 @ (rot.T @ torch.tensor([0.0, 1.0, 0.0], device=dev)) < 0:
+                e2 = -e2
+
+            point = F.normalize(self.points[texels] - middle, dim=1)
+            share = torch.acos((point @ gaze).clamp(-1, 1)) / angle  # 0 at the iris center, 1 at its rim
+            turn = torch.atan2(point @ e2, point @ e1)
+            x, y = center[0] + share * iris_px * turn.cos(), center[1] + share * iris_px * turn.sin()
+            direct, ok = sample(x, y)
+            mirrored, ok_mirrored = sample(x, 2 * center[1] - y)
+            iris = torch.where(ok[:, None], direct, mirrored)
+            known = (ok | ok_mirrored) & (share < 1)
+            rings = (share.clamp(0, 0.999) * 8).long()
+            ring_color = torch.stack(
+                [_median(iris[known & (rings == r)], fallback=(0.3, 0.2, 0.15)) for r in range(8)]
+            )
+            iris = torch.where(known[:, None], iris, ring_color[rings])
+            luma = torch.tensor(LUMA, device=dev)
+            glint = iris @ luma > ring_color[rings] @ luma + self.cfg.highlight  # the room in the eye
+            iris = torch.where(glint[:, None], ring_color[rings], iris)
+
+            around = torch.nonzero(open_)  # the white: open pixels beyond the iris, near it
+            gap = (around.flip(1).float() - center).norm(dim=1)
+            white = around[(gap > 1.25 * iris_px) & (gap < 3.5 * iris_px)]
+            white_color = torch.tensor((0.8, 0.75, 0.7), device=dev)
+            if len(white) >= 50:  # the brightest quarter: the lid's shadow and the corners are not the white
+                colors = image[:, white[:, 0], white[:, 1]].T
+                lum = colors @ torch.tensor(LUMA, device=dev)
+                white_color = _median(colors[lum >= lum.quantile(0.75)], fallback=(0.8, 0.75, 0.7))
+            lift = WHITE_LUMA / (white_color @ luma).clamp_min(1e-3)
+            white_color = (white_color * lift.clamp_min(1)).clamp(0, 1)  # in the open, a white is this bright
+            white_color = 0.5 * white_color + 0.5 * (white_color @ luma)  # the lid's skin tint half gone
+            edge = ring_color[7] * 0.6  # the limbus, darker than the iris rim
+            blend = ((share - 1) / 0.15).clamp(0, 1)[:, None]
+            round_ = (1 - 0.25 * ((share - 1) / 1.5).clamp(0, 1))[:, None]  # darker toward the corners
+            eye = torch.where((share < 1)[:, None], iris, (1 - blend) * edge + blend * white_color * round_)
+            out[texels] = eye * shade[texels, None]
+        return out
 
     def _image(self, values: torch.Tensor) -> torch.Tensor:
         """(T, C) texel values -> (C, size, size), zero off the texels."""
@@ -633,15 +744,33 @@ def eye_openings(landmarks_px: np.ndarray, shape: tuple[int, ...], margin_px: in
     return cv2.erode(mask, np.ones((size, size), np.uint8)).astype(bool)
 
 
-def warm_up(texels: TexelMap, mesh: UVMesh, vertices_mm: np.ndarray) -> None:
-    """Bake ``vertices_mm`` (FLAME, head frame) once from a small grey photo: the first real head then finds
-    the texel map on the GPU and every kernel loaded."""
+def warm_up(
+    texels: TexelMap, mesh: UVMesh, vertices_mm: np.ndarray, masks: dict[str, np.ndarray] | None = None
+) -> None:
+    """Bake ``vertices_mm`` (FLAME, head frame) once from a small grey photo with made-up landmarks: the
+    first real head then finds the texel map on the GPU and every kernel loaded. ``masks`` are FLAME's
+    vertex masks; with them the ears' and eyes' code runs too."""
     from noseme_ml.export.mesh import vertex_normals
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    baker = TextureBaker(texels, mesh, mesh.split(vertices_mm), vertex_normals(vertices_mm, mesh), device)
+    regions = {}
+    if masks:
+        eyeballs, ears = (
+            masks["left_eyeball"] | masks["right_eyeball"],
+            masks["left_ear"] | masks["right_ear"],
+        )
+        named = {
+            "scalp": masks["scalp"],
+            "eyes": masks["eye_region"] | eyeballs,
+            "eyeballs": eyeballs,
+            "ears": ears,
+        }
+        regions = {name: mesh.split(mask.astype(float)) for name, mask in named.items()}
+    points, normals = mesh.split(vertices_mm), vertex_normals(vertices_mm, mesh)
+    baker = TextureBaker(texels, mesh, points, normals, device, regions=regions)
     flip = np.diag([1.0, -1.0, -1.0])  # a camera on +Z looking back at the face (OpenCV axes)
     photo = np.full((256, 192, 3), 128, np.uint8)
+    landmarks = np.random.default_rng(0).normal((96.0, 128.0), 20.0, (478, 2))  # runs the eyes' code too
     baker.add(
         photo,
         flip,
@@ -649,6 +778,7 @@ def warm_up(texels: TexelMap, mesh: UVMesh, vertices_mm: np.ndarray) -> None:
         400.0,
         (96.0, 128.0),
         np.full((256, 192), FACE_SKIN, np.uint8),
+        landmarks,
     )
     baker.finish()
 
