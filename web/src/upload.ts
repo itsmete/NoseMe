@@ -341,19 +341,27 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       if (end.kind === "keep") void (aim === "extra" ? addExtras([end.file]) : picked(aim, end.file));
       else if (end.kind === "notice") scrollTo({ top: 0 }); // the refusal sits at the top of the page
       else screen?.querySelector<HTMLElement>(`[data-cam="${aim}"]`)?.focus(); // back where the person was
-    }, analyze, aim);
+    }, analyze, aim, () => { // Galeriden seç (#355): this screen's own picker for the slot, or the extras picker
+      closeGuide(g);
+      render();
+      screen?.querySelector<HTMLInputElement>(aim === "extra" ? ".slot.add input[type=file]" : `input[data-pick="${aim}"]`)?.click();
+    });
     guide = g;
     root.inert = true;
+    document.body.classList.add("cap-open"); // the page behind does not scroll (#355)
     document.body.append(host);
     host.querySelector<HTMLElement>(".shutter")?.focus();
   }
 
+  // The camera stops at once; the guide fades out (#355), then leaves the page.
   function closeGuide(g: { host: HTMLElement; stop: () => void }) {
     g.stop();
-    g.host.remove();
+    g.host.classList.add("out");
+    setTimeout(() => g.host.remove(), matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 240);
     if (guide !== g) return;
     guide = null;
     root.inert = false;
+    document.body.classList.remove("cap-open");
   }
 
   async function capture(): Promise<Capture> {
@@ -445,7 +453,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     const filled = look !== "empty" && look !== "busy";
     const isVideo = slot === "video";
     const types = (isVideo ? ctx.limits.video : ctx.limits.photo).types;
-    const file = h("input", { type: "file", accept: [...types, ...(isVideo ? [] : [".heic", ".heif"])].join(","), hidden: true,
+    const file = h("input", { type: "file", accept: [...types, ...(isVideo ? [] : [".heic", ".heif"])].join(","), hidden: true, "data-pick": slot,
       onchange: (e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) picked(slot, f); } }) as HTMLInputElement;
     const preview = previews.get(slot);
     const glyph = () => poseSilhouette(YAW[slot]); // breathes until the still replaces it (#242)

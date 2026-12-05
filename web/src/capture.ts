@@ -107,10 +107,11 @@ export function checkRows(c: Checks, aim: Aim): { state: "ok" | "warning" | "inf
 /**
  * Draws the guide into `root`; `done` gets the kept shots (also on Vazgeç), and a notice when the camera is refused.
  * `only` takes that one slot or an extra (designs #336, #342: a Çek on upload), named at the top instead of "1 / 3".
- * Esc is Vazgeç. Returns a cleanup that stops the camera.
+ * Esc is Vazgeç. `gallery` replaces the guide's own file picker (#355: over upload, upload's picker for the slot).
+ * Returns a cleanup that stops the camera.
  */
 export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: string) => void, analyze = analyzePhoto,
-  only?: Aim): () => void {
+  only?: Aim, gallery?: () => void): () => void {
   const slots = shotList(only);
   unlockSound(); // runs inside the tap on Başla, so iOS lets the shutter sound play later
   const shots: Shots = {};
@@ -136,7 +137,7 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
     if (f) review(f);
   } }) as HTMLInputElement;
   const shutter = h("button", { type: "button", class: "shutter", "aria-label": t.capShutter, onclick: () => { unlockSound(); void take(); } }, h("i"));
-  const aim = h("div", { class: "bottom" }, file, h("button", { type: "button", class: "gallery", onclick: () => file.click() }, t.capGallery), shutter, last);
+  const aim = h("div", { class: "bottom" }, file, h("button", { type: "button", class: "gallery", onclick: () => (gallery ? gallery() : file.click()) }, t.capGallery), shutter, last);
   const use = h("button", { type: "button", class: "btn btn-primary", onclick: () => keep() }, t.useShot);
   const choose = h("div", { class: "choose", hidden: true }, h("button", { type: "button", class: "btn", onclick: () => review(null) }, t.retake), use);
   root.replaceChildren(h("div", { class: "capture" }, h("div", { class: "cam" },
