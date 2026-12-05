@@ -10,7 +10,7 @@ import { playShutter, playTick, unlockSound } from "./shutter";
 import { slotText, t } from "./strings";
 import { REQUIRED_SLOTS } from "./types";
 import { statusIcon } from "./upload-view";
-import { bigEnough, CAMERA, grab, lightOk, MIN_SHARPNESS, requestCamera, TARGET } from "./webcam";
+import { bigEnough, CAMERA, grab, largest, lightOk, MIN_SHARPNESS, requestCamera, TARGET } from "./webcam";
 
 export const SHOTS = REQUIRED_SLOTS as readonly PhotoSlot[];
 /** What the guide aims at: a photo slot, or an extra photo from any angle (row 25). */
@@ -273,7 +273,7 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
       stream = s;
       if (stopped) return stop();
       video.srcObject = s;
-      void watch();
+      void largest(s).finally(() => { if (!stopped) void watch(); });
     })
     .catch(() => { if (!stopped) done(shots, t.camDenied); }); // camera refused: straight to upload, saying why
   return stop;
