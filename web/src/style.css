@@ -92,8 +92,8 @@ button:disabled { opacity: .4; cursor: default; }
 .measure.raw { grid-template-columns: 1fr auto; }
 .measure .check { color: var(--mid); font-weight: 700; align-self: center; }
 .measure .name { font: var(--t-label); color: var(--ink); }
-.measure .values { font: var(--t-small); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.measure .values strong { font: var(--t-h3); font-variant-numeric: tabular-nums; color: var(--ink); }
+.measure .values { font: var(--t-small); color: var(--muted); white-space: nowrap; } /* no tabular-nums: wide comma */
+.measure .values strong { font: var(--t-h3); color: var(--ink); }
 .measure .track, .measure .ideal, .measure .note { grid-column: 2 / -1; }
 .measure .track { position: relative; height: 14px; margin: 2px 0; }
 .measure .track::before { content: ""; position: absolute; left: 0; right: 0; top: 6px; height: 2px; background: var(--line); }
