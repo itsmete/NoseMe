@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Karşılaştırma taslağı</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<style>
+html, body { height: 100%; }
+body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
+.app { display: grid; grid-template-columns: 1fr var(--panel-w); gap: var(--s-24); min-height: 0; padding: 0 var(--s-24) var(--s-24); }
+
+/* Stage: the 3D view fills it; controls float on top */
+.stage { position: relative; min-height: 0; display: flex; flex-direction: column; }
+.canvas { position: absolute; inset: 0; touch-action: none; }
+.canvas canvas, .canvas svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.canvas svg { pointer-events: none; overflow: visible; }
+.state { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
+.controls { position: relative; z-index: 2; display: flex; align-items: center; gap: var(--s-16); flex-wrap: wrap; pointer-events: none; }
+.controls > * { pointer-events: auto; }
+.controls .toggles { display: flex; gap: var(--s-16); margin-left: auto; }
+.views { position: relative; z-index: 2; margin-top: auto; align-self: center; }
+.label { position: absolute; z-index: 1; font: var(--t-h2); color: var(--ink); pointer-events: none; }
+
+/* Overlay marks */
+.m-line { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.m-line.before { stroke: var(--mid); stroke-dasharray: 2 4; }
+.m-dot { fill: var(--ink); }
+.m-dot.before { fill: var(--mid); }
+.m-line.focus { stroke-width: 2.2; }
+.m-guide { fill: none; stroke: var(--lav-dark); stroke-width: 1.6; stroke-dasharray: 7 6; }
+.m-text { font: 500 13px/1 var(--font); fill: var(--ink); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+.m-text.before { fill: var(--mid); }
+
+/* Curtain handle */
+.curtain { position: absolute; z-index: 3; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--ink); touch-action: none; }
+.curtain[hidden] { display: none; }
+.curtain .knob { position: absolute; top: 50%; left: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%; background: var(--deep); cursor: ew-resize; display: grid; place-items: center; transition: transform var(--t-fast) var(--ease); }
+.curtain .knob:hover { transform: scale(1.06); }
+.curtain .knob svg { width: 26px; height: 26px; }
+
+/* Diff map legend: stepped, no gradient */
+.legend { position: absolute; z-index: 2; left: 0; bottom: 72px; display: grid; gap: var(--s-8); padding: var(--s-12) var(--s-16); border-radius: var(--r-row); background: var(--bg); }
+.legend[hidden] { display: none; }
+.legend .steps-row { display: flex; gap: 2px; }
+.legend .sw { width: 36px; height: 10px; border-radius: 2px; }
+.legend .ticks { display: flex; justify-content: space-between; width: calc(5 * 38px); font: var(--t-tiny); color: var(--mid); font-variant-numeric: tabular-nums; }
+
+/* Analysis panel */
+.panel { display: flex; flex-direction: column; min-height: 0; }
+.panel-head { padding: var(--s-24) var(--s-24) var(--s-8); display: grid; gap: var(--s-12); }
+.summary { display: flex; align-items: baseline; gap: var(--s-8); }
+.summary .big { font: var(--t-h1); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.list { flex: 1; overflow-y: auto; padding: 0 var(--s-12) var(--s-12); }
+.measure { padding: var(--s-12) var(--s-12); border-radius: var(--r-row); display: grid; gap: var(--s-8); }
+.measure:hover, .measure.on { background: var(--sage); }
+.measure .top { display: grid; grid-template-columns: 18px 1fr auto; align-items: baseline; gap: var(--s-8); }
+.measure .top svg { width: 14px; height: 14px; color: var(--mid); align-self: center; }
+.measure .name { font: var(--t-label); color: var(--ink); }
+.measure .vals { font: var(--t-small); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.measure .vals b { font: 600 16px/22px var(--font); color: var(--ink); }
+.track { position: relative; height: 14px; margin-left: 26px; }
+.track .base { position: absolute; left: 0; right: 0; top: 6px; height: 2px; background: var(--line); }
+.track .band { position: absolute; top: 3px; height: 8px; border-radius: 4px; background: var(--row-hover); }
+.track .mk { position: absolute; top: 2px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; }
+.track .mk.before { border: 2px solid var(--mid); background: var(--panel); }
+.track .mk.after { background: var(--deep); }
+.measure .ideal { margin-left: 26px; font: var(--t-tiny); color: var(--muted); }
+.measure .note { margin-left: 26px; display: flex; gap: var(--s-8); font: var(--t-small); color: var(--body); }
+.measure .note svg { flex: none; width: 14px; height: 14px; margin-top: 3px; }
+.measure[data-id] { cursor: default; }
+.list h3 { margin: var(--s-16) var(--s-12) var(--s-4); }
+.raw .top { grid-template-columns: 1fr auto; }
+.hint { font: var(--t-tiny); color: var(--muted); margin: 0; }
+.caveat { padding: 0 var(--s-24); font: var(--t-tiny); color: var(--muted); }
+.panel-foot { display: flex; gap: var(--s-8); padding: var(--s-16) var(--s-20) var(--s-20); }
+.panel-foot .btn-primary { margin-left: auto; }
+.empty { padding: var(--s-24); display: grid; gap: var(--s-16); }
+
+/* Export sheet */
+.sheet h2 { margin-bottom: var(--s-8); }
+.sheet .choices { display: grid; gap: var(--s-4); margin: var(--s-20) 0; }
+.sheet .choice b { display: block; font: var(--t-label); color: var(--ink); }
+.sheet .choice span { font: var(--t-small); color: var(--muted); }
+.sheet ul { margin: var(--s-8) 0 0; padding: 0; list-style: none; display: grid; gap: var(--s-4); }
+.sheet li { display: flex; justify-content: space-between; font: var(--t-small); color: var(--body); font-variant-numeric: tabular-nums; }
+.sheet .part + .part { margin-top: var(--s-24); padding-top: var(--s-24); box-shadow: 0 -1px 0 var(--line); }
+.sheet .row-inline { display: flex; align-items: center; gap: var(--s-12); margin-top: var(--s-12); flex-wrap: wrap; }
+
+@media (max-width: 860px) {
+  body { overflow: auto; display: block; }
+  .app { grid-template-columns: 1fr; grid-template-rows: 56vh auto; gap: 0; padding: 0; }
+  .stage { position: sticky; top: 0; z-index: 4; background: var(--bg); padding: 0 var(--s-16) var(--s-12); overflow: hidden; }
+  .controls { flex-wrap: nowrap; flex-direction: column; align-items: stretch; gap: var(--s-8); padding-top: var(--s-8); }
+  .controls .toggles { margin: 0 calc(-1 * var(--s-16)); padding: 0 var(--s-16); gap: var(--s-16); overflow-x: auto; scrollbar-width: none; }
+  .controls .toggles .toggle { min-height: 36px; font-size: 14px; }
+  .label { top: auto !important; bottom: 68px; font: var(--t-h3); }
+  #l-after { right: var(--s-16) !important; left: auto !important; }
+  #l-before { left: var(--s-16) !important; }
+  .views { align-self: stretch; overflow-x: auto; scrollbar-width: none; }
+  .legend { bottom: 64px; left: var(--s-16); }
+  .panel { border-radius: var(--r-panel) var(--r-panel) 0 0; }
+  .list { overflow: visible; }
+  .panel-foot { position: sticky; bottom: 0; background: var(--panel); }
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html">NoseMe</a>
+  <ol class="steps" id="steps"></ol>
+  <a class="link" id="back" href="tool-panel.html"></a>
+</header>
+
+<div class="app">
+  <section class="stage" aria-label="Öncesi ve sonrası">
+    <div class="canvas" id="canvas"><svg id="overlay" aria-hidden="true"></svg><div class="state" id="state"></div></div>
+    <div class="label" id="l-before"></div>
+    <div class="label" id="l-after"></div>
+    <div class="curtain" id="curtain" hidden>
+      <div class="knob" id="knob" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="100">
+        <svg viewBox="0 0 26 26" fill="none" stroke="#F6F6F4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 8l-5 5 5 5M16 8l5 5-5 5"/></svg>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="tabs" id="mode" role="group"></div>
+      <div class="toggles">
+        <label class="toggle"><input type="checkbox" id="t-measures" checked><span id="tl-measures"></span></label>
+        <label class="toggle"><input type="checkbox" id="t-diff"><span id="tl-diff"></span></label>
+        <label class="toggle"><input type="checkbox" id="t-balance"><span id="tl-balance"></span></label>
+      </div>
+    </div>
+    <div class="legend" id="legend" hidden></div>
+    <div class="tabs views" id="views" role="group"></div>
+  </section>
+
+  <aside class="panel" aria-labelledby="a-title">
+    <header class="panel-head">
+      <h2 class="h2" id="a-title"></h2>
+      <div class="summary"><span class="big" id="sum-after"></span><span class="small muted" id="sum-text"></span></div>
+      <div class="tabs tabs-small" id="bands" role="group"></div>
+      <p class="hint" id="hint"></p>
+    </header>
+    <div class="list" id="list"></div>
+    <p class="caveat" id="caveat"></p>
+    <footer class="panel-foot">
+      <button class="btn" id="open-sheet"></button>
+      <button class="btn btn-primary" id="open-export"></button>
+    </footer>
+  </aside>
+</div>
+
+<div class="scrim" id="scrim" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="x-title" id="sheet"></div>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TOOLS, VIEW_DIR, loadHead, makeMesh, setupLook, applyTools, landmarkPoints, measure, MEASURES } from './head3d.js';
+
+const S = await (await fetch('../strings.tr.json')).json();
+const $ = s => document.querySelector(s);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const fill = (t, p) => t.replace(/\{(\w+)\}/g, (_, k) => p[k]);
+const nf = (v, d = 1) => Math.abs(v).toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const sgn = v => v < 0 ? '−' : '';
+const HEAD_URL = new URLSearchParams(location.search).get('head') || '../../../outputs/design/flame_head.json';
+
+// The after state. In the app it is the editor's values (changes.json); here it comes from ?c=id:value,...
+const q = new URLSearchParams(location.search).get('c');
+const values = Object.fromEntries(TOOLS.map(t => [t.id, 0]));
+for (const kv of (q ?? 'dorsal_hump:-2,tip_rotation:6,tip_projection:1,alar_base_width:-1.5').split(',').filter(Boolean)) {
+  const [k, v] = kv.split(':'); if (k in values) values[k] = +v;
+}
+const changed = TOOLS.filter(t => values[t.id]);
+
+let mode = matchMedia('(max-width: 860px)').matches ? 'curtain' : 'side', band = 'general', view = 'right90', curtainX = .5;
+
+/* ---------- static text ---------- */
+$('#steps').innerHTML = Object.entries(S.app.steps).map(([k, v], i) =>
+  `<li class="${k !== 'compare' ? 'done' : ''}" ${k === 'compare' ? 'aria-current="step"' : ''}><span class="num">${i + 1}</span><span class="step-name">${v}</span></li>`).join('');
+$('#back').textContent = S.compare.backToEdit;
+$('#back').href = 'tool-panel.html';
+$('#l-before').textContent = S.compare.before;
+$('#l-after').textContent = S.compare.after;
+$('#tl-measures').textContent = S.compare.measures;
+$('#tl-diff').textContent = S.compare.diffMap;
+$('#tl-balance').textContent = S.compare.balance;
+$('#a-title').textContent = S.analysis.title;
+$('#caveat').textContent = S.analysis.caveat;
+$('#hint').textContent = S.analysis.hint;
+$('#open-sheet').textContent = S.compare.sheet;
+$('#open-export').textContent = S.compare.export;
+
+function tabs(el, items, current, onPick) {
+  el.innerHTML = '<span class="ghost" aria-hidden="true"></span>' + items.map(([id, label]) => `<button type="button" data-id="${id}" aria-pressed="${id === current}">${label}</button>`).join('');
+  const g = el.querySelector('.ghost');
+  el.onpointerover = e => { const b = e.target.closest('button'); if (!b) return; g.style.width = b.offsetWidth + 'px'; g.style.transform = `translateX(${b.offsetLeft}px)`; g.classList.add('on'); };
+  el.onpointerleave = () => g.classList.remove('on');
+  el.onclick = e => { const b = e.target.closest('button'); if (!b) return; el.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); onPick(b.dataset.id); };
+}
+tabs($('#mode'), [['side', S.compare.sideBySide], ['curtain', S.compare.curtain]], mode, m => { mode = m; if (m === 'curtain' && head) curtainX = Math.min(.9, Math.max(.1, project(pts[1].pronasale, { x: 0, y: 0, w: W, h: H })[0] / W - .01)); layout(); });
+tabs($('#bands'), Object.entries(S.analysis.bands), band, b => { band = b; renderPanel(); });
+
+/* ---------- 3D: one camera, two heads ---------- */
+const host = $('#canvas'), svg = $('#overlay');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+host.prepend(renderer.domElement);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(24, 1, 10, 5000);
+scene.add(camera); setupLook(renderer, scene, camera);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.enablePan = false; controls.minDistance = 200; controls.maxDistance = 900;
+let dirty = true, head, before, after, pts = {}, vals = {}, raw = {}, fly = null, preview = null, focus = null;
+controls.addEventListener('change', () => { dirty = true; });
+controls.addEventListener('start', () => { fly = null; preview = null; view = null; renderViews(); });
+
+// Diff map: stepped bands in mm; the top band is the one place the accent shows.
+const DIFF = [[.1, '#C8D0DE'], [.5, '#A9B5CC'], [1, '#7686A8'], [1.5, '#56658A'], [2, '#E8472C']];
+function paintDiff(on) {
+  const col = after.geo.attributes.color.array, a = after.geo.attributes.position.array, b = head.base, c = new THREE.Color(), d = new THREE.Color();
+  let outside = 0;
+  for (let i = 0; i < col.length / 3; i++) {
+    c.setRGB(head.color[3 * i], head.color[3 * i + 1], head.color[3 * i + 2]);
+    const m = Math.hypot(a[3 * i] - b[3 * i], a[3 * i + 1] - b[3 * i + 1], a[3 * i + 2] - b[3 * i + 2]);
+    if (!head.nose[i]) outside = Math.max(outside, m);
+    if (on) { let k = -1; DIFF.forEach(([t], j) => { if (m >= t) k = j; }); if (k >= 0) c.lerp(d.set(DIFF[k][1]), .85); }
+    col[3 * i] = c.r; col[3 * i + 1] = c.g; col[3 * i + 2] = c.b;
+  }
+  after.geo.attributes.color.needsUpdate = true; dirty = true;
+  const L = $('#legend'); L.hidden = !on;
+  if (on) L.innerHTML = `<span class="tiny mid">${S.compare.diffLegend}</span><div class="steps-row">${DIFF.map(([, c]) => `<span class="sw" style="background:${c}"></span>`).join('')}</div>
+    <div class="ticks"><span>0,1</span><span>0,5</span><span>1</span><span>1,5</span><span>2+</span></div>
+    <span class="tiny muted">Burnun dışında en çok ${nf(outside)} mm</span>`;
+}
+
+/* layout: viewport rects for the two heads, in CSS px of the canvas */
+let W = 1, H = 1, rects = [];
+function layout() {
+  const r = host.getBoundingClientRect(); W = r.width; H = r.height;
+  renderer.setSize(W, H, false); svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const stack = W / H < 1.1;
+  if (mode === 'side') rects = stack ? [{ x: 0, y: 0, w: W, h: H / 2 }, { x: 0, y: H / 2, w: W, h: H / 2 }] : [{ x: 0, y: 0, w: W / 2, h: H }, { x: W / 2, y: 0, w: W / 2, h: H }];
+  else rects = [{ x: 0, y: 0, w: W, h: H }, { x: 0, y: 0, w: W, h: H }];
+  $('#curtain').hidden = mode !== 'curtain';
+  const off = host.offsetLeft, top = host.offsetTop;
+  if (mode === 'side') {
+    Object.assign($('#l-before').style, { left: off + rects[0].x + 'px', top: top + rects[0].y + 76 + 'px', right: '' });
+    Object.assign($('#l-after').style, { left: off + rects[1].x + (stack ? 0 : 16) + 'px', top: top + rects[1].y + (stack ? 8 : 76) + 'px', right: '' });
+  } else {
+    Object.assign($('#l-before').style, { left: off + 'px', top: top + 76 + 'px', right: '' });
+    Object.assign($('#l-after').style, { left: '', right: (host.parentElement.clientWidth - off - W) + 'px', top: top + 76 + 'px' });
+    $('#curtain').style.left = off + W * curtainX + 'px';
+  }
+  dirty = true;
+}
+new ResizeObserver(layout).observe(host);
+
+function project(v, r) {
+  camera.aspect = r.w / r.h; camera.updateProjectionMatrix();
+  const p = v.clone().project(camera);
+  return [r.x + (p.x + 1) / 2 * r.w, r.y + (1 - p.y) / 2 * r.h];
+}
+function draw(now) {
+  if (fly) {
+    const k = Math.min(1, (now - fly.t0) / fly.ms), e = 1 - Math.pow(1 - k, 3);
+    const qq = new THREE.Quaternion().setFromUnitVectors(fly.from, fly.to);
+    camera.position.copy(controls.target).addScaledVector(fly.from.clone().applyQuaternion(new THREE.Quaternion().slerp(qq, e)), fly.dist);
+    camera.lookAt(controls.target); dirty = true; if (k === 1) fly = null;
+  }
+  controls.update();
+  if (head && dirty) {
+    renderer.setScissorTest(true); renderer.clear();
+    [before, after].forEach((m, i) => {
+      let r = rects[i];
+      if (mode === 'curtain') r = i === 0 ? { x: 0, y: 0, w: W * curtainX, h: H } : { x: W * curtainX, y: 0, w: W * (1 - curtainX), h: H };
+      const full = mode === 'curtain' ? rects[0] : r;
+      camera.aspect = full.w / full.h; camera.updateProjectionMatrix();
+      renderer.setViewport(full.x, H - full.y - full.h, full.w, full.h);
+      renderer.setScissor(r.x, H - r.y - r.h, Math.max(0, r.w), r.h);
+      before.mesh.visible = i === 0; after.mesh.visible = i === 1;
+      renderer.render(scene, camera);
+    });
+    renderer.setScissorTest(false);
+    overlay(); dirty = false;
+  }
+  requestAnimationFrame(draw);
+}
+
+/* overlay: measurement lines and the profile balance guides */
+const camSide = () => { const d = camera.position.clone().sub(controls.target).normalize(); return Math.abs(d.x) > .8 ? 'profile' : d.y < -.5 ? 'below' : Math.abs(d.z) > .75 ? 'front' : 'other'; };
+// One entry per measure: the view it is read in and the lines that show it. Hover on a panel row draws only that one.
+const mid = (a, b) => a.clone().add(b).multiplyScalar(.5);
+const FOCUS = {
+  nasofrontal: { view: 'profile', draw: (p, k) => k.line([p.glabella, p.nasion, p.pronasale]) + k.text(p.nasion, k.fmt('nasofrontal'), -44 * k.flip, -6) },
+  nasolabial: { view: 'profile', draw: (p, k) => k.line([p.columella_tip, p.subnasale, p.labrale_superius]) + k.text(p.subnasale, k.fmt('nasolabial'), -40 * k.flip, 18) },
+  nasofacial: { view: 'profile', draw: (p, k) => k.guide(p.glabella, p.pogonion) + k.line([p.nasion, p.pronasale]) + k.text(p.pronasale, k.fmt('nasofacial'), 12, -10) },
+  nasomental: { view: 'profile', draw: (p, k) => k.line([p.nasion, p.pronasale, p.pogonion]) + k.text(p.pronasale, k.fmt('nasomental'), 12, 4) },
+  goode: { view: 'profile', draw: (p, k) => { const c = mid(p.alar_crease_left, p.alar_crease_right); return k.line([c, V(c.x, c.y, p.pronasale.z)]) + k.line([p.nasion, p.pronasale]) + k.text(p.pronasale, k.fmt('goode'), 12, 4); } },
+  eline: { view: 'profile', draw: (p, k) => { const d = p.pogonion.clone().sub(p.pronasale).normalize(), f = p.pronasale.clone().addScaledVector(d, p.labrale_superius.clone().sub(p.pronasale).dot(d));
+    return k.guide(p.pronasale.clone().addScaledVector(d, -12), p.pogonion.clone().addScaledVector(d, 12)) + k.line([p.labrale_superius, f]) + k.text(p.labrale_superius, k.fmt('eline'), 14, 4); } },
+  chin: { view: 'profile', draw: (p, k) => k.guide(p.nasion.clone().add(V(0, 12, 0)), V(p.nasion.x, p.pogonion.y - 12, p.nasion.z)) + k.line([V(p.pogonion.x, p.pogonion.y, p.nasion.z), p.pogonion]) + k.text(p.pogonion, k.fmt('chin'), 14, 22) },
+  alarIntercanthal: { view: 'front', draw: (p, k) => k.line([p.alar_right, p.alar_left]) + k.line([p.endocanthion_right, p.endocanthion_left]) + k.text(p.alar_left, k.fmt('alarIntercanthal'), 10, 4) },
+  tipProjection: { view: 'profile', draw: (p, k) => { const c = mid(p.alar_crease_left, p.alar_crease_right); return k.line([c, V(c.x, c.y, p.pronasale.z)]) + k.text(p.pronasale, k.fmt('tipProjection'), 12, 4); } },
+  noseLength: { view: 'profile', draw: (p, k) => k.line([p.nasion, p.pronasale]) + k.text(mid(p.nasion, p.pronasale), k.fmt('noseLength'), 12, 0) },
+  alarBase: { view: 'front', draw: (p, k) => k.line([p.alar_crease_right, p.alar_crease_left]) + k.text(p.alar_crease_left, k.fmt('alarBase'), 10, 14) },
+};
+const RAW = ['tipProjection', 'noseLength', 'alarBase'];
+function rawOf(p) { const c = mid(p.alar_crease_left, p.alar_crease_right);
+  return { tipProjection: p.pronasale.z - c.z, noseLength: p.nasion.distanceTo(p.pronasale), alarBase: p.alar_crease_left.distanceTo(p.alar_crease_right) }; }
+function marks(p, r, who) {
+  const P = v => project(v, r), cls = who === 0 ? ' before' : '';
+  const line = arr => `<path class="m-line${cls}" d="M${arr.map(v => P(v).join(' ')).join(' L')}"/>` + arr.map(v => `<circle class="m-dot${cls}" cx="${P(v)[0]}" cy="${P(v)[1]}" r="2.6"/>`).join('');
+  const text = (v, t, dx = 10, dy = -8) => { const [x, y] = P(v); return `<text class="m-text${cls}" x="${x + dx}" y="${y + dy}">${t}</text>`; };
+  const side = camSide(), m = vals[who], flip = camera.position.x > controls.target.x ? -1 : 1;
+  let s = '';
+  if (focus) {
+    const f = FOCUS[focus];
+    if (!(f.view === 'profile' ? side === 'profile' : side === 'front' || side === 'below')) return '';
+    const kit = { flip, text, line: arr => line(arr).replace(/m-line/g, 'm-line focus'),
+      guide: (a, b) => `<path class="m-guide" d="M${P(a).join(' ')} L${P(b).join(' ')}"/>`,
+      fmt: id => { const m0 = MEASURES.find(x => x.id === id); return m0 ? fmtM(m0, m[id]) : `${nf(raw[who][id])} mm`; } };
+    return f.draw(p, kit);
+  }
+  if ($('#t-measures').checked) {
+    if (side === 'profile') {
+      s += line([p.glabella, p.nasion, p.pronasale]) + text(p.nasion, `${Math.round(m.nasofrontal)}°`, -40 * flip - (flip < 0 ? 0 : 0), -6);
+      s += line([p.columella_tip, p.subnasale, p.labrale_superius]) + text(p.subnasale, `${Math.round(m.nasolabial)}°`, -38 * flip, 18);
+    } else if (side === 'front' || side === 'below') {
+      s += line([p.alar_right, p.alar_left]) + text(p.alar_left, `${nf(p.alar_left.distanceTo(p.alar_right))} mm`, 10, 4);
+      if (side === 'front') s += line([p.endocanthion_right, p.endocanthion_left]) + text(p.endocanthion_left, `${nf(p.endocanthion_left.distanceTo(p.endocanthion_right))} mm`, 10, -6);
+    }
+  }
+  if ($('#t-balance').checked && side === 'profile') {
+    const e0 = p.pronasale.clone().lerp(p.pogonion, -.25), e1 = p.pronasale.clone().lerp(p.pogonion, 1.2);
+    s += `<path class="m-guide" d="M${P(e0).join(' ')} L${P(e1).join(' ')}"/>`;
+    const top = p.nasion.clone().add(V(0, 12, 0)), bot = V(p.nasion.x, p.pogonion.y - 12, p.nasion.z);
+    s += `<path class="m-guide" d="M${P(top).join(' ')} L${P(bot).join(' ')}"/>`;
+    const foot = V(p.pogonion.x, p.pogonion.y, p.nasion.z);
+    s += `<path class="m-line${cls}" d="M${P(foot).join(' ')} L${P(p.pogonion).join(' ')}"/>`;
+    s += text(p.pogonion, `Çene ${sgn(m.chin)}${nf(m.chin)} mm`, 12 * -flip - (flip > 0 ? 96 : 0), 22);
+    s += text(p.labrale_superius, `E ${sgn(m.eline)}${nf(m.eline)} mm`, 14 * -flip - (flip > 0 ? 70 : 0), 4);
+  }
+  return s;
+}
+function overlay() {
+  if (!head) return;
+  let s = '<defs><clipPath id="cl0"><rect x="0" y="0" width="' + W * curtainX + '" height="' + H + '"/></clipPath><clipPath id="cl1"><rect x="' + W * curtainX + '" y="0" width="' + W + '" height="' + H + '"/></clipPath></defs>';
+  [0, 1].forEach(i => {
+    const g = marks(pts[i], rects[i], i);
+    s += mode === 'curtain' ? `<g clip-path="url(#cl${i})">${g}</g>` : g;
+  });
+  svg.innerHTML = s;
+}
+
+/* camera moves: same views and hover preview as the editor */
+const camDir = () => camera.position.clone().sub(controls.target).normalize();
+const flyTo = (to, ms = 520) => { fly = { from: camDir(), to: to.clone().normalize(), dist: camera.position.distanceTo(controls.target), t0: performance.now(), ms }; };
+function renderViews() {
+  const box = $('#views');
+  if (!box.children.length) {
+    tabs(box, Object.entries(S.views), view, v => { preview = null; view = v; flyTo(V(...VIEW_DIR[v])); });
+    box.addEventListener('pointerover', e => { const b = e.target.closest('button'); if (!b || e.pointerType !== 'mouse') return; if (!preview) preview = camDir(); flyTo(V(...VIEW_DIR[b.dataset.id])); });
+    box.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && preview) { flyTo(preview, 420); preview = null; } });
+  }
+  box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === view));
+}
+renderViews();
+
+/* curtain drag */
+const knob = $('#knob');
+knob.addEventListener('pointerdown', e => {
+  e.preventDefault(); knob.setPointerCapture(e.pointerId);
+  const move = ev => { const r = host.getBoundingClientRect(); curtainX = Math.min(.95, Math.max(.05, (ev.clientX - r.left) / r.width)); layout(); };
+  knob.addEventListener('pointermove', move);
+  knob.addEventListener('pointerup', () => knob.removeEventListener('pointermove', move), { once: true });
+});
+knob.addEventListener('keydown', e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { curtainX = Math.min(.95, Math.max(.05, curtainX + (e.key === 'ArrowLeft' ? -.05 : .05))); layout(); } });
+
+/* ---------- analysis panel ---------- */
+const ICON = {
+  ok: '<svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  warn: '<svg viewBox="0 0 16 16"><path d="M8 2.5l6 11H2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+};
+const fmtM = (m, v) => m.unit === 'deg' ? `${Math.round(v)}°` : m.unit === 'mm' ? `${sgn(v)}${nf(v)} mm` : nf(v, 2);
+const fmtBand = (m, [a, b]) => m.unit === 'deg' ? `${a}–${b}°` : m.unit === 'mm' ? `${sgn(a)}${nf(a, 0)} ile ${sgn(b)}${nf(b, 0)} mm` : `${nf(a, 2)}–${nf(b, 2)}`;
+function renderPanel() {
+  if (!head) return;
+  if (!changed.length) {
+    $('#list').innerHTML = `<div class="empty"><p class="body">${S.compare.noChange}</p><a class="btn" href="tool-panel.html">${S.compare.backToEdit}</a></div>`;
+  }
+  let inA = 0, inB = 0, html = '';
+  for (const m of MEASURES) {
+    const [lo, hi] = m.bands[band] || m.bands.general, b = vals[0][m.id], a = vals[1][m.id];
+    const ok = a >= lo && a <= hi; inA += ok; inB += b >= lo && b <= hi;
+    const span = hi - lo, d0 = Math.min(lo - span * 1.5, a, b), d1 = Math.max(hi + span * 1.5, a, b), pc = v => (v - d0) / (d1 - d0) * 100;
+    let note = '';
+    if (m.wide && ((m.wide.max !== undefined && a > m.wide.max) || (m.wide.min !== undefined && a < m.wide.min))) note = `<p class="note">${ICON.warn}${S.analysis.notes[m.wide.note]}</p>`;
+    html += `<div class="measure" data-id="${m.id}">
+      <div class="top"><span>${ok ? ICON.ok : ''}</span><span class="name">${S.analysis.measures[m.id]}</span><span class="vals">${fmtM(m, b)} → <b>${fmtM(m, a)}</b></span></div>
+      <div class="track" aria-hidden="true"><span class="base"></span><span class="band" style="left:${pc(lo)}%;width:${pc(hi) - pc(lo)}%"></span>
+        <span class="mk before" style="left:${pc(b)}%"></span><span class="mk after" style="left:${pc(a)}%"></span></div>
+      <p class="ideal" style="margin-top:0;margin-bottom:0">${fill(S.analysis.ideal, { range: fmtBand(m, [lo, hi]) })}</p>${note}
+    </div>`;
+  }
+  html += `<h3 class="kicker">${S.analysis.raw.title}</h3>` + RAW.map(id => `<div class="measure raw" data-id="${id}">
+      <div class="top"><span class="name">${S.analysis.raw[id]}</span><span class="vals">${nf(raw[0][id])} → <b>${nf(raw[1][id])} mm</b></span></div></div>`).join('');
+  if (changed.length) $('#list').innerHTML = html;
+  $('#sum-after').textContent = `${inA} / ${MEASURES.length}`;
+  $('#sum-text').textContent = `${fill(S.analysis.inRange, { total: MEASURES.length, n: inA })}. ${S.compare.before}: ${inB}.`;
+}
+
+/* hover a row: only its line on the head, in the view it is read in (previewed like the view buttons) */
+function setFocus(id, fromHover) {
+  focus = id; dirty = true;
+  document.querySelectorAll('.measure[data-id]').forEach(el => el.classList.toggle('on', el.dataset.id === id));
+  if (!id) { if (preview) { flyTo(preview, 420); preview = null; } return; }
+  const want = FOCUS[id].view, side = camSide();
+  const ok = want === 'profile' ? side === 'profile' : side === 'front' || side === 'below';
+  if (!ok) { if (fromHover && !preview) preview = camDir(); flyTo(V(...VIEW_DIR[want === 'profile' ? 'right90' : 'front'])); }
+}
+$('#list').addEventListener('pointerover', e => { const r = e.target.closest('.measure[data-id]'); if (r && e.pointerType === 'mouse' && r.dataset.id !== focus) setFocus(r.dataset.id, true); });
+$('#list').addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') setFocus(null); });
+$('#list').addEventListener('click', e => { const r = e.target.closest('.measure[data-id]'); if (r) { preview = null; setFocus(focus === r.dataset.id ? null : r.dataset.id, false); } });
+
+/* ---------- export sheet ---------- */
+function openSheet(focusSheet) {
+  const lines = changed.map(t => `<li><span>${t.tr}</span><span>${t.unit === 'deg' ? `${values[t.id] > 0 ? '+' : '−'}${nf(values[t.id])}°` : t.unit === 'percent' ? `%${values[t.id]}` : `${values[t.id] > 0 ? '+' : '−'}${nf(values[t.id])} mm`}</span></li>`).join('');
+  $('#sheet').innerHTML = `
+    <div class="part">
+      <h2 class="h2" id="x-title">${S.export.title}</h2>
+      <p class="small muted" style="margin:0">${S.export.lead}</p>
+      <div class="choices">
+        <label class="choice"><input type="radio" name="fmt" checked><span><b>${S.export.glb}</b><span>${S.export.glbHint}</span></span></label>
+        <label class="choice"><input type="radio" name="fmt"><span><b>${S.export.obj}</b><span>${S.export.objHint}</span></span></label>
+      </div>
+      <p class="kicker">${S.export.contains}</p>
+      <ul><li><span>${S.export.changesFile}</span><span>${changed.length ? fill(S.editor.changed, { n: changed.length }) : ''}</span></li>${lines || `<li>${S.export.changesNone}</li>`}</ul>
+      <div class="row-inline"><button class="btn btn-primary" id="dl">${S.export.download}</button><span class="tiny muted">${S.export.noCopy}</span></div>
+    </div>
+    <div class="part" id="sheet-part">
+      <h3 class="h3">${S.export.sheetTitle}</h3>
+      <p class="small muted" style="margin:4px 0 0">${S.export.sheetHint}</p>
+      <div class="row-inline"><div class="tabs tabs-small" id="sheet-fmt"></div><a class="btn" href="sheet.html?c=${changed.map(t => t.id + ':' + values[t.id]).join(',')}&band=${band}">${S.compare.sheet}</a></div>
+    </div>
+    <div class="sheet-foot"><button class="btn btn-quiet" id="close">${S.app.cancel}</button></div>`;
+  tabs($('#sheet-fmt'), [['png', S.export.png], ['pdf', S.export.pdf]], 'pdf', () => {});
+  $('#scrim').hidden = false;
+  (focusSheet ? $('#sheet-part a.btn') : $('#dl')).focus();
+  $('#close').onclick = () => { $('#scrim').hidden = true; };
+}
+$('#open-export').onclick = () => openSheet(false);
+$('#open-sheet').onclick = () => openSheet(true);
+$('#scrim').addEventListener('click', e => { if (e.target.id === 'scrim') $('#scrim').hidden = true; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#scrim').hidden = true; });
+
+/* ---------- toggles ---------- */
+$('#t-measures').onchange = () => { dirty = true; };
+$('#t-balance').onchange = () => { dirty = true; };
+$('#t-diff').onchange = e => paintDiff(e.target.checked);
+
+/* ---------- load ---------- */
+$('#state').textContent = S.editor.loading;
+try {
+  head = await loadHead(HEAD_URL);
+  before = makeMesh(head); after = makeMesh(head, before.geo.index);
+  applyTools(head, values, after.geo.attributes.position.array);
+  after.geo.attributes.position.needsUpdate = true; after.geo.computeVertexNormals();
+  scene.add(before.mesh, after.mesh);
+  pts = [landmarkPoints(head, head.base), landmarkPoints(head, after.geo.attributes.position.array)];
+  vals = [measure(pts[0]), measure(pts[1])]; raw = [rawOf(pts[0]), rawOf(pts[1])];
+  controls.target.copy(head.rig.target);
+  camera.position.copy(head.rig.target).addScaledVector(V(...VIEW_DIR[view]), 520);
+  $('#state').remove();
+  layout(); if (mode === 'curtain') curtainX = Math.min(.9, Math.max(.1, project(pts[1].pronasale, { x: 0, y: 0, w: W, h: H })[0] / W - .01));
+  paintDiff(false); renderPanel(); layout();
+} catch (e) { console.error(e); $('#state').textContent = 'Kafa modeli bulunamadı.'; }
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
