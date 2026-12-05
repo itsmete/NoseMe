@@ -1,6 +1,6 @@
-"""Per-vertex offsets in one region of the head (the nose) that put it where the photos show it.
+"""Per-vertex offsets in one region of the head (the nose, the eyelids) that put it where the photos show it.
 
-The fit can only give a nose that FLAME's shape space holds. Here every vertex of a region
+The fit can only give a nose or an eye opening that FLAME's shape space holds. Here every vertex of a region
 gets its own offset, from two kinds of data. The midline vertices should lie on the profile line of every
 profile photo (one equation along the line's normal). The MediaPipe landmarks inside the region should
 project onto their pixels in every photo that sees them. A Laplacian term keeps the offsets smooth, so the
@@ -31,6 +31,7 @@ class OffsetConfig:
     # Landmark trust ramps from 0 to 1 over this distance from the midline (None: full everywhere). On the
     # nose the landmarks are good for the width, and worse than a profile line for the dorsum and the tip.
     lateral_mm: tuple[float, float] | None = (3.0, 10.0)
+    contact_sigma_mm: float = 0.3  # how firmly a landmark is held on the surface it should touch
     facing: float = 0.2  # a landmark counts in a view when its surface faces the camera at least this much
 
 
@@ -70,12 +71,15 @@ def region_offsets(
     profiles: list,
     landmarks: tuple | None = None,
     config: OffsetConfig | None = None,
+    contact=None,
 ) -> np.ndarray:
     """Offsets ``(V, 3)`` mm to add to ``vertices`` (head frame).
 
     ``mask`` is the region's vertex mask ``(V,)``, ``midline`` the midline vertex numbers, ``profiles`` pairs
     of (camera, profile line in pixels). ``landmarks`` is (corners ``(N, 3)``, weights ``(N, 3)``, views): a
     landmark is a weighted mix of three vertices, and ``views`` pairs a camera with the landmarks' pixels.
+    ``contact(points)`` may give, for the landmarks' points, a unit direction, how far each is from a surface
+    it should touch along it, and which ones to hold there (the lid margins on the eyeballs).
     """
     cfg = config or OffsetConfig()
     region, fade = region_of(mask, faces, cfg)
@@ -133,6 +137,10 @@ def region_offsets(
                         error[keep, axis] * scale,
                     )
                 )
+        if contact is not None and len(corners):
+            direction, gap, keep = contact((moved[corners] * weights[:, :, None]).sum(1))
+            grad = direction[keep, None] * weights[keep][:, :, None] / cfg.contact_sigma_mm
+            equations.append((slot[corners[keep]], grad, gap[keep] / cfg.contact_sigma_mm))
         row_start, row, col, val, rhs = 0, [], [], [], []
         for slots, grad, residual in equations:
             count, width = slots.shape
