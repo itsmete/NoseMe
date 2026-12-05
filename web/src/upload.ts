@@ -11,7 +11,7 @@ import { applyCapture, type Extra, extrasApi, newExtraId, setExtrasApi, slotAngl
 import { extraTiles, optionalFoot, optionalHead } from "./extras-view";
 import { cameraAvailable, cameraBox } from "./webcam";
 import { h } from "./dom";
-import { heicPreview, isHeic } from "./heic";
+import { heicPreview, isHeic, markUnreadable } from "./heic";
 import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, videoSeconds } from "./media";
 import { hasError, warningsFor } from "./qc";
 import { startOutcome } from "./start";
@@ -24,16 +24,26 @@ import { REQUIRED_SLOTS, SLOTS } from "./types";
 // The pose sign's angle per slot; positive shows the person's right cheek (the draft's sign).
 const YAW: Record<Slot, number | null> = { front: 0, right45: 45, left45: -45, right90: 90, left90: -90, video: null };
 const PHOTO_SLOTS: PhotoSlot[] = ["front", "right45", "left45", "right90", "left90"]; // the placement row's slot menu
-// The video tile's orbit around the turning head, seen from a little above (#183 draft): the faint far half goes
-// behind the head, the near half with the arrow (right to left) in front of it.
-function turnArc(half: "far" | "near"): SVGElement {
+// The video tile's turn arrow (design #352): only the near half of the orbit, a solid band round the head with its
+// arrowhead, seen from a little above so its top shows as a lighter face (right to left). No far, dotted half.
+const TURN_MARKUP = (() => {
+  const cx = 60, cy = 17, k = 0.26, R = 54, T = 6, H = 6, Hh = 10.5, a0 = 18, a1 = 132, tip = 164;
+  const P = (r: number, a: number, dy: number) => [cx + r * Math.cos((a * Math.PI) / 180), cy + r * Math.sin((a * Math.PI) / 180) * k + dy];
+  const arc = (r: number, from: number, to: number, dy: (u: number) => number, n = 24) =>
+    Array.from({ length: n + 1 }, (_, i) => P(r, from + ((to - from) * i) / n, dy(i / n)));
+  const d = (pts: number[][]) => "M" + pts.map((q) => q[0]!.toFixed(1) + " " + q[1]!.toFixed(1)).join("L") + "Z";
+  const up = () => -H / 2, dn = () => H / 2, hu = (u: number) => -Hh * (1 - u), hl = (u: number) => Hh * u; // head edges, base to tip
+  return `<path class="side" d="${d([...arc(R, a0, a1, up), ...arc(R - T, a1, a0, up)])}"/>`
+    + `<path class="side" d="${d([...arc(R, a1, tip, hu, 12), ...arc(R - T, tip, a1, (u) => hu(1 - u), 12)])}"/>`
+    + `<path class="top" d="${d([...arc(R, a0, a1, up), ...arc(R, a1, a0, dn)])}"/>`
+    + `<path class="top" d="${d([...arc(R, a1, tip, hu, 12), ...arc(R, tip, a1, hl, 12)])}"/>`;
+})();
+function turnArrow(): SVGElement {
   const el = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   el.setAttribute("class", "turn");
   el.setAttribute("viewBox", "0 0 120 40");
   el.setAttribute("aria-hidden", "true");
-  el.innerHTML = half === "far" // fixed markup
-    ? '<path class="far" d="M11.1 15.9A52 12 0 0 1 108.9 15.9"/>'
-    : '<path d="M108.9 24.1A52 12 0 0 1 11.1 24.1"/><path d="M13.8 30.6L11.1 24.1 18.1 23.8"/>';
+  el.innerHTML = TURN_MARKUP; // fixed markup
   return el;
 }
 // The "Yönet" menu's 18 px line icons (#183 draft).
@@ -47,7 +57,8 @@ const MENU = {
 const STACK = '<rect x="6" y="5" width="11" height="14" rx="2"/><path d="M4 16V5a2 2 0 0 1 2-2h8"/><circle cx="11.5" cy="10.5" r="2"/><path d="M8.5 16.5c.6-1.6 1.6-2.4 3-2.4s2.4.8 3 2.4"/>';
 const ARROW = '<path d="M2.5 8h10M9 4.5L12.5 8 9 11.5"/>';
 const PICT = '<rect x="3" y="4" width="16" height="14" rx="2.5"/><circle cx="8" cy="9" r="1.6"/><path d="M3.5 16l5-4.5 3.5 3 2.5-2 4 3.5"/>';
-const FILE = '<path d="M4 1.8h5.2L12.5 5v9.2H4z"/><path d="M9 1.8V5.3h3.5"/>';
+// Fotoğraf seç: a folder, its front half open toward us (design #352).
+const FILE = '<path d="M2 12.6V3.4h4l1.5 1.6h5.1v2"/><path d="M2 12.6l2.2-5.6h10.2l-2.2 5.6z"/>';
 const CAM = '<path d="M2 5.5h2.6L6 3.5h4l1.4 2H14v7H2z"/><circle cx="8" cy="9" r="2.3"/>';
 const FILM = '<rect x="2" y="3" width="12" height="10" rx="2"/><path d="M5 3v10M11 3v10M2 6.5h3M2 9.5h3M11 6.5h3M11 9.5h3"/>';
 function svgIcon(markup: string, viewBox = "0 0 18 18"): SVGElement {
@@ -94,7 +105,8 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     remove: async (id) => api.removeExtra((await capture()).id, id),
   });
   const previewFiles = new Map<Slot, File>(); // the file behind each preview, so a HEIC one can be decoded (#139)
-  const jpegs = new Set<string>(); // previews already decoded from HEIC: if one fails too, the still silhouette stays
+  const heicSlots = new Map<Slot, "decoding" | "failed">(); // a HEIC preview being decoded, or one that could not be (#811)
+  const heicExtras = new Map<string, "decoding" | "failed">();
   // Files and measured slots live only in this tab's memory: after a reload there is nothing to suggest.
   const files = new Map<Slot, File>();
   const measured = new Map<Slot, PhotoSlot | null>();
@@ -133,31 +145,38 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     state[slot] = next;
   };
 
+  // A HEIC photo never goes into <img> undecoded (#811): the breathing silhouette shows while heic2any decodes it,
+  // then the JPEG fades in (tileEnter); if decoding fails, the still silhouette stays.
   const setPreview = (slot: Slot, file: File | null) => {
     const old = previews.get(slot);
     if (old) URL.revokeObjectURL(old);
-    if (file && slot !== "video") previews.set(slot, URL.createObjectURL(file));
-    else previews.delete(slot);
+    previews.delete(slot);
+    heicSlots.delete(slot);
     if (file && slot !== "video") previewFiles.set(slot, file);
-    else previewFiles.delete(slot);
-  };
-
-  // The browser could not show a slot's preview. A HEIC photo is decoded to a JPEG for it (#139); otherwise, or when
-  // that fails too, the still silhouette (#260) stands in: nothing is loading any more.
-  const unreadable = (slot: Slot, img: HTMLImageElement, url: string) => {
-    const still = () => poseSilhouette(YAW[slot], true);
-    const file = previewFiles.get(slot);
-    if (!file || !isHeic(file) || img.src !== url || jpegs.has(url)) return void img.replaceWith(still());
+    else return void previewFiles.delete(slot);
+    if (!isHeic(file)) return void previews.set(slot, URL.createObjectURL(file));
+    heicSlots.set(slot, "decoding");
     heicPreview(file).then((jpeg) => {
       if (closed || previewFiles.get(slot) !== file) return;
-      if (previews.get(slot) === url) {
-        URL.revokeObjectURL(url);
-        previews.set(slot, URL.createObjectURL(jpeg));
-        jpegs.add(previews.get(slot)!);
-      }
-      if (img.isConnected) img.src = previews.get(slot)!;
-    }, () => { if (img.isConnected) img.replaceWith(still()); });
+      previews.set(slot, URL.createObjectURL(jpeg));
+      heicSlots.delete(slot);
+      render();
+    }, () => {
+      if (closed || previewFiles.get(slot) !== file) return;
+      heicSlots.set(slot, "failed");
+      render();
+    });
   };
+
+  // The browser could not show a slot's preview (HEIC is decoded before it ever gets here): the still silhouette
+  // (#260) stands in, nothing is loading any more.
+  // Remembered as failed, so the next render shows the still silhouette and never the broken <img> again (#361 review).
+  const unreadable = (slot: Slot, img: HTMLImageElement) => {
+    markUnreadable(previews, heicSlots, slot);
+    img.replaceWith(poseSilhouette(YAW[slot], true));
+  };
+  // The same for an extra the browser cannot draw.
+  const extraUnreadable = (key: string) => markUnreadable(extraPics, heicExtras, key);
 
   function remember(slot: Slot, file: File | null) {
     setPreview(slot, file);
@@ -477,9 +496,10 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         const f = (e as DragEvent).dataTransfer?.files?.[0];
         if (f && !st.busy && !st.ask && !st.frames && !st.search) picked(slot, f);
       } },
-      h("div", { class: "pose" }, preview ? h("img", { class: "face", src: preview, alt: "", onerror: (e) => unreadable(slot, e.target as HTMLImageElement, preview) }) // e.g. HEIC outside Apple: decoded, else the still silhouette
+      h("div", { class: "pose" }, preview ? h("img", { class: "face loading", src: preview, alt: "", onload: (e) => (e.target as HTMLElement).classList.remove("loading"), onerror: (e) => unreadable(slot, e.target as HTMLImageElement) })
+        : heicSlots.has(slot) ? poseSilhouette(YAW[slot], heicSlots.get(slot) === "failed") // a HEIC decoding, or one that could not be
         : !stills ? glyph()
-        : slot === "video" ? h("span", { class: "turning" }, turnArc("far"), h("img", { class: "face guide", "data-turn": "", src: stills[TURN[turn[0]]!]!, alt: "" }), turnArc("near"))
+        : slot === "video" ? h("span", { class: "turning" }, h("img", { class: "face guide", "data-turn": "", src: stills[TURN[turn[0]]!]!, alt: "" }), turnArrow())
         : h("img", { class: "face guide", src: stills[YAW[slot]!]!, alt: "" }),
         preview && filled && slotAngle(ctx.capture?.qc ?? null, slot) ? h("span", { class: "chip ang" }, slotAngle(ctx.capture!.qc, slot)!) : null,
         look === "empty" && (slot === "right90" || slot === "left90") ? h("span", { class: "chip sug" }, t.suggested) : null), // a ready pose (#331)
@@ -641,13 +661,23 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   }
   function dropExtra(key: string) {
     extras = extras.filter((x) => x.key !== key);
-    URL.revokeObjectURL(extraPics.get(key)!);
+    if (extraPics.has(key)) URL.revokeObjectURL(extraPics.get(key)!);
     extraPics.delete(key);
+    heicExtras.delete(key);
   }
   function addExtras(files: File[]) {
     for (const file of files) {
       const key = `x${extraKeys++}`;
-      extraPics.set(key, URL.createObjectURL(file));
+      if (!isHeic(file)) extraPics.set(key, URL.createObjectURL(file));
+      else { // decoded first, like the slots (#811)
+        heicExtras.set(key, "decoding");
+        heicPreview(file).then((jpeg) => {
+          if (closed || !extras.some((e) => e.key === key)) return;
+          extraPics.set(key, URL.createObjectURL(jpeg));
+          heicExtras.delete(key);
+          render();
+        }, () => { if (!closed && heicExtras.has(key)) { heicExtras.set(key, "failed"); render(); } });
+      }
       extras.push({ key, file, state: "checking" }); // the answer carries QC, so the tile says "Açı ölçülüyor"
       extraCall(key, async (x) => {
         const c = await extrasApi()!.add(file);
@@ -684,7 +714,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         h("section", { class: "group" }, ...optionalHead(extras.length),
           h("div", { class: "slots" }, ...SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s)).map(slotCard),
             ...pickers(SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s))),
-            ...(extrasApi() ? extraTiles(extras, extraPics, photoAccept(), { add: addExtras, remove: removeExtra },
+            ...(extrasApi() ? extraTiles(extras, extraPics, heicExtras, photoAccept(), { add: addExtras, remove: removeExtra, unreadable: extraUnreadable },
               (open) => h("button", { class: "btn btn-small btn-cam", onclick: open }, svgIcon(FILE, "0 0 16 16"), t.pick), null) : [])), // "Fotoğraf çek" here comes with the guide's extra mode (#731 b)
           ...optionalFoot())),
       h("aside", { class: tipsIn ? "tips intro" : "tips" },

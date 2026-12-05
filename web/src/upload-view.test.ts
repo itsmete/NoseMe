@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Capture, Limits, QcWarning, Slot } from "./types";
-import { barText, busyIcon, fileMeta, fileSize, finalPlacement, limitChips, menuStep, removeKind, searchSpent, silhouetteClass, silhouetteMarkup, slotActionKinds, slotLook, slotStatus, stripText, tileEnter, tileKeys, tooBigView, TURN, turnNext, workView } from "./upload-view";
+import { barText, busyIcon, fileMeta, fileSize, finalPlacement, limitChips, menuStep, removeKind, searchSpent, SIL, silhouetteClass, silhouetteMarkup, silYaw, slotActionKinds, slotLook, slotStatus, stripText, tileEnter, tileKeys, tooBigView, TURN, turnNext, workView } from "./upload-view";
 
 const input = { type: "image/jpeg", bytes: 2_483_021, uploaded_at: "" };
 function capture(filled: Slot[], warnings: QcWarning[] = [], ready = true): Capture {
@@ -147,24 +147,17 @@ describe("turnNext", () => {
   it("turns at the first frame too", () => expect(turnNext(0, -1)).toEqual([1, 1]));
 });
 
-describe("silhouetteMarkup", () => {
-  const count = (m: string, tag: string) => m.split(`<${tag}`).length - 1;
-  it("shows the front with both ears and no nose", () => {
+describe("silhouetteMarkup (design #352)", () => {
+  it("draws the CC0 head's traced outline in the stills' 360 x 440 box", () => {
     const m = silhouetteMarkup(0);
-    expect(count(m, "ellipse")).toBe(3);
-    expect(count(m, "path")).toBe(1);
+    expect(m).toMatch(/^<path d="M[\d .LZ-]+Z"\/>$/);
+    expect(Math.max(...[...m.matchAll(/L\d+ (\d+)/g)].map((x) => +x[1]!))).toBeLessThanOrEqual(440);
   });
   it("draws the video tile as the front", () => expect(silhouetteMarkup(null)).toBe(silhouetteMarkup(0)));
-  it("shows one ear, a nose and a chin on a half-turned head", () => {
-    const m = silhouetteMarkup(45);
-    expect(count(m, "path")).toBe(2);
-    expect(count(m, "ellipse")).toBe(3);
-  });
-  it("hides the ear on a profile", () => expect(count(silhouetteMarkup(90), "ellipse")).toBe(2));
-  it("points the nose to +x for a positive yaw and mirrors it for a negative one", () => {
-    const tip = (m: string) => Number(/L(-?[\d.]+) 12/.exec(m)![1]);
-    expect(tip(silhouetteMarkup(45))).toBeGreaterThan(0);
-    expect(tip(silhouetteMarkup(-45))).toBe(-tip(silhouetteMarkup(45)));
+  it("takes the nearest traced angle: 0, ±25, ±45, ±65, ±90", () => {
+    expect([...SIL.keys()].sort((a, b) => a - b)).toEqual([-90, -65, -45, -25, 0, 25, 45, 65, 90]);
+    expect([silYaw(30), silYaw(-50), silYaw(80), silYaw(null)]).toEqual([25, -45, 90, 0]);
+    expect(silhouetteMarkup(45)).not.toBe(silhouetteMarkup(-45));
   });
 });
 
