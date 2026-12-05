@@ -16,7 +16,7 @@ import { toolRegion } from "./region";
 import { hoverDelay, shownRow, toolRow } from "./tool-row";
 import { glideAt, glideEase, idealValues, improveNote, menuKey, snapValues } from "./improve";
 import { applyTools, computeNormals, weldGroups } from "./tools";
-import type { Tool, ToolsFile, ViewId, ViewsFile } from "./types";
+import type { Tool, ToolsFile, Vec3, View, ViewId, ViewsFile } from "./types";
 import { createViewer, type Head } from "./viewer";
 
 export interface Editor {
@@ -363,9 +363,30 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   const backBtn = h("button", { type: "button", class: "back", onclick: () => { setMode("single"); compareBtn.focus(); } }, icon(BACK_ICON, 1.8), t.backToEdit); // back where compare was opened
   setMode("single");
 
-  const viewBar = h("div", { class: "tabs views", role: "group", "aria-label": t.views },
+  // The view bar (drafts/tool-panel.html #367): hovering a view previews it, leaving the bar flies back to where the
+  // camera was (420 ms), a click keeps it; a light pill glides under the pointer. Mouse only: touch just clicks.
+  const ghost = h("span", { class: "ghost", "aria-hidden": "true" });
+  let hoverBack: View | null = null; // the camera before the first hover, to fly back to
+  const here = (): View => ({ ...views.views[0]!, position: mmOf(viewer.camera.position), target: mmOf(viewer.controls.target), up: viewer.camera.up.toArray() as Vec3 });
+  const moveGhost = (b: HTMLElement | null) => {
+    ghost.classList.toggle("on", !!b);
+    if (b) { ghost.style.width = `${b.offsetWidth}px`; ghost.style.transform = `translateX(${b.offsetLeft}px)`; }
+  };
+  const viewBar = h("div", { class: "tabs views", role: "group", "aria-label": t.views,
+    onpointerleave: (e) => {
+      if ((e as PointerEvent).pointerType !== "mouse") return;
+      moveGhost(null);
+      if (hoverBack) { viewer.flyTo(hoverBack, 420); hoverBack = null; }
+    } },
+    ghost,
     ...views.views.map((v) => {
-      const b = h("button", { type: "button", "aria-pressed": "false", onclick: () => show(v.id) }, v.label.tr);
+      const b = h("button", { type: "button", "aria-pressed": "false", onclick: () => { hoverBack = null; show(v.id); },
+        onpointerenter: (e) => {
+          if ((e as PointerEvent).pointerType !== "mouse") return;
+          moveGhost(b);
+          hoverBack ??= here();
+          viewer.flyTo(v);
+        } }, v.label.tr);
       viewButtons.set(v.id, b);
       return b;
     }));
@@ -468,3 +489,6 @@ function toggle(label: string, on: boolean, change: (on: boolean) => void): HTML
   input.checked = on;
   return h("label", { class: "toggle" }, input, h("span", {}, label));
 }
+
+/** A position in meters (the scene) as mm (views.json). */
+const mmOf = (v: { x: number; y: number; z: number }): Vec3 => [v.x * 1000, v.y * 1000, v.z * 1000];
