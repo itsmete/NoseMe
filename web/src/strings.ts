@@ -302,6 +302,8 @@ export const t = {
     front: "Önden",
     right: (d: number) => `Yaklaşık ${d}° sağ`,
     left: (d: number) => `Yaklaşık ${d}° sol`,
+    below: "Alttan",
+    belowHint: "Alttan, burun deliklerini gösteren bir fotoğraf burnun alt şeklini iyileştirebilir.",
     noFace: "Yüz bulunamadı",
     noAngle: "Açı ölçülemedi",
     duplicate: "Neredeyse aynısı var",
