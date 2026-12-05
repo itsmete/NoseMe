@@ -130,6 +130,13 @@ describe("editorClock", () => {
     expect(editorClock({ ...job, created_at: created, elapsed_ms: 5_100 }, true, capture, () => 0)!.read()).toBe(16_100);
   });
 
+  it("never starts below what the progress screen showed, when done was seen 400 ms after finished_at", () => {
+    // Frozen at finished_at: 16,1 s since the upload. The progress screen ran on to 16,5 s before its poll saw done.
+    const done = { ...job, created_at: created, elapsed_ms: 5_100 };
+    expect(editorClock(done, true, capture, () => 0, 16_500)!.read()).toBe(16_500);
+    expect(editorClock(done, true, capture, () => 0, 15_000)!.read()).toBe(16_100);
+  });
+
   it("gives no clock for a done job resumed after a reload", () => {
     expect(editorClock(job, false, null, () => 0)).toBeUndefined();
   });
