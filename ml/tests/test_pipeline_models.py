@@ -49,7 +49,14 @@ def test_the_stub_fit_is_the_mean_head_with_nothing_measured():
     assert result.iris is None and result.rmse_px is None and result.pitch_deg is None
 
 
-@pytest.mark.parametrize("statement", ["from noseme_ml import warmup", "import noseme_ml.export.vertices"])
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "from noseme_ml import warmup, reconstruct",
+        "from noseme_ml import warmup",
+        "import noseme_ml.export.vertices",
+    ],
+)
 def test_warmup_and_the_vertex_table_load_no_heavy_library_on_import(statement):
     code = f"{statement}\nimport sys\nassert not {{'torch', 'mediapipe', 'cv2'}} & set(sys.modules)"
     subprocess.run([sys.executable, "-c", code], check=True)
