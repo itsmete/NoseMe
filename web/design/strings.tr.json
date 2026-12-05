@@ -344,7 +344,13 @@
     "closeCamera": "Kamerayı kapat",
     "orFile": "Dosyadan seç",
     "noCamera": "Bu tarayıcı kameraya erişemiyor. Dosyadan seçebilirsiniz.",
-    "taken": "Çekildi"
+    "taken": "Çekildi",
+    "searching": "Videoda kare aranıyor",
+    "searchCount": "{n} / {total} kare okundu",
+    "noFrameTitle": "Uygun kare yok",
+    "noFrame": "Videoda {slot} açısına uyan net bir kare bulunamadı. Bir fotoğraf seçin.",
+    "videoUnreadableTitle": "Video açılamadı",
+    "videoUnreadable": "Video bu tarayıcıda açılamadı. Bir fotoğraf seçin."
   },
   "handoff": {
     "opening": "Model açılıyor",
