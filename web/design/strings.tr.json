@@ -250,6 +250,8 @@
   "analysis": {
     "title": "Estetik analiz",
     "inRange": "{total} ölçümden {n} tanesi ideal aralıkta",
+    "inRangeShort": "ideal aralıkta",
+    "beforeCount": "Öncesi {n}",
     "band": "Aralık",
     "bands": {
       "general": "Genel",
@@ -258,6 +260,7 @@
     },
     "ideal": "İdeal {range}",
     "caveat": "İdeal aralıklar yaşa, cinsiyete ve kökene göre değişir. Bu bir simülasyondur, ameliyat sonucu tahmini değildir.",
+    "caveatShort": "Aralıklar kişiye göre değişir. Bu bir simülasyondur.",
     "measures": {
       "nasofrontal": "Alın-burun açısı",
       "nasolabial": "Burun-dudak açısı",
