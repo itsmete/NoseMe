@@ -5,7 +5,8 @@
 import * as THREE from "three";
 import { applyLook } from "./look";
 import { writeMeters } from "./mesh";
-import { loadHead } from "./viewer";
+import { h } from "./dom";
+import { type Head, loadHead } from "./viewer";
 
 export const DEMO = "/api/v1/demo/";
 const FPS = 30;
@@ -214,4 +215,107 @@ export function showHead(stage: HTMLElement): () => void {
     renderer.dispose();
     renderer.forceContextLoss();
   };
+}
+
+// ---------- How it works (#252): pictures of the steps, drawn once from the same demo head, never a user's ----------
+
+/** The yaws in degrees the pictures need: the three prints, the mesh, the profile. 0 is the front. */
+export const STEP_YAWS = [0, 45, -45, 30, 90];
+
+/** The three prints of step 1, as in the draft: the front, then the two three-quarter turns, each with its tag. */
+export function prints(tags: readonly string[]): [number, string][] {
+  return [[0, tags[0]!], [45, tags[1]!], [-45, tags[2]!]];
+}
+
+/** A value in mm the Turkish way, as the editor writes it: a real minus, a comma, one decimal. */
+export function mmLabel(v: number): string {
+  const r = Math.round(v * 10) / 10;
+  return `${r < 0 ? "−" : r > 0 ? "+" : ""}${Math.abs(r).toFixed(1).replace(".", ",")} mm`;
+}
+
+const OK = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.3l2.2 2.2L9.5 3.8"/></svg>';
+export const RING = '<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+export const DISC = '<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="currentColor"/></svg>';
+
+/** An element with a fixed icon (our own markup) and then text, set as text. */
+export function withIcon(tag: string, svg: string, text: string): HTMLElement {
+  const el = document.createElement(tag);
+  el.innerHTML = svg;
+  el.append(text);
+  return el;
+}
+
+/** The draft's picture studio: the head turned about a point 10 cm behind the nose tip, seen from 90 cm. */
+function studio(head: Head, renderer: THREE.WebGLRenderer, w: number, h: number) {
+  renderer.setSize(w, h, false);
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(20, w / h, 0.05, 5);
+  const key = new THREE.DirectionalLight(0xffffff, 1);
+  key.position.set(-1, 1, 1);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1), key);
+  let tip = 0;
+  for (let i = 0; i < head.base.length / 3; i++) if (head.base[3 * i + 2]! > head.base[3 * tip + 2]!) tip = i;
+  head.scene.updateMatrixWorld(true);
+  const P = head.mesh.localToWorld(new THREE.Vector3().fromBufferAttribute(head.mesh.geometry.getAttribute("position") as THREE.BufferAttribute, tip));
+  const c = new THREE.Vector3(P.x, P.y + 0.008, P.z - 0.1);
+  const pivot = new THREE.Group();
+  pivot.position.copy(c);
+  head.scene.position.sub(c);
+  pivot.add(head.scene);
+  scene.add(pivot);
+  const free = applyLook(renderer, scene, head.mesh);
+  camera.position.set(c.x, c.y + 0.02, c.z + 0.9);
+  camera.lookAt(c.x, c.y - 0.014, c.z);
+  return { scene, camera, pivot, free };
+}
+
+/** Each picture fades out below the chin, so the neck cut of the template does not show (the draft, MC 5 Dec). */
+function faded(src: HTMLCanvasElement, fade: HTMLCanvasElement): string {
+  const g = fade.getContext("2d")!, { width: w, height: h } = fade;
+  g.globalCompositeOperation = "copy";
+  g.drawImage(src, 0, 0, w, h);
+  const gr = g.createLinearGradient(0, h * 0.7, 0, h * 0.94);
+  gr.addColorStop(0, "#000"); gr.addColorStop(1, "rgba(0, 0, 0, 0)");
+  g.globalCompositeOperation = "destination-in";
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  return fade.toDataURL("image/png");
+}
+
+/** Renders the demo head once per yaw into PNG data URLs, then frees the GPU. */
+export async function stepPictures(yaws: number[], w = 480, h = 600): Promise<Record<number, string>> {
+  const head = await loadHead(DEMO + "head.glb");
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(1);
+  const s = studio(head, renderer, w, h), fade = document.createElement("canvas"), out: Record<number, string> = {};
+  fade.width = w; fade.height = h;
+  try {
+    for (const y of yaws) {
+      s.pivot.rotation.set(0, THREE.MathUtils.degToRad(y), 0);
+      renderer.render(s.scene, s.camera);
+      out[y] = faded(renderer.domElement, fade);
+    }
+  } finally {
+    s.free(); disposeTree(s.scene); renderer.dispose(); renderer.forceContextLoss();
+  }
+  return out;
+}
+
+const img = (src: string, cls = "") => { const i = new Image(); i.alt = ""; i.src = src; if (cls) i.className = cls; return i; };
+
+/** Fills the three picture boxes of how it works. Without a head or WebGL they stay plain tiles. */
+export async function drawSteps(vis: HTMLElement[], tags: readonly string[], tool: string, before: string, after: string): Promise<void> {
+  let I: Record<number, string>;
+  try {
+    I = await stepPictures(STEP_YAWS);
+  } catch {
+    vis.forEach((v) => v.replaceChildren());
+    return;
+  }
+  const [v0, v1, v2] = vis as [HTMLElement, HTMLElement, HTMLElement];
+  v0.replaceChildren(h("div", { class: "prints" }, ...prints(tags).map(([y, t]) => h("div", { class: "print" }, img(I[y]!), withIcon("span", OK, t)))));
+  const mask = h("i");
+  mask.style.setProperty("--m", `url(${I[30]})`);
+  v1.replaceChildren(h("div", { class: "mesh" }, img(I[30]!), img(I[30]!, "g"), mask, h("b")));
+  v2.replaceChildren(h("div", { class: "edit" }, img(I[90]!),
+    h("div", { class: "chips" }, withIcon("span", RING, before), withIcon("span", DISC, after)),
+    h("div", { class: "row" }, h("div", {}, h("span", {}, tool), h("b", {}, mmLabel(-2))), h("span", { class: "track" }, h("i")))));
 }

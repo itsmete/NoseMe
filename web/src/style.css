@@ -512,16 +512,69 @@ a.link:hover { color: var(--ink); text-decoration: underline; text-underline-off
 .home .rise { animation: home-rise .9s var(--ease) both; animation-delay: 450ms; }
 @keyframes home-up { to { transform: none; } }
 @keyframes home-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-.home .how { max-width: 1320px; margin: 0 auto; padding: var(--s-56) var(--s-24) var(--s-40); }
-.home .how h2 { margin-bottom: var(--s-24); }
-.home .how ol { margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-16); }
-.home .how li { list-style: none; display: grid; gap: var(--s-8); align-content: start; padding: var(--s-24) var(--s-24) var(--s-32); border-radius: var(--r-panel); background: var(--panel); }
-.home .how li p { margin: 0; }
-.home .how .n { font: 600 56px/1 var(--font); letter-spacing: -2px; color: var(--row-hover); margin-bottom: var(--s-16); }
-.home .trust { max-width: 1320px; margin: 0 auto; padding: 0 var(--s-24) var(--s-80); display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-40); }
-.home .trust div { display: grid; gap: var(--s-8); align-content: start; }
-.home .trust p { margin: 0; }
-@media (prefers-reduced-motion: reduce) { .home .w > span, .home .rise { animation: none; transform: none; } .btn-cta .go, .btn-cta .label { transition: none; } }
+/* How it works (#252, MC 5 Dec: more landing page): three rows, each a short text and a picture of the step made
+   from the demo head: the three photos, the head becoming a mesh, the editor's tool on the profile. */
+.home .how { max-width: 1320px; margin: 0 auto; padding: var(--s-80) var(--s-24) var(--s-40); }
+.home .how-head { display: grid; gap: var(--s-12); max-width: 720px; margin-bottom: var(--s-56); }
+.home .how-head .display { margin: 0; font-size: 48px; line-height: 52px; letter-spacing: -1.6px; }
+.home .walk { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-80); }
+.home .walk > li { display: grid; grid-template-columns: 1fr 1.15fr; gap: var(--s-56); align-items: center;
+  opacity: 0; transform: translateY(24px); transition: opacity .8s var(--ease), transform .8s var(--ease); }
+.home .walk > li.in { opacity: 1; transform: none; }
+.home .walk > li:nth-child(even) .vis { order: -1; }
+.home .walk .txt { display: grid; gap: var(--s-16); max-width: 470px; }
+.home .walk .step { font: var(--t-label); color: var(--muted); }
+.home .walk h3 { margin: 0; font: 600 40px/44px var(--font); letter-spacing: -1.2px; color: var(--ink); }
+.home .walk p { margin: 0; }
+.home .tags { display: flex; gap: var(--s-8); flex-wrap: wrap; margin: var(--s-4) 0 0; padding: 0; list-style: none; }
+.home .tags li { height: 32px; display: inline-flex; align-items: center; padding: 0 var(--s-12); border-radius: 16px; background: var(--panel); font: var(--t-small); color: var(--body); }
+.home .vis { position: relative; aspect-ratio: 4 / 3; border-radius: 36px; overflow: hidden;
+  background: radial-gradient(80% 70% at 42% 30%, #FBFBFA 0%, #F2F2F0 48%, #E6E6E3 100%); }
+.home .vis .wait { position: absolute; inset: 0; background: var(--sage); animation: home-breathe 1.4s var(--ease) infinite; }
+@keyframes home-breathe { 50% { opacity: .55; } }
+/* 1: three photos laid down like prints */
+.home .prints { position: absolute; inset: 0; }
+.home .print { position: absolute; top: 22%; width: 30%; aspect-ratio: 3 / 4; border-radius: 18px; overflow: hidden; background: var(--sage);
+  box-shadow: 0 1px 2px rgba(18, 18, 18, .06), 0 14px 32px rgba(18, 18, 18, .10); }
+.home .print img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 32%; display: block; }
+.home .print span { white-space: nowrap; position: absolute; left: 10px; bottom: 10px; height: 26px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 13px;
+  background: color-mix(in srgb, var(--panel) 82%, transparent); backdrop-filter: blur(8px); font: var(--t-tiny); color: var(--ink); }
+.home .print span svg { width: 12px; height: 12px; }
+.home .print:nth-child(1) { left: 6%; transform: rotate(-5deg); }
+.home .print:nth-child(2) { left: 35%; top: 18%; z-index: 1; }
+.home .print:nth-child(3) { left: 64%; transform: rotate(5deg); }
+/* 2: the head, its left half drawn as the measured mesh */
+.home .mesh { position: absolute; inset: 6% 0 0; }
+.home .mesh img, .home .mesh i { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.home .mesh i { --grid: rgba(86, 101, 138, .55);
+  background: repeating-linear-gradient(0deg, var(--grid) 0 1px, transparent 1px 11px), repeating-linear-gradient(90deg, var(--grid) 0 1px, transparent 1px 11px), rgba(200, 208, 222, .35);
+  -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; clip-path: inset(0 50% 0 0); }
+.home .mesh .g { filter: grayscale(1) brightness(1.18) contrast(.85); clip-path: inset(0 50% 0 0); }
+.home .mesh b { position: absolute; top: 8%; bottom: 8%; left: 50%; width: 1.5px; background: #fff; box-shadow: 0 0 14px rgba(255, 255, 255, .9); }
+/* 3: the profile with the editor's tool row on glass */
+.home .edit img { position: absolute; top: 4%; left: 0; width: 100%; height: 104%; object-fit: contain; transform: translateX(-9%); }
+.home .edit .row { position: absolute; left: 6%; bottom: 7%; width: min(300px, 56%); display: grid; gap: 10px; padding: 14px 16px; border-radius: 20px;
+  background: color-mix(in srgb, var(--panel) 80%, transparent); backdrop-filter: blur(12px); }
+.home .edit .row div { white-space: nowrap; gap: 12px; display: flex; justify-content: space-between; font: var(--t-small); color: var(--ink); }
+.home .edit .row b { font-weight: 600; }
+.home .edit .row .track { position: relative; height: 4px; border-radius: 2px; background: var(--row-hover); }
+.home .edit .row .track i { position: absolute; left: 32%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: var(--ink); }
+.home .edit .chips { position: absolute; left: 6%; top: 7%; display: flex; gap: 8px; }
+.home .edit .chips span { height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 15px; font: var(--t-label); color: var(--ink);
+  background: color-mix(in srgb, var(--panel) 80%, transparent); backdrop-filter: blur(8px); }
+.home .edit .chips svg { width: 12px; height: 12px; }
+/* Notes: the two things everyone should know, said plainly. */
+.home .notes { max-width: 1320px; margin: 0 auto; padding: var(--s-40) var(--s-24) 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-16); }
+.home .note { display: grid; grid-template-columns: 44px 1fr; gap: var(--s-16); align-items: start; padding: var(--s-32); border-radius: var(--r-panel); background: var(--panel); }
+.home .note .ic { width: 44px; height: 44px; border-radius: 50%; background: var(--sage); display: grid; place-items: center; color: var(--ink); }
+.home .note .ic svg { width: 22px; height: 22px; }
+.home .note div { display: grid; gap: var(--s-8); }
+.home .note p { margin: 0; }
+/* Closing call */
+.home .closing { max-width: 1320px; margin: 0 auto; padding: var(--s-80) var(--s-24); display: flex; align-items: center; justify-content: space-between; gap: var(--s-24); flex-wrap: wrap; }
+.home .closing h2 { margin: 0; font: 600 48px/52px var(--font); letter-spacing: -1.6px; color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .home .w > span, .home .rise { animation: none; transform: none; } .btn-cta .go, .btn-cta .label { transition: none; }
+  .home .walk > li { opacity: 1; transform: none; transition: none; } .home .vis .wait { animation: none; } }
 @media (max-width: 960px) {
   .home .hero { grid-template-columns: 1fr; min-height: 0; gap: 0; padding: 0 var(--s-16); }
   .stage3d { order: -1; height: 50vh; margin: 0 0 var(--s-16); border-radius: 28px; }
@@ -530,10 +583,20 @@ a.link:hover { color: var(--ink); text-decoration: underline; text-underline-off
   .home .copy { gap: var(--s-16); }
   .home .copy .display { font-size: 40px; line-height: 44px; letter-spacing: -1.4px; }
   .home .acts .btn-cta { flex: 1; justify-content: flex-start; }
-  .home .how { padding: var(--s-40) var(--s-16) var(--s-24); }
-  .home .how ol { grid-template-columns: 1fr; gap: var(--s-8); }
-  .home .how .n { font-size: 40px; margin-bottom: var(--s-8); }
-  .home .trust { grid-template-columns: 1fr; gap: var(--s-24); padding: 0 var(--s-16) var(--s-56); }
+  .home .how { padding: var(--s-56) var(--s-16) var(--s-24); }
+  .home .how-head { margin-bottom: var(--s-32); }
+  .home .walk { gap: var(--s-56); }
+  .home .walk > li { grid-template-columns: 1fr; gap: var(--s-20); }
+  .home .walk > li .vis, .home .walk > li:nth-child(even) .vis { order: -1; border-radius: 28px; }
+  .home .walk h3 { font-size: 30px; line-height: 34px; letter-spacing: -.8px; }
+  .home .notes { grid-template-columns: 1fr; padding: var(--s-24) var(--s-16) 0; gap: var(--s-8); }
+  .home .note { padding: var(--s-24); }
+  .home .closing { padding: var(--s-56) var(--s-16); }
+  .home .closing h2 { font-size: 34px; line-height: 38px; }
+  .home .closing .btn-cta { flex: 1; justify-content: flex-start; }
+  .home .print span { left: 6px; bottom: 6px; height: 22px; padding: 0 7px; gap: 4px; font-size: 10px; }
+  .home .print span svg { width: 9px; height: 9px; }
+  .home .edit .row { width: 72%; padding: 10px 12px; }
 }
 
 /* Capture guide (web/design/drafts/capture.html): the one dark screen, a camera wants the light on the face. */

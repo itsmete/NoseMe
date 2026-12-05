@@ -96,21 +96,34 @@ export const t = {
     "how": "Nasıl çalışır",
     "steps": [
       {
-        "title": "Üç fotoğraf",
-        "text": "Önden ve iki yandan. Profil ve kısa bir video isteğe bağlı."
+        "title": "Üç fotoğraf çekin",
+        "text": "Önden ve iki yandan, telefonla, gün ışığında. Profil fotoğrafları burnu iyileştirir; ek fotoğraf ve kısa video isteğe bağlı.",
+        "tags": ["Ön", "Sağ çapraz", "Sol çapraz"]
       },
       {
         "title": "Size ait 3B model",
-        "text": "Yüzünüz ve ten dokunuz 3B bir modele dönüşür."
+        "text": "Yüzünüzün biçimi ve ten dokusu fotoğraflardan size ait bir 3B kafaya dönüşür. Model bu bilgisayarda oluşur.",
+        "tags": ["Ten dokusu", "Milimetre ölçeği"]
       },
       {
-        "title": "Düzenle ve karşılaştır",
-        "text": "Kemer, uç, kanatlar. Her değişiklik mm ya da derece olarak."
+        "title": "Düzenleyin, karşılaştırın",
+        "text": "Kemer, uç, kanatlar: her araç milimetre ya da derece ile. Öncesi ve sonrası aynı açıdan, ölçüm çizgileri ve fark haritasıyla.",
+        "tags": ["0,1 mm adım", "Fark haritası", "Pafta"]
       }
     ],
-    "privacyTitle": "Fotoğraflarınız bu bilgisayarda kalır",
-    "privacy": "Hiçbir fotoğraf ya da model internete gönderilmez. İşiniz bitince tek tıkla silinir, en geç 12 saat sonra kendiliğinden silinir.",
-    "disclaimer": "Bu bir görsel simülasyondur, ameliyat sonucunun tahmini değildir. Şişlik ve iyileşme modelde yoktur."
+    "howTitle": "Üç adımda, kendi yüzünüzde.",
+    "demoTool": "Burun sırtı kemeri",
+    "notes": [
+      {
+        "title": "Bu bir simülasyondur",
+        "text": "Model ameliyat sonucunun tahmini değildir; şişlik ve iyileşme modelde yoktur. Gördüklerinizi cerrahınızla konuşun."
+      },
+      {
+        "title": "Fotoğraflarınız bu bilgisayarda kalır",
+        "text": "Hiçbir fotoğraf ya da model internete gönderilmez. İşiniz bitince tek tıkla silinir, en geç 12 saat sonra kendiliğinden silinir."
+      }
+    ],
+    "closing": "Kendi yüzünüzde görün."
   },
   steps: { photos: "Fotoğraflar", model: "Model", edit: "Düzenle", compare: "Karşılaştır" },
   failedTitle: "Model hazırlanamadı",
