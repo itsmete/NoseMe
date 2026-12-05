@@ -2,7 +2,7 @@
 // shapes, each slot's state and the line in the action bar. Kept apart from upload.ts so they can be tested alone.
 import { hasError, warningsFor } from "./qc";
 import { t } from "./strings";
-import type { Capture, Input, Slot } from "./types";
+import type { Capture, Input, Limits, Slot } from "./types";
 import { REQUIRED_SLOTS, SLOTS } from "./types";
 
 /** A slot's look: empty, at work, or filled and judged by QC. Status is a shape (components.css). */
@@ -16,11 +16,12 @@ export function slotLook(capture: Capture | null, slot: Slot, busy: boolean): Sl
 }
 
 /** The chip beside a slot's name: a lost connection, a frame search or its empty end, the work under way, QC's judgement. */
-export function slotStatus(st: { lost?: boolean; search?: unknown; noFrame?: unknown }, look: SlotLook)
-  : Exclude<SlotLook, "empty"> | "lost" | "search" | "noFrame" | null {
+export function slotStatus(st: { lost?: boolean; search?: unknown; noFrame?: unknown; ask?: unknown }, look: SlotLook)
+  : Exclude<SlotLook, "empty"> | "lost" | "search" | "noFrame" | "ask" | null {
   if (st.lost) return "lost";
   if (st.search) return "search";
   if (st.noFrame) return "noFrame";
+  if (st.ask) return "ask"; // too large or too long: "Çok büyük" or "Çok uzun" until the person picks from "Yönet"
   return look === "empty" ? null : look;
 }
 
@@ -58,11 +59,16 @@ function svg(viewBox: string, markup: string): SVGElement {
   return el;
 }
 
+// Status shapes (MC's notes on #183): check fits, dash usable, cross does not fit, up arrow uploading, half disc at
+// work, triangle for a file that needs a choice or a lost connection.
+const line = (d: string) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
 const ICONS = {
-  ok: '<path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  ok: line("M3 8.5l3 3 7-7"),
+  usable: line("M3.5 8h9"),
+  notOk: line("M4 4l8 8M12 4l-8 8"),
+  up: `<g class="up">${line("M8 13.5V3M3.8 7.2L8 3l4.2 4.2")}</g>`,
   running: '<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/>',
   warning: '<path d="M8 2.5l6 11H2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
-  failed: '<path d="M8 1.8l6.2 6.2L8 14.2 1.8 8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
 };
 export const statusIcon = (kind: keyof typeof ICONS) => svg("0 0 16 16", ICONS[kind]);
 
@@ -101,3 +107,50 @@ export function poseGlyph(yaw: number | null): SVGElement {
   }
   return svg("-80 -80 160 160", s);
 }
+
+/** The busy shape: the up arrow while the file goes up, the half disc for any other work (checking, shrinking). */
+export const busyIcon = (busy: string): keyof typeof ICONS => (busy === t.uploading ? "up" : "running");
+
+/** A file over the limits, as the tile and its "Yönet" menu describe it. `seconds` 0: the length is unknown. */
+export type TooBig = { kind: "photo"; bytes: number; maxBytes: number }
+  | { kind: "video"; compress: boolean; bytes: number; maxBytes: number; seconds: number; maxSec: number };
+
+/** The tile's status word and short line, the menu's head line, the fix with its note, and "choose another". */
+export function tooBigView(x: TooBig) {
+  const maxMb = Math.round(x.maxBytes / 1024 / 1024);
+  const size = { label: t.tooLargeLabel, short: t.tooLargeShort(mb(x.bytes), maxMb) };
+  if (x.kind === "photo")
+    return { ...size, head: t.tooBigPhoto(mb(x.bytes)), action: t.compress, note: t.shrinkNote(maxMb), other: t.chooseOther };
+  const video = { action: x.compress ? t.compressVideo : t.clip, note: x.compress ? "" : t.clipNote(x.maxSec), other: t.chooseOtherVideo };
+  if (x.compress) return { ...size, ...video, head: t.bigVideo(Math.round(x.bytes / 1024 / 1024), maxMb) };
+  const sec = Math.round(x.seconds);
+  if (sec <= 0) return { ...size, ...video, head: t.tooBigVideo(0, Math.round(x.bytes / 1024 / 1024), x.maxSec, maxMb) };
+  return { label: t.tooLongLabel, short: t.tooLongShort(sec, x.maxSec), ...video, head: t.tooLongVideo(sec, x.maxSec) };
+}
+
+/** The limits as chips from GET /api/v1/limits: the types the picker takes, then the caps (`soft`). */
+export function limitChips(l: Limits): { title: string; chips: { text: string; soft: boolean }[] }[] {
+  const type = (m: string) => ({ text: (m.split("/")[1] ?? m).toUpperCase().replace("QUICKTIME", "MOV"), soft: false });
+  const cap = (text: string) => ({ text, soft: true });
+  return [
+    { title: t.limitPhoto, chips: [...l.photo.types.map(type), cap(t.maxSize(Math.round(l.photo.max_bytes / 1024 / 1024)))] },
+    { title: t.limitVideo, chips: [...l.video.types.map(type), cap(t.maxSize(Math.round(l.video.max_bytes / 1024 / 1024))), cap(t.maxLen(l.video.max_seconds))] },
+  ];
+}
+
+/** The menu item that ArrowDown or ArrowUp moves to from item `i` of `n`, round the ends; other keys stay. */
+export function menuStep(i: number, n: number, key: string): number {
+  if (key === "ArrowDown") return (i + 1) % n;
+  if (key === "ArrowUp") return (i - 1 + n) % n;
+  return i;
+}
+
+// One line icon per tip, in the order of t.tips: light, neutral face, no glasses, fill the frame, phone at eye level.
+const TIPS = [
+  '<circle cx="9" cy="9" r="3.2"/><path d="M9 1.8v1.8M9 14.4v1.8M1.8 9h1.8M14.4 9h1.8M3.9 3.9l1.3 1.3M12.8 12.8l1.3 1.3M3.9 14.1l1.3-1.3M12.8 5.2l1.3-1.3"/>',
+  '<circle cx="9" cy="9" r="7"/><path d="M6.4 7.2v.4M11.6 7.2v.4M6.2 11.6h5.6"/>',
+  '<circle cx="5.2" cy="10" r="2.7"/><circle cx="12.8" cy="10" r="2.7"/><path d="M7.9 10h2.2M2.5 2.5l13 13"/>',
+  '<path d="M2 6V2.5h3.5M12.5 2.5H16V6M16 12v3.5h-3.5M5.5 15.5H2V12"/><ellipse cx="9" cy="9" rx="3.6" ry="4.6"/>',
+  '<rect x="5.5" y="2" width="7" height="14" rx="1.8"/><path d="M1.5 7h2.5M14 7h2.5" stroke-dasharray="1.4 1.6"/>',
+];
+export const tipIcon = (i: number) => svg("0 0 18 18", TIPS[i] ?? TIPS[0]!);

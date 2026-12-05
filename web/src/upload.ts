@@ -12,16 +12,29 @@ import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, video
 import { hasError, warningsFor } from "./qc";
 import { startOutcome } from "./start";
 import { topbar } from "./topbar";
-import { barText, fileMeta, mb, poseGlyph, slotActionKinds, slotLook, slotStatus, statusIcon } from "./upload-view";
+import { barText, busyIcon, fileMeta, limitChips, menuStep, poseGlyph, slotActionKinds, slotLook, slotStatus, statusIcon, tipIcon, tooBigView } from "./upload-view";
 import { slotText, t } from "./strings";
 import type { Capture, Job, Limits, QcWarning, Slot } from "./types";
 import { REQUIRED_SLOTS, SLOTS } from "./types";
 
 // The pose sign's angle per slot; positive shows the person's right cheek (the draft's sign).
 const YAW: Record<Slot, number | null> = { front: 0, right45: 45, left45: -45, right90: 90, left90: -90, video: null };
-const MB = 1024 * 1024;
+// The "Yönet" menu's 18 px line icons (#183 draft).
+const MENU = {
+  shrink: '<path d="M2.5 7V2.5H7M15.5 11v4.5H11"/><path d="M10.5 3.5h4v4M3.5 10.5v4h4" opacity=".45"/><path d="M14.5 3.5L10 8M3.5 14.5L8 10"/>',
+  clip: '<rect x="2" y="4.5" width="14" height="9" rx="2"/><path d="M11 4.5v9" stroke-dasharray="1.6 2"/>',
+  other: '<path d="M3 6.5h9.5l-3-3M15 11.5H5.5l3 3"/>',
+  remove: '<path d="M3.5 5h11M7 5V3.5h4V5M5 5l.8 9.5h6.4L13 5"/>',
+};
+function svgIcon(markup: string): SVGElement {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  el.setAttribute("viewBox", "0 0 18 18");
+  el.setAttribute("aria-hidden", "true");
+  el.innerHTML = markup; // fixed markup from this file, never data
+  return el;
+}
 
-interface Ask { file: File; text: string; action: string; busy: string; run: () => Promise<File> }
+interface Ask { file: File; view: ReturnType<typeof tooBigView>; busy: string; run: () => Promise<File> }
 interface Frame { url: string; file: File; yaw: number }
 // A frame search reads `n` of `total` frames; it ends in the strip or in `none` (no fitting frame) or `unreadable`.
 interface Search { n: number; total: number }
@@ -60,6 +73,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   let queue = Promise.resolve();
   let starting = false;
   let closed = false; // set by the cleanup: since the screen uploads shots by itself, nothing may land after it
+  let menuOpen: Slot | null = null; // the slot whose "Yönet" menu is open
   let topError = ctx.notice ?? "";
 
   // Every change of a slot's state goes through here, so a frame strip that is replaced frees its images.
@@ -267,7 +281,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     const types = (slot === "video" ? limits.video : limits.photo).types.map((x) => x.split("/")[1].toUpperCase());
     if (check.kind === "wrong_type") set(slot, { error: t.wrongType(types.join(", ").replace("QUICKTIME", "MOV")) });
     else if (check.kind === "photo_too_big")
-      set(slot, { ask: { file, action: t.compress, busy: t.compressing, text: t.tooBigPhoto(mb(file.size)),
+      set(slot, { ask: { file, busy: t.compressing, view: tooBigView({ kind: "photo", bytes: file.size, maxBytes: limits.photo.max_bytes }),
         run: () => compressPhoto(file, limits.photo.max_bytes).catch(() => Promise.reject(new ApiError("compress", t.compressFailed))) } });
     else if (check.kind === "video_too_big") {
       const { max_seconds: maxSec, max_bytes: maxBytes } = limits.video;
@@ -280,11 +294,9 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         const text = t.working(label, Math.floor(done), Math.round(Math.min(sec, maxSec)));
         if (state[slot].busy && state[slot].busy !== text) { set(slot, { busy: text }); render(); }
       };
-      const sizeMb = Math.round(file.size / MB);
       set(slot, canClip()
         ? { ask: { file, busy: t.working(label, 0, Math.round(Math.min(sec, maxSec))),
-            action: onlyBig ? t.compressVideo : t.clip,
-            text: onlyBig ? t.bigVideo(sizeMb, maxBytes / MB) : t.tooBigVideo(Math.round(check.seconds), sizeMb, maxSec, maxBytes / MB),
+            view: tooBigView({ kind: "video", compress: onlyBig, bytes: file.size, maxBytes, seconds: check.seconds, maxSec }),
             run: () => clipVideo(file, sec, maxBytes, progress).catch(() => Promise.reject(new ApiError("clip", t.clipFailed))) } }
         : { error: t.clipUnsupported });
     } else return upload(slot, new File([file], file.name, { type: fileType(file) }));
@@ -304,7 +316,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   }
 
   const warningList = (ws: QcWarning[]) => ws.map((w) => h("p", { class: `msg ${w.severity}` }, w.message));
-  const STATUS = { ok: ["ok", t.ok], usable: ["warning", t.usable], notOk: ["failed", t.notOk] } as const;
+  const STATUS = { ok: ["ok", t.ok], usable: ["usable", t.usable], notOk: ["notOk", t.notOk] } as const;
 
   function slotCard(slot: Slot) {
     const input = ctx.capture?.inputs[slot] ?? null;
@@ -321,7 +333,8 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     const status = chip === "lost" ? h("span", { class: "status failed" }, statusIcon("warning"), t.netLost)
       : chip === "search" ? h("span", { class: "status" }, statusIcon("running"), t.searching)
       : chip === "noFrame" ? h("span", { class: "status mid" }, statusIcon("warning"), st.noFrame === "none" ? t.noFrameTitle : t.videoUnreadableTitle)
-      : chip === "busy" ? h("span", { class: "status" }, statusIcon("running"), st.busy!)
+      : chip === "ask" ? h("span", { class: "status" }, statusIcon("warning"), st.ask!.view.label)
+      : chip === "busy" ? h("span", { class: "status" }, statusIcon(busyIcon(st.busy!)), st.busy!)
       : chip ? h("span", { class: `status${chip === "notOk" ? " failed" : ""}` }, statusIcon(STATUS[chip][0]), STATUS[chip][1]) : null;
     const small = !REQUIRED_SLOTS.includes(slot);
     const card = h("article", { class: `slot${small ? " compact" : ""}${filled ? " filled" : ""}${st.frames ? " wide" : ""}`,
@@ -336,17 +349,18 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       h("div", { class: "pose" }, preview ? h("img", { class: "face", src: preview, alt: "", onerror: (e) => (e.target as HTMLElement).replaceWith(glyph()) }) : glyph()),
       h("div", { class: "meta" },
         h("div", { class: "name" }, h("h3", { class: "h3" }, slotText[slot].label), status),
-        filled || st.search || st.noFrame ? null : h("p", { class: "small muted" }, slotText[slot].hint),
+        filled || st.search || st.noFrame || st.ask ? null : h("p", { class: "small muted" }, slotText[slot].hint),
         st.error ? h("p", { class: st.lost ? "msg" : "msg error", role: "alert" }, st.error) : null,
         ...(filled ? warningList(warningsFor(ctx.capture!.qc, slot)) : []),
-        st.ask ? h("p", { class: "msg" }, st.ask.text) : null,
+        st.ask ? h("p", { class: "msg" }, st.ask.view.short) : null,
         st.noFrame ? h("p", { class: "msg" }, st.noFrame === "none" ? t.noFrame(slotText[slot].label) : t.videoUnreadable) : null,
         st.search ? h("div", { class: "meter" }, h("i", { style: `width:${st.search.total ? (st.search.n / st.search.total) * 100 : 0}%` })) : null,
         st.search?.total ? h("p", { class: "small mid num" }, t.searchCount(st.search.n, st.search.total)) : null,
         st.frames ? frameBox(slot as PhotoSlot, st) : null,
         camera?.slot === slot ? camera.box : null,
         filled ? moveBox(slot) : null,
-        h("div", { class: "actions" }, file, ...slotActions(slot, st, filled, input, () => file.click()))));
+        h("div", { class: "actions" }, file, ...slotActions(slot, st, filled, input, () => file.click()))),
+      st.ask ? manageMenu(slot, st.ask, () => file.click()) : null);
     return card;
   }
 
@@ -356,8 +370,12 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     const kind = slotActionKinds(st, filled);
     if (kind === "retry") return [h("button", { class: "btn btn-small", onclick: st.retry! }, t.tryAgain),
       h("button", { class: "link", onclick: () => { set(slot, {}); render(); } }, t.remove)];
-    if (kind === "ask") return [h("button", { class: "btn btn-small", onclick: () => accept(st.ask!, slot) }, st.ask!.action),
-      h("button", { class: "link", onclick: () => { set(slot, {}); render(); } }, t.cancel)];
+    if (kind === "ask") return [h("button", { class: "btn btn-small", "aria-haspopup": "menu", "aria-expanded": String(menuOpen === slot),
+      "data-menu": slot, onclick: () => {
+        menuOpen = menuOpen === slot ? null : slot;
+        render();
+        screen?.querySelector<HTMLElement>(".menu:not([hidden]) [role=menuitem]")?.focus();
+      } }, t.manage)];
     if (kind === "search") return [h("button", { class: "link", onclick: () => { set(slot, {}); render(); } }, t.cancel)];
     if (kind === "none") return [];
     const frame = video && frameWanted(slot, filled, warningsFor(ctx.capture?.qc ?? null, slot).map((w) => w.code),
@@ -373,6 +391,45 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         return api.removeInput(ctx.capture!.id, slot);
       }) }, t.remove), frame];
   }
+
+  // "Yönet" (#183): the fix, another file, or remove; Esc or a click outside closes it, focus back on the button.
+  function manageMenu(slot: Slot, ask: Ask, choose: () => void) {
+    const item = (icon: string, title: string, note: string, act: () => void) => h("button", { role: "menuitem", onclick: () => {
+      menuOpen = null;
+      menu.hidden = true; // no render here: the file input must stay in the page for its change event
+      act();
+    } }, svgIcon(icon), h("span", {}, title), note ? h("small", {}, note) : null);
+    const v = ask.view;
+    const menu = h("div", { class: "menu", role: "menu", hidden: menuOpen !== slot },
+      h("span", { class: "menu-head" }, v.head),
+      item(v.action === t.compress ? MENU.shrink : MENU.clip, v.action, v.note, () => accept(ask, slot)),
+      item(MENU.other, v.other, t.chooseOtherNote, choose),
+      item(MENU.remove, t.remove, t.removeNote, () => { set(slot, {}); render(); }));
+    return menu;
+  }
+  const closeMenu = (focus: boolean) => {
+    if (!menuOpen) return;
+    const slot = menuOpen;
+    menuOpen = null;
+    render();
+    if (focus) screen?.querySelector<HTMLElement>(`[data-menu="${slot}"]`)?.focus();
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (!screen?.isConnected) return document.removeEventListener("keydown", onKey);
+    if (e.key === "Escape") return closeMenu(true);
+    const items = [...(screen.querySelectorAll<HTMLElement>(".menu:not([hidden]) [role=menuitem]"))];
+    const i = items.indexOf(e.target as HTMLElement);
+    if (i < 0 || !["ArrowDown", "ArrowUp"].includes(e.key)) return;
+    e.preventDefault();
+    items[menuStep(i, items.length, e.key)]!.focus();
+  };
+  const onClick = (e: MouseEvent) => {
+    if (!screen?.isConnected) return document.removeEventListener("click", onClick);
+    const el = e.target as HTMLElement;
+    if (!el.closest(".menu, [data-menu]")) closeMenu(false);
+  };
+  document.addEventListener("keydown", onKey);
+  document.addEventListener("click", onClick);
 
   async function start() {
     starting = true;
@@ -390,7 +447,6 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     if (closed) return;
     const c = ctx.capture;
     const busy = SLOTS.some((s) => state[s].busy);
-    const { photo, video: vid } = ctx.limits;
     root.replaceChildren(topbar("photos", ctx.wipe), screen = h("div", { class: "upload" },
       h("section", { class: "intro" },
         h("h1", { class: "h1" }, t.uploadTitle),
@@ -404,9 +460,13 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         h("section", { class: "group" }, h("p", { class: "kicker" }, t.optional),
           h("div", { class: "slots" }, ...SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s)).map(slotCard)))),
       h("aside", { class: "tips" },
+        h("div", { class: "example", "aria-hidden": "true" }, poseGlyph(0), h("span", { class: "level" }),
+          h("span", { class: "frame" }, h("i"), h("i"), h("i"), h("i"))),
         h("h2", { class: "h3" }, t.tipsTitle),
-        h("ul", {}, ...t.tips.map((tip) => h("li", {}, tip))),
-        h("p", { class: "small muted" }, t.photoTypes(photo.max_bytes / MB), h("br"), t.videoTypes(vid.max_bytes / MB, vid.max_seconds))),
+        h("ul", {}, ...t.tips.map((tip, i) => h("li", { style: `--i:${i}` }, h("span", { class: "ic" }, tipIcon(i)), tip))),
+        h("div", { class: "limits" }, ...limitChips(ctx.limits).map((r) =>
+          h("div", { class: "row-l" }, h("span", {}, r.title), h("div", { class: "chips" },
+            ...r.chips.map((c) => h("span", { class: c.soft ? "chip soft" : "chip" }, c.text))))))),
       h("footer", { class: "actionbar" }, h("div", { class: "in" },
         h("div", { class: "state" }, h("span", { class: "h3" }, barText(c)), h("span", { class: "small muted" }, t.privacy)),
         h("button", { class: "btn btn-primary", disabled: !c?.ready || busy || starting || retryPending(SLOTS.map((s) => state[s])), onclick: start },
