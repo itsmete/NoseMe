@@ -56,6 +56,8 @@ One issue, one agent, one branch, one PR, one squash commit on `master`.
 - After a merge: `git switch master && git pull`. Delete the squashed local branch with `git branch -D`.
 - Status comments on the issue: `Started`, `Step done`, `Blocked`, `Handoff ready`. The reviewer writes
   `Checked:`. Review notes become new issues, not to-dos in someone's head.
+- Issues are never deleted. Finished work: a last comment, the `done` label, then close as completed
+  (`gh issue close N --reason completed`). Dropped work: close as `not planned` with the reason.
 
 ## 4. Contracts first
 
