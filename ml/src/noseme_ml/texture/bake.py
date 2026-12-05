@@ -77,6 +77,12 @@ class BakeSettings:
     match_band: float = 6.0  # the flow reads detail finer than this (texels of half the map)
     match_error: float = 1.0  # flow there and back must agree this well (texels of half the map)
     match_limit: float = 40.0  # a flow longer than this (texels) is not believed
+    # The built eyes.
+    catchlight: float = 0.6  # strength of the one small light painted on each iris (0: none)
+    lid_shade: bool = True  # shade the eyeballs and the lids' rims by where the fitted lids are
+    lid_shadow: float = 0.5  # how much darker the eyeball is right under the upper lid
+    lid_shadow_mm: float = 2.0  # that shadow fades over this distance
+    eye_pink: tuple[float, float, float] = (0.86, 0.6, 0.58)  # the corners' and the lower rim's tint
     # Blending.
     full_weight: float = 0.3  # summed weight at which a texel is fully photo; below it, mixed with the fill
     gain_limits: tuple[float, float] = (0.7, 1.4)  # per-channel exposure correction of a photo
@@ -528,20 +534,123 @@ class TextureBaker:
                 take = ~have & clean[:, order]
                 detail[:, take] = (color - base)[:, :, order][:, take]
                 have |= take
-            eye = base + detail
+            # The photo's eye is shaded by its own lids, which are not the fitted ones. So the smooth colors
+            # are evened out: the iris takes one color per ring, the white the color of its brighter half
+            # everywhere. The fitted lids shade it again below. Next to the iris' rim the detail fades: there
+            # it is mostly the rim itself, a little off.
+            rim = ((rings - 1.0).abs() / 0.15).clamp(0, 1)[None, :, None]
+            even = (1 - mix) * _ring_profile(color, clean & (rings < 1.0)[:, None], inner) + mix * _white(
+                color, clean & ((rings > 1.15) & (rings < 2.5))[:, None], outer
+            )
+            eye = even + detail * rim
             pupil = ((0.42 - rings) / 0.14).clamp(0, 1)[None, :, None]  # darker toward the iris center
             eye = (1 - 0.5 * pupil) * eye + 0.5 * pupil * torch.tensor(PUPIL, device=dev)[:, None, None]
+            if self.cfg.catchlight > 0:  # one small soft light on the upper iris, the same on both eyes
+                spot_x, spot_y = (
+                    rings[:, None] * turns.cos()[None] + 0.3,
+                    rings[:, None] * turns.sin()[None] + 0.38,
+                )
+                glow = self.cfg.catchlight * torch.exp(-(spot_x**2 + spot_y**2) / (2 * 0.11**2))
+                eye = eye + glow[None] * (1 - eye)
 
             # Each texel reads the grid at its ring and turn.
             point = F.normalize(self.points[texels] - middle, dim=1)
             ring = torch.acos((point @ gaze).clamp(-1, 1)) / angle
             turn = torch.atan2(point @ e2, point @ e1)
-            where = torch.stack([turn / np.pi, ring / EYE_REACH * 2 - 1], 1)[None, :, None]
+            around = torch.cat(
+                [eye[:, :, -1:], eye, eye[:, :, :1]], 2
+            )  # the turns wrap: no seam at image left
+            where = torch.stack([turn / np.pi * n / (n + 2), ring / EYE_REACH * 2 - 1], 1)[None, :, None]
             read = F.grid_sample(
-                eye[None], where, mode="bilinear", padding_mode="border", align_corners=False
+                around[None], where, mode="bilinear", padding_mode="border", align_corners=False
             )
             out[texels] = read[0, :, :, 0].T
+            lids = self.regions["eyes"] & ~self.regions["eyeballs"] & (sign * self.points[:, 0] > 0)
+            if self.cfg.lid_shade and lids.sum() > 50:
+                self._shade_under_lids(out, texels, lids, middle, gaze, e1, e2)
         return out
+
+    def _shade_under_lids(self, out, ball, lids, middle, gaze, e1, e2) -> None:
+        """Shade one eye (in place) by where the fitted lids are, so the built eyeball sits in them and is not
+        pasted on. Seen along the gaze, the lids leave an opening on the ball. On the ball: a soft shadow
+        under the upper lid, deeper toward the corners; a thin dark wet line right at the upper lid; a
+        fainter shadow at the lower lid; pink toward the corners and the lower rim. On the lids: the lash
+        line along the upper edge and the pink water line along the lower one, so color does not jump at
+        the edge. All of it per texel, from distances on a 0.2 mm grid: it follows whatever lids the fit
+        gives."""
+        import cv2
+
+        dev, cell, half = self.dev, 0.2, 110  # 0.2 mm cells, 22 mm each way from the ball's middle
+        n = 2 * half
+
+        def placed(which: torch.Tensor):
+            off = self.points[which] - middle
+            x, y, depth = off @ e1 / cell + half, off @ e2 / cell + half, off @ gaze
+            inside = (x >= 0) & (x < n) & (y >= 0) & (y < n)
+            return x, y, depth, inside
+
+        def nearest(
+            x, y, depth, inside
+        ) -> torch.Tensor:  # (n, n) the depth nearest to the camera, -inf if none
+            flat = (y.long() * n + x.long())[inside]
+            grid = torch.full((n * n,), float("-inf"), device=dev).scatter_reduce(
+                0, flat, depth[inside], "amax"
+            )
+            return F.max_pool2d(grid.view(1, 1, n, n), 3, 1, 1)[0, 0]  # close the gaps between texels
+
+        ball_at, lid_at = placed(ball), placed(lids)
+        ball_depth, lid_depth = nearest(*ball_at), nearest(*lid_at)
+        opening = (torch.isfinite(ball_depth) & ~(lid_depth > ball_depth - 0.3)).cpu().numpy()
+        opening = cv2.morphologyEx(opening.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+        count, labels, stats, _ = cv2.connectedComponentsWithStats(opening)
+        if count < 2:
+            return
+        opening = labels == 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+        rows, cols = np.nonzero(opening)
+        if len(cols) < 50 or cols.max() - cols.min() < 10:
+            return
+        left, right = cols.min(), cols.max()
+        corners = [(c, rows[cols == c].mean()) for c in (left, right)]
+        grid_y, grid_x = np.mgrid[0:n, 0:n]
+        slope = (corners[1][1] - corners[0][1]) / (right - left)
+        above = grid_y < corners[0][1] + slope * (grid_x - left)  # image up is smaller y
+
+        def far_from(blockers: np.ndarray) -> np.ndarray:  # mm to the nearest blocker cell
+            return cv2.distanceTransform((~blockers).astype(np.uint8), cv2.DIST_L2, 5) * cell
+
+        to_corner = np.minimum(*(np.hypot(grid_x - c, grid_y - r) for c, r in corners)) * cell
+        maps = np.stack(
+            [far_from(~opening & above), far_from(~opening & ~above), to_corner, far_from(opening), above]
+        )
+        maps = _gauss(torch.as_tensor(maps, dtype=torch.float32, device=dev)[None], 1.0)
+
+        def read(x, y, inside) -> torch.Tensor:  # (5, N) the maps at texel places
+            grid = torch.stack([x / n * 2 - 1, y / n * 2 - 1], 1)[None, :, None]
+            got = F.grid_sample(maps, grid, mode="bilinear", padding_mode="border", align_corners=False)
+            return got[0, :, :, 0]
+
+        cfg = self.cfg
+        pink = torch.tensor(cfg.eye_pink, device=dev)
+        upper, lower, corner, _, _ = read(ball_at[0], ball_at[1], ball_at[3])
+        near_corner = torch.exp(-corner / 4.0)
+        shadow = cfg.lid_shadow * (1 + 0.6 * near_corner) * torch.exp(-upper / cfg.lid_shadow_mm)
+        shadow = 1 - shadow.clamp(max=0.85)
+        shadow = shadow * (1 - 0.8 * torch.exp(-((upper / 0.9) ** 2)))  # the lashes' line under the upper lid
+        shadow = shadow * (1 - 0.2 * torch.exp(-lower / 0.7))
+        color = out[ball]
+        tint = (0.45 * torch.exp(-corner / 2.5) + 0.25 * torch.exp(-lower / 0.9)).clamp(max=0.7)
+        brightness = color.mean(1, keepdim=True)
+        color = (1 - tint[:, None]) * color + tint[:, None] * pink * brightness / pink.mean()
+        out[ball] = color * shadow[:, None]
+
+        _, _, _, edge, is_upper = read(lid_at[0], lid_at[1], lid_at[3])
+        near = torch.exp(-((edge / 0.6) ** 2)) * lid_at[3]
+        color = out[lids]
+        lash = color * (1 - 0.6 * near[:, None])  # the lash line along the upper lid's edge
+        water = (1 - 0.6 * near[:, None]) * color + 0.6 * near[
+            :, None
+        ] * pink * 0.85  # the lower lid's wet rim
+        out[lids] = torch.where((is_upper > 0.5)[:, None], lash, water)
 
     def _image(self, values: torch.Tensor) -> torch.Tensor:
         """(T, C) texel values -> (C, size, size), zero off the texels."""
@@ -1000,6 +1109,27 @@ def _ring_fill(color: torch.Tensor, known: torch.Tensor, fallback: tuple[float, 
     spread = _gauss(torch.ones_like(wide[None, :1]), EYE_BLUR)[0]
     wide = _gauss(push_pull(wide[:3], wide[3:])[None], EYE_BLUR)[0] / spread
     return wide[:, :, t // 2 : t // 2 + t]
+
+
+def _ring_profile(color: torch.Tensor, known: torch.Tensor, fallback: torch.Tensor) -> torch.Tensor:
+    """(3, R, T) polar colors -> the same color all around each ring: the median of its ``known`` cells,
+    smoothed over the rings. A ring without known cells takes ``fallback``'s mean there."""
+    middle = torch.where(known[None], color, torch.nan).nanmedian(dim=2).values  # (3, R)
+    middle = torch.where(torch.isnan(middle), fallback.mean(2), middle)
+    return (
+        _gauss(middle[None, :, :, None], 3.0)[0].expand_as(color)
+        / _gauss(torch.ones_like(middle[None, :1, :, None]), 3.0)[0]
+    )
+
+
+def _white(color: torch.Tensor, known: torch.Tensor, fallback: torch.Tensor) -> torch.Tensor:
+    """(3, R, T) the white of the eye as one color: the mean of the brighter half of the ``known`` cells
+    (the rest is lashes, shade and the pink corners). ``fallback`` when too few are known."""
+    cells = color[:, known]  # (3, N)
+    if cells.shape[1] < 50:
+        return fallback
+    grey = cells.mean(0)
+    return cells[:, grey >= grey.quantile(0.7)].mean(1)[:, None, None].expand_as(color)
 
 
 def _min_pool(x: torch.Tensor) -> torch.Tensor:

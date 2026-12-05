@@ -211,6 +211,30 @@ def test_a_bright_spot_on_an_eyeball_is_painted_over_and_the_iris_kept():
     np.testing.assert_allclose(texel(texture, 0.3, 0.5), iris, atol=5)
 
 
+def test_the_eyeball_is_shaded_under_its_upper_lid_and_the_lid_along_its_edge():
+    import torch
+
+    # An eyeball (a square, 20 mm) around x = 20 and a lid (8 mm) in front of its upper part, y from 2 to 10.
+    ball, lid = square(10, 0, 0, 0.5), square(4, 3, 0.5, 1)
+    mesh, points, normals = scene(ball, lid)
+    points = points + np.r_[np.tile([20.0, 0, 0], (4, 1)), np.tile([20.0, 6, 0], (4, 1))]
+    regions = {"eyeballs": np.r_[np.ones(4), np.zeros(4)], "eyes": np.ones(8)}
+    baker = TextureBaker(build_texel_map(mesh, 256), mesh, points, normals, "cpu", regions=regions)
+    out = torch.ones(len(baker.index), 3)
+    on_ball = baker.regions["eyeballs"]
+    axes = (torch.tensor(a) for a in ([20.0, 0, 0], [0.0, 0, 1], [1.0, 0, 0], [0.0, -1, 0]))
+    baker._shade_under_lids(out, on_ball, baker.regions["eyes"] & ~on_ball, *axes)
+    shade = (baker._image(out).mean(0).numpy() * 255).astype(np.uint8)[..., None]
+
+    def at(x_mm, y_mm, on_lid=False):  # the brightness (0..1) of the ball or the lid at a point
+        u, v = (0.5 + (x_mm - 16) / 16, (y_mm - 2) / 8) if on_lid else ((x_mm - 10) / 40, (y_mm + 10) / 20)
+        return texel(shade, u, v)[0] / 255
+
+    assert at(20, 1.5) < 0.6 < 0.9 < at(20, -5)  # dark right under the lid, plain well below it
+    assert at(20, 1.5) < at(20, 0) < at(20, -2)  # and the shadow fades
+    assert at(20, 2.3, on_lid=True) < 0.85 < 0.95 < at(20, 8, on_lid=True)  # the lash line on the lid's edge
+
+
 def test_padding_gives_the_gap_next_to_each_island_that_island_s_own_border_color():
     # Two squares side by side in space (so no outline between them), apart in the UV map.
     left, right = square(45, 0, 0, 0.45), square(45, 0, 0.55, 1)
