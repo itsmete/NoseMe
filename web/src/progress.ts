@@ -14,7 +14,8 @@ export interface ProgressCtx {
   job: Job;
   /** The capture, for the big clock from its first upload; null if unknown. */
   capture: Capture | null;
-  done(job: Job): void;
+  /** `shownMs`: the big clock's value when done was seen, so the editor's clock goes on from there. */
+  done(job: Job, shownMs: number): void;
   back(message: string): void;
   wipe(): void;
 }
@@ -24,6 +25,7 @@ export function progressScreen(root: HTMLElement, ctx: ProgressCtx): () => void 
   let seenAt = performance.now();
   let netError = "";
   let shownMs = 0;
+  let shownBig = 0;
 
   const fill = h("i", {});
   const bar = h("div", { class: "meter", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100" }, fill);
@@ -58,7 +60,8 @@ export function progressScreen(root: HTMLElement, ctx: ProgressCtx): () => void 
     const live = job.status === "queued" || job.status === "running";
     // Never back: a poll can answer a little less than the local count ran ahead between polls.
     const ms = shownMs = Math.max(shownMs, job.elapsed_ms + (live ? performance.now() - seenAt : 0));
-    const [whole, tenth] = clock(clockStart(ctx.capture, { created_at: job.created_at, elapsed_ms: ms })).split(",");
+    shownBig = clockStart(ctx.capture, { created_at: job.created_at, elapsed_ms: ms });
+    const [whole, tenth] = clock(shownBig).split(",");
     big.replaceChildren(whole, h("small", {}, `,${tenth}`)); // the tenths smaller, as in the draft
     model.textContent = t.clockModel(clock(ms));
   };
@@ -67,7 +70,8 @@ export function progressScreen(root: HTMLElement, ctx: ProgressCtx): () => void 
   tick();
   const clockTimer = setInterval(tick, 100);
   const stopPolling = pollJob({
-    job, pollMs: ctx.pollMs, getJob: api.getJob, done: ctx.done, back: ctx.back,
+    // At done, `job` is still the last running one, so tick() counts the time since that poll in.
+    job, pollMs: ctx.pollMs, getJob: api.getJob, done: (j) => { tick(); ctx.done(j, shownBig); }, back: ctx.back,
     update(next, error) { job = next; netError = error; seenAt = performance.now(); draw(); },
   });
   return () => { stopPolling(); clearInterval(clockTimer); };
