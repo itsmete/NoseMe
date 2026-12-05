@@ -10,7 +10,7 @@ const api = process.env.NOSEME_API ?? "http://localhost:8000";
 // of it, after minifying, and the license texts ship as /licenses/heic-decoder.txt (from public/).
 const HEIC_NOTICE = `/*! heic2any 0.0.4 - Copyright (c) 2020 Alex Corvi - MIT License - https://github.com/alexcorvi/heic2any
  * gifshot - Copyright 2017 Yahoo Inc. - MIT License - https://github.com/yahoo/gifshot
- * libheif (JavaScript build) - Copyright (c) 2017 struktur AG, Dirk Farin - GNU LGPL-3.0 - https://github.com/strukturag/libheif
+ * libheif (JavaScript build) - Copyright (c) 2017 struktur AG, Dirk Farin - GNU LGPL-3.0 - build: https://github.com/alexcorvi/heic2any/blob/8595b0f3c79b986187c5bfa84e9755231ec988e8/src/libheif.js
  * Full notices and the LGPL-3.0 text: /licenses/heic-decoder.txt */`;
 // `npm run dev:mock` passes --mode mock, which also works on Windows (an inline env variable does not).
 export default defineConfig(({ mode }) => {
