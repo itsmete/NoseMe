@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { ease, type Pose, poseAt } from "./camera";
 import { mmFromMeters, writeMeters } from "./mesh";
 import { computeNormals, weldGroups } from "./tools";
 import type { View } from "./types";
@@ -33,13 +34,20 @@ export interface Viewer {
   setPositions(mm: Float64Array): void;
   /** Jump to a view of views.json (mm). */
   setView(view: View): void;
+  /** Swing the camera to a view in `ms` (none with reduced motion). A drag by the user stops the swing. */
+  flyTo(view: View, ms?: number): void;
   camera: THREE.PerspectiveCamera;
   controls: OrbitControls;
   render(): void;
   dispose(): void;
 }
 
-const m = (v: number[]) => new THREE.Vector3(v[0] / 1000, v[1] / 1000, v[2] / 1000);
+const meters = (v: View): Pose => ({
+  position: v.position.map((c) => c / 1000) as Pose["position"],
+  target: v.target.map((c) => c / 1000) as Pose["target"],
+  up: v.up,
+});
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function createViewer(head: Head, fovDeg: number): Viewer {
   const el = document.createElement("div");
@@ -63,6 +71,16 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
   controls.maxDistance = 2.5;
   const render = () => renderer.render(scene, camera);
   controls.addEventListener("change", render);
+  let swing = 0;
+  controls.addEventListener("start", () => { cancelAnimationFrame(swing); swing = 0; });
+
+  function place(p: Pose) {
+    camera.up.set(...p.up).normalize();
+    camera.position.set(...p.position);
+    controls.target.set(...p.target);
+    controls.update();
+    render();
+  }
 
   const geo = head.mesh.geometry;
   const pos = geo.getAttribute("position") as THREE.BufferAttribute;
@@ -94,13 +112,26 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
   return {
     el, camera, controls, render, setPositions,
     setView(view) {
-      camera.up.copy(m(view.up).normalize());
-      camera.position.copy(m(view.position));
-      controls.target.copy(m(view.target));
-      controls.update();
-      render();
+      cancelAnimationFrame(swing);
+      place(meters(view));
+    },
+    flyTo(view, ms = 500) {
+      cancelAnimationFrame(swing);
+      const to = meters(view);
+      if (ms <= 0 || reducedMotion()) return place(to);
+      const from: Pose = {
+        position: camera.position.toArray(), target: controls.target.toArray(), up: camera.up.toArray(),
+      };
+      const start = performance.now();
+      const step = (now: number) => {
+        const t = Math.min(1, (now - start) / ms);
+        place(poseAt(from, to, ease(t)));
+        swing = t < 1 ? requestAnimationFrame(step) : 0;
+      };
+      swing = requestAnimationFrame(step);
     },
     dispose() {
+      cancelAnimationFrame(swing);
       resize.disconnect();
       controls.dispose();
       renderer.dispose();
