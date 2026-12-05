@@ -234,7 +234,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
       return b;
     }));
   // Back to the editor (#246): a glass pill with a back arrow, first in the stage's top row, only while comparing.
-  const backBtn = h("button", { type: "button", class: "back", onclick: () => setMode("single") }, icon(BACK_ICON, 1.8), t.backToEdit);
+  const backBtn = h("button", { type: "button", class: "back", onclick: () => { setMode("single"); compareBtn.focus(); } }, icon(BACK_ICON, 1.8), t.backToEdit); // back where compare was opened
   setMode("single");
 
   const viewBar = h("div", { class: "tabs views", role: "group", "aria-label": t.views },
