@@ -1,0 +1,127 @@
+# ML interface v1.0
+
+Status: frozen when PR for issue 2 merges. A change needs a PR, MC's OK and a comment on issues 15 to 19.
+The JSON schemas in `shared/contracts/` are part of this contract. Each has a valid example in
+`shared/contracts/fixtures/`.
+
+## 1. Units and head frame
+
+| Rule | Value |
+|---|---|
+| JSON files | millimeters and degrees |
+| `head.glb` | meters (glTF rule). Multiply by 1000 to get the JSON units. |
+| Axes | Right-handed. +Y up. The face looks toward +Z. +X points to the person's left. |
+| Origin | Midpoint of the two tragion points (front of the ear canals) |
+| Level | Eye corners level along X. Frankfurt plane (tragion to lower eye rim) is the XZ plane. |
+| Vertex order | Indices in every JSON file refer to `head.glb`, mesh 0, primitive 0, POSITION accessor. Vertices split at UV seams carry the same weights, so the surface never cracks. |
+
+## 2. Python API (`noseme_ml`)
+
+```python
+from noseme_ml import CaptureSet, check_photos, reconstruct, warmup
+
+capture = CaptureSet(front=..., right45=..., left45=...,      # required, image paths
+                     right90=None, left90=None, video=None)   # optional
+warmup()                          # loads models on the GPU once; call at API start
+qc = check_photos(capture)        # QCReport, under 1 s; .model_dump() matches qc.schema.json
+result = reconstruct(capture, out_dir, on_progress=None)      # ReconstructionResult
+```
+
+| Item | Rule |
+|---|---|
+| Views | `right45` shows the person's right cheek, `left45` the left cheek, `right90` and `left90` the profiles. |
+| Swapped slots | The pipeline trusts the measured head angle. Swapped left and right photos are fixed, with an `info` warning. |
+| `on_progress(stage, fraction)` | `stage` is one of `qc`, `landmarks`, `fit`, `nose`, `texture`, `tools`, `export`. `fraction` goes 0 to 1 inside the stage. |
+| Errors | `PhotoRejected(qc_report)` when a warning has severity `error`. `ReconstructionError(stage, message)` for anything else. Messages are plain Turkish, safe to show. |
+| Concurrency | One `reconstruct` at a time per process (one GPU). The API queues jobs. |
+| Files | Reads only the given paths. Writes only inside `out_dir`. Sends nothing over the network. |
+| Inputs | JPEG, PNG or HEIC up to 20 MB each. Video MP4 or MOV up to 15 s and 100 MB. |
+
+## 3. Output folder
+
+| File | What | Schema |
+|---|---|---|
+| `head.glb` | Unedited textured head. One mesh, one material, base color texture embedded. | glTF 2.0 |
+| `head.obj`, `head.mtl`, `texture.png` | The same model for the OBJ export | - |
+| `tools.json` | Nose tools for this mesh | `tools.schema.json` |
+| `landmarks.json` | Named points for measurements and cameras | `landmarks.schema.json` |
+| `views.json` | The 6 standard cameras | `views.schema.json` |
+| `report.json` | Times per stage, warnings, fit numbers, versions | `report.schema.json` |
+
+`check_photos` returns the QC report (`qc.schema.json`). The web app writes the changes list
+(`changes.schema.json`). The export is `head.glb` (unedited) plus the changes list, as the report asks.
+
+## 4. Applying tools
+
+All tools are computed from the base positions `p` (mm) and summed, so their order does not matter:
+
+```
+p_final = p + sum over tools t of delta_t(p, value_t)
+displace: delta_i = value * weight_i * vector_i                      (mm)
+rotate:   delta_i = R(axis, value * weight_i degrees) (p_i - pivot) + pivot - p_i
+```
+
+- `value` is the slider value in the tool's `unit`. Vertices not listed in `indices` do not move.
+- Symmetric width tools already split the change between both sides, so the measured width changes by
+  `value` mm.
+- Recompute normals after applying. Python reference: `noseme_ml.tools.apply_tools`. The web app must match
+  the golden fixtures in `shared/contracts/fixtures/tools_golden_*.json` within 0.01 mm.
+
+## 5. Tool ids
+
+| id | Turkish label | Unit | Range | Reference view | Level |
+|---|---|---|---|---|---|
+| `dorsal_hump` | Burun sırtı kemeri | mm | -4 / +2 | `right90` | core |
+| `tip_projection` | Burun ucu çıkıklığı | mm | ±4 | `right90` | core |
+| `tip_rotation` | Burun ucu kalkıklığı | deg | ±15 | `right90` | core |
+| `tip_width` | Burun ucu genişliği | mm | -3 / +1 | `front` | core |
+| `alar_base_width` | Kanat tabanı genişliği | mm | -4 / +2 | `below` | core |
+| `dorsum_width` | Burun sırtı genişliği | mm | ±2 | `front` | core |
+| `radix_height` | Burun kökü | mm | ±3 | `right90` | extra |
+| `nose_length` | Burun uzunluğu | mm | ±5 | `right90` | extra |
+| `columella_show` | Delikler arası köprü | mm | ±3 | `right90` | extra |
+| `alar_flare` | Kanat açıklığı | mm | ±2 | `below` | extra |
+| `deviation_fix` | Eğrilik düzeltme | percent | 0 / 100 | `front` | extra |
+| `supratip_break` | Uç üstü çukurluğu | mm | ±2 | `right45` | extra |
+
+## 6. Landmarks and measurements
+
+`landmarks.json` names these points: `glabella`, `nasion`, `rhinion`, `supratip`, `pronasale`,
+`columella`, `subnasale`, `alar_left`, `alar_right`, `alar_crease_left`, `alar_crease_right`,
+`labrale_superius`, `pogonion`, `endocanthion_left`, `endocanthion_right`, `tragion_left`,
+`tragion_right`. After tools, read the moved position by `index`.
+
+| Measurement | Formula |
+|---|---|
+| Nasofrontal angle | angle at `nasion` between `glabella` and `pronasale`, in the YZ plane |
+| Nasolabial angle | angle at `subnasale` between `columella` and `labrale_superius`, in the YZ plane |
+| Tip projection | distance from `alar_crease` midpoint to `pronasale`, along Z |
+| Nose length | distance from `nasion` to `pronasale` |
+| Alar base width | distance between `alar_crease_left` and `alar_crease_right` |
+
+## 7. Standard views
+
+`views.json` holds `front`, `right45`, `left45`, `right90`, `left90`, `below`. Same field of view and
+distance for all; before and after are drawn with the same camera. Positions in mm; divide by 1000 for
+the GLB scene.
+
+## 8. QC warning codes
+
+| Code | Severity | Turkish text (`message`) |
+|---|---|---|
+| `missing_photo` | error | Zorunlu fotoğraf eksik: {view}. |
+| `unsupported_file` | error | Bu dosya açılamadı. JPEG, PNG ya da HEIC yükleyin. |
+| `no_face` | error | Bu fotoğrafta yüz bulunamadı. |
+| `wrong_pose` | error | Bu fotoğraftaki baş açısı {measured}°. Bu alan için yaklaşık {expected}° gerekli. |
+| `multiple_faces` | warning | Fotoğrafta birden fazla yüz var. En büyük yüz kullanıldı. |
+| `swapped_sides` | info | Sağ ve sol çapraz fotoğraflar yer değiştirmiş. Düzelttik. |
+| `blurry` | warning | Fotoğraf bulanık. Daha net bir fotoğraf sonucu iyileştirir. |
+| `too_dark` | warning | Fotoğraf çok karanlık. Daha aydınlık bir yerde çekin. |
+| `too_bright` | warning | Fotoğraf çok parlak. Doğrudan ışıktan kaçının. |
+| `uneven_light` | warning | Işık yüzün bir tarafında çok güçlü. Eşit ışık kullanın. |
+| `face_too_small` | warning | Yüz kadrajda küçük. Telefonu biraz yaklaştırın. |
+| `low_resolution` | warning | Fotoğraf çözünürlüğü düşük. |
+| `not_neutral` | warning | Yüz ifadesi nötr değil. Ağız kapalı, rahat bir ifade kullanın. |
+| `glasses` | warning | Gözlük var gibi görünüyor. Gözlüksüz çekin. |
+| `forehead_covered` | warning | Alın saçla kapalı olabilir. Saçı geri alın. |
+| `video_unusable` | info | Video kullanılamadı. Model yalnız fotoğraflardan üretildi. |

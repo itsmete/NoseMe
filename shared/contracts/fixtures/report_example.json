@@ -1,0 +1,25 @@
+{
+  "version": "1.0",
+  "ok": true,
+  "total_ms": 41250,
+  "stages": [
+    {"id": "qc", "ms": 600},
+    {"id": "landmarks", "ms": 900},
+    {"id": "fit", "ms": 17800},
+    {"id": "nose", "ms": 8200},
+    {"id": "texture", "ms": 9100},
+    {"id": "tools", "ms": 2400},
+    {"id": "export", "ms": 2250}
+  ],
+  "warnings": [
+    {
+      "code": "blurry",
+      "severity": "warning",
+      "view": "front",
+      "message": "Fotoğraf bulanık. Daha net bir fotoğraf sonucu iyileştirir."
+    }
+  ],
+  "inputs": {"views_used": ["front", "right45", "left45"], "video_frames_used": 0},
+  "metrics": {"landmark_rmse_px": {"front": 2.1, "right45": 2.8, "left45": 2.6}, "iris_scale_check": 1.02},
+  "versions": {"noseme_ml": "0.1.0", "head_model": "FLAME 2023 Open"}
+}

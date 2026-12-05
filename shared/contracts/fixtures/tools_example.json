@@ -1,0 +1,40 @@
+{
+  "version": "1.0",
+  "units": {"length": "mm", "angle": "deg"},
+  "mesh": {"file": "head.glb", "vertex_count": 17},
+  "tools": [
+    {
+      "id": "tip_projection",
+      "label": {"tr": "Burun ucu çıkıklığı", "en": "Tip projection"},
+      "level": "core",
+      "unit": "mm",
+      "min": -4,
+      "max": 4,
+      "step": 0.1,
+      "default": 0,
+      "reference_view": "right90",
+      "symmetric": true,
+      "kind": "displace",
+      "indices": [3, 4, 5],
+      "weights": [0.4, 1.0, 0.6],
+      "vectors": [[0, 0, 1], [0, 0, 1], [0, 0, 1]]
+    },
+    {
+      "id": "tip_rotation",
+      "label": {"tr": "Burun ucu kalkıklığı", "en": "Tip rotation"},
+      "level": "core",
+      "unit": "deg",
+      "min": -15,
+      "max": 15,
+      "step": 0.5,
+      "default": 0,
+      "reference_view": "right90",
+      "symmetric": true,
+      "kind": "rotate",
+      "indices": [3, 4, 5, 6],
+      "weights": [0.5, 1.0, 1.0, 0.3],
+      "pivot": [0, 30, 100],
+      "axis": [1, 0, 0]
+    }
+  ]
+}

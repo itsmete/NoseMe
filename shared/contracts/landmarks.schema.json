@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/itsmete/NoseMe/shared/contracts/landmarks.schema.json",
+  "title": "NoseMe landmarks.json v1.0",
+  "type": "object",
+  "required": ["version", "units", "points"],
+  "properties": {
+    "version": {"const": "1.0"},
+    "units": {"const": "mm"},
+    "points": {
+      "type": "object",
+      "required": [
+        "glabella",
+        "nasion",
+        "rhinion",
+        "supratip",
+        "pronasale",
+        "columella",
+        "subnasale",
+        "alar_left",
+        "alar_right",
+        "alar_crease_left",
+        "alar_crease_right",
+        "labrale_superius",
+        "pogonion",
+        "endocanthion_left",
+        "endocanthion_right",
+        "tragion_left",
+        "tragion_right"
+      ],
+      "properties": {
+        "glabella": {"$ref": "#/$defs/point"},
+        "nasion": {"$ref": "#/$defs/point"},
+        "rhinion": {"$ref": "#/$defs/point"},
+        "supratip": {"$ref": "#/$defs/point"},
+        "pronasale": {"$ref": "#/$defs/point"},
+        "columella": {"$ref": "#/$defs/point"},
+        "subnasale": {"$ref": "#/$defs/point"},
+        "alar_left": {"$ref": "#/$defs/point"},
+        "alar_right": {"$ref": "#/$defs/point"},
+        "alar_crease_left": {"$ref": "#/$defs/point"},
+        "alar_crease_right": {"$ref": "#/$defs/point"},
+        "labrale_superius": {"$ref": "#/$defs/point"},
+        "pogonion": {"$ref": "#/$defs/point"},
+        "endocanthion_left": {"$ref": "#/$defs/point"},
+        "endocanthion_right": {"$ref": "#/$defs/point"},
+        "tragion_left": {"$ref": "#/$defs/point"},
+        "tragion_right": {"$ref": "#/$defs/point"}
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "point": {
+      "type": "object",
+      "required": ["index", "position"],
+      "additionalProperties": false,
+      "properties": {
+        "index": {"type": "integer", "minimum": 0},
+        "position": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}
+      }
+    }
+  }
+}
