@@ -41,6 +41,7 @@ class Job:
     texture: np.ndarray | None = None
     vertices_mm: np.ndarray | None = None  # the head as exported: the fit plus hair volume
     tools: list = field(default_factory=list)  # the nose tools of tools.json, built on that head
+    shell: tuple | None = None  # the mesh as exported when the hair has relief (texture.relief)
     ms: dict = field(default_factory=dict)  # milliseconds per stage
 
 
@@ -110,6 +111,7 @@ def _texture(job: Job):
     from noseme_ml.export.mesh import vertex_normals
     from noseme_ml.texture.bake import TextureBaker
     from noseme_ml.texture.hair import beard_zone, grow_hair, hair_thickness, hair_zone
+    from noseme_ml.texture.relief import hair_shell
 
     models, vertices = job.models, job.fit.vertices_mm
     mesh, steps = models.mesh, len(cameras) + 2
@@ -132,6 +134,7 @@ def _texture(job: Job):
             seen = [(classes[view], camera) for view, camera in zip(job.views, cameras, strict=True)]
             thickness = hair_thickness(vertices, mesh.flame_faces, scalp, seen)
             vertices = grow_hair(vertices, mesh.flame_faces, thickness, seen)
+            job.shell = hair_shell(mesh, vertices, thickness)
     job.vertices_mm = vertices
     device = "cuda" if torch.cuda.is_available() else "cpu"
     points, normals = mesh.split(vertices), vertex_normals(vertices, mesh)
@@ -185,9 +188,10 @@ def _export(job: Job):
     from noseme_ml.export import write_json_files, write_mesh_files
 
     vertices = job.vertices_mm if job.vertices_mm is not None else job.fit.vertices_mm
-    write_mesh_files(job.out_dir, job.models.mesh, vertices, job.texture)
+    write_mesh_files(job.out_dir, job.models.mesh, vertices, job.texture, job.shell)
     yield 0.5
-    write_json_files(job.out_dir, job.models.mesh, vertices, job.tools)
+    count = len(job.shell[0]) if job.shell is not None else None  # the hair's extra vertices count too
+    write_json_files(job.out_dir, job.models.mesh, vertices, job.tools, count)
 
 
 STAGE_FUNCTIONS = dict(
