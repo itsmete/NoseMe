@@ -34,7 +34,7 @@ def load_models() -> Models:
     from noseme_ml.fit import Fitter
     from noseme_ml.flame import load_default
     from noseme_ml.landmarks import get_detector
-    from noseme_ml.texture import build_texel_map
+    from noseme_ml.texture import bake, build_texel_map
     from noseme_ml.texture.segment import Segmenter
 
     flame, masks = load_default("cuda" if torch.cuda.is_available() else "cpu")
@@ -42,6 +42,9 @@ def load_models() -> Models:
     fitter.warmup()  # the first fit pays for CUDA start-up (about 2 s): let it be this one
     mesh = load_uv_mesh()
     texels = build_texel_map(mesh)
+    bake.warm_up(
+        texels, mesh, fitter.mean_head()
+    )  # the texel map onto the GPU, and the bake's kernels loaded
     return Models(mesh, fitter.mean_head(), get_detector(), flame, masks, texels, Segmenter())
 
 
