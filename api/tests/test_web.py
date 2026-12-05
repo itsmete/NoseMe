@@ -97,6 +97,16 @@ def test_with_the_web_app_an_unknown_path_or_method_is_still_the_json_404(
     check_schema("api_error", answer.json())
 
 
+def test_a_404_html_in_the_web_app_never_answers_an_unknown_path(tmp_path, web, check_schema):
+    (web / "404.html").write_text("<h1>invented not found page</h1>", "utf-8")
+    client = build(tmp_path, web_dist=web)
+    for path in ("/api/v1/nope", "/missing.js"):
+        answer = client.get(path)
+        assert (answer.status_code, answer.json()) == (404, NOT_FOUND)  # the JSON, not that page
+        check_schema("api_error", answer.json())
+    assert client.get("/").text == "<h1>invented page</h1>"  # the page of the web app is still served
+
+
 def test_without_a_web_dist_folder_the_root_is_the_json_404(tmp_path):
     answer = build(tmp_path, web_dist=tmp_path / "not-built").get("/")
     assert (answer.status_code, answer.json()) == (404, NOT_FOUND)
