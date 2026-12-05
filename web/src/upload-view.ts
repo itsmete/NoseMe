@@ -26,6 +26,19 @@ export function slotStatus(st: { lost?: boolean; search?: unknown; noFrame?: unk
   return look === "empty" ? null : look;
 }
 
+/** A tile's picture and text as keys. A key that differs from the last render eases that part in (design #319);
+ *  the busy text is left out, so upload progress redraws never replay the motion. */
+export function tileKeys(preview: string | undefined, chip: ReturnType<typeof slotStatus>,
+  st: { error?: string; failed?: string; noFrame?: unknown }): { pic: string; meta: string } {
+  return { pic: preview ?? "", meta: [chip ?? "", st.error ?? "", st.failed ?? "", st.noFrame ?? ""].join("|") };
+}
+
+/** Which parts of a tile ease in: none on the first render, else the ones whose key changed. */
+export function tileEnter(last: { pic: string; meta: string } | undefined, now: { pic: string; meta: string }): string[] {
+  if (!last) return [];
+  return [...(last.pic !== now.pic ? ["enter-pic"] : []), ...(last.meta !== now.meta ? ["enter-meta"] : [])];
+}
+
 /** Whether a frame search used up this video for the slot: only an end with nothing found (MC, #150); a cancel does not. */
 export const searchSpent = (end: { noFrame?: unknown }) => !!end.noFrame;
 
