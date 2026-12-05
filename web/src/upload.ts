@@ -1,7 +1,7 @@
 // Upload screen (F1, F2): three required photo slots with pose drawings, optional profiles and video,
 // QC warnings per slot, compress or clip before upload, start the job. docs/API.md 3.1 to 3.3.
 import { analyzePhoto, type Analysis } from "./analysis/analyze";
-import { captureScreen, guideEnd, slotUsesGuide } from "./capture";
+import { type Aim, captureScreen, guideEnd } from "./capture";
 import { frameAngle, frameTimes, frameWanted, nearestFrame, readableFrames, retryable, retryPending, videoFrames } from "./analysis/assist";
 import { placeDrops, type DropPlan } from "./analysis/drop";
 import type { PhotoSlot } from "./analysis/pose";
@@ -9,7 +9,7 @@ import { applyMove, suggestMove, type Suggestion } from "./analysis/relocate";
 import { api, ApiError } from "./api";
 import { applyCapture, type Extra, extrasApi, newExtraId, setExtrasApi, slotAngle } from "./extras";
 import { extraTiles, optionalFoot, optionalHead } from "./extras-view";
-import { cameraAvailable, cameraBox } from "./webcam";
+import { cameraAvailable } from "./webcam";
 import { h } from "./dom";
 import { heicPreview, isHeic, markUnreadable } from "./heic";
 import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, videoSeconds } from "./media";
@@ -112,7 +112,6 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   const measured = new Map<Slot, PhotoSlot | null>();
   const analyze = ctx.analyze ?? analyzePhoto;
   let screen: HTMLElement | undefined;
-  let camera: { slot: PhotoSlot; box: HTMLElement } | null = null; // one at a time, kept across renders
   let guide: { host: HTMLElement; stop: () => void } | null = null; // the phone's full-screen guide, kept across renders
   let video: File | undefined; // kept to offer frames from it; it is uploaded unchanged
   const tried = new Map<Slot, File>(); // the video each slot searched in vain: not offered again (MC, #150)
@@ -346,33 +345,26 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     return box;
   }
 
-  function openCamera(slot: PhotoSlot) {
-    // Design #336: a phone captures one way only, the full-screen guide for this one slot, over this screen so its
-    // previews stay. Kullan uploads the shot here; Vazgeç or a refused camera comes back with nothing.
-    // The guide lives on the body, outside this screen's re-renders, and the screen behind it is inert until it closes.
-    if (slotUsesGuide(matchMedia("(pointer: coarse)").matches)) {
-      if (guide) return;
-      const host = h("div", { class: "guide-over" });
-      const g = { host, stop: () => {} };
-      g.stop = captureScreen(host, (shots, notice) => {
-        closeGuide(g);
-        const end = guideEnd(shots, slot, notice);
-        if (end.kind === "notice") topError = end.text;
-        render();
-        if (end.kind === "keep") void picked(slot, end.file);
-        else if (end.kind === "notice") scrollTo({ top: 0 }); // the refusal sits at the top of the page
-        else screen?.querySelector<HTMLElement>(`[data-cam="${slot}"]`)?.focus(); // back where the person was
-      }, analyze, slot);
-      guide = g;
-      root.inert = true;
-      document.body.append(host);
-      host.querySelector<HTMLElement>(".shutter")?.focus();
-      return;
-    }
-    const done = () => { camera = null; render(); };
-    camera = { slot, box: cameraBox(slot, slotText[slot].label, analyze, (file) => { camera = null; upload(slot, file); }, done,
-      (file) => { camera = null; picked(slot, file); }) };
-    render();
+  // One capture guide on every device (designs #336, #342): a slot's or the add tile's Çek opens it for that one slot
+  // or an extra. Kullan uploads the shot here; Vazgeç or a refused camera comes back with nothing. The guide lives on
+  // the body, outside this screen's re-renders, and the screen behind it is inert until it closes.
+  function openCamera(aim: Aim) {
+    if (guide) return;
+    const host = h("div", { class: "guide-over" });
+    const g = { host, stop: () => {} };
+    g.stop = captureScreen(host, (shots, notice) => {
+      closeGuide(g);
+      const end = guideEnd(shots, aim, notice);
+      if (end.kind === "notice") topError = end.text;
+      render();
+      if (end.kind === "keep") void (aim === "extra" ? addExtras([end.file]) : picked(aim, end.file));
+      else if (end.kind === "notice") scrollTo({ top: 0 }); // the refusal sits at the top of the page
+      else screen?.querySelector<HTMLElement>(`[data-cam="${aim}"]`)?.focus(); // back where the person was
+    }, analyze, aim);
+    guide = g;
+    root.inert = true;
+    document.body.append(host);
+    host.querySelector<HTMLElement>(".shutter")?.focus();
   }
 
   function closeGuide(g: { host: HTMLElement; stop: () => void }) {
@@ -514,7 +506,6 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         st.noFrame ? h("p", { class: "msg" }, st.noFrame === "none" ? t.noFrame(slotText[slot].label) : t.videoUnreadable) : null,
         st.search ? h("div", { class: "meter" }, h("i", { style: `width:${st.search.total ? (st.search.n / st.search.total) * 100 : 0}%` })) : null,
         st.search?.total ? h("p", { class: "small mid num" }, t.searchCount(st.search.n, st.search.total)) : null,
-        camera?.slot === slot ? camera.box : null,
         filled ? moveBox(slot) : null,
         h("div", { class: "actions" }, file, ...slotActions(slot, st, filled, input, () => file.click()))),
       st.ask ? manageMenu(slot, st.ask, () => file.click()) : null);
@@ -540,7 +531,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     const frame = video && frameWanted(slot, filled, warningsFor(ctx.capture?.qc ?? null, slot).map((w) => w.code),
       filled && hasError(ctx.capture!.qc, slot), tried.get(slot) === video)
       ? h("button", { class: "btn btn-small btn-frame", onclick: () => takeFrame(slot as PhotoSlot, video!) }, svgIcon(FILM, "0 0 16 16"), t.fromVideo) : null;
-    const cam = !camera && !isVideo && cameraAvailable()
+    const cam = !isVideo && cameraAvailable()
       ? h("button", { class: "btn btn-small btn-cam", "data-cam": slot, onclick: () => openCamera(slot as PhotoSlot) }, svgIcon(CAM, "0 0 16 16"), t.takePhoto) : null;
     // Choose and take side by side (design #269): two equal buttons in one row.
     if (kind === "empty") return [h("span", { class: "pair" }, h("button", { class: "btn btn-small btn-cam", onclick: choose },
@@ -715,7 +706,8 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
           h("div", { class: "slots" }, ...SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s)).map(slotCard),
             ...pickers(SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s))),
             ...(extrasApi() ? extraTiles(extras, extraPics, heicExtras, photoAccept(), { add: addExtras, remove: removeExtra, unreadable: extraUnreadable },
-              (open) => h("button", { class: "btn btn-small btn-cam", onclick: open }, svgIcon(FILE, "0 0 16 16"), t.pick), null) : [])), // "Fotoğraf çek" here comes with the guide's extra mode (#731 b)
+              (open) => h("button", { class: "btn btn-small btn-cam", onclick: open }, svgIcon(FILE, "0 0 16 16"), t.pick),
+              cameraAvailable() ? h("button", { class: "btn btn-small btn-cam", "data-cam": "extra", onclick: () => openCamera("extra") }, svgIcon(CAM, "0 0 16 16"), t.takePhoto) : null) : [])),
           ...optionalFoot())),
       h("aside", { class: tipsIn ? "tips intro" : "tips" },
         h("div", { class: "example", "aria-hidden": "true" },
