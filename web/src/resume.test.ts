@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api";
-import { resumeTarget } from "./resume";
+import { landing, resumeTarget } from "./resume";
 import type { Capture, Job } from "./types";
 
 const cap = (job_id: string | null) => ({ id: "q3Zt9hVb2kLmN0pQrS1uVw", job_id }) as Capture;
@@ -47,4 +47,10 @@ describe("resumeTarget", () => {
   it("offers to try again, with the message, on a network error: the photos may still be on the server", async () => {
     expect(await resumeTarget("id", api(new ApiError("network", "Sunucuya ulaşılamadı.")))).toEqual({ screen: "retry", message: "Sunucuya ulaşılamadı." });
   });
+});
+
+describe("landing", () => {
+  it("opens home with nothing to resume", () => expect(landing({ capture: null })).toBe("home"));
+  it("shows the photos of a resumed capture", () => expect(landing({ capture: cap(null) })).toBe("upload"));
+  it("shows a notice on the upload screen", () => expect(landing({ capture: null, notice: "n" })).toBe("upload"));
 });

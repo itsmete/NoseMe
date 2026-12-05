@@ -1,9 +1,10 @@
 // Start: read the limits once, resume a capture from this tab's session, then show the right screen.
 import { api, ApiError } from "./api";
 import { h } from "./dom";
+import { homeScreen } from "./home";
 import { editorClock, loadEditorModule } from "./prefetch";
 import { progressScreen } from "./progress";
-import { resumeTarget } from "./resume";
+import { landing, resumeTarget } from "./resume";
 import { t } from "./strings";
 import { wipeOutcome } from "./wipe";
 import type { Capture, Job, Limits } from "./types";
@@ -38,8 +39,15 @@ function showWipeError(message: string) {
   scrollTo({ top: 0 });
 }
 
+/** The landing page (decision 20): only when there is nothing to resume. "Başla" opens the upload screen. */
+function showHome() {
+  stop();
+  stop = homeScreen(root, () => showUpload());
+}
+
 function showUpload(notice?: string) {
   stop();
+  stop = () => {};
   uploadScreen(root, { limits, setCapture, startJob: showProgress, wipe, notice, get capture() { return capture; } });
 }
 
@@ -85,7 +93,7 @@ async function boot() {
   if (r.screen === "upload") {
     if (r.forget) setCapture(null);
     else if (r.capture) setCapture(r.capture);
-    return showUpload(r.notice);
+    return landing(r) === "upload" ? showUpload(r.notice) : showHome();
   }
   setCapture(r.capture);
   if (r.screen === "progress") showProgress(r.job);
