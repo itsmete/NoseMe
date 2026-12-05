@@ -112,6 +112,8 @@ export const t = {
   sheetPopupBlocked: "Yazdırma penceresi açılamadı. Tarayıcının açılır pencere iznini verin.",
   diffMap: "Fark haritası", // strings.tr.json compare.diffMap
   diffLegend: "Değişim, mm",
+  diffOutward: "Dışa", // DECISIONS row 21: the sign of the change
+  diffInward: "İçe",
   diffOutside: (mm: string) => `Burnun dışında en çok ${mm} mm`, // drafts/compare.html legend caption
   exportTitle: "Dışa aktar",
   exportHint: "Düzenlenmemiş model dokusuyla ve yaptığınız değişikliklerin listesiyle tek bir zip dosyası olarak iner.",

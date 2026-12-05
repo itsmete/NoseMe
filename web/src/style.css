@@ -94,9 +94,10 @@ button:disabled { opacity: .4; cursor: default; }
   border-radius: var(--r-row); background: var(--bg); font: var(--t-tiny); color: var(--muted); }
 .legend[hidden] { display: none; }
 .legend .title { color: var(--mid); }
-.legend .steps-row { display: flex; gap: 2px; }
+.legend .steps-row { display: flex; gap: 2px; align-items: center; }
+.legend .side { width: 36px; color: var(--mid); }
 .legend .sw { width: 36px; height: 10px; border-radius: 2px; }
-.legend .ticks { display: flex; justify-content: space-between; width: 190px; color: var(--mid); } /* no tabular-nums: wide comma */
+.legend .ticks { display: flex; justify-content: space-between; width: 190px; margin-left: 38px; color: var(--mid); } /* no tabular-nums: wide comma */
 .status.warning { color: var(--warn); }
 /* Before and after (#19): the labels as headings in each pane, the curtain an ink line with a dark knob */
 .viewer .tag { position: absolute; top: var(--s-16); font: var(--t-h2); color: var(--ink); pointer-events: none; display: none; }
