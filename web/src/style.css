@@ -108,6 +108,17 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   .editor .viewer { height: 42vh; box-shadow: 0 4px 10px #0001; }
   .views button { padding: 6px 8px; font-size: .85rem; }
 }
+/* Clock chip on the editor until the first frame (#136, design #115). Look per tokens comes with #139. */
+.handoff { position: relative; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.clock-chip { position: absolute; left: 16px; top: 16px; z-index: 3; margin: 0; display: flex; align-items: center; gap: 10px;
+  padding: 8px 16px 8px 12px; border-radius: 999px; background: var(--card); box-shadow: 0 1px 4px #0002; color: var(--muted);
+  font-size: .85rem; font-variant-numeric: tabular-nums; pointer-events: none; transform-origin: 0 0; transition: transform .5s, opacity .5s; }
+.clock-chip b { font-size: 22px; font-weight: 600; color: var(--text); }
+.clock-chip.ready .icon { color: var(--ok); }
+.clock-chip.ready { pointer-events: auto; cursor: default; } /* its title shows the done sentence on hover */
+.clock-chip.small { transform: scale(.72); opacity: .8; }
+@media (prefers-reduced-motion: reduce) { .clock-chip { transition: none; } }
 
 /* Guided webcam: a full screen layer, so the view never squeezes into a slot card. */
 .ask img { display: block; max-width: 100%; max-height: 240px; margin: 0 0 8px; border-radius: 8px; }

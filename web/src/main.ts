@@ -46,12 +46,12 @@ function showUpload(notice?: string) {
 function showProgress(job: Job) {
   stop();
   loadEditorModule().catch(() => {}); // #115: three.js loads while the job runs; a failure is retried on open
-  stop = progressScreen(root, { pollMs: limits.poll_ms, job, done: (j) => showEditor(j, true), back: showUpload, wipe });
+  stop = progressScreen(root, { pollMs: limits.poll_ms, job, capture, done: (j) => showEditor(j, true), back: showUpload, wipe });
 }
 
 // The model is ready: the editor opens by itself (#115). Straight from the progress screen (`live`) the clock
 // runs until the first frame (F18); it starts here, before the module wait. three.js comes with the editor module.
-async function showEditor(job: Job, live = false, clock = editorClock(job, live, () => performance.now())) {
+async function showEditor(job: Job, live = false, clock = editorClock(job, live, capture, () => performance.now())) {
   stop();
   let cancelled = false;
   stop = () => { cancelled = true; };
