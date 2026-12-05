@@ -48,6 +48,13 @@ Python 3.12, uv, and an NVIDIA GPU with a current driver (CUDA 13.0 wheels, RTX 
    ```
 
    Without it `warmup()` fails and `/healthz` never turns ready (#268).
+
+   Then calibrate the fit on rendered heads (GPU, about 3 minutes; it writes
+   `assets/learned/landmark_bias.npz`, see `docs/EVAL.md`). Without the file the fit runs uncalibrated:
+
+   ```bash
+   uv run python scripts/build_landmark_bias.py --skins outputs/real_tex/p0?/texture.png
+   ```
 6. Check everything:
 
    ```bash

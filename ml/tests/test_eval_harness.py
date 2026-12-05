@@ -225,7 +225,9 @@ def test_the_real_head_has_the_contract_masks_and_frame_and_the_mean_head_misses
 
 
 @pytest.mark.assets
-def test_the_real_fitter_beats_the_mean_head_on_real_flame_scenes_in_the_same_frame():
+def test_the_real_fitter_beats_the_mean_head_on_real_flame_scenes_in_the_same_frame(monkeypatch):
+    # These landmarks are ideal. The shape map expects MediaPipe's errors and would cost 1 mm here (EVAL.md).
+    monkeypatch.setenv("NOSEME_FIT_BIAS", "offsets")
     real = real_world()
     scenes = make_scenes(real, n=3)
     try:

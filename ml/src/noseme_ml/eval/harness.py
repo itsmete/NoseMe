@@ -83,8 +83,8 @@ def load_world(device: str = "cpu", assets: str | None = None, bias: bool = True
     folder = Path(assets) if assets else assets_dir()
     embedding = Embedding.load(folder / "flame" / "mediapipe_dense_embedding.npz")
     layer = EmbeddingLayer(embedding, flame.faces.cpu().numpy()).to(device)
-    offset = load_bias(embedding.landmark_indices, folder) if bias else None
-    model = LandmarkFlame(flame, layer, offset=offset)
+    offset, shape_map = load_bias(embedding.landmark_indices, folder) if bias else (None, None)
+    model = LandmarkFlame(flame, layer, offset=offset, shape_map=shape_map)
 
     def region(name: str) -> np.ndarray:
         return np.flatnonzero(masks[name].cpu().numpy())

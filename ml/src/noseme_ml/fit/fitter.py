@@ -42,16 +42,17 @@ class Fitter:
         device: str | None = None,
         assets: str | Path | None = None,
         learned: bool | None = None,
-        bias: bool | None = None,
+        bias: bool | str | None = None,
     ) -> Fitter:
         """``learned`` (default: env ``NOSEME_FIT_LEARNED=1``) swaps in the settings learned by #74.
 
-        ``bias`` (default on, env ``NOSEME_FIT_BIAS=0`` turns it off) reads the landmarks where MediaPipe
-        puts them (``noseme_ml.learn.bias``), with ``assets/learned/landmark_bias.npz`` if that file exists.
+        ``bias`` (default: env ``NOSEME_FIT_BIAS``, on unless it is ``0``) uses the calibration measured on
+        rendered heads (``noseme_ml.learn.bias``), ``assets/learned/landmark_bias.npz``, if that file exists.
+        ``"offsets"`` uses its landmark offsets but not its shape map.
         """
         device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         if bias is None:
-            bias = os.environ.get("NOSEME_FIT_BIAS") != "0"
+            bias = {"0": False, "offsets": "offsets"}.get(os.environ.get("NOSEME_FIT_BIAS", ""), True)
         fitter = _load(device, str(assets) if assets else None, bias)
         if learned or (learned is None and os.environ.get("NOSEME_FIT_LEARNED") == "1"):
             from noseme_ml.learn import learned_settings
@@ -102,7 +103,7 @@ class Fitter:
 
 
 @lru_cache(maxsize=4)
-def _load(device: str, assets: str | None, bias: bool = True) -> Fitter:
+def _load(device: str, assets: str | None, bias: bool | str = True) -> Fitter:
     from noseme_ml.learn.bias import load_bias
 
     folder = (Path(assets) if assets else assets_dir()) / "flame"
@@ -111,5 +112,6 @@ def _load(device: str, assets: str | None, bias: bool = True) -> Fitter:
     layer = EmbeddingLayer(embedding, flame.faces.cpu().numpy()).to(device)
     masks = load_masks(folder / "FLAME_masks.pkl")
     eyeballs = {"left": masks["left_eyeball"], "right": masks["right_eyeball"]}
-    offset = load_bias(embedding.landmark_indices, folder.parent) if bias else None
-    return Fitter(LandmarkFlame(flame, layer, offset=offset), embedding.landmark_indices, eyeballs)
+    offset, shape_map = load_bias(embedding.landmark_indices, folder.parent) if bias else (None, None)
+    model = LandmarkFlame(flame, layer, offset=offset, shape_map=None if bias == "offsets" else shape_map)
+    return Fitter(model, embedding.landmark_indices, eyeballs)

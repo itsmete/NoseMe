@@ -340,6 +340,12 @@ def fit_views(
     for stage, (k, iters) in enumerate(cfg.shape_schedule, start=1):
         active = np.concatenate([np.arange(min(k, n_shape)), np.arange(ofs[1], ofs[5])])
         rot = run_stage(active, iters, cfg.robust_c[min(stage, len(cfg.robust_c) - 1)], rot)
+    if model.shape_map is not None:  # the likeliest true shape for the fitted one, then the rest refitted
+        n_in, n_out = model.shape_map.shape[0] - 1, model.shape_map.shape[1]
+        mapped = x[:n_in] @ model.shape_map[:-1] + model.shape_map[-1]
+        x[:n_shape] = 0.0
+        x[:n_out] = mapped
+        rot = run_stage(np.arange(ofs[1], ofs[5]), cfg.pose_iterations, cfg.robust_c[-1], rot)
 
     with torch.no_grad():
         _, cam, px, in_sigma = look(x, rot)

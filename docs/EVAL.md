@@ -1,6 +1,7 @@
 # Eval numbers
 
-Synthetic FLAME heads only, never a real face. Each section says how its numbers were measured.
+Synthetic FLAME heads, never a real face (one check on real photos gives only its mean, in "Fit calibration").
+Each section says how its numbers were measured.
 
 ## Learned fit settings (#74)
 
@@ -30,6 +31,60 @@ Train (240) and validation (60) gains agree with the test: face 3.36 to 2.36 and
 used only for this check. The learned trust keeps few landmarks (median 0.13, mean 1), so it gives up the
 others: it wins where MediaPipe and the embedding disagree, and loses on ideal landmarks. Whether real photos
 are more like the renders is the held-out check of #6, run locally with `NOSEME_FIT_LEARNED=1`.
+
+## Fit calibration: landmark offsets and shape map
+
+Same measures and views as the section above. `python scripts/build_landmark_bias.py --skins <baked
+texture.png files>` measures both parts on 750 rendered heads (seed 201) and writes
+`assets/learned/landmark_bias.npz` (gitignored). The fit uses the file when it is there:
+`NOSEME_FIT_BIAS=offsets` keeps only the offsets, `NOSEME_FIT_BIAS=0` turns both off. No file: the fit of
+before.
+
+- **Offsets.** MediaPipe does not read its landmarks at the surface points of the dense embedding: on
+  rendered heads the two differ by 3.4 mm RMS in the image. One fixed 3D offset per landmark leaves 2.3 mm.
+  A free offset per view would leave 2.1 mm, so the bias hardly depends on the pose.
+- **Shape map.** What is left differs from head to head and moves the fitted shape. A linear map (ridge
+  regression, 100 coefficients) takes the fitted shape to the likeliest true one, then expression, focal
+  and poses are refitted. It pulls the shape toward the average: about 0.4 on the first components.
+
+The skin of the renders matters. Offsets measured on the plain skin of the renderer made the other skins
+worse. Measured on baked photo-like skins (5 skins, each drawn on random FLAME heads) both parts carry over
+to every skin below. Test heads: the 60 identities of seed 0. "Photo-like skin, held out": each of the 5
+skins on those 60 heads, calibrated on the other 4 skins only. The texture-mean and the plain skin were
+never used to calibrate. Fit time per head: 0.045 to 0.05 s with and without.
+
+| test heads | settings | face | nose | pronasale | tip projection | face, head frame |
+|---|---|---|---|---|---|---|
+| any skin, FLAME mean head | none | 2.97 | 2.93 | 3.78 | 2.33 | 4.82 |
+| photo-like skin, held out (300) | uncalibrated | 3.27 | 3.17 | 3.12 | 3.68 | 5.48 |
+| photo-like skin, held out (300) | offsets | 2.93 | 2.90 | 4.15 | 3.06 | 5.30 |
+| photo-like skin, held out (300) | offsets and shape map | 2.53 | 2.35 | 2.85 | 1.85 | 4.51 |
+| texture-mean skin (60) | uncalibrated | 3.20 | 3.08 | 2.96 | 3.87 | 5.85 |
+| texture-mean skin (60) | offsets | 2.75 | 2.52 | 3.76 | 2.84 | 5.47 |
+| texture-mean skin (60) | offsets and shape map | 2.24 | 2.16 | 2.80 | 1.86 | 4.29 |
+| plain skin (60) | uncalibrated | 3.26 | 2.69 | 3.63 | 4.39 | 5.68 |
+| plain skin (60) | offsets | 2.70 | 2.50 | 3.52 | 2.72 | 6.39 |
+| plain skin (60) | offsets and shape map | 2.36 | 2.32 | 2.80 | 2.03 | 4.41 |
+| pixel noise only, `make_scenes` (60) | uncalibrated | 0.65 | 0.43 | 0.50 | 0.40 | 1.56 |
+| pixel noise only, landmarks drawn with the offsets (60) | offsets | 0.65 | 0.43 | 0.48 | 0.37 | 1.54 |
+| pixel noise only, landmarks drawn with the offsets (60) | offsets and shape map | 1.77 | 1.64 | 2.17 | 2.13 | 3.39 |
+
+With both parts the fit beats the mean head and the uncalibrated fit on every skin and measure. The offsets
+alone make the pronasale worse on the photo-like skins. The validation heads (seed 202) agree: face 3.29 to
+2.70 on a held-out photo-like skin, 3.18 to 2.42 and 3.30 to 2.41 on the other two.
+
+What to know about the shape map:
+
+- It expects MediaPipe's errors. On ideal landmarks it costs 1.1 mm (the last row).
+- It pulls every head toward the average. If MediaPipe follows real faces better than these renders, real
+  noses come out too average. Photos have no true head to measure that.
+
+Real photos (5 consenting volunteers, front and both 45 degree views, measured locally, nothing of them is
+stored): a fifth of the landmarks is left out of the fit and predicted from it, 5 folds, calibrated without
+that person's skin. Their mean reprojection error is 6.03 px uncalibrated, 3.36 px with the offsets and
+5.06 px with both, better for every person in both cases. The same check on rendered heads gives 3.3, 1.7
+and 2.4 px while the true error falls at each step, so a higher number with the map does not mean a worse
+head.
 
 ## Accuracy on the 5000-head synthetic set (#223)
 

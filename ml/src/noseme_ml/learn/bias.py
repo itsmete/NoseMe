@@ -5,6 +5,9 @@ about 4 mm (RMS, seen in the image), and most of that is the same for every head
 finds that fixed part, one 3D offset per landmark in the FLAME frame, from rendered heads whose true shape
 and cameras are known. ``LandmarkFlame(offset=...)`` adds it, so the fit compares like with like.
 
+What is left differs from head to head and moves the fitted shape. ``learn_shape_map`` learns, on the same
+renders, the linear map from a fitted shape to the likeliest true one; ``fit_views`` ends on it.
+
 The offsets come from FLAME renders, so the file lives in ``assets/learned/`` (gitignored), never in the
 repo. ``scripts/build_landmark_bias.py`` makes it.
 """
@@ -26,15 +29,16 @@ FILE = "learned/landmark_bias.npz"
 MAKE = "python scripts/build_landmark_bias.py"
 
 
-def load_bias(landmark_ids: np.ndarray, assets: Path | None = None) -> np.ndarray | None:
-    """The offsets (N, 3) in mm, or ``None`` when the file is not there. Refuses offsets for other rows."""
+def load_bias(landmark_ids: np.ndarray, assets: Path | None = None):
+    """``(offset, shape_map)`` of the file (the map ``None`` in a file without one), or ``(None, None)`` when
+    the file is not there. Refuses offsets for other rows."""
     path = (assets or assets_dir()) / FILE
     if not path.is_file():
-        return None
+        return None, None
     with np.load(path) as z:
         if not np.array_equal(z["landmark_ids"], landmark_ids):
             raise ValueError(f"{path.name} was measured for other landmark rows than this embedding's")
-        return z["offset"].astype(np.float64)
+        return z["offset"].astype(np.float64), z["shape_map"].astype(np.float64) if "shape_map" in z else None
 
 
 @torch.no_grad()
@@ -74,3 +78,15 @@ def measure_bias(model: LandmarkFlame, ids: np.ndarray, scenes: list[Scene]):
         return torch.sqrt((diff.pow(2).sum(-1) * weight).sum(0) / weight.sum(0).clamp_min(1e-9)).cpu().numpy()
 
     return offset.cpu().numpy(), rms(off), rms(off - torch.einsum("hki,ni->hnk", rows, offset))
+
+
+def learn_shape_map(fitted: np.ndarray, true: np.ndarray, n_in: int = 100, ridge: float = 0.1) -> np.ndarray:
+    """Ridge regression of the true shape coefficients ``(H, n_out)`` on the fitted ones ``(H, K)``.
+
+    MediaPipe follows a head's shape only in part, and its errors move the fit: on average the true head
+    is a fixed linear function of the fitted one. Returns ``(n_in + 1, n_out)``, the constant in the last row.
+    """
+    x = np.concatenate([fitted[:, :n_in], np.ones((len(fitted), 1))], 1)
+    penalty = ridge * len(x) * np.eye(n_in + 1)
+    penalty[-1, -1] = 0.0
+    return np.linalg.solve(x.T @ x + penalty, x.T @ true)
