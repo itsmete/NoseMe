@@ -69,7 +69,8 @@ class BakeSettings:
     fill_reach_mm: float = 25.0  # seen colors carry about this far into the unseen part
     hair_reach_mm: float = 10.0  # seen hair, or skin, carries this far before the scalp decides
     has_hair: float = 0.3  # share of the seen scalp that must be hair to fill the unseen scalp with hair
-    swatch_texels: int = 64  # side of the hair squares whose detail is quilted into the filled hair
+    swatch_texels: int = 64  # side of the squares whose detail is quilted into filled hair and skin
+    skin_detail: float = 0.8  # strength of the skin detail quilted into filled skin (hair gets 1)
     occlusion_directions: int = 48  # directions tried to find how open each vertex is
     open_shade: tuple[float, float, float] = (0.2, 0.75, 0.15)  # openness at which the fill is darkest, at
     # which it is not darkened at all, and that darkest factor
@@ -308,11 +309,23 @@ class TextureBaker:
         hairy = self._mesh_fill(hair[:, None], seen * not_ear, prior[:, None], cfg.hair_reach_mm)[:, 0]
         hairy = ((hairy - 0.3) / 0.4).clamp(0, 1)
         hairy = hairy * hairy * (3 - 2 * hairy) * not_ear
-        quilt = self._at_texels(
-            self._detail_quilt(self._image(color), self._image((seen * is_hair)[:, None]))
-        )
-        fill = hairy[:, None] * (hair_fill + quilt) + (1 - hairy[:, None]) * skin
+        image = self._image(color)
+        hair_quilt = self._at_texels(self._detail_quilt(image, self._image((seen * is_hair)[:, None])))
+        calm = self._calm(color, well & (is_hair == 0) & ~eyes)  # skin detail from pores, not from brows
+        skin_quilt = self._at_texels(self._detail_quilt(image, self._image(calm[:, None]))) * cfg.skin_detail
+        fill = hairy[:, None] * (hair_fill + hair_quilt) + (1 - hairy[:, None]) * (skin + skin_quilt)
         return seen[:, None] * color + (1 - seen[:, None]) * fill * shade[:, None]
+
+    def _calm(self, color: torch.Tensor, skin: torch.Tensor) -> torch.Tensor:
+        """(T,) 1 on the calmer half of the well-seen skin: least fine detail around (17 texels). Beard,
+        brows, lash lines and the edges of the nostrils and lips are left out; plain skin and pores stay."""
+        if skin.sum() < 1000:
+            return torch.zeros_like(skin, dtype=torch.float32)
+        lum = color @ torch.tensor(LUMA, device=self.dev)
+        detail = (lum - self._low(lum[:, None], skin.float())[:, 0]).abs() * skin
+        around = lambda x: self._at_texels(F.avg_pool2d(self._image(x[:, None])[None], 17, 1, 8)[0])[:, 0]  # noqa: E731
+        energy = around(detail) / around(skin.float()).clamp_min(1e-6)
+        return (skin & (energy < _median(energy[skin][:, None], fallback=(0.0,))[0])).float()
 
     def _on_texels(self, per_vertex: torch.Tensor) -> torch.Tensor:
         """(V, ...) FLAME vertex values interpolated to the texels."""
@@ -507,8 +520,8 @@ def _gauss(x: torch.Tensor, sigma: float) -> torch.Tensor:
     return F.conv2d(x, taps.view(1, 1, -1, 1).expand(c, 1, -1, 1), padding=(radius, 0), groups=c)
 
 
-def _median(colors: torch.Tensor, fallback: tuple[float, float, float]) -> torch.Tensor:
-    """The per-channel median of (N, 3) colors (a sample of a million at most), or ``fallback`` if none."""
+def _median(colors: torch.Tensor, fallback: tuple[float, ...]) -> torch.Tensor:
+    """The per-channel median of (N, C) values (a sample of a million at most), or ``fallback`` if none."""
     if len(colors) < 100:
         return torch.tensor(fallback, device=colors.device)
     return colors[:: max(1, len(colors) // 1_000_000)].median(0).values
