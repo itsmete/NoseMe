@@ -91,7 +91,7 @@ def vertex_error(
 
 
 def tip_projection(vertices: np.ndarray, nose: NoseLandmarks) -> np.ndarray:
-    """Distance from the alar-crease midpoint to the pronasale along Z (mm), per head; positive if it protrudes."""
+    """Pronasale minus alar-crease midpoint along Z (mm), per head: how far the tip protrudes."""
     creases = (vertices[..., nose.alar_crease_left, 2] + vertices[..., nose.alar_crease_right, 2]) / 2
     return vertices[..., nose.pronasale, 2] - creases
 
