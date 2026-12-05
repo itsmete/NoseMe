@@ -44,18 +44,71 @@ html { scroll-behavior: smooth; }
 @keyframes up { to { transform: none; } }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 
-.how { max-width: 1320px; margin: 0 auto; padding: var(--s-56) var(--s-24) var(--s-40); display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-16); }
-.how h2 { grid-column: 1 / -1; margin-bottom: var(--s-8); }
-.how li { list-style: none; display: grid; gap: var(--s-8); align-content: start; padding: var(--s-24) var(--s-24) var(--s-32); border-radius: var(--r-panel); background: var(--panel);
-  opacity: 0; transform: translateY(24px); transition: opacity .8s var(--ease), transform .8s var(--ease); transition-delay: calc(var(--i) * 110ms); }
-.how li.in { opacity: 1; transform: none; }
-.how .n { font: 600 56px/1 var(--font); letter-spacing: -2px; color: var(--row-hover); font-variant-numeric: tabular-nums; margin-bottom: var(--s-16); }
-.trust { max-width: 1320px; margin: 0 auto; padding: 0 var(--s-24) var(--s-80); display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-40); }
-.trust div { display: grid; gap: var(--s-8); align-content: start; }
+/* How it works (MC, 5 Dec: less generic, more landing page): three rows, each a short text and a real picture of the
+   step made from the demo head: the three photos, the head becoming a mesh, the editor's tool on the profile. */
+.how { max-width: 1320px; margin: 0 auto; padding: var(--s-80) var(--s-24) var(--s-40); }
+.how-head { display: grid; gap: var(--s-12); max-width: 720px; margin-bottom: var(--s-56); }
+.walk { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-80); }
+.walk > li { display: grid; grid-template-columns: 1fr 1.15fr; gap: var(--s-56); align-items: center;
+  opacity: 0; transform: translateY(24px); transition: opacity .8s var(--ease), transform .8s var(--ease); }
+.walk > li.in { opacity: 1; transform: none; }
+.walk > li:nth-child(even) .vis { order: -1; }
+.walk .txt { display: grid; gap: var(--s-16); max-width: 470px; }
+.walk .step { font: var(--t-label); color: var(--muted); }
+.walk h3 { margin: 0; font: 600 40px/44px var(--font); letter-spacing: -1.2px; color: var(--ink); }
+.walk p { margin: 0; }
+.tags { display: flex; gap: var(--s-8); flex-wrap: wrap; margin: var(--s-4) 0 0; padding: 0; list-style: none; }
+.tags li { height: 32px; display: inline-flex; align-items: center; padding: 0 var(--s-12); border-radius: 16px; background: var(--panel); font: var(--t-small); color: var(--body); }
+.vis { position: relative; aspect-ratio: 4 / 3; border-radius: 36px; overflow: hidden;
+  background: radial-gradient(80% 70% at 42% 30%, #FBFBFA 0%, #F2F2F0 48%, #E6E6E3 100%); }
+.vis .wait { position: absolute; inset: 0; background: var(--sage); animation: breathe 1.4s var(--ease) infinite; }
+@keyframes breathe { 50% { opacity: .55; } }
+/* 1: three photos laid down like prints */
+.prints { position: absolute; inset: 0; }
+.print { position: absolute; top: 22%; width: 30%; aspect-ratio: 3 / 4; border-radius: 18px; overflow: hidden; background: var(--sage);
+  box-shadow: 0 1px 2px rgba(18, 18, 18, .06), 0 14px 32px rgba(18, 18, 18, .10); }
+.print img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 32%; display: block; }
+.print span { white-space: nowrap; position: absolute; left: 10px; bottom: 10px; height: 26px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 13px;
+  background: color-mix(in srgb, var(--panel) 82%, transparent); backdrop-filter: blur(8px); font: var(--t-tiny); color: var(--ink); }
+.print span svg { width: 12px; height: 12px; }
+.print:nth-child(1) { left: 6%; transform: rotate(-5deg); }
+.print:nth-child(2) { left: 35%; top: 18%; z-index: 1; }
+.print:nth-child(3) { left: 64%; transform: rotate(5deg); }
+/* 2: the head, its left half drawn as the measured mesh */
+.mesh { position: absolute; inset: 6% 0 0; }
+.mesh img, .mesh i { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.mesh i { --grid: rgba(86, 101, 138, .55);
+  background: repeating-linear-gradient(0deg, var(--grid) 0 1px, transparent 1px 11px), repeating-linear-gradient(90deg, var(--grid) 0 1px, transparent 1px 11px), rgba(200, 208, 222, .35);
+  -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; clip-path: inset(0 50% 0 0); }
+.mesh .g { filter: grayscale(1) brightness(1.18) contrast(.85); clip-path: inset(0 50% 0 0); }
+.mesh b { position: absolute; top: 8%; bottom: 8%; left: 50%; width: 1.5px; background: #fff; box-shadow: 0 0 14px rgba(255, 255, 255, .9); }
+/* 3: the profile with the editor's tool row on glass */
+.edit img { position: absolute; top: 4%; left: 0; width: 100%; height: 104%; object-fit: contain; transform: translateX(-9%); }
+.edit .row { position: absolute; left: 6%; bottom: 7%; width: min(300px, 56%); display: grid; gap: 10px; padding: 14px 16px; border-radius: 20px;
+  background: color-mix(in srgb, var(--panel) 80%, transparent); backdrop-filter: blur(12px); }
+.edit .row div { white-space: nowrap; gap: 12px; display: flex; justify-content: space-between; font: var(--t-small); color: var(--ink); }
+.edit .row b { font-weight: 600; }
+.edit .row .track { position: relative; height: 4px; border-radius: 2px; background: var(--row-hover); }
+.edit .row .track i { position: absolute; left: 32%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: var(--ink); }
+.edit .chips { position: absolute; left: 6%; top: 7%; display: flex; gap: 8px; }
+.edit .chips span { height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 15px; font: var(--t-label); color: var(--ink);
+  background: color-mix(in srgb, var(--panel) 80%, transparent); backdrop-filter: blur(8px); }
+.edit .chips svg { width: 12px; height: 12px; }
+/* Notes: the two things everyone should know, said plainly. */
+.notes { max-width: 1320px; margin: 0 auto; padding: var(--s-40) var(--s-24) 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-16); }
+.note { display: grid; grid-template-columns: 44px 1fr; gap: var(--s-16); align-items: start; padding: var(--s-32); border-radius: var(--r-panel); background: var(--panel); }
+.note .ic { width: 44px; height: 44px; border-radius: 50%; background: var(--sage); display: grid; place-items: center; color: var(--ink); }
+.note .ic svg { width: 22px; height: 22px; }
+.note div { display: grid; gap: var(--s-8); }
+.note p { margin: 0; }
+/* Closing call */
+.closing { max-width: 1320px; margin: 0 auto; padding: var(--s-80) var(--s-24); display: flex; align-items: center; justify-content: space-between; gap: var(--s-24); flex-wrap: wrap; }
+.closing h2 { margin: 0; font: 600 48px/52px var(--font); letter-spacing: -1.6px; color: var(--ink); }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .w > span, .rise { animation: none; transform: none; }
-  .how li { opacity: 1; transform: none; transition: none; }
+  .walk > li { opacity: 1; transform: none; transition: none; }
+  .vis .wait { animation: none; }
 }
 @media (max-width: 960px) {
   .hero { grid-template-columns: 1fr; min-height: 0; gap: 0; padding: 0 var(--s-16); }
@@ -65,9 +118,20 @@ html { scroll-behavior: smooth; }
   .copy { gap: var(--s-16); }
   .copy .display { font-size: 40px; line-height: 44px; letter-spacing: -1.4px; }
   .copy .acts .btn-cta { flex: 1; justify-content: flex-start; }
-  .how { grid-template-columns: 1fr; padding: var(--s-40) var(--s-16) var(--s-24); gap: var(--s-8); }
-  .how .n { font-size: 40px; margin-bottom: var(--s-8); }
-  .trust { grid-template-columns: 1fr; gap: var(--s-24); padding: 0 var(--s-16) var(--s-56); }
+  .how { padding: var(--s-56) var(--s-16) var(--s-24); }
+  .how-head { margin-bottom: var(--s-32); }
+  .walk { gap: var(--s-56); }
+  .walk > li { grid-template-columns: 1fr; gap: var(--s-20); }
+  .walk > li .vis, .walk > li:nth-child(even) .vis { order: -1; border-radius: 28px; }
+  .walk h3 { font-size: 30px; line-height: 34px; letter-spacing: -.8px; }
+  .notes { grid-template-columns: 1fr; padding: var(--s-24) var(--s-16) 0; gap: var(--s-8); }
+  .note { padding: var(--s-24); }
+  .closing { padding: var(--s-56) var(--s-16); }
+  .closing h2 { font-size: 34px; line-height: 38px; }
+  .closing .btn-cta { flex: 1; justify-content: flex-start; }
+  .print span { left: 6px; bottom: 6px; height: 22px; padding: 0 7px; gap: 4px; font-size: 10px; }
+  .print span svg { width: 9px; height: 9px; }
+  .edit .row { width: 72%; padding: 10px 12px; }
 }
 </style>
 </head>
@@ -95,11 +159,18 @@ html { scroll-behavior: smooth; }
     </div>
   </section>
 
-  <ol class="how" id="how"></ol>
+  <section class="how" id="how" aria-labelledby="how-title">
+    <div class="how-head"><p class="kicker" id="how-kicker"></p><h2 class="display" id="how-title" style="margin:0;font-size:48px;line-height:52px;letter-spacing:-1.6px"></h2></div>
+    <ol class="walk" id="walk"></ol>
+  </section>
 
-  <section class="trust">
-    <div><h2 class="h2" id="p-title"></h2><p class="body" id="p-text" style="margin:0"></p></div>
-    <div><p class="small muted" id="disclaimer" style="margin:0"></p></div>
+  <section class="notes" id="notes"></section>
+
+  <section class="closing">
+    <h2 id="closing"></h2>
+    <a class="btn btn-cta" href="upload.html?state=empty">
+      <span class="go" aria-hidden="true"><svg viewBox="0 0 18 18"><path d="M3 9h11M10 4.5L14.5 9 10 13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span class="label" id="start2"></span></a>
   </section>
 </main>
 
@@ -121,14 +192,21 @@ const cut = H.title.indexOf(',') + 1;
 $('#title').innerHTML = H.title.split(' ').map((w, i, a) => `<span class="w${a.slice(0, i + 1).join(' ').length > cut ? ' soft' : ''}"><span style="--i:${i}">${w}</span></span>`).join(' ');
 $('#facts').innerHTML = H.facts.map(f => `<li><b>${f.value}</b><span>${f.label}</span></li>`).join('');
 $('#start').textContent = H.start; $('#l-how').textContent = H.how;
-$('#how').innerHTML = `<h2 class="h1">${H.how}</h2>` + H.steps.map((s, i) => `<li style="--i:${i}"><span class="n">0${i + 1}</span><h3 class="h2">${s.title}</h3><p class="body mid" style="margin:0">${s.text}</p></li>`).join('');
-$('#p-title').textContent = H.privacyTitle; $('#p-text').textContent = H.privacy; $('#disclaimer').textContent = H.disclaimer;
-const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .25 });
-document.querySelectorAll('.how li').forEach(li => io.observe(li));
+$('#how-kicker').textContent = H.how; $('#how-title').textContent = H.howTitle;
+$('#walk').innerHTML = H.steps.map((s, i) => `<li><div class="txt"><span class="step">${i + 1} / ${H.steps.length}</span><h3>${s.title}</h3>
+  <p class="body mid">${s.text}</p><ul class="tags">${s.tags.map(t => `<li>${t}</li>`).join('')}</ul></div>
+  <div class="vis" id="vis-${i}"><span class="wait"></span></div></li>`).join('');
+// The notes keep their shapes: a half disc for "a simulation, not a result", a closed ring with a dot for "stays here".
+const NOTE_IC = ['<svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="11" r="8"/><path d="M11 3a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></svg>',
+  '<svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="3" y="5" width="16" height="11" rx="2"/><path d="M8 19h6M11 16v3"/></svg>'];
+$('#notes').innerHTML = H.notes.map((n, i) => `<div class="note"><span class="ic" aria-hidden="true">${NOTE_IC[i]}</span><div><h3 class="h2" style="margin:0">${n.title}</h3><p class="body mid">${n.text}</p></div></div>`).join('');
+$('#closing').textContent = H.closing; $('#start2').textContent = H.start;
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .2 });
+document.querySelectorAll('.walk > li').forEach(li => io.observe(li));
 </script>
 <script type="module">
 import * as THREE from 'three';
-import { TOOLS, loadHead, makeHeroMesh, setupStudio, applyTools } from './head3d.js';
+import { TOOLS, loadHead, makeHeroMesh, setupStudio, applyTools, renderYaws } from './head3d.js';
 const S = await (await fetch('../strings.tr.json')).json();
 const $ = s => document.querySelector(s);
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -208,6 +286,18 @@ function frame(now) {
   renderer.setScissorTest(false);
 }
 requestAnimationFrame(frame);
+
+/* ---------- how it works: pictures of the steps, drawn once from the same head after the hero is running ---------- */
+const OK = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.3l2.2 2.2L9.5 3.8"/></svg>';
+const RING = '<svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+const DISC = '<svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="5" fill="currentColor"/></svg>';
+setTimeout(() => renderYaws(url, [0, 45, -45, 30, 90], { w: 480, h: 600 }).then(I => {
+  const H = S.home, tags = H.steps[0].tags;
+  $('#vis-0').innerHTML = `<div class="prints">${[[0, tags[0]], [45, tags[1]], [-45, tags[2]]].map(([y, t]) => `<div class="print"><img src="${I[y]}" alt=""><span>${OK}${t}</span></div>`).join('')}</div>`;
+  $('#vis-1').innerHTML = `<div class="mesh"><img src="${I[30]}" alt=""><img class="g" src="${I[30]}" alt=""><i style="--m:url(${I[30]})"></i><b></b></div>`;
+  $('#vis-2').innerHTML = `<div class="edit"><img src="${I[90]}" alt=""><div class="chips"><span>${RING}${S.compare.before}</span><span>${DISC}${S.compare.after}</span></div>
+    <div class="row"><div><span>${H.demoTool}</span><b>${H.demoValue}</b></div><span class="track"><i></i></span></div></div>`;
+}).catch(e => console.warn('how-it-works pictures not drawn', e)), 1200);
 </script>
 </body>
 </html>
