@@ -2,7 +2,11 @@
 // In-memory stand-in for docs/API.md v1.0, for `npm run dev:mock` until the real API (#16) has captures and jobs.
 // Development only: never built into web/dist. Keeps no file content, only type and size.
 // Test hooks by file name: "blur" gives a blurry warning, "pose" a wrong_pose error, "fail" a failed job.
+// Result files (#18) come from outputs/demo/, the invented head of `python3 mock/make_demo.py`, for every done
+// job and for the job id "demo" (dev/viewer.html). Temporary too: until the backend posts "jobs live".
 import { randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
 import type { Capture, Job, QcWarning, Slot, Stage } from "../src/types";
@@ -70,8 +74,24 @@ function jobView(j: { job: Job; start: number; fail: boolean }): Job {
 }
 
 const err = (code: string, message: string) => ({ error: { code, message } });
+const notFound = err("not_found", "Kayıt bulunamadı. Silinmiş ya da süresi dolmuş olabilir.");
+const TYPES: Record<string, string> = { glb: "model/gltf-binary", json: "application/json", png: "image/png" };
+let demoDir = "";
 
-async function handle(req: IncomingMessage, url: string): Promise<[number, unknown]> {
+async function resultFile(jobId: string, name: string): Promise<[number, unknown, string?]> {
+  const j = jobs.get(jobId);
+  if (jobId !== "demo" && (!j || !captures.has(j.job.capture_id))) return [404, notFound];
+  if (j && jobView(j).status !== "done") return [409, err("job_not_done", "Model henüz hazır değil.")];
+  if (!FILES.includes(name)) return [404, notFound];
+  try {
+    return [200, await readFile(resolve(demoDir, name)), TYPES[name.split(".").pop()!] ?? "text/plain"];
+  } catch {
+    console.warn(`[mock-api] ${name} missing in ${demoDir}: run python3 mock/make_demo.py`);
+    return [404, notFound];
+  }
+}
+
+async function handle(req: IncomingMessage, url: string): Promise<[number, unknown, string?]> {
   const m = req.method;
   if (url === "/healthz") return [200, { status: "ok", api_version: "1.0", pipeline: "fake", ready: true, queue: { running: 0, waiting: 0 } }];
   if (url === "/api/v1/limits") return [200, limits];
@@ -115,6 +135,8 @@ async function handle(req: IncomingMessage, url: string): Promise<[number, unkno
       return [202, job];
     }
   }
+  r = url.match(/^\/api\/v1\/jobs\/([\w-]{22}|demo)\/files\/([\w.]+)$/);
+  if (r && m === "GET") return resultFile(r[1], r[2]);
   r = url.match(/^\/api\/v1\/jobs\/([\w-]{22})$/);
   if (r && m === "GET") {
     const j = jobs.get(r[1]);
@@ -129,15 +151,16 @@ export function mockApi(): Plugin {
   return {
     name: "noseme-mock-api",
     configureServer(server) {
+      demoDir = resolve(server.config.root, "../outputs/demo");
       server.middlewares.use(async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
         const url = (req.url ?? "").split("?")[0];
         if (!url.startsWith("/api/") && url !== "/healthz") return next();
-        const [status, body] = await handle(req, url);
+        const [status, body, type] = await handle(req, url);
         res.statusCode = status;
         res.setHeader("Cache-Control", "no-store");
         if (body === null) return void res.end();
-        res.setHeader("Content-Type", "application/json");
-        res.end(JSON.stringify(body));
+        res.setHeader("Content-Type", type ?? "application/json");
+        res.end(type ? (body as Buffer) : JSON.stringify(body));
       });
     },
   };
