@@ -317,28 +317,42 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   }
 
   function frameBox(slot: PhotoSlot, st: SlotState) {
-    const { list, pick } = st.frames!;
+    const { list, pick, best } = st.frames!;
     const chosen = list[pick]!;
     const done = (use: boolean) => {
+      const file = list[st.frames!.pick]!.file;
       set(slot, {});
-      if (use) upload(slot, chosen.file); else render();
+      if (use) upload(slot, file); else render();
     };
-    const select = (i: number) => { st.frames!.pick = Math.max(0, Math.min(list.length - 1, i)); render(); };
     const angle = frameAngle(chosen.yaw, slot);
+    const img = h("img", { src: chosen.url, alt: "" }) as HTMLImageElement;
+    const chip = h("span", { class: "chip read" }, angle.close ? "✓ " : "", t.frameAngle(angle.deg, angle.target));
+    // A slider through the readable frames (MC via TM, 6 Dec), in place of the strip. Moving it changes only the preview
+    // and its angle chip, so a drag is never cut by a render; the dot under it marks the frame nearest the target.
+    const show = (i: number) => {
+      st.frames!.pick = i;
+      const f = list[i]!, a = frameAngle(f.yaw, slot);
+      img.src = f.url;
+      chip.textContent = `${a.close ? "✓ " : ""}${t.frameAngle(a.deg, a.target)}`;
+    };
+    const slider = h("input", { type: "range", min: "0", max: String(list.length - 1), step: "1", value: String(pick),
+      "aria-label": t.nearest, oninput: (e) => show(Number((e.target as HTMLInputElement).value)) }) as HTMLInputElement;
+    const near = h("span", { class: "near", "aria-hidden": "true" });
+    near.style.left = `${list.length > 1 ? (best / (list.length - 1)) * 100 : 50}%`;
     const box = h("div", { class: "frames", role: "dialog", tabindex: "-1", "aria-label": t.fromVideoTitle(slotText[slot].label),
       onkeydown: (e) => {
         const key = (e as KeyboardEvent).key;
-        if (key === "ArrowLeft" || key === "ArrowRight") { e.preventDefault(); select(pick + (key === "ArrowLeft" ? -1 : 1)); }
-        else if (key === "Enter") done(true);
+        if ((key === "ArrowLeft" || key === "ArrowRight") && e.target !== slider) { // the slider moves by itself
+          e.preventDefault();
+          slider.value = String(Number(slider.value) + (key === "ArrowLeft" ? -1 : 1));
+          show(Number(slider.value));
+        } else if (key === "Enter") done(true);
         else if (key === "Escape") done(false);
       } },
       h("div", {}, h("h3", { class: "h2", tabindex: "-1" }, t.fromVideoTitle(slotText[slot].label)),
         h("p", { class: "small mid" }, t.fromVideoLead(slotText[slot].label))),
-      h("div", { class: "preview" }, h("img", { src: chosen.url, alt: "" }),
-        h("span", { class: "chip read" }, angle.close ? "✓ " : "", t.frameAngle(angle.deg, angle.target))),
-      h("div", { class: "strip", role: "group", "aria-label": t.nearest }, ...list.map((f, i) =>
-        h("button", { type: "button", class: i === st.frames!.best ? "best" : "", "aria-pressed": String(i === pick),
-          "aria-label": `${Math.round(Math.abs(f.yaw))}°`, onclick: () => select(i) }, h("img", { src: f.url, alt: "" })))),
+      h("div", { class: "preview" }, img, chip),
+      h("div", { class: "scrub" }, slider, near),
       h("div", { class: "foot" }, h("span", { class: "small muted note" }, t.videoStays),
         h("div", { class: "pair" }, h("button", { class: "btn", onclick: () => done(false) }, t.cancel),
           h("button", { class: "btn btn-primary", onclick: () => done(true) }, t.useFrame))));

@@ -859,3 +859,9 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
   .controls .toggles { flex-wrap: wrap; row-gap: var(--s-8); margin-left: 0; padding: var(--s-8) var(--s-16); border-radius: var(--r-row); }
   .controls .tabs { max-width: 100%; }
 }
+
+/* Frame from video: a slider through the frames in place of the strip (MC via TM, 6 Dec). The dot marks the frame
+   nearest the target angle. */
+.frames .scrub { position: relative; padding-bottom: var(--s-12); }
+.frames .scrub input[type=range] { width: 100%; accent-color: var(--ink); margin: 0; min-height: var(--hit, 44px); cursor: pointer; }
+.frames .scrub .near { position: absolute; bottom: 0; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--ink); pointer-events: none; }
