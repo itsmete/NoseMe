@@ -494,7 +494,7 @@ a.link:hover { color: var(--ink); text-decoration: underline; text-underline-off
 .home .facts span { font: var(--t-small); color: var(--mid); }
 .home .display .soft { color: var(--muted); }
 .stage3d canvas, .stage3d .hero-still { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; display: block; object-fit: contain;
-  -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent 92%); mask-image: linear-gradient(to bottom, #000 70%, transparent 92%); }
+  -webkit-mask-image: linear-gradient(to bottom, #000 64%, transparent 86%); mask-image: linear-gradient(to bottom, #000 64%, transparent 86%); } /* ends above the neck cut (#228) */
 .home .w { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: .08em; margin-bottom: -.08em; }
 .home .w > span { display: inline-block; transform: translateY(105%); animation: home-up .9s var(--ease) both; animation-delay: calc(120ms + var(--i) * 55ms); }
 .home .rise { animation: home-rise .9s var(--ease) both; animation-delay: 450ms; }
