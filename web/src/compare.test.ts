@@ -99,23 +99,17 @@ describe("splitKey", () => {
 });
 
 describe("paneFov", () => {
-  it("keeps the views.json fov for a square or wide pane", () => {
-    expect(paneFov(20, 1)).toBe(20);
-    expect(paneFov(20, 1.6)).toBe(20);
+  it("keeps the views.json fov from a 0.8 aspect up", () => {
+    expect([paneFov(24, 0.8), paneFov(24, 1), paneFov(24, 1.6)]).toEqual([24, 24, 24]);
   });
 
-  it("widens the fov of a pane half as wide as tall so it shows the views.json frame across", () => {
-    // 2 * atan(tan(10°) / 0.5) = 2 * atan(0.352654) = 38.850800°
-    expect(paneFov(20, 0.5)).toBeCloseTo(38.8508, 4);
-  });
-
-  it("widens a little for a slightly narrow pane", () => {
-    // 2 * atan(tan(10°) / 0.8) = 2 * atan(0.220409) = 24.859508°
-    expect(paneFov(20, 0.8)).toBeCloseTo(24.8595, 4);
+  it("keeps the width of a 0.8 pane in view for a narrower pane", () => {
+    // 2 * atan(tan(12°) * 0.8 / 0.5) = 2 * atan(0.340091) = 37.5654°
+    expect(paneFov(24, 0.5)).toBeCloseTo(37.5654, 3);
   });
 
   it("keeps the fov before the canvas has a size", () => {
-    expect(paneFov(20, 0)).toBe(20);
+    expect(paneFov(24, 0)).toBe(24);
   });
 });
 

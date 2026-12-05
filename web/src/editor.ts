@@ -237,8 +237,9 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   // The before and after chips sit 16 px under the controls, which wrap to two rows on a narrow stage.
   const controls = h("div", { class: "controls" }, compareBar, toggles);
   const stage = h("div", { class: "stage" }, controls, viewer.el, diffLegend, viewBar);
-  const fit = new ResizeObserver(() => stage.style.setProperty("--controls-h", `${controls.offsetHeight}px`));
-  fit.observe(controls);
+  // The before/after chips sit under the mode tabs; on desktop the toggles moved down over the views (#230).
+  const fit = new ResizeObserver(() => stage.style.setProperty("--controls-h", `${compareBar.offsetHeight + 32}px`));
+  fit.observe(compareBar);
   const el = h("section", { class: "editor" }, stage,
     h("div", { class: "panel" }, analysis?.el ?? null, ...body));
   // Ctrl+Z is "Geri al" from the keyboard, except in a text field, which keeps its own undo.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { facing, marks } from "./measure-lines";
+import { facing, labelAt, marks } from "./measure-lines";
 import type { Points } from "./measure";
 
 describe("facing", () => {
@@ -25,12 +25,20 @@ const p: Points = {
 };
 
 describe("marks", () => {
-  it("draws the two angles from the side, the vertex in the middle, labelled at the vertex", () => {
+  it("draws the two angles from the side, the vertex in the middle, labelled in the angle's opening", () => {
     const m = marks(p, "profile");
     expect(m.map((x) => x.id)).toEqual(["nasofrontal", "nasolabial"]);
     expect(m[0].paths).toEqual([[p.glabella, p.nasion, p.pronasale]]);
-    expect(m[0].label).toEqual({ at: p.nasion, text: "135,0°" });
+    expect(m[0].label).toEqual({ at: p.nasion, text: "135,0°", open: -8 });
+    expect(m[1].label.open).toBe(16);
   });
+
+  it("puts an angle label 12 px in front of the face, anchored at its end on the mirrored side (#230)", () => {
+    expect(labelAt(100, 50, -8, 1)).toEqual({ x: 112, y: 42 });
+    expect(labelAt(100, 50, 16, -1)).toEqual({ x: 88, y: 66, "text-anchor": "end" });
+  });
+
+  it("keeps other labels up and to the right", () => expect(labelAt(100, 50, undefined, -1)).toEqual({ x: 106, y: 44 }));
 
   it("draws the alar and eye-corner widths from the front, labelled at the middle in mm", () => {
     const m = marks(p, "front");
