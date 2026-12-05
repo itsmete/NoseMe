@@ -32,7 +32,7 @@ export const t = {
   maxLen: (s: number) => `Maks ${s} sn`,
   missing: (n: number) => `${n} zorunlu fotoğraf eksik`,
   fix: "Kırmızı işaretli fotoğrafı değiştirin",
-  ready: "Hazır. Model yaklaşık 1 dakikada oluşur.",
+  ready: "Hazır. Fotoğraflar tamam.", // no time promise (DECISIONS row 22, design #226)
   connecting: "Sunucuya bağlanılıyor…",
   required: "Zorunlu",
   optional: "İsteğe bağlı",
@@ -84,11 +84,11 @@ export const t = {
   // Home (web/design/strings.tr.json "home")
   home: {
     "title": "Ameliyattan önce, kendi yüzünüzde görün.",
-    "lead": "Telefonla çekilmiş üç fotoğraftan yaklaşık bir dakikada size ait 3B bir kafa oluşur. Burnu milimetreyle düzenleyin, öncesini ve sonrasını aynı açılardan karşılaştırın.",
+    "lead": "Telefonla çekilmiş üç fotoğraftan, ten dokusuyla size ait 3B bir kafa oluşur. Burnu milimetreyle düzenleyin, öncesini ve sonrasını aynı açılardan karşılaştırın.",
     "start": "Başla",
     "facts": [
       { "value": "3", "label": "fotoğraf yeter" },
-      { "value": "1 dk", "label": "içinde 3B model" },
+      { "value": "3B", "label": "ten dokusuyla model" },
       { "value": "0,1 mm", "label": "hassas düzenleme" },
     ],
     "how": "Nasıl çalışır",
@@ -98,7 +98,7 @@ export const t = {
         "text": "Önden ve iki yandan. Profil ve kısa bir video isteğe bağlı."
       },
       {
-        "title": "Yaklaşık bir dakika",
+        "title": "Size ait 3B model",
         "text": "Yüzünüz ve ten dokunuz 3B bir modele dönüşür."
       },
       {

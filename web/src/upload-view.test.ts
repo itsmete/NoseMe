@@ -46,7 +46,7 @@ describe("barText", () => {
   it("counts all three before the first upload", () => expect(barText(null)).toBe("3 zorunlu fotoğraf eksik"));
   it("asks to fix a red photo, optional ones too", () =>
     expect(barText(capture([...three, "left90"], [warn("left90", "error")], false))).toBe("Kırmızı işaretli fotoğrafı değiştirin"));
-  it("says ready when nothing blocks", () => expect(barText(capture(three, [warn("front", "warning")]))).toBe("Hazır. Model yaklaşık 1 dakikada oluşur."));
+  it("says ready when nothing blocks", () => expect(barText(capture(three, [warn("front", "warning")]))).toBe("Hazır. Fotoğraflar tamam."));
 });
 
 describe("fileMeta", () => {
