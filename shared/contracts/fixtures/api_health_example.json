@@ -1,0 +1,10 @@
+{
+  "status": "ok",
+  "api_version": "1.0",
+  "pipeline": "real",
+  "ready": true,
+  "queue": {
+    "running": 1,
+    "waiting": 0
+  }
+}
