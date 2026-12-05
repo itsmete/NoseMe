@@ -118,6 +118,12 @@ def test_a_wider_nose_is_a_width_error_equal_to_the_extra_width():
     assert errors["tip_projection"].mean == 0.0
 
 
+def test_the_nose_landmarks_come_from_the_shared_vertex_table():
+    assert NoseLandmarks.from_table() == NoseLandmarks(
+        pronasale=3526, alar_crease_left=1623, alar_crease_right=2751
+    )
+
+
 def test_importing_the_metrics_does_not_import_torch():
     code = "import sys, noseme_ml.eval; assert 'torch' not in sys.modules"
     subprocess.run([sys.executable, "-c", code], check=True)

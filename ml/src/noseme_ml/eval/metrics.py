@@ -37,13 +37,21 @@ class Stat:
 class NoseLandmarks:
     """FLAME vertex numbers of the points the nose measurements need (names as in the landmarks contract).
 
-    Take them from the one table of the 17 named landmark points (#73's ``landmarks.json``, shared with the
-    tool anchors of #10). Do not guess them from the nose mask: its widest vertices sit on the cheek border.
+    ``from_table()`` reads them from the one table of the 17 named points (``noseme_ml.export.vertices``,
+    shared with ``landmarks.json`` and the tool anchors of #10). Do not guess them from the nose mask.
     """
 
     pronasale: int
     alar_crease_left: int  # +X side, the person's left
     alar_crease_right: int
+
+    @classmethod
+    def from_table(cls) -> NoseLandmarks:
+        from noseme_ml.export.vertices import LANDMARKS  # here, so that importing the metrics stays light
+
+        return cls(
+            LANDMARKS["pronasale"][0], LANDMARKS["alar_crease_left"][0], LANDMARKS["alar_crease_right"][0]
+        )
 
 
 def rigid_fit(source: np.ndarray, target: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
