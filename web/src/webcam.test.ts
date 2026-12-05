@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Analysis } from "./analysis/analyze";
-import { aimLine, autoText, cameraAvailable, cameraKey, guide, shutterLeads } from "./webcam";
+import { aimLine, autoText, cameraAvailable, cameraKey, guide, requestCamera, shutterLeads } from "./webcam";
 import { t } from "./strings";
 
 type Extra = Partial<{ faceCount: number; brightness: number; sharpness: number; faceFraction: number; facePx: number }>;
@@ -12,6 +12,18 @@ describe("cameraAvailable", () => {
   it("is on with the camera API on a secure page", () => expect(cameraAvailable(withCamera, true)).toBe(true));
   it("is off on a page without https", () => expect(cameraAvailable(withCamera, false)).toBe(false));
   it("is off when the browser has no camera API", () => expect(cameraAvailable({}, true)).toBe(false));
+  it("is off in this tab once the browser refused the camera", async () => {
+    const state = { refused: false };
+    const refusing = { mediaDevices: { getUserMedia: () => Promise.reject(new DOMException("denied", "NotAllowedError")) } } as unknown as Navigator;
+    await expect(requestCamera({ video: true }, refusing, state)).rejects.toThrow("denied");
+    expect(cameraAvailable(withCamera, true, state)).toBe(false);
+  });
+  it("stays on when the camera was granted", async () => {
+    const state = { refused: false };
+    const granting = { mediaDevices: { getUserMedia: async () => ({}) as MediaStream } } as unknown as Navigator;
+    await requestCamera({ video: true }, granting, state);
+    expect(cameraAvailable(withCamera, true, state)).toBe(true);
+  });
 });
 
 describe("guide", () => {

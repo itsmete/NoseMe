@@ -10,7 +10,7 @@ import { playShutter, playTick, unlockSound } from "./shutter";
 import { t } from "./strings";
 import { REQUIRED_SLOTS } from "./types";
 import { poseGlyph, statusIcon } from "./upload-view";
-import { bigEnough, CAMERA, grab, lightOk, sharpEnough, TARGET } from "./webcam";
+import { bigEnough, CAMERA, grab, lightOk, requestCamera, sharpEnough, TARGET } from "./webcam";
 
 export const SHOTS = REQUIRED_SLOTS as readonly PhotoSlot[];
 export type Shots = Partial<Record<PhotoSlot, File>>;
@@ -157,7 +157,7 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
   }
 
   render();
-  navigator.mediaDevices.getUserMedia(CAMERA)
+  requestCamera(CAMERA)
     .then((s) => {
       stream = s;
       if (stopped) return stop();
