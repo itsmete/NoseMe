@@ -215,14 +215,19 @@ function shoot() {
   mode = 'review'; render(); $('#use').focus();
 }
 $('#shutter').onclick = shoot;   // always works, also before the checks pass
-addEventListener('keydown', e => { if (e.key === 'Escape') location.href = $('#cancel').href; });   // desktop: Esc is Vazgeç
+// Opened over the upload page (upload.html draws it in a layer, embed=1): every way out tells that page and it fades
+// this guide out; no page loads. Opened on its own (the 3-shot start), the links go to upload.html as before.
+const EMBED = params.has('embed') && parent !== window;
+const leave = (msg, href) => EMBED ? parent.postMessage({ noseme: 'capture', ...msg }, location.origin) : (location.href = href);
+$('#cancel').addEventListener('click', e => { if (EMBED) { e.preventDefault(); leave({}, ''); } });
+addEventListener('keydown', e => { if (e.key === 'Escape') leave({}, $('#cancel').href); });   // desktop: Esc is Vazgeç
 $('#retake').onclick = () => { mode = 'aim'; t0 = performance.now(); requestAnimationFrame(loop); $('#shutter').focus(); };
 $('#use').onclick = () => {
-  if (ONE) { location.href = `upload.html?state=empty&took=${ONE}`; return; }   // the app: upload this one, back to upload
+  if (ONE) { leave({ took: ONE }, `upload.html?state=empty&took=${ONE}`); return; }   // the app: upload this one, back to upload
   if (n === SHOTS.length - 1) { location.href = 'upload.html?state=ready'; return; }
   n++; mode = 'aim'; t0 = performance.now(); requestAnimationFrame(loop); $('#shutter').focus();
 };
-$('#gallery').onclick = () => { location.href = 'upload.html?state=empty'; };   // the app opens the file picker for this slot
+$('#gallery').onclick = () => leave({ gallery: ONE }, 'upload.html?state=empty');   // the app opens the file picker for this slot
 renderYaws(new URLSearchParams(location.search).get('head') || '../../../outputs/design/cc0_head.glb', FRAMES, { w: 300, h: 380, dist: 1250 })
   .then(r => { IMG = r; render(); }).catch(e => console.warn('demo head not found, keeping the glyphs', e));
 </script>

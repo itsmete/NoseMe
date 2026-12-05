@@ -69,6 +69,19 @@
 .slot.add.over .pose { background: var(--row); box-shadow: inset 0 0 0 1.5px var(--ink); }
 .slot.add .plus { width: 52px; height: 52px; display: grid; place-items: center; border-radius: 50%; background: var(--sage); color: var(--ink); }
 .slot.add .plus svg { width: 18px; height: 18px; }
+button.pose { width: 100%; cursor: pointer; }
+.slot.add button.pose:hover { background: var(--row); }
+.slot.add button.pose .plus { transition: transform .18s var(--ease), background var(--t-fast); }
+.slot.add button.pose:hover .plus { background: var(--row-hover); transform: scale(1.06); }
+.slot.add button.pose:active .plus { transform: scale(.97); }
+.slot.add button.pose:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The capture guide drawn over this page (MC, 6 Dec): no page change, it fades in on top and fades out on Vazgeç or
+   Kullan. Its own dark ground shows only while the guide's first frame loads. */
+.cap-layer { position: fixed; inset: 0; z-index: 60; background: var(--ink); opacity: 0; transform: scale(.985); transition: opacity .22s var(--ease), transform .22s var(--ease); }
+.cap-layer.on { opacity: 1; transform: none; }
+.cap-layer iframe { display: block; width: 100%; height: 100%; border: 0; }
+body.cap-open { overflow: hidden; }
+@media (prefers-reduced-motion: reduce) { .cap-layer { transition: none; transform: none; } }
 .x-video { display: flex; align-items: center; gap: var(--s-8); margin: 0; }
 .x-video svg { flex: none; width: 16px; height: 16px; }
 .slot .pose .ang { position: absolute; left: 10px; bottom: 10px; height: 26px; padding: 0 10px; background: color-mix(in srgb, var(--panel) 82%, transparent); backdrop-filter: blur(8px); color: var(--ink); }
@@ -522,8 +535,9 @@ function xslot(x, i) {
     </div></article>`;
 }
 // The last tile adds extras: the same two buttons as an empty slot (MC, 6 Dec), several files at once, or a drop.
+// The + area itself is a button for Fotoğraf seç too (MC, 6 Dec); each file then gets a tile of its own.
 const addTile = () => `<article class="slot small add" id="x-drop" data-slot="extra">
-    <div class="pose"><span class="plus">${PLUS}</span></div>
+    <button type="button" class="pose" data-x-add aria-label="${X.add}, ${S.upload.choose}"><span class="plus">${PLUS}</span></button>
     <div class="meta"><div class="name"><h3 class="h3">${X.add}</h3></div><p class="small muted" style="margin:0">${X.addHint}</p>
       <div class="actions"><span class="pair"><button class="btn btn-small btn-cam" data-x-add>${FILE_ICON}${S.upload.choose}</button>`
     + (HAS_CAM ? `<button class="btn btn-small btn-cam" data-act="camera">${CAM_ICON}${S.upload.takePhoto}</button>` : '') + `</span></div>
@@ -604,11 +618,15 @@ function render() {
 }
 let autoMenu = new URLSearchParams(location.search).get('menu');
 render();
-// Back from the phone guide (capture.html?slot=…): that slot is checked, then fine (the draft; the app uploads it).
+// A shot kept in the capture guide: that slot is checked, then fine (the draft; the app uploads it). Also on a page
+// opened as upload.html?took=… (the 3-shot start ends here).
+function took(id) {
+  if (id === 'extra') addExtra(21);
+  else if (scene[id]) { scene[id] = { state: 'checking', type: 'JPEG', bytes: 412000, yaw: YAW[id] }; render();
+    setTimeout(() => { scene[id] = { ...scene[id], state: 'ok' }; render(); }, 900); }
+}
 const TOOK = new URLSearchParams(location.search).get('took');
-if (TOOK === 'extra') addExtra(21);
-else if (scene[TOOK]) { scene[TOOK] = { state: 'checking', type: 'JPEG', bytes: 412000, yaw: YAW[TOOK] }; render();
-  setTimeout(() => { scene[TOOK] = { ...scene[TOOK], state: 'ok' }; render(); }, 900); }
+if (TOOK) took(TOOK);
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 renderYaws(new URLSearchParams(location.search).get('head') || '../../../outputs/design/cc0_head.glb', [...new Set([0, 45, -45, 90, -90, -8, ...TURN, ...FRAMES])])
   .then(r => { IMG = r; render(); example(); if (SHEET === 'placement') openPlacement(false); if (SHEET === 'reading') openPlacement(true); if (SHEET === 'frame') openFrame('front'); }).catch(e => console.warn('demo head not found, keeping the glyphs', e));
@@ -649,10 +667,30 @@ document.addEventListener('keydown', e => {
 $('#start').onclick = () => { location.href = 'processing.html'; };
 
 /* ---------- take a photo: the one capture guide (capture.html) ---------- */
-// One capture screen on every device (TM #732): a slot's or the extras tile's Çek opens the full-screen guide for that
-// one slot, and Kullan comes back here with it filled. The small camera sheet is gone.
-document.addEventListener('click', e => { const b = e.target.closest('[data-act="camera"]'); if (!b) return;
-  location.href = `capture.html?slot=${b.closest('[data-slot]').dataset.slot}`; });
+// One capture screen on every device (TM #732): a slot's or the extras tile's Çek draws the full-screen guide for that
+// one slot over this page (MC, 6 Dec: no page change). Kullan fills the slot here, Vazgeç or Esc fades the guide out;
+// Galeriden seç opens this page's file picker for the slot. The guide talks back with postMessage, same origin only.
+let camLayer = null, camFrom = null;
+function openCapture(slot, from) {
+  if (camLayer) return;
+  camFrom = from; camLayer = document.createElement('div'); camLayer.className = 'cap-layer';
+  const f = Object.assign(document.createElement('iframe'), { title: S.upload.takePhoto, src: `capture.html?slot=${slot}&embed=1` });
+  f.addEventListener('load', () => { camLayer?.classList.add('on'); f.contentWindow.focus(); }, { once: true });
+  camLayer.append(f); document.body.append(camLayer); document.body.classList.add('cap-open');
+}
+function closeCapture() {
+  const l = camLayer; if (!l) return; camLayer = null;
+  l.classList.remove('on'); document.body.classList.remove('cap-open');
+  setTimeout(() => l.remove(), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240);
+  if (camFrom?.isConnected) camFrom.focus();
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-act="camera"]'); if (b) openCapture(b.closest('[data-slot]').dataset.slot, b); });
+addEventListener('message', e => {
+  if (e.origin !== location.origin || e.data?.noseme !== 'capture') return;
+  closeCapture();
+  if (e.data.took) took(e.data.took);
+  if (e.data.gallery) e.data.gallery === 'extra' ? xpicker.click() : choose(e.data.gallery);
+});
 
 /* ---------- several photos at once: placement by head angle ---------- */
 // Mock of what the browser's own check finds (face, head angle in degrees, sharpness); the server QC stays the judge.
