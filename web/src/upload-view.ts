@@ -172,5 +172,23 @@ export function workView(w: Work): { label: string; line: string | null; share: 
   return { label: t.work[w.mode], line: w.total ? t.workProgress(Math.floor(w.done), w.total) : null, share: w.total ? Math.min(1, w.done / w.total) : 0 };
 }
 
+/** The line in the several-photos strip (#196): reading first, then the call to drop while files are dragged over. */
+export const stripText = (reading: boolean, dragging: boolean) => (reading ? t.dropReading : dragging ? t.dropHere : t.dropTitle);
+
 /** What "Kaldır" deletes: the photo on the server when the slot has one, else only the tile's state. */
 export const removeKind = (hasInput: boolean): "server" | "local" => (hasInput ? "server" : "local");
+
+/**
+ * The photos a placement uploads: each placed row's kept slot. "Yüklenmesin" (null) drops the row, a slot chosen twice
+ * goes to the first row, and a slot that is no longer `open` (filled meanwhile) takes none.
+ */
+export function finalPlacement<S extends string>(placed: { slot: S; index: number }[], choice: (S | null)[],
+  open: (slot: S) => boolean = () => true): { slot: S; index: number }[] {
+  const taken = new Set<S>();
+  return placed.flatMap((p, k) => {
+    const slot = choice[k] === undefined ? p.slot : choice[k];
+    if (!slot || taken.has(slot) || !open(slot)) return [];
+    taken.add(slot);
+    return [{ slot, index: p.index }];
+  });
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Capture, Limits, QcWarning, Slot } from "./types";
-import { barText, busyIcon, fileMeta, fileSize, limitChips, menuStep, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, tooBigView, workView } from "./upload-view";
+import { barText, busyIcon, fileMeta, fileSize, finalPlacement, limitChips, menuStep, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, stripText, tooBigView, workView } from "./upload-view";
 
 const input = { type: "image/jpeg", bytes: 2_483_021, uploaded_at: "" };
 function capture(filled: Slot[], warnings: QcWarning[] = [], ready = true): Capture {
@@ -119,7 +119,23 @@ describe("too-big work and failure (#199)", () => {
   it("never fills the bar past the end", () => expect(workView({ mode: "compress", done: 20, total: 9 }).share).toBe(1));
 });
 
+describe("stripText", () => {
+  it("invites several photos at rest", () => expect(stripText(false, false)).toBe("Birden çok fotoğrafınız mı var? Hepsini buraya bırakın, yerlerini baş açısına göre önerelim."));
+  it("asks to drop while files are dragged over the page", () => expect(stripText(false, true)).toBe("Bırakın, yerlerini biz önerelim"));
+  it("says it is reading, even during a drag", () => expect(stripText(true, true)).toBe("Fotoğraflar inceleniyor"));
+});
+
 describe("removeKind", () => {
   it("deletes the photo on the server when the slot already has one, so it does not come back", () => expect(removeKind(true)).toBe("server"));
   it("only clears the tile when nothing was uploaded", () => expect(removeKind(false)).toBe("local"));
+});
+
+describe("finalPlacement", () => {
+  const placed = [{ slot: "front", index: 0 }, { slot: "right45", index: 2 }, { slot: "left45", index: 3 }];
+  it("keeps the proposed slots when nothing was changed", () => expect(finalPlacement(placed, ["front", "right45", "left45"])).toEqual(placed));
+  it("leaves out a row set to Yüklenmesin", () => expect(finalPlacement(placed, ["front", null, "left45"]).map((p) => p.index)).toEqual([0, 3]));
+  it("moves a row to the slot the person picked", () => expect(finalPlacement(placed, ["right90", "right45", "left45"])[0]).toEqual({ slot: "right90", index: 0 }));
+  it("gives a slot picked twice to the first row only", () => expect(finalPlacement(placed, ["front", "front", "left45"]).map((p) => p.index)).toEqual([0, 3]));
+  it("leaves out a row whose slot was filled meanwhile, so the count matches", () =>
+    expect(finalPlacement(placed, ["front", "right45", "left45"], (slot) => slot !== "right45").map((p) => p.index)).toEqual([0, 3]));
 });
