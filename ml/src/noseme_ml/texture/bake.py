@@ -106,7 +106,8 @@ class BakeSettings:
     skin_detail: float = 0.8  # strength of the skin detail quilted into filled skin (hair and beard get 1)
     hair_fall: tuple[float, float, float] = (0.0, -1.0, -0.35)  # where unseen hair runs: down, a bit back
     beard_energy: float = 1.8  # in the beard zone, this many times the fine detail of plain skin is beard
-    has_beard: float = 0.3  # share of the seen beard zone that must be beard to fill the unseen part with it
+    beard_detail: float = 0.02  # and at least this much fine detail (0..1), however smooth the skin is
+    has_beard: float = 0.2  # share of the seen beard zone that must be beard to fill the unseen part with it
     occlusion_directions: int = 48  # directions tried to find how open each vertex is
     open_shade: tuple[float, float, float] = (0.2, 0.75, 0.15)  # openness at which the fill is darkest, at
     # which it is not darkened at all, and that darkest factor
@@ -838,9 +839,15 @@ class TextureBaker:
         labeled = hair > 0.5
         is_hair = (labeled & ~zone).float()  # in the beard zone the segmenter's hair is beard
         energy = self._energy(color, (seen > 0.5) & ~eyes)
-        plain = energy[well & ~labeled & ~eyes & ~zone]
-        level = _median(plain[:, None], fallback=(1.0,))[0]  # the fine detail of plain skin
-        is_beard = (zone & (seen > 0.5) & (labeled | (energy > cfg.beard_energy * level))).float()
+        plain = well & ~labeled & ~eyes & ~zone
+        level = _median(energy[plain][:, None], fallback=(1.0,))[0]  # the fine detail of plain skin
+        # Beard is rough and dark: rougher than plain skin, and than a blurred photo's plain skin, whose
+        # level is next to nothing; and darker than the skin, which a lit chin's pores and shine are not.
+        lum = color @ torch.tensor(LUMA, device=self.dev)
+        rough = energy > max(cfg.beard_energy * float(level), cfg.beard_detail)
+        smooth = self._low(lum[:, None], ((seen > 0.5) & ~eyes).float())[:, 0]  # its tone, not its grain
+        dark = smooth < _median(lum[plain][:, None], fallback=(1.0,))[0]
+        is_beard = (zone & (seen > 0.5) & (labeled | (rough & dark))).float()
         is_skin = (1 - is_hair) * (1 - is_beard)
 
         skin_ref = _median(color[well & (is_skin > 0) & ~eyes], fallback=(0.75, 0.6, 0.5))

@@ -287,6 +287,32 @@ def test_the_iris_goes_where_the_photo_shows_it_between_the_corners_and_lids():
     assert abs(float(spot[0] / (DISTANCE - spot[2]) * DISTANCE) - 5.0) < 0.1 and abs(float(spot[1])) < 0.1
 
 
+def test_only_rough_and_dark_skin_in_the_beard_zone_counts_as_beard(monkeypatch):
+    import torch
+
+    # Plain skin (a square) and the beard zone (a second one), both seen in full.
+    mesh, points, normals = scene(square(20, 0, 0, 0.5), square(20, 0, 0.5, 1))
+    points = points + np.r_[np.zeros((4, 3)), np.tile([50.0, 0, 0], (4, 1))]
+    regions = {"beard": np.r_[np.zeros(4), np.ones(4)]}
+    baker = TextureBaker(build_texel_map(mesh, 256), mesh, points, normals, "cpu", regions=regions)
+    zone, count = baker.regions["beard"], len(baker.index)
+    found = {}
+    monkeypatch.setattr(
+        baker, "_prior", lambda region, seen, material, share: found.update({region: material}) or np.zeros(8)
+    )
+
+    def beard_share(tone, grain):  # of the zone, painted in this tone with this much grain
+        noise = torch.rand(count, 1, generator=torch.Generator().manual_seed(0)) - 0.5
+        color = (0.6 + 0.02 * noise).expand(-1, 3).clone()  # skin with faint pores
+        color[zone] = (tone + grain * noise[zone]).expand(-1, 3)
+        baker._with_fill(color, torch.ones(count), torch.zeros(count))
+        return float(found["beard"][zone].mean())
+
+    assert beard_share(0.35, 0.3) > 0.9  # stubble: rough and darker than the skin
+    assert beard_share(0.7, 0.3) < 0.1  # a lit chin's pores and shine: rough, but brighter
+    assert beard_share(0.55, 0.05) < 0.1  # a smooth photo's shadow: darker, but hardly rougher
+
+
 def test_padding_gives_the_gap_next_to_each_island_that_island_s_own_border_color():
     # Two squares side by side in space (so no outline between them), apart in the UV map.
     left, right = square(45, 0, 0, 0.45), square(45, 0, 0.55, 1)
