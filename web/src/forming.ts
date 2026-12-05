@@ -7,31 +7,65 @@ import { DEMO_GLB, loadDemoHead } from "./demo-head";
 import type { Job } from "./types";
 
 /**
- * Per vertex, from positions in mm in the head frame (+Y up, the face looks toward +Z):
- * `region` how strong the grid is (face 1, back of the head 0.16, the nose always 1) and
+ * How strong the grid is at a point, from its offset in mm to the nose tip (+Y up, the face looks toward +Z). The
+ * draft weights it by FLAME's region masks: nose 1, eyes and lips 0.85, forehead 0.62, ears 0.28, scalp 0.16,
+ * neck 0.1, the rest 0.5. The demo head has no masks, so the same regions are boxes round the nose tip, measured
+ * on the CC0 head. Where boxes overlap, the later mask of the draft wins (the nose over the eyes, the neck over all).
+ */
+export function regionWeight(dx: number, dy: number, dz: number): number {
+  const x = Math.abs(dx);
+  if (dy < -88) return 0.1; // neck and shoulders, below the chin
+  if (x < 20 && dy > -28 && dy < 40 && dz > -45) return 1; // nose, up to the bridge between the eyes
+  if (x < 30 && dy > -62 && dy < -30 && dz > -50) return 0.85; // lips
+  if (x > 14 && x < 52 && dy > 12 && dy < 45 && dz > -60) return 0.85; // eyes
+  if (x > 64 && dy > -35 && dy < 40 && dz < -110 && dz > -215) return 0.28; // ears
+  if (x < 62 && dy > 45 && dy < 125 && dz > -75) return 0.62; // forehead
+  if (dy > 45 || dz < -150) return 0.16; // scalp and the back of the head
+  return 0.5; // cheeks, jaw, temples
+}
+
+/** Averages each value with its mesh neighbours `times` times (the draft does it 12 times), so regions fade into each other. */
+export function smoothOver(values: Float32Array, index: ArrayLike<number>, times: number): Float32Array {
+  const n = values.length, deg = new Uint32Array(n), faces = index.length - (index.length % 3);
+  const edge = (k: number, e: number) => [index[k + e]!, index[k + ((e + 1) % 3)]!] as const;
+  for (let k = 0; k < faces; k += 3) for (let e = 0; e < 3; e++) { const [a, b] = edge(k, e); deg[a]!++; deg[b]!++; }
+  const start = new Uint32Array(n + 1);
+  for (let i = 0; i < n; i++) start[i + 1] = start[i]! + deg[i]!;
+  const nb = new Uint32Array(start[n]!), at = start.slice(0, n);
+  for (let k = 0; k < faces; k += 3) for (let e = 0; e < 3; e++) { const [a, b] = edge(k, e); nb[at[a]!++] = b; nb[at[b]!++] = a; }
+  let cur = values;
+  for (let t = 0; t < times; t++) {
+    const out = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      let s = cur[i]!;
+      for (let j = start[i]!; j < start[i + 1]!; j++) s += cur[nb[j]!]!;
+      out[i] = s / (deg[i]! + 1);
+    }
+    cur = out;
+  }
+  return cur;
+}
+
+/**
+ * Per vertex, from positions in mm in the head frame (+Y up, the face looks toward +Z) and the triangle index:
+ * `region` how strong the grid is (regionWeight, smoothed over the mesh 12 times as in the draft) and
  * `order` the distance from the nose tip over the largest one, the order in which the grid turns ink.
  */
-export function formingWeights(mm: ArrayLike<number>): { region: Float32Array; order: Float32Array } {
+export function formingWeights(mm: ArrayLike<number>, index?: ArrayLike<number>): { region: Float32Array; order: Float32Array } {
   const n = mm.length / 3;
-  let tip = 0, zLo = Infinity, zHi = -Infinity;
-  for (let i = 0; i < n; i++) {
-    const z = mm[3 * i + 2]!;
-    if (z > mm[3 * tip + 2]!) tip = i;
-    zLo = Math.min(zLo, z); zHi = Math.max(zHi, z);
-  }
-  const order = new Float32Array(n);
+  let tip = 0;
+  for (let i = 0; i < n; i++) if (mm[3 * i + 2]! > mm[3 * tip + 2]!) tip = i;
+  const [tx, ty, tz] = [mm[3 * tip]!, mm[3 * tip + 1]!, mm[3 * tip + 2]!];
+  const order = new Float32Array(n), region = new Float32Array(n);
   let far = 0;
   for (let i = 0; i < n; i++) {
-    order[i] = Math.hypot(mm[3 * i]! - mm[3 * tip]!, mm[3 * i + 1]! - mm[3 * tip + 1]!, mm[3 * i + 2]! - mm[3 * tip + 2]!);
+    const dx = mm[3 * i]! - tx, dy = mm[3 * i + 1]! - ty, dz = mm[3 * i + 2]! - tz;
+    order[i] = Math.hypot(dx, dy, dz);
     far = Math.max(far, order[i]!);
+    region[i] = regionWeight(dx, dy, dz);
   }
-  const region = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    order[i] = far > 0 ? order[i]! / far : 0;
-    const facing = zHi > zLo ? (2 * (mm[3 * i + 2]! - zLo)) / (zHi - zLo) - 1 : 1; // -1 at the back, 1 at the tip
-    region[i] = Math.max(0.16 + 0.84 * smooth(-0.3, 0.6, facing), 1 - smooth(0.08, 0.22, order[i]!));
-  }
-  return { region, order };
+  for (let i = 0; i < n; i++) order[i] = far > 0 ? order[i]! / far : 0;
+  return { region: index ? smoothOver(region, index, 12) : region, order };
 }
 
 /** One strand bundle: radius (× head radius), tilt [x, z], turn (rad/s), arc speed, alpha, phase, line count. */
@@ -82,11 +116,6 @@ function disposeTree(root: THREE.Object3D) {
   });
 }
 
-function smooth(a: number, b: number, x: number): number {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-}
-
 export interface Forming { setJob(job: Job): void; stop(): void }
 
 /** Starts the forming head in `stage`; resolves to null (and draws nothing) when there is no demo head or no WebGL. */
@@ -97,7 +126,7 @@ export async function formingHead(stage: HTMLElement, url = DEMO_GLB): Promise<F
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(mm, 3));
   if (geo.index) g.setIndex(geo.index.clone());
-  const { region, order } = formingWeights(mm);
+  const { region, order } = formingWeights(mm, geo.index?.array);
   g.setAttribute("aRegion", new THREE.BufferAttribute(region, 1));
   g.setAttribute("aOrder", new THREE.BufferAttribute(order, 1));
   g.computeVertexNormals(); g.computeBoundingBox();
@@ -109,14 +138,14 @@ export async function formingHead(stage: HTMLElement, url = DEMO_GLB): Promise<F
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   stage.append(canvas);
 
-  // Colors from the tokens: the grid from lav-dark to ink, the clay from lav-dark to panel, the rim lav.
+  // The grid from lav-dark to ink (tokens). The clay is the draft's neutral grey with a cool rim, in the shader below.
   const css = getComputedStyle(document.documentElement);
   const col = (v: string) => new THREE.Color(css.getPropertyValue(v).trim().slice(0, 7));
   const C = box.getCenter(new THREE.Vector3()).add(new THREE.Vector3(0, 12, -6));
   const U = {
     uTime: { value: 0 }, uProg: { value: 0 }, uLive: { value: 1 }, uScan: { value: 0 }, uC: { value: C },
     uLo: { value: box.min.y }, uHi: { value: box.max.y },
-    uLav: { value: col("--lav-dark") }, uInk: { value: col("--ink") }, uPanel: { value: col("--panel") }, uRim: { value: col("--lav") },
+    uLav: { value: col("--lav-dark") }, uInk: { value: col("--ink") },
   };
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(22, 1, 50, 5000);
   const pivot = new THREE.Group(); pivot.position.copy(C); scene.add(pivot);
@@ -124,7 +153,7 @@ export async function formingHead(stage: HTMLElement, url = DEMO_GLB): Promise<F
     vertexShader: `attribute float aRegion, aOrder; varying float vR, vO, vRim; varying vec3 vObj, vN;
       void main() { vec4 mv = modelViewMatrix * vec4(position, 1.); vec3 nn = normalize(normalMatrix * normal);
         vRim = 1. - abs(dot(nn, normalize(-mv.xyz))); vR = aRegion; vO = aOrder; vObj = position; vN = nn; gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `uniform float uTime, uProg, uLive, uScan, uLo, uHi; uniform vec3 uC, uLav, uInk, uPanel, uRim;
+    fragmentShader: `uniform float uTime, uProg, uLive, uScan, uLo, uHi; uniform vec3 uC, uLav, uInk;
       varying float vR, vO, vRim; varying vec3 vObj, vN;
       float grid(float v) { float w = fwidth(v); return 1. - smoothstep(0., w * 1.15, abs(fract(v - .5) - .5)); }
       void main() {
@@ -135,8 +164,8 @@ export async function formingHead(stage: HTMLElement, url = DEMO_GLB): Promise<F
         float locked = smoothstep(vO - .03, vO + .03, uProg * 1.1);
         float strength = vR * mix(.35 + .65 * wave * uLive + .3 * (1. - uLive), 1., locked * .6) + scan * .8 * vR;
         float key = clamp(dot(vN, normalize(vec3(-.75, .45, .45))) * .6 + .45, 0., 1.);
-        vec3 base = mix(mix(uLav, uPanel, .45), uPanel, key);
-        base = mix(base, uRim, pow(vRim, 2.) * .7);
+        vec3 base = mix(vec3(.62, .63, .67), vec3(.96, .96, .95), key); // soft clay with a form light (draft)
+        base = mix(base, vec3(.72, .77, .86), pow(vRim, 2.) * .7); // cool at the rim
         float neck = smoothstep(uLo + 16., uLo + 72., vObj.y);
         float aBase = ((.5 + .3 * (1. - key)) * (.55 + .45 * vR) + .3 * pow(vRim, 3.)) * neck;
         float aLine = line * clamp(strength, 0., 1.) * .9 * neck;

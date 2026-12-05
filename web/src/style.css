@@ -297,7 +297,7 @@ span.status.mid { color: var(--mid); }
 /* Processing screen: MC's forming-head draft (#184). The head is the screen; title, one line and a thin bar below. */
 .processing { max-width: 880px; margin: 0 auto; padding: 0 var(--s-24) var(--s-56); display: grid; justify-items: center; gap: var(--s-16); text-align: center; }
 .processing .stage { position: relative; width: 100%; height: min(66vh, 640px); margin: 0; }
-.processing .stage::before { content: ""; position: absolute; inset: 6% 14% 4%; border-radius: 50%; background: radial-gradient(closest-side, var(--panel) 0%, var(--bg) 100%); }
+.processing .stage::before { content: ""; position: absolute; inset: 6% 14% 4%; border-radius: 50%; background: radial-gradient(closest-side, #FAFAF8 0%, #F2F2F0 50%, transparent 100%); } /* the draft's halo, brighter than --panel */
 .processing .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 1.2s var(--ease); }
 .processing .stage.ready canvas { opacity: 1; }
 .processing.failed .stage { height: min(40vh, 360px); } /* failed: the error and both actions stay in view */
@@ -732,7 +732,7 @@ main > .capture, .guide-over > .capture { position: fixed; inset: 0; z-index: 10
 .processing .result .msg { display: flex; gap: var(--s-8); align-items: flex-start; font: var(--t-body); color: var(--accent-dark); margin: 0; text-align: left; }
 .processing .result .msg svg { flex: none; width: 16px; height: 16px; margin-top: 4px; }
 .processing .result .acts { display: flex; gap: var(--s-8); flex-wrap: wrap; justify-content: center; }
-@media (max-width: 760px) { .processing .result .acts { width: 100%; } .processing .result .acts button { flex: 1; } }
+@media (max-width: 760px) { .processing .result .acts { width: 100%; } .processing .result .acts .btn { flex: 1; } }
 
 .capture .shutter { position: relative; }
 
