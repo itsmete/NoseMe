@@ -1,7 +1,7 @@
 // Upload screen (F1, F2): three required photo slots with pose drawings, optional profiles and video,
 // QC warnings per slot, compress or clip before upload, start the job. docs/API.md 3.1 to 3.3.
 import { analyzePhoto, type Analysis } from "./analysis/analyze";
-import { type Aim, captureScreen } from "./capture";
+import { type Aim, captureScreen, guideEnd } from "./capture";
 import { frameAngle, frameTimes, frameWanted, nearestFrame, readableFrames, retryable, retryPending, videoFrames } from "./analysis/assist";
 import { placeDrops, type DropPlan } from "./analysis/drop";
 import type { PhotoSlot } from "./analysis/pose";
@@ -335,10 +335,12 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     const g = { host, stop: () => {} };
     g.stop = captureScreen(host, (shots, notice) => {
       closeGuide(g);
-      if (notice) topError = notice;
+      const end = guideEnd(shots, aim, notice);
+      if (end.kind === "notice") topError = end.text;
       render();
-      const shot = shots[aim];
-      if (shot) void (aim === "extra" ? addExtras([shot]) : picked(aim, shot));
+      if (end.kind === "keep") void (aim === "extra" ? addExtras([end.file]) : picked(aim, end.file));
+      else if (end.kind === "notice") scrollTo({ top: 0 }); // the refusal sits at the top of the page
+      else screen?.querySelector<HTMLElement>(`[data-cam="${aim}"]`)?.focus(); // back where the person was
     }, analyze, aim);
     guide = g;
     root.inert = true;
@@ -510,7 +512,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       filled && hasError(ctx.capture!.qc, slot), tried.get(slot) === video)
       ? h("button", { class: "btn btn-small btn-frame", onclick: () => takeFrame(slot as PhotoSlot, video!) }, svgIcon(FILM, "0 0 16 16"), t.fromVideo) : null;
     const cam = !isVideo && cameraAvailable()
-      ? h("button", { class: "btn btn-small btn-cam", onclick: () => openCamera(slot as PhotoSlot) }, svgIcon(CAM, "0 0 16 16"), t.takePhoto) : null;
+      ? h("button", { class: "btn btn-small btn-cam", "data-cam": slot, onclick: () => openCamera(slot as PhotoSlot) }, svgIcon(CAM, "0 0 16 16"), t.takePhoto) : null;
     // Choose and take side by side (design #269): two equal buttons in one row.
     if (kind === "empty") return [h("span", { class: "pair" }, h("button", { class: "btn btn-small btn-cam", onclick: choose },
       svgIcon(FILE, "0 0 16 16"), isVideo ? t.pickVideo : t.pick), cam), frame];
@@ -675,7 +677,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
             ...pickers(SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s))),
             ...(extrasApi() ? extraTiles(extras, extraPics, photoAccept(), { add: addExtras, remove: removeExtra },
               (open) => h("button", { class: "btn btn-small btn-cam", onclick: open }, svgIcon(FILE, "0 0 16 16"), t.pick),
-              cameraAvailable() ? h("button", { class: "btn btn-small btn-cam", onclick: () => openCamera("extra") }, svgIcon(CAM, "0 0 16 16"), t.takePhoto) : null) : [])),
+              cameraAvailable() ? h("button", { class: "btn btn-small btn-cam", "data-cam": "extra", onclick: () => openCamera("extra") }, svgIcon(CAM, "0 0 16 16"), t.takePhoto) : null) : [])),
           ...optionalFoot())),
       h("aside", { class: tipsIn ? "tips intro" : "tips" },
         h("div", { class: "example", "aria-hidden": "true" },

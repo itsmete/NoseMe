@@ -77,17 +77,26 @@ export const nextShot = (i: number, total = SHOTS.length) => (i + 1 < total ? i 
 /** The shots to take: the three required ones, or one slot or extra from upload's Çek (designs #336, #342). */
 export const shotList = (only?: Aim): readonly Aim[] => (only ? [only] : SHOTS);
 
+/** What upload does once a slot's guide closes: upload the kept shot, show the refusal at the top, or give focus back
+ * to the slot's Çek (Vazgeç, Esc). */
+export type GuideEnd = { kind: "keep"; file: File } | { kind: "notice"; text: string } | { kind: "back" };
+export function guideEnd(shots: Shots, aim: Aim, notice?: string): GuideEnd {
+  const file = shots[aim];
+  return file ? { kind: "keep", file } : notice ? { kind: "notice", text: notice } : { kind: "back" };
+}
+
 /** The name of one slot or of an extra. */
 export const aimName = (aim: Aim) => (aim === "extra" ? t.extras.asExtra : slotText[aim].label);
 
 /** The top line: "1 / 3" through the three, or the name for a single one. */
 export const shotCount = (only: Aim | undefined, i: number) => (only ? aimName(only) : t.capShot(i + 1, SHOTS.length));
 
-/** The check rows: a profile says its angle (info, never a warning) and drops one-face; an extra takes any angle. */
+/** The check rows: a profile says its angle (info, never a warning), drops one-face and shows light and centre only
+ * once a face is found (#735); an extra takes any angle. */
 export function checkRows(c: Checks, aim: Aim): { state: "ok" | "warning" | "info"; text: string }[] {
   const row = (ok: boolean, text: string) => ({ state: ok ? "ok" as const : "warning" as const, text });
-  const light = row(c.light, t.capLight), center = row(c.center, t.capCenter);
-  if (isProfile(aim)) return [light, center, { state: "info", text: t.capFullProfile }];
+  const light = row(c.light, t.capLight), center = row(c.center, t.capCenter), profile = { state: "info" as const, text: t.capFullProfile };
+  if (isProfile(aim)) return c.yaw === null ? [profile] : [light, center, profile];
   const angle = aim === "extra" ? t.capAnyAngle : t.capAngle(c.yaw === null ? "–" : String(c.yaw), Math.abs(TARGET[aim]));
   return [light, center, row(c.angle, angle), row(c.one, t.capOne)];
 }
