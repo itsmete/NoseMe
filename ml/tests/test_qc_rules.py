@@ -35,10 +35,15 @@ def test_unreadable_file_and_missing_face_are_errors_in_a_required_slot():
 
 def test_the_same_problems_are_only_warnings_in_an_optional_slot():
     assert codes(photo_warnings("right90", False, None, None)) == [("unsupported_file", "warning")]
-    assert codes(photo_warnings("left90", True, FaceDetection(num_faces=0), None)) == [("no_face", "warning")]
     assert codes(warnings("right90", yaw_deg=-20)) == [("wrong_pose", "warning")]
     assert severity_for("blurry", "front") == "warning"  # others keep the table severity
     assert severity_for("missing_photo", "right90") == "error"
+
+
+@pytest.mark.parametrize("view", ["right90", "left90"])
+def test_a_profile_photo_without_a_found_face_gets_no_warning_because_mediapipe_loses_profiles(view):
+    assert photo_warnings(view, True, FaceDetection(num_faces=0), None) == []
+    assert codes(photo_warnings("front", True, FaceDetection(num_faces=0), None)) == [("no_face", "error")]
 
 
 def test_more_than_one_face_is_a_warning():
