@@ -8,6 +8,7 @@ import { homeScreen } from "./home";
 import { loadEditorModule } from "./prefetch";
 import { progressScreen } from "./progress";
 import { landing, resumeTarget, startScreen } from "./resume";
+import { retryQuietly, stateScreen } from "./state-screen";
 import { t } from "./strings";
 import { wipeOutcome } from "./wipe";
 import type { Capture, Job, Limits } from "./types";
@@ -27,8 +28,8 @@ function setCapture(c: Capture | null) {
 }
 
 async function wipe() {
+  if (!(await confirmDelete())) return; // the same sheet every time, also before anything was uploaded (states.html)
   if (capture) {
-    if (!(await confirmDelete())) return;
     const result = await wipeOutcome(capture.id, api);
     if (result.kind === "error") return showWipeError(result.message); // keep the id: the photos may still be there
   }
@@ -51,9 +52,33 @@ function showWipeError(message: string) {
  */
 function showHome() {
   stop();
-  // Phones only (design README): a laptop, the demo machine too, goes to upload ("Kamerayla çek" per slot).
-  const coarse = matchMedia("(pointer: coarse)").matches;
-  stop = homeScreen(root, () => (startScreen(coarse, cameraAvailable()) === "capture" ? showCapture() : showUpload()));
+  stop = homeScreen(root, begin);
+}
+
+/** "Başla": the capture guide on a phone with a camera; a laptop, the demo machine too, goes to upload (design README). */
+function begin() {
+  return startScreen(matchMedia("(pointer: coarse)").matches, cameraAvailable()) === "capture" ? showCapture() : showUpload();
+}
+
+/**
+ * No connection (states.html "offline"): the triangle, "Bağlantı bekleniyor" with a pulse, and Tekrar dene. The app
+ * also checks quietly every few seconds and when the browser is back online, then carries on where it was. Another
+ * error from the server keeps the same screen with the server's own words.
+ */
+function showOffline(again: () => void, e?: unknown) {
+  stop();
+  // No answer at all, or a 5xx with no API body (a proxy in front of a stopped server): both are "no connection".
+  const network = !(e instanceof ApiError) || e.code === "network" || (e.status >= 500 && e.message === t.unexpectedError);
+  stateScreen(root, "offline", { text: network ? undefined : (e as ApiError).message, onDelete: capture ? wipe : undefined,
+    actions: [{ label: t.states.offline.action, run: () => again(), primary: true }] });
+  stop = network ? retryQuietly(() => api.limits(), again) : () => {};
+}
+
+/** The kept capture is gone (deleted or expired, states.html "notFound"): say so, then start again. */
+function showNotFound() {
+  stop();
+  stateScreen(root, "notFound", { actions: [{ label: t.states.notFound.action, run: begin, primary: true }] });
+  stop = () => {};
 }
 
 function showCapture() {
@@ -83,9 +108,7 @@ async function showEditor(job: Job) {
     mod = await loadEditorModule();
   } catch {
     if (cancelled) return;
-    root.replaceChildren(h("p", { class: "status error", role: "alert" }, t.networkError),
-      h("button", { onclick: () => showEditor(job) }, t.tryAgain));
-    return;
+    return showOffline(() => showEditor(job));
   }
   if (!cancelled) stop = mod.editorScreen(root, { job, wipe });
 }
@@ -95,17 +118,13 @@ async function boot() {
   try {
     limits = await api.limits();
   } catch (e) {
-    root.replaceChildren(h("p", { class: "status error", role: "alert" }, (e as ApiError).message),
-      h("button", { onclick: boot }, t.tryAgain));
-    return;
+    return showOffline(boot, e);
   }
   const r = await resumeTarget(sessionStorage.getItem(KEY), api);
-  if (r.screen === "retry") {
-    root.replaceChildren(h("p", { class: "status error", role: "alert" }, r.message), h("button", { onclick: boot }, t.tryAgain));
-    return;
-  }
+  // A network failure says t.networkError; anything else keeps the server's words on the same screen.
+  if (r.screen === "retry") return showOffline(boot, r.message === t.networkError ? undefined : new ApiError("server", r.message));
   if (r.screen === "upload") {
-    if (r.forget) setCapture(null);
+    if (r.forget) { setCapture(null); return showNotFound(); }
     else if (r.capture) setCapture(r.capture);
     return landing(r) === "upload" ? showUpload(r.notice) : showHome();
   }

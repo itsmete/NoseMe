@@ -790,11 +790,20 @@ dialog.scrim::backdrop { background: transparent; }
 @media (prefers-reduced-motion: reduce) { .peek, .peek-tip, .viewer svg.region, .viewer svg.lines { transition: none; } }
 
 /* The deleted state (drafts/states.html, #731 c): a shape, the title, one line, one button. */
-.state-screen { width: min(520px, 100%); margin: 0 auto; padding: var(--s-40) var(--s-24) 18vh; display: grid; gap: var(--s-20); }
+/* Full-screen states (states.html): the block sits in the middle of the window, a little above centre. */
+.state-screen { width: min(520px, 100%); margin: 0 auto; padding: var(--s-40) var(--s-24) 18vh; display: grid; gap: var(--s-20);
+  min-height: calc(100dvh - 200px); align-content: center; animation: state-in .32s var(--ease) both; }
+@keyframes state-in { from { opacity: 0; transform: translateY(6px); } }
+.state-screen .mark.failed { color: var(--accent-dark); }
+.topbar > .grow { flex: 1; }
+.state-screen .wait { display: flex; align-items: center; gap: var(--s-12); font: var(--t-small); color: var(--mid); }
+.state-screen .wait .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--mid); animation: pulse 1.6s var(--ease) infinite; }
+@keyframes pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .state-screen, .state-screen .wait .pulse { animation: none; } }
 .state-screen .mark { width: 56px; height: 56px; color: var(--ink); }
 .state-screen .mark svg { width: 100%; height: 100%; display: block; }
 .state-screen .acts { display: flex; gap: var(--s-8); flex-wrap: wrap; margin-top: var(--s-8); }
-@media (max-width: 760px) { .state-screen { padding: var(--s-24) var(--s-16) var(--s-56); } .state-screen .acts .btn { flex: 1; } }
+@media (max-width: 760px) { .state-screen { padding: var(--s-24) var(--s-16) var(--s-56); min-height: 0; align-content: start; } .state-screen .acts .btn { flex: 1; } }
 /* İyileştir (design #332): the AI sparkle in a dark pill beside the panel title; its menu of bands drops below it. */
 .panel-head .title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .improve-wrap { position: relative; }
