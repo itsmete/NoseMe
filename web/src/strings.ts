@@ -59,7 +59,10 @@ export const t = {
   clipFailed: "Bu video tarayıcıda kesilemedi. Daha kısa bir video seçin ya da videosuz devam edin; video isteğe bağlı.",
   wrongType: (types: string) => `Bu dosya türü desteklenmiyor. ${types} yükleyin.`,
   progressTitle: "Modeliniz hazırlanıyor",
-  elapsed: (s: string) => `Geçen süre: ${s}`,
+  // Two clocks (DECISIONS row 18), from web/design/strings.tr.json processing.clock and processing.doneSinceUpload.
+  clockUpload: "Yüklemeden beri",
+  clockModel: (time: string) => `Model ${time}`,
+  doneSinceUpload: (seconds: string) => `İlk fotoğraftan bu yana ${seconds} saniyede hazır.`,
   failedTitle: "Model hazırlanamadı",
   retry: "Fotoğraflara dön",
   tryAgain: "Tekrar dene",

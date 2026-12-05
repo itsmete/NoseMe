@@ -59,6 +59,6 @@ describe("warningsFor", () => {
 });
 
 describe("clock", () => {
-  it("shows minutes, seconds and tenths", () => expect(clock(83_450)).toBe("1:23.4"));
-  it("pads seconds under ten", () => expect(clock(5_000)).toBe("0:05.0"));
+  it("shows minutes, seconds and tenths", () => expect(clock(83_450)).toBe("1:23,4"));
+  it("pads seconds under ten", () => expect(clock(5_000)).toBe("0:05,0"));
 });

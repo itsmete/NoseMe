@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { clockAtDone, editorClock, loadEditorModule, resetEditorModule, stopwatch } from "./prefetch";
-import type { Job } from "./types";
+import { clockAtDone, doneSentence, editorClock, firstUpload, loadEditorModule, resetEditorModule, sinceUpload, stopwatch } from "./prefetch";
+import type { Capture, Job } from "./types";
 
 type Mod = Awaited<ReturnType<typeof loadEditorModule>>;
 const fakeModule = {} as Mod;
@@ -27,9 +27,45 @@ describe("loadEditorModule", () => {
   });
 });
 
+const at = (iso: string) => Date.parse(iso);
+const input = (uploaded_at: string) => ({ type: "image/jpeg", bytes: 1, uploaded_at });
+
+describe("firstUpload", () => {
+  it("is the earliest uploaded_at of the capture, whatever the slot order", () => {
+    const capture = { inputs: { front: input("2026-12-06T12:31:09+03:00"), right45: input("2026-12-06T12:30:50+03:00"),
+      left45: null } } as unknown as Capture;
+    expect(firstUpload(capture)).toBe(at("2026-12-06T12:30:50+03:00"));
+  });
+
+  it("is null without a capture or without uploads", () => {
+    expect(firstUpload(null)).toBeNull();
+    expect(firstUpload({ inputs: { front: null } } as unknown as Capture)).toBeNull();
+  });
+});
+
+describe("sinceUpload", () => {
+  it("counts from the first upload", () => {
+    expect(sinceUpload(1000, 17_100, 5_100)).toBe(16_100);
+  });
+
+  it("never runs behind the model clock, when the server's clock is set differently", () => {
+    expect(sinceUpload(10_000, 12_000, 5_100)).toBe(5_100);
+  });
+
+  it("falls back to the model time without an upload time", () => {
+    expect(sinceUpload(null, 99_999, 5_100)).toBe(5_100);
+  });
+});
+
 describe("clockAtDone", () => {
-  it("starts from the API's elapsed time of the job", () => {
-    expect(clockAtDone({ elapsed_ms: 41_300 } as Job)).toBe(41_300);
+  it("starts from the time since the first upload when the done job arrives", () => {
+    expect(clockAtDone({ elapsed_ms: 5_100 } as Job, 1000, 17_100)).toBe(16_100);
+  });
+});
+
+describe("doneSentence", () => {
+  it("gives the seconds with a decimal comma, tenths cut", () => {
+    expect(doneSentence(16_190)).toBe("İlk fotoğraftan bu yana 16,1 saniyede hazır.");
   });
 });
 
@@ -67,13 +103,17 @@ describe("editorClock", () => {
 
   it("runs on from the job's time when the job was just seen finishing", () => {
     let now = 100;
-    const clock = editorClock(job, true, () => now)!;
+    const clock = editorClock(job, true, null, () => now)!;
     now = 1300;
     expect(clock.read()).toBe(9200);
     expect(clock.running).toBe(true);
   });
 
+  it("starts from the first upload when it knows it", () => {
+    expect(editorClock(job, true, 1000, () => 0, 17_100)!.read()).toBe(16_100);
+  });
+
   it("gives no clock for a done job resumed after a reload", () => {
-    expect(editorClock(job, false, () => 0)).toBeUndefined();
+    expect(editorClock(job, false, 0, () => 0)).toBeUndefined();
   });
 });
