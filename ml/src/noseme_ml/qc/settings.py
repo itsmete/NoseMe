@@ -78,6 +78,9 @@ class QCSettings:
     duplicate_deg: float = 4.0
     max_blink: float = 0.5  # mean of the two eyeBlink blendshapes; above it the eyes are closed
     max_outside: float = 0.05  # share of the face landmarks that may lie outside the picture
+    # Video: frames looked at per second, and how far apart two frames' heads must be turned to be two views.
+    video_fps: float = 10.0
+    video_step_deg: float = 6.0
 
 
 SETTINGS = QCSettings()

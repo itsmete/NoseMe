@@ -55,7 +55,7 @@ def build_report(job: Any) -> dict[str, Any]:
     from noseme_ml.qc.messages import make_warning
 
     warnings = [w.model_dump() for w in job.analysis.report.warnings]
-    if job.capture.video:  # the video is not used yet
+    if job.capture.video and not any(view.startswith("video_") for view in job.views):  # no frame was usable
         warnings.append(make_warning("video_unusable", "video").model_dump())
     report: dict[str, Any] = {
         "version": "1.0",

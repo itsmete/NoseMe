@@ -35,10 +35,13 @@ class Job:
     models: Models | None = None  # loaded by the qc stage, so a load failure is a qc error
     analysis: Any = None  # qc.CaptureAnalysis
     observations: list = field(default_factory=list)  # fit.ViewObservation of each photo with a face
-    # The view of each observation: a slot's name, or ``extra_<i>`` for ``capture.extras[i]``.
+    # The view of each observation: a slot's name, ``extra_<i>`` for ``capture.extras[i]``, or
+    # ``video_<n>`` for frame n of the video.
     views: list = field(default_factory=list)
     images: dict = field(default_factory=dict)  # view -> the decoded photo (H, W, 3), for the texture
-    waiting: list = field(default_factory=list)  # (view, observation) of the extras, posed after the fit
+    waiting: list = field(
+        default_factory=list
+    )  # (view, observation) of extras and frames, posed after the fit
     inputs: list = field(default_factory=list)  # one record per photo looked at, for report.json
     fit: Any = None  # pipeline.fit.HeadFit, or #7's FitResult
     texture: np.ndarray | None = None
@@ -67,7 +70,8 @@ def _landmarks(job: Job):
     measured = {photo.view: photo.yaw_deg for photo in job.analysis.report.photos}  # QC's yaw, if it had one
     photos = [(view, path) for view, path in job.analysis.capture.photos().items() if path is not None]
     extras = list(zip(job.analysis.capture.extras, job.analysis.extras, strict=True))
-    steps = len(photos) + len(extras)
+    steps = len(photos) + len(extras) + bool(job.capture.video)
+    shown = []  # the head transform of every photo in use: a video frame must show another view
 
     def angles(metrics):  # QC's quick estimate, kept for the report
         return metrics and (metrics.yaw_deg, metrics.pitch_deg, metrics.roll_deg)
@@ -84,6 +88,7 @@ def _landmarks(job: Job):
             landmarks = seen.detection.landmarks.copy()  # the cached array is read-only; torch wants its own
             job.observations.append(ViewObservation(landmarks, seen.size, seen.focal_35mm, *hints))
             job.views.append(view)
+            shown.append(seen.detection.transform)
     for i, (path, extra) in enumerate(extras):  # placed by the angle QC measured, whatever the list order
         yield (len(photos) + i) / steps
         seen, name = extra.found, None if extra.reason else f"extra_{i}"
@@ -94,6 +99,25 @@ def _landmarks(job: Job):
             landmarks = seen.detection.landmarks.copy()
             hint = seen.metrics.yaw_deg
             job.waiting.append((name, ViewObservation(landmarks, seen.size, seen.focal_35mm, hint)))
+            shown.append(seen.detection.transform)
+    if job.capture.video:
+        from noseme_ml.pipeline.video import pick_frames
+
+        frames = pick_frames(job.capture.video, job.models.detector, shown)
+        while True:
+            try:
+                yield (steps - 1 + next(frames)) / steps
+            except StopIteration as done:
+                frames = done.value
+                break
+        for frame in frames:
+            name = None if frame.reason else f"video_{frame.index}"
+            record = {"source": "video", "frame": frame.index, "time_s": round(frame.time_s, 2)}
+            job.inputs.append(record | {"view": name, "qc": angles(frame.metrics), "reason": frame.reason})
+            if name:  # a frame has no EXIF: the fit's focal length of a phone's main camera stands in
+                job.images[name] = frame.rgb
+                seen = ViewObservation(frame.detection.landmarks, frame.size, None, frame.metrics.yaw_deg)
+                job.waiting.append((name, seen))
 
 
 def _fit(job: Job) -> None:
