@@ -1,7 +1,7 @@
 // Start: read the limits once, resume a capture from this tab's session, then show the right screen.
 import { api, ApiError } from "./api";
 import { h } from "./dom";
-import { editorClock, firstUpload, loadEditorModule } from "./prefetch";
+import { editorClock, loadEditorModule } from "./prefetch";
 import { progressScreen } from "./progress";
 import { resumeTarget } from "./resume";
 import { t } from "./strings";
@@ -46,12 +46,12 @@ function showUpload(notice?: string) {
 function showProgress(job: Job) {
   stop();
   loadEditorModule().catch(() => {}); // #115: three.js loads while the job runs; a failure is retried on open
-  stop = progressScreen(root, { pollMs: limits.poll_ms, job, firstUpload: firstUpload(capture), done: (j) => showEditor(j, true), back: showUpload, wipe });
+  stop = progressScreen(root, { pollMs: limits.poll_ms, job, capture, done: (j) => showEditor(j, true), back: showUpload, wipe });
 }
 
 // The model is ready: the editor opens by itself (#115). Straight from the progress screen (`live`) the clock
 // runs until the first frame (F18); it starts here, before the module wait. three.js comes with the editor module.
-async function showEditor(job: Job, live = false, clock = editorClock(job, live, firstUpload(capture), () => performance.now())) {
+async function showEditor(job: Job, live = false, clock = editorClock(job, live, capture, () => performance.now())) {
   stop();
   let cancelled = false;
   stop = () => { cancelled = true; };

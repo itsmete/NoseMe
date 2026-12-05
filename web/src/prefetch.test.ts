@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { clockAtDone, doneSentence, editorClock, firstUpload, loadEditorModule, resetEditorModule, sinceUpload, stopwatch } from "./prefetch";
+import { clockStart, editorClock, firstUpload, loadEditorModule, resetEditorModule, sinceUpload, stopwatch } from "./prefetch";
 import type { Capture, Job } from "./types";
 
 type Mod = Awaited<ReturnType<typeof loadEditorModule>>;
@@ -57,15 +57,11 @@ describe("sinceUpload", () => {
   });
 });
 
-describe("clockAtDone", () => {
-  it("starts from the time since the first upload when the done job arrives", () => {
-    expect(clockAtDone({ elapsed_ms: 5_100 } as Job, 1000, 17_100)).toBe(16_100);
-  });
-});
-
-describe("doneSentence", () => {
-  it("gives the seconds with a decimal comma, tenths cut", () => {
-    expect(doneSentence(16_190)).toBe("İlk fotoğraftan bu yana 16,1 saniyede hazır.");
+describe("clockStart", () => {
+  it("is the one start: from the capture's first upload, given the job's own time", () => {
+    const capture = { inputs: { front: input("1970-01-01T00:00:01Z") } } as unknown as Capture;
+    expect(clockStart(capture, { elapsed_ms: 5_100 }, 17_100)).toBe(16_100);
+    expect(clockStart(null, { elapsed_ms: 5_100 }, 17_100)).toBe(5_100);
   });
 });
 
@@ -110,10 +106,11 @@ describe("editorClock", () => {
   });
 
   it("starts from the first upload when it knows it", () => {
-    expect(editorClock(job, true, 1000, () => 0, 17_100)!.read()).toBe(16_100);
+    const capture = { inputs: { front: input("1970-01-01T00:00:01Z") } } as unknown as Capture;
+    expect(editorClock(job, true, capture, () => 0, 17_100)!.read()).toBe(16_100);
   });
 
   it("gives no clock for a done job resumed after a reload", () => {
-    expect(editorClock(job, false, 0, () => 0)).toBeUndefined();
+    expect(editorClock(job, false, null, () => 0)).toBeUndefined();
   });
 });

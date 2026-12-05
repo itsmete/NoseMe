@@ -4,7 +4,7 @@ import { clock as fmt, h } from "./dom";
 import { createEditor, type Editor } from "./editor";
 import { loadEditor } from "./editor-load";
 import { exportPanel } from "./export";
-import { doneSentence, type stopwatch } from "./prefetch";
+import type { stopwatch } from "./prefetch";
 import { t } from "./strings";
 import type { Job } from "./types";
 import { loadHead } from "./viewer";
@@ -21,16 +21,19 @@ export function editorScreen(root: HTMLElement, ctx: EditorCtx): () => void {
   let stopped = false;
   let editor: Editor | null = null;
   const body = h("div", {});
-  const big = h("span", {});
-  const done = h("p", { class: "hint", role: "status" });
+  // The clock chip (design #115): top left, running with "Model açılıyor" until the first frame, then a tick and
+  // "Düzenlemeye hazır"; 4 s later it shrinks and stays. The time is the one since the first upload.
+  const icon = h("span", { class: "icon", "aria-hidden": "true" }, "◐");
+  const big = h("b", {});
+  const label = h("span", {}, t.handoffOpening);
+  const chip = h("p", { class: "clock-chip", role: "status" }, icon, big, label);
   const tick = () => { if (ctx.clock) big.textContent = fmt(ctx.clock.read()); };
-  const time = h("div", {}, h("p", { class: "elapsed" }, `${t.clockUpload} `, big),
-    h("p", { class: "hint" }, t.clockModel(fmt(ctx.job.elapsed_ms))), done);
   tick();
   const timer = setInterval(tick, 100);
+  let shrink = 0;
   root.replaceChildren(
-    h("header", {}, h("h1", {}, t.editorTitle), ctx.clock ? time : null),
-    body,
+    h("header", {}, h("h1", {}, t.editorTitle)),
+    h("div", { class: "handoff" }, ctx.clock ? chip : null, body),
     h("footer", { class: "bar" }, h("button", { class: "ghost danger", onclick: ctx.wipe }, t.deleteAll)),
   );
 
@@ -44,19 +47,24 @@ export function editorScreen(root: HTMLElement, ctx: EditorCtx): () => void {
     }
     editor = createEditor(r.head, r.tools, r.views);
     body.replaceChildren(editor.el);
+    editor.el.querySelector(".viewer")?.append(chip); // over the head, not over the buttons above it
     editor.el.querySelector(".panel")?.append(exportPanel(ctx.job.id, editor.changes)); // F12
     // The first frame is drawn now; the clock stops once the browser has shown it. The timeout is a fallback for
     // a page that gets no animation frames (a hidden or throttled tab): the frame is already drawn by then.
     const stopClock = () => {
       clearInterval(timer);
       if (!ctx.clock?.running) return;
-      done.textContent = doneSentence(ctx.clock.stop());
+      ctx.clock.stop();
       tick();
+      icon.textContent = "✓";
+      label.textContent = t.handoffReady;
+      chip.classList.add("ready");
+      shrink = window.setTimeout(() => chip.classList.add("small"), 4000);
     };
     requestAnimationFrame(stopClock);
     setTimeout(stopClock, 100);
   }
 
   open();
-  return () => { stopped = true; clearInterval(timer); editor?.dispose(); };
+  return () => { stopped = true; clearInterval(timer); clearTimeout(shrink); editor?.dispose(); };
 }

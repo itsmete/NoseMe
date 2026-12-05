@@ -3,16 +3,16 @@
 import { api } from "./api";
 import { clock, h } from "./dom";
 import { pollJob } from "./poll";
-import { sinceUpload } from "./prefetch";
+import { clockStart } from "./prefetch";
 import { stageText, t } from "./strings";
-import type { Job } from "./types";
+import type { Capture, Job } from "./types";
 import { STAGES } from "./types";
 
 export interface ProgressCtx {
   pollMs: number;
   job: Job;
-  /** The capture's first upload (ms since 1970), for the big clock; null if unknown. */
-  firstUpload: number | null;
+  /** The capture, for the big clock from its first upload; null if unknown. */
+  capture: Capture | null;
   done(job: Job): void;
   back(message: string): void;
   wipe(): void;
@@ -56,7 +56,7 @@ export function progressScreen(root: HTMLElement, ctx: ProgressCtx): () => void 
     // Never back: a poll can answer a little less than the local count ran ahead between polls.
     const ms = shownMs = Math.max(shownMs, job.elapsed_ms + (live ? performance.now() - seenAt : 0));
     const wall = live ? Date.now() : Date.parse(job.finished_at ?? "") || Date.now();
-    big.textContent = clock(sinceUpload(ctx.firstUpload, wall, ms));
+    big.textContent = clock(clockStart(ctx.capture, { elapsed_ms: ms }, wall));
     model.textContent = t.clockModel(clock(ms));
   };
 

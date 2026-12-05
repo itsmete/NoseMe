@@ -1,7 +1,6 @@
 // Speed (#115): the jury times "photos uploaded" to "editable model on screen" from the screen recording.
 // So the editor code (three.js) loads while the job runs, the editor opens by itself when the job is done,
 // and the clock keeps running on the editor screen until the head's first frame is drawn.
-import { t } from "./strings";
 import type { Capture, Job } from "./types";
 
 type EditorModule = typeof import("./editor-screen");
@@ -33,12 +32,12 @@ export function sinceUpload(first: number | null, nowMs: number, modelMs: number
   return first === null ? modelMs : Math.max(modelMs, nowMs - first);
 }
 
-/** Where the editor's clock starts, in ms already passed, when the done job arrives at wall time `nowMs`. */
-export const clockAtDone = (job: Job, first: number | null, nowMs: number) => sinceUpload(first, nowMs, job.elapsed_ms);
-
-/** "İlk fotoğraftan bu yana 16,1 saniyede hazır." Tenths cut, like the clock. */
-export const doneSentence = (ms: number) =>
-  t.doneSinceUpload((Math.floor(Math.max(0, ms) / 100) / 10).toFixed(1).replace(".", ","));
+/**
+ * Where the clock starts, the one place it is decided (MC's design: clockStart): ms already passed at wall time
+ * `nowMs` for a job whose own time is `job.elapsed_ms`. Counted from the capture's first upload.
+ */
+export const clockStart = (capture: Capture | null, job: Pick<Job, "elapsed_ms">, nowMs: number) =>
+  sinceUpload(firstUpload(capture), nowMs, job.elapsed_ms);
 
 /** A clock from `baseMs` that runs until stop(), then keeps that value. `now` in ms (performance.now). */
 export function stopwatch(baseMs: number, now: () => number) {
@@ -60,6 +59,6 @@ export function stopwatch(baseMs: number, now: () => number) {
  * frozen at finished_at, so a running clock would add the reload to it and show a time that never happened.
  * Make it before any await, so a slow editor module load is counted too.
  */
-export function editorClock(job: Job, live: boolean, first: number | null, now: () => number, wall = Date.now()) {
-  return live ? stopwatch(clockAtDone(job, first, wall), now) : undefined;
+export function editorClock(job: Job, live: boolean, capture: Capture | null, now: () => number, wall = Date.now()) {
+  return live ? stopwatch(clockStart(capture, job, wall), now) : undefined;
 }
