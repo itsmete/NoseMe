@@ -1,10 +1,12 @@
 # Eval numbers
 
-Synthetic FLAME heads only, never a real face. Mean error in mm over all vertices of all heads, as
-`noseme_ml.eval.harness.evaluate` delivers them: `face`, `nose`, `pronasale` and `tip projection` after a rigid
-alignment on the face region (no scale), `face, head frame` with no alignment. 3 views: front, right45, left45.
+Synthetic FLAME heads only, never a real face. Each section says how its numbers were measured.
 
 ## Learned fit settings (#74)
+
+Mean error in mm over all vertices of all heads, as `noseme_ml.eval.harness.evaluate` delivers them: `face`,
+`nose`, `pronasale` and `tip projection` after a rigid alignment on the face region (no scale), `face, head
+frame` with no alignment. 3 views: front, right45, left45.
 
 `python scripts/learn_fit_weights.py compare`. The learned values are not in the repo: they come from FLAME
 renders, so `python scripts/learn_fit_weights.py train` writes them to `assets/learned/fit_weights.json`
