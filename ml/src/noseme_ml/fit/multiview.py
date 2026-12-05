@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
+from typing import Literal
 
 import numpy as np
 import torch
@@ -20,6 +21,10 @@ from noseme_ml.fit.init import azimuth_of, initial_pose
 from noseme_ml.fit.landmark_model import LandmarkFlame
 from noseme_ml.fit.observation import FitError, ViewObservation
 from noseme_ml.fit.weights import geman_mcclure_weight, static_weights, visibility
+
+# LM tries between two looks at a stage's stop flag: each look waits for the GPU, a try after the stop is
+# wasted.
+CHECK_EVERY = 2
 
 
 @dataclass(frozen=True)
@@ -43,7 +48,11 @@ class FitConfig:
     visibility: tuple[float, float] = (-0.2, 0.3)
     # "analytic": the Jacobian written out, for the active parameters only. "autodiff": torch.func.jacfwd
     # over every parameter; slower, kept as the reference the tests compare against.
-    jacobian: str = "analytic"
+    jacobian: Literal["analytic", "autodiff"] = "analytic"
+
+    def __post_init__(self):
+        if self.jacobian not in ("analytic", "autodiff"):
+            raise ValueError(f"jacobian is 'analytic' or 'autodiff', not {self.jacobian!r}")
 
 
 @dataclass
@@ -79,26 +88,29 @@ def fit_views(
     focal_sigma = cfg.focal_sigma if all(v.focal_35mm for v in views) else cfg.focal_sigma_unknown
     t0 = time.perf_counter()
 
-    obs = torch.as_tensor(np.stack([v.landmarks_px[landmark_ids, :2] for v in views]), dtype=dt, device=dev)
-    centers = torch.as_tensor(
-        [[v.image_size[0] / 2, v.image_size[1] / 2] for v in views], dtype=dt, device=dev
+    # Host copies feed the pose search, so it reads nothing back from the device.
+    obs_np = np.stack([v.landmarks_px[landmark_ids, :2] for v in views]).astype(np.float64)
+    centers_np = np.array([[v.image_size[0] / 2, v.image_size[1] / 2] for v in views])
+    focal0_np = np.array([focal_px(v.focal_35mm, *v.image_size) for v in views])
+    outline_np = static_weights(landmark_ids, cfg.oval_weight)
+    obs, centers, focal0, outline_w = (
+        torch.as_tensor(a, dtype=dt, device=dev) for a in (obs_np, centers_np, focal0_np, outline_np)
     )
-    focal0 = torch.as_tensor([focal_px(v.focal_35mm, *v.image_size) for v in views], dtype=dt, device=dev)
     face = (obs - obs.median(dim=1, keepdim=True).values).norm(dim=-1).median(dim=1).values
     sigma = (cfg.sigma_rel * face)[:, None]  # (V, 1) px
-    outline_w = torch.as_tensor(static_weights(landmark_ids, cfg.oval_weight), dtype=dt, device=dev)
     trust = torch.ones_like(outline_w)
     if landmark_weights is not None:
         trust = torch.as_tensor(landmark_weights, dtype=dt, device=dev)
     static_w = outline_w * trust
 
     zeros_s, zeros_e = torch.zeros(n_shape, dtype=dt, device=dev), torch.zeros(n_expr, dtype=dt, device=dev)
-    mean_pts, mean_nrm = model.points(zeros_s, zeros_e), model.normals(zeros_s, zeros_e)
+    mean_pts = model.points(zeros_s, zeros_e).cpu().numpy()
+    mean_nrm = model.normals(zeros_s, zeros_e).cpu().numpy()
     rot0, trans = [], []
     for i, v in enumerate(views):
         guess = initial_pose(
-            mean_pts.cpu().numpy(), mean_nrm.cpu().numpy(), obs[i].cpu().numpy(), outline_w.cpu().numpy(),
-            float(focal0[i]), float(centers[i, 0]), float(centers[i, 1]),
+            mean_pts, mean_nrm, obs_np[i], outline_np,
+            float(focal0_np[i]), float(centers_np[i, 0]), float(centers_np[i, 1]),
             v.azimuth_deg,
             v.azimuth_fallback_deg,
         )  # fmt: skip
@@ -126,33 +138,38 @@ def fit_views(
             vec[ofs[4] : ofs[5]].reshape(-1, 3),
         )  # fmt: skip
 
-    def camera_points(vec: torch.Tensor, rot_base: torch.Tensor):
-        beta, psi, g, om, t = split(vec)
-        pts = model.points(beta, psi)
-        r = so3_exp(om) @ rot_base
-        cam = torch.einsum("vij,nj->vni", r, pts) + t[:, None]
-        return cam, r, g
+    def pixels(cam: torch.Tensor, g: torch.Tensor) -> torch.Tensor:
+        return project(cam, (focal0 * torch.exp(g))[:, None, None], centers[:, None])
 
-    def pixels(vec, rot_base):
-        cam, _, g = camera_points(vec, rot_base)
-        return project(cam, (focal0 * torch.exp(g))[:, None, None], centers[:, None]), cam
+    def look(vec: torch.Tensor, rot_base: torch.Tensor):
+        """Landmarks turned to each camera, camera points, pixels and pixel errors in sigma, all at ``vec``.
+
+        The rotation update in ``vec`` is taken as zero, which ``run_stage`` keeps true.
+        """
+        beta, psi, g, _, t = split(vec)
+        q = torch.einsum("vij,nj->vni", rot_base, model.points(beta, psi))
+        cam = q + t[:, None]
+        px = pixels(cam, g)
+        return q, cam, px, (px - obs) / sigma[..., None]
+
+    def stacked(vec: torch.Tensor, err: torch.Tensor, w: torch.Tensor) -> torch.Tensor:
+        """The residual vector: weighted landmark errors, then the shape, expression and focal priors."""
+        beta, psi, g, _, _ = split(vec)
+        data = err * w.sqrt()[..., None]
+        return torch.cat([data.reshape(-1), torch.cat([beta, psi]) * prior_w, (g / focal_sigma)[None]])
 
     def residual(vec, rot_base, w):
-        px, _ = pixels(vec, rot_base)
-        data = (px - obs) / sigma[..., None] * w.sqrt()[..., None]
-        beta, psi, g, _, _ = split(vec)
-        prior = torch.cat([beta, psi]) * prior_w
-        return torch.cat([data.reshape(-1), prior, (g / focal_sigma)[None]])
+        """The residual as a function of every parameter, rotation update included: what jacfwd traces."""
+        beta, psi, g, om, t = split(vec)
+        cam = torch.einsum("vij,nj->vni", so3_exp(om) @ rot_base, model.points(beta, psi)) + t[:, None]
+        return stacked(vec, (pixels(cam, g) - obs) / sigma[..., None], w)
 
-    def weights(vec, rot_base, c):
-        with torch.no_grad():
-            beta, psi, _, _, _ = split(vec)
-            px, cam = pixels(vec, rot_base)
-            normals = model.normals(beta, psi)
-            n_cam = torch.einsum("vij,nj->vni", rot_base, normals)
-            vis = visibility(cam, n_cam, *cfg.visibility)
-            robust = geman_mcclure_weight(((px - obs) / sigma[..., None]).norm(dim=-1), c)
-            return static_w * vis * robust
+    def weights(vec, rot_base, cam, err, c):
+        """IRLS weights of every landmark in every view, and the visibility part of them."""
+        beta, psi, _, _, _ = split(vec)
+        n_cam = torch.einsum("vij,nj->vni", rot_base, model.normals(beta, psi))
+        vis = visibility(cam, n_cam, *cfg.visibility)
+        return static_w * vis * geman_mcclure_weight(err.norm(dim=-1), c), vis
 
     def column_plan(active: np.ndarray) -> dict:
         """What ``jacobian`` needs for one stage's ``active`` parameters, built once per stage."""
@@ -162,7 +179,15 @@ def fit_views(
         def local(group: int) -> np.ndarray:  # active indices inside one parameter group
             return active[(active >= ofs[group]) & (active < ofs[group + 1])] - ofs[group]
 
-        shape_ids, expr_ids = local(0), local(1)
+        def pose(group: int):  # columns of a per-view pose block: none, all of them (a free view) or some
+            ids = local(group)
+            if len(ids) in (0, 3 * n_view):
+                return slice(None) if len(ids) else None
+            return torch.as_tensor(ids, device=dev)
+
+        # The active shape and expression directions, one (N, 1, k) slab per axis: three broadcast products
+        # make their columns, far faster than a batched matrix product with an inner size of 3.
+        basis = torch.cat([model.shape_basis[local(0)], model.expr_basis[local(1)]])
         # Prior rows: residual row k holds coefficient k (shape, then expression, then log focal).
         prior = torch.zeros(n_shape + n_expr + 1, len(active), dtype=dt, device=dev)
         cols = np.flatnonzero(active < ofs[2])
@@ -170,27 +195,24 @@ def fit_views(
         if np.any(active == ofs[2]):
             prior[-1, int(np.flatnonzero(active == ofs[2])[0])] = 1 / focal_sigma
         return {
-            "shape": model.shape_basis[shape_ids] if len(shape_ids) else None,  # (k, N, 3)
-            "expr": model.expr_basis[expr_ids] if len(expr_ids) else None,
+            "basis": basis.permute(2, 1, 0)[:, :, None].contiguous() if len(basis) else None,  # (3, N, 1, k)
             "focal": bool(np.any(active == ofs[2])),
-            "rot": torch.as_tensor(local(3), device=dev),
-            "trans": torch.as_tensor(local(4), device=dev),
+            "rot": pose(3),
+            "trans": pose(4),
             "prior": prior,
             "index": torch.as_tensor(active, device=dev),
         }
 
     eye_v = torch.eye(n_view, dtype=dt, device=dev)
 
-    def jacobian(vec: torch.Tensor, rot_base: torch.Tensor, w: torch.Tensor, plan: dict) -> torch.Tensor:
+    def jacobian(vec, rot_base, q, cam, w, plan: dict) -> torch.Tensor:
         """d residual / d vec[active], written out instead of traced by jacfwd.
 
         The landmarks are linear in shape and expression, so their columns are the bases turned into each
         camera. Rotation columns hold at a zero rotation update, which ``run_stage`` keeps true: every
         accepted step folds the update into ``rot_base``.
         """
-        beta, psi, g, _, t = split(vec)
-        q = torch.einsum("vij,nj->vni", rot_base, model.points(beta, psi))  # landmarks turned to each camera
-        cam = q + t[:, None]
+        g = vec[ofs[2]]
         inv_z = 1 / cam[..., 2]
         a = (focal0 * torch.exp(g))[:, None] * inv_z * w.sqrt() / sigma  # (V, N): focal / depth, weighted
         zero = torch.zeros_like(a)
@@ -203,87 +225,92 @@ def fit_views(
             -2,
         )
         cols = []
-        if plan["shape"] is not None or plan["expr"] is not None:
+        if (basis := plan["basis"]) is not None:
             through = torch.einsum("vnij,vjk->vnik", d_cam, rot_base)  # d residual / d FLAME-frame point
-            for basis in (plan["shape"], plan["expr"]):
-                if basis is not None:
-                    cols.append(torch.einsum("vnij,knj->vnik", through, basis))
+            coefficients = through[..., 0, None] * basis[0]
+            coefficients.addcmul_(through[..., 1, None], basis[1])
+            cols.append(coefficients.addcmul_(through[..., 2, None], basis[2]))
         if plan["focal"]:  # d pixel / d log focal = focal * (X / Z, Y / Z)
             cols.append((a[..., None] * cam[..., :2])[..., None])
         n_lm = cam.shape[1]
-        if len(plan["rot"]):  # d cam / d rotation update = -[q]x, so each row becomes q x row
+        if plan["rot"] is not None:  # d cam / d rotation update = -[q]x, so each row becomes q x row
             turn = torch.linalg.cross(q[..., None, :].expand_as(d_cam), d_cam)
             per_view = torch.einsum("vnij,vw->vniwj", turn, eye_v).reshape(n_view, n_lm, 2, -1)
             cols.append(per_view[..., plan["rot"]])
-        if len(plan["trans"]):  # d cam / d translation = identity, for its own view only
+        if plan["trans"] is not None:  # d cam / d translation = identity, for its own view only
             per_view = torch.einsum("vnij,vw->vniwj", d_cam, eye_v).reshape(n_view, n_lm, 2, -1)
             cols.append(per_view[..., plan["trans"]])
         data = torch.cat(cols, -1).reshape(n_view * n_lm * 2, -1)
         return torch.cat([data, plan["prior"]])
 
-    def run_stage(active: np.ndarray, iters: int, c: float, rot_base: torch.Tensor) -> torch.Tensor:
-        """LM on the ``active`` parameters; returns the updated base rotations (x is updated in place)."""
+    def run_stage(plan: dict, iters: int, c: float, rot_base: torch.Tensor) -> torch.Tensor:
+        """LM on the plan's active parameters; returns the updated base rotations (x is updated in place).
+
+        Every try decides on the device whether its step is taken, as a host loop would: a better cost takes
+        the step and lowers the damping, a worse one raises it. Ten raises in a row, ``iters`` steps or a step
+        that gains under 1e-6 of the cost end the stage. The host looks every ``CHECK_EVERY`` tries.
+        """
         nonlocal x
-        lam = 1e-2
-        plan = column_plan(active)
         index = plan["index"]
-        for _ in range(iters):
-            w = weights(x, rot_base, c)
-
-            def fun(vec, rot_base=rot_base, w=w):
-                return residual(vec, rot_base, w)
-
-            res = fun(x)
-            cost = 0.5 * float(res @ res)
+        lam = torch.full((), 1e-2, dtype=dt, device=dev)
+        taken = torch.zeros((), dtype=torch.int64, device=dev)  # steps taken in this stage
+        failed = torch.zeros((), dtype=torch.int64, device=dev)  # tries since the last step taken
+        done = torch.zeros((), dtype=torch.bool, device=dev)
+        check = CHECK_EVERY if dev.type == "cuda" else 1
+        for n_try in range(10 * iters):  # each step takes at most 10 tries
+            q, cam, _, err = look(x, rot_base)
+            w, _ = weights(x, rot_base, cam, err, c)
+            res = stacked(x, err, w)
+            cost = 0.5 * (res @ res)
             if cfg.jacobian == "autodiff":
-                jac = torch.func.jacfwd(fun)(x)[:, index]
+                jac = torch.func.jacfwd(lambda vec, r=rot_base, w=w: residual(vec, r, w))(x)[:, index]
             else:
-                jac = jacobian(x, rot_base, w, plan)
+                jac = jacobian(x, rot_base, q, cam, w, plan)
             jtj, jtr = jac.T @ jac, jac.T @ res
-            new_cost = cost
-            for _ in range(10):  # raise the damping until the step helps
-                damping = lam * torch.diag(jtj.diagonal().clamp_min(1e-6))
-                x_new = x.clone()
-                x_new[index] += torch.linalg.solve(jtj + damping, -jtr)
-                rot_new = so3_exp(x_new[ofs[3] : ofs[4]].reshape(-1, 3)) @ rot_base
-                x_new[ofs[3] : ofs[4]] = 0.0
-                new_res = residual(x_new, rot_new, w)
-                new_cost = 0.5 * float(new_res @ new_res)
-                if new_cost < cost:
-                    x, rot_base, lam = x_new, rot_new, max(lam / 3, 1e-9)
-                    break
-                lam *= 4
-            else:
-                break  # no damping gave a better point: converged
-            if cost - new_cost < 1e-6 * cost:
+            damped = jtj.clone()
+            damped.diagonal().add_(lam * jtj.diagonal().clamp_min(1e-6))
+            x_new = x.index_add(0, index, torch.linalg.solve_ex(damped, jtr)[0], alpha=-1)
+            rot_new = so3_exp(x_new[ofs[3] : ofs[4]].reshape(-1, 3)) @ rot_base
+            x_new[ofs[3] : ofs[4]] = 0.0
+            new_res = stacked(x_new, look(x_new, rot_new)[3], w)
+            new_cost = 0.5 * (new_res @ new_res)
+
+            live, better = ~done, new_cost < cost
+            take = live & better
+            x = torch.where(take, x_new, x)
+            rot_base = torch.where(take, rot_new, rot_base)
+            lam = torch.where(take, (lam / 3).clamp_min(1e-9), torch.where(live, lam * 4, lam))
+            taken = taken + take
+            failed = torch.where(take, 0, failed + live)
+            small = (taken == iters) | (cost - new_cost < 1e-6 * cost)
+            done = done | (take & small) | (failed == 10)
+            if (n_try + 1) % check == 0 and done:
                 break
         return rot_base
 
-    rot = run_stage(np.arange(ofs[3], ofs[5]), cfg.pose_iterations, cfg.robust_c[0], rot)
+    stages = [(np.arange(ofs[3], ofs[5]), cfg.pose_iterations, cfg.robust_c[0])]
     for stage, (k, iters) in enumerate(cfg.shape_schedule, start=1):
         active = np.concatenate([np.arange(min(k, n_shape)), np.arange(ofs[1], ofs[5])])
-        rot = run_stage(active, iters, cfg.robust_c[min(stage, len(cfg.robust_c) - 1)], rot)
+        stages.append((active, iters, cfg.robust_c[min(stage, len(cfg.robust_c) - 1)]))
+    plans = [column_plan(active) for active, _, _ in stages]  # host-to-device copies before the first step
+    for plan, (_, iters, c) in zip(plans, stages, strict=True):
+        rot = run_stage(plan, iters, c, rot)
 
     with torch.no_grad():
-        w = weights(x, rot, cfg.robust_c[-1])
-        px, cam = pixels(x, rot)
-        err = (px - obs).norm(dim=-1)
-        beta, psi, g, om, t = split(x)
-        normals = model.normals(beta, psi)
-        facing = visibility(cam, torch.einsum("vij,nj->vni", rot, normals), *cfg.visibility) > 0.5
-        clear = facing & (outline_w == 1) & (trust > 0)  # visible, not on the outline, not switched off
-        rmse = torch.sqrt((err**2 * clear).sum(1) / clear.sum(1).clamp_min(1))
-        final_cost = float(0.5 * (residual(x, rot, w) ** 2).sum())
-        shape = x[ofs[0] : ofs[1]].clone()
-        expr = x[ofs[1] : ofs[2]].clone()
-        focal = (focal0 * torch.exp(g)).cpu().numpy()
-        poses = zip(rot.cpu().numpy(), t.cpu().numpy(), strict=True)
-        azimuths = np.array([azimuth_of(r, tt) for r, tt in poses])
-    if dev.type == "cuda":
-        torch.cuda.synchronize()
+        _, cam, px, err = look(x, rot)
+        w, vis = weights(x, rot, cam, err, cfg.robust_c[-1])
+        clear = (vis > 0.5) & (outline_w == 1) & (trust > 0)  # visible, not on the outline, not switched off
+        rmse = torch.sqrt(((px - obs).norm(dim=-1) ** 2 * clear).sum(1) / clear.sum(1).clamp_min(1))
+        final_cost = 0.5 * (stacked(x, err, w) ** 2).sum()
+        beta, psi, g, _, t = split(x)
+        parts = (rot.reshape(-1), t.reshape(-1), focal0 * torch.exp(g), rmse, g[None], final_cost[None])
+        host = torch.cat(parts).cpu().numpy()  # one wait for every number the caller reads
+    rot_np, t_np, focal, rmse_np, g_np, cost_np = np.split(host, np.cumsum([len(p) for p in parts])[:-1])
+    rot_np, t_np = rot_np.reshape(n_view, 3, 3), t_np.reshape(n_view, 3)
+    azimuths = np.array([azimuth_of(r, tt) for r, tt in zip(rot_np, t_np, strict=True)])
     total = time.perf_counter() - t0
     return RawFit(
-        shape=shape, expression=expr, focal_px=focal, rotation=rot.cpu().numpy(), translation=t.cpu().numpy(),
-        rmse_px=rmse.cpu().numpy(), azimuth_deg=azimuths, log_focal=float(g), cost=final_cost,
+        shape=beta.clone(), expression=psi.clone(), focal_px=focal, rotation=rot_np, translation=t_np,
+        rmse_px=rmse_np, azimuth_deg=azimuths, log_focal=float(g_np[0]), cost=float(cost_np[0]),
         timings={"init": t_init, "optimize": total - t_init, "total": total},
     )  # fmt: skip
