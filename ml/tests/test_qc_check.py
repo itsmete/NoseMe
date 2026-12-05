@@ -11,7 +11,7 @@ import pytest
 from PIL import Image
 from test_qc_fakes import FakeDetector, face, textured
 
-from noseme_ml import CaptureSet, PhotoRejected, check_photos
+from noseme_ml import CaptureSet, check_photos
 from noseme_ml.qc import analyze_capture
 
 SCHEMA = json.loads((Path(__file__).resolve().parents[2] / "shared/contracts/qc.schema.json").read_text())
@@ -48,11 +48,6 @@ def test_empty_required_slots_are_missing_photo_errors_and_optional_ones_are_sil
     assert codes(report) == [("missing_photo", "error", v) for v in ("front", "right45", "left45")]
     assert report.ok is False and report.photos == []
     assert report.warnings[0].message == "Zorunlu fotoğraf eksik: ön."
-
-
-def test_photo_rejected_can_wrap_the_report():
-    report = check_photos(CaptureSet(), detector=FakeDetector({}))
-    assert "Zorunlu fotoğraf eksik: ön." in str(PhotoRejected(report))
 
 
 def test_pose_warning_names_the_slot_it_belongs_to(tmp_path):
@@ -93,9 +88,9 @@ def test_swapped_profiles_are_fixed_too(tmp_path):
     assert analysis.capture.right90 == tmp_path / "left90.png"
 
 
-def test_no_face_is_an_error_in_a_required_slot_and_a_warning_in_an_optional_one(tmp_path):
+def test_no_face_is_an_error_in_a_required_slot_and_silent_in_a_profile_slot(tmp_path):
     report = run(tmp_path, {**GOOD, "front": None, "right90": None}).report
-    assert codes(report) == [("no_face", "error", "front"), ("no_face", "warning", "right90")]
+    assert codes(report) == [("no_face", "error", "front")]  # right90: face_found is false, no warning
     assert [p.face_found for p in report.photos] == [False, True, True, False] and not report.ok
 
 

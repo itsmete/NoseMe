@@ -3,7 +3,8 @@
 Yaw sign (same as ``views.json``): ``yaw_deg`` is the view's azimuth. Negative means the person's right
 side faces the camera: ``right45`` is about -45, ``right90`` about -90, ``left45`` about +45,
 ``left90`` about +90, ``front`` about 0. A photo is ``wrong_pose`` only when its yaw is clearly off.
-Errors in optional slots are only warnings, so an extra profile photo never blocks a capture.
+Errors in optional slots are only warnings, so an extra profile photo never blocks a capture. A profile
+where MediaPipe finds no face is expected and gets no warning (the nose step uses the outline).
 
 Not checked, on purpose: ``glasses`` and ``forehead_covered``. Face parsing is too slow for QC, and a
 landmark and color heuristic could not be checked without real photos, so it would only guess.
@@ -40,7 +41,7 @@ def photo_warnings(
     if not opened:
         return [warn("unsupported_file")]
     if detection is None or metrics is None:
-        return [warn("no_face")]
+        return [] if view in settings.profile_views else [warn("no_face")]
 
     m, found = metrics, []
     if detection.num_faces > 1:

@@ -44,6 +44,8 @@ class QCSettings:
     required: tuple[View, ...] = REQUIRED_VIEWS
     optional_severity: Literal["error", "warning"] = "warning"
     optional_downgraded: tuple[WarningCode, ...] = ("no_face", "wrong_pose", "unsupported_file")
+    # MediaPipe loses faces turned about 80 degrees or more: on a profile "no face" is expected (no warning).
+    profile_views: tuple[View, ...] = ("right90", "left90")
 
     # Size. Face height over image height, and in pixels of the original photo.
     min_face_fraction: float = 0.25
