@@ -64,3 +64,25 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   .slots { grid-template-columns: 1fr; }
   .thumb { flex-basis: 72px; height: 96px; }
 }
+
+/* Editor (#18) */
+.viewer { position: relative; height: min(70vh, 640px); border-radius: var(--radius); overflow: hidden; background: var(--card); }
+.viewer canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.editor { display: grid; gap: var(--gap); }
+.editor .row { display: flex; gap: 8px; }
+.status.warning { color: var(--warn); }
+.panel { display: grid; gap: var(--gap); align-content: start; }
+.tools { display: grid; gap: 10px; background: var(--card); border-radius: var(--radius); padding: 12px; }
+.tools summary { cursor: pointer; color: var(--muted); font-weight: 600; }
+.tool { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; }
+.tool label { font-size: .95rem; }
+.tool .value { font-variant-numeric: tabular-nums; color: var(--muted); }
+.tool input { grid-column: 1 / -1; width: 100%; min-height: 32px; } /* a thumb a finger can hit */
+@media (min-width: 900px) {
+  main:has(.editor) { max-width: 1280px; }
+  .editor { grid-template-columns: minmax(0, 1fr) 340px; }
+  .editor .viewer { height: min(80vh, 760px); }
+}
+@media (max-width: 899px) { /* the head stays in sight while the sliders scroll under it */
+  .editor .viewer { height: 42vh; position: sticky; top: 0; z-index: 1; box-shadow: 0 4px 10px #0001; }
+}

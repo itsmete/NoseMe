@@ -1,9 +1,9 @@
 """The seam of the fit stage: ``fit_head`` turns the photo observations into a head.
 
-Today it is a stub that returns the FLAME mean head. #7's ``Fitter`` replaces the body of ``fit_head`` and
-nothing else: ``HeadFit`` has the field names, shapes and units of #7's ``FitResult`` (see #73), so the
-rest of the pipeline reads a ``FitResult`` as it is. A ``FitError(view, message)`` raised here becomes a
-``ReconstructionError`` that names the photo, in the fit stage.
+``fit_head`` runs #7's ``Fitter`` and returns its ``FitResult``. ``HeadFit`` has the same field names,
+shapes and units (see #73), so a test can stand in for the fit with a plain mean head. A
+``FitError(view, message)`` raised here becomes a ``ReconstructionError`` that names the photo, in the fit
+stage.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from typing import Any
 
 import numpy as np
 
-FIT_VERSION = "stub: FLAME mean head"  # report.json versions.fit; the real fit says its own
+FIT_VERSION = "multi-view landmark fit v1"  # report.json versions.fit
 
 
 @dataclass(frozen=True)
@@ -29,5 +29,7 @@ class HeadFit:
 
 
 def fit_head(views: list, models: Any) -> HeadFit:
-    """STUB. ``views`` are ``ViewObservation``s. #7: ``return Fitter.load().fit(views)`` (import inside)."""
-    return HeadFit(vertices_mm=models.mean_head_mm)
+    """``views`` are ``ViewObservation``s. ``models`` is not read: the Fitter holds its own FLAME."""
+    from noseme_ml.fit import Fitter  # here, so that importing the pipeline loads no torch
+
+    return Fitter.load().fit(views)
