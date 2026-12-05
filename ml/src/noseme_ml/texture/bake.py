@@ -1,12 +1,18 @@
 """Bake the head's texture from the photos: project, weigh, match colors, blend, fill.
 
-Every covered texel is a point on the fitted head. For each photo it is projected through that photo's fitted
-camera; its color is read where it lands (bilinear). The weight is how squarely the surface faces the camera
-(cos^2, nothing below ``min_facing``), and zero where the head itself hides the point (a depth buffer of the
-texel points). The photos' exposures are matched to the front one on the texels both see well. The weighted
-mean of the photos is the texture where someone saw it. Everything else (back of the head, under the chin,
-the gaps between UV islands) is filled outward from the seen part by push-pull, so it gets the person's own
-skin and hair colors and no seam shows at the edge of a UV island.
+Every covered texel is a point on the fitted head. For each photo it is projected through that photo's
+fitted camera and its color is read where it lands (bilinear). Its weight is how squarely the surface faces
+the camera (cos^2, nothing below ``min_facing``). The weight is zero where the head itself hides the point
+(a depth buffer of the texel points), near the head's outline, and where the segmenter says the pixel is
+background or clothes. The photos' exposures are matched to the front one on the texels both see well.
+
+Blending has two bands, so the photos do not smear into each other. The smooth colors (a few mm and up) are
+the weighted mean of all photos: no seam. The fine detail comes from the photo that sees the texel best:
+no double images. Around the eyes the detail comes from the front photo alone when it sees them.
+
+Everything nobody saw (back and top of the head, under the chin, the gaps between UV islands) is filled
+outward from the seen part by push-pull, hair from hair and skin from skin. The scalp is hair when the photos
+show hair on it, so the top of the head is not bald.
 """
 
 from __future__ import annotations
@@ -17,22 +23,26 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
+from noseme_ml.texture.segment import BACKGROUND, CLOTHES, HAIR
 from noseme_ml.texture.texels import TexelMap
 
 
 @dataclass(frozen=True)
 class BakeSettings:
-    min_facing: float = 0.2  # cosine between surface normal and view ray below which a photo is not used
+    min_facing: float = 0.25  # cosine between surface normal and view ray below which a photo is not used
     depth_cell_px: int = 4  # depth-buffer cell size in photo pixels
     depth_tolerance_mm: float = 3.0  # a point this far behind the nearest one in its cell is still visible
     outline_cells: int = 3  # cells along the head's outline in the photo that are not used (12 px)
     full_weight: float = 0.3  # summed weight at which a texel is fully photo; below it, mixed with the fill
     gain_limits: tuple[float, float] = (0.7, 1.4)  # per-channel exposure correction of a photo
     match_weight: float = 0.3  # both photos must weigh at least this on a texel to compare its colors
+    smooth_texels: int = 16  # the two bands split at this size (16 texels of 2048: about 3 mm on the face)
+    detail_power: float = 8.0  # the detail band takes the photos' weights to this power: the best one wins
+    has_hair: float = 0.3  # share of the seen scalp that must be hair to fill the unseen scalp with hair
 
 
 class TextureBaker:
-    """Add the photos one by one (``add``), then ``finish`` gives the (size, size, 3) uint8 texture."""
+    """Add the photos one by one (``add``), the front one first; then ``finish`` gives the texture."""
 
     def __init__(
         self,
@@ -41,14 +51,18 @@ class TextureBaker:
         normals: np.ndarray,
         device: str | torch.device = "cpu",
         settings: BakeSettings | None = None,
+        regions: dict[str, np.ndarray] | None = None,
     ):
-        """``points_mm`` and ``normals`` are per split vertex, in the frame the cameras use."""
+        """``points_mm``, ``normals`` and the ``regions`` masks (``scalp``, ``eyes``: 1 inside) are per split
+        vertex, in the frame the cameras use. A texel is in a region when its triangle mostly is."""
         self.texels, self.dev, self.cfg = texels, torch.device(device), settings or BakeSettings()
         on = lambda a: torch.as_tensor(texels.on_surface(a), dtype=torch.float32, device=self.dev)  # noqa: E731
         self.points = on(points_mm)  # (T, 3)
         self.normals = F.normalize(on(normals), dim=1)
+        self.regions = {k: on(np.asarray(v, float)[:, None])[:, 0] > 0.5 for k, v in (regions or {}).items()}
         self.colors: list[torch.Tensor] = []  # (T, 3) in 0..1, per photo
         self.weights: list[torch.Tensor] = []  # (T,)
+        self.hair: list[torch.Tensor] = []  # (T,) 1 where the photo shows hair
 
     def add(
         self,
@@ -57,8 +71,10 @@ class TextureBaker:
         translation: np.ndarray,
         focal_px: float,
         center_px: tuple[float, float],
+        classes: np.ndarray | None = None,
     ) -> float:
-        """Project the texels into one photo (H, W, 3 uint8). Returns the share of texels it sees."""
+        """Project the texels into one photo (H, W, 3 uint8), with its segmenter classes (H, W) if known.
+        Returns the share of texels it sees."""
         cfg, dev = self.cfg, self.dev
         rot = torch.as_tensor(rotation, dtype=torch.float32, device=dev)
         cam = self.points @ rot.T + torch.as_tensor(translation, dtype=torch.float32, device=dev)
@@ -69,6 +85,11 @@ class TextureBaker:
         facing = (self.normals @ rot.T * -F.normalize(cam, dim=1)).sum(1)
         usable = (facing > cfg.min_facing) & (u >= 0) & (u < w) & (v >= 0) & (v < h)
         usable &= self._visible(u, v, cam[:, 2], usable, w, h)
+        hair = torch.zeros_like(u)
+        if classes is not None:
+            label = torch.as_tensor(classes, device=dev)[v.long().clamp(0, h - 1), u.long().clamp(0, w - 1)]
+            usable &= (label != BACKGROUND) & (label != CLOTHES)
+            hair = (label == HAIR).float()
 
         photo = torch.from_numpy(np.require(rgb, requirements="W")).to(dev)  # PIL arrays are read-only
         image = photo.permute(2, 0, 1)[None].float() / 255
@@ -76,6 +97,7 @@ class TextureBaker:
         color = F.grid_sample(image, grid, mode="bilinear", align_corners=False)[0, :, :, 0].T
         self.colors.append(color)
         self.weights.append(torch.where(usable, facing.clamp_min(0) ** 2, 0.0))
+        self.hair.append(hair)
         return float(usable.float().mean())
 
     def _visible(self, u, v, depth, usable, w, h) -> torch.Tensor:
@@ -94,6 +116,7 @@ class TextureBaker:
         return (depth <= nearest.view(-1)[cell] + cfg.depth_tolerance_mm) & (inside.view(-1)[cell] > 0)
 
     def finish(self) -> np.ndarray:
+        """The (size, size, 3) uint8 texture."""
         cfg = self.cfg
         colors = torch.stack(self.colors)  # (V, T, 3); the first photo is the front one
         weights = torch.stack(self.weights)  # (V, T)
@@ -102,17 +125,57 @@ class TextureBaker:
             if both.sum() > 1000:
                 ratio = colors[0][both].median(0).values / colors[i][both].median(0).values.clamp_min(1e-3)
                 colors[i] = (colors[i] * ratio.clamp(*cfg.gain_limits)).clamp(0, 1)
+        detail = weights.clone()
+        if "eyes" in self.regions:  # the eyes' detail from the front photo alone, where it sees them
+            detail[1:, self.regions["eyes"] & (weights[0] > 0)] = 0
         total = weights.sum(0)
-        mixed = (weights[..., None] * colors).sum(0) / total.clamp_min(1e-8)[:, None]
+        hair = (weights * torch.stack(self.hair)).sum(0) / total.clamp_min(1e-8)
 
-        size = self.texels.size
+        size, n = self.texels.size, len(colors)
         index = torch.as_tensor(self.texels.index, dtype=torch.long, device=self.dev)
-        rgb = torch.zeros(3, size * size, device=self.dev)
-        alpha = torch.zeros(1, size * size, device=self.dev)
-        rgb[:, index] = mixed.T
-        alpha[0, index] = (total / cfg.full_weight).clamp(0, 1)
-        out = push_pull(rgb.view(3, size, size), alpha.view(1, size, size))
+
+        def image(values: torch.Tensor) -> torch.Tensor:  # (T, C) texel values -> (C, size, size)
+            out = torch.zeros(values.shape[1], size * size, device=self.dev)
+            out[:, index] = values.T
+            return out.view(-1, size, size)
+
+        color = self._two_bands(
+            [image(colors[i]) for i in range(n)],
+            [image(weights[i, :, None]) for i in range(n)],
+            [image(detail[i, :, None]) for i in range(n)],
+        )
+        seen = image((total / cfg.full_weight).clamp(0, 1)[:, None])
+        hair_seen = image(hair[:, None])
+        is_hair = (hair_seen > 0.5).float()
+        skin_fill = push_pull(color, seen * (1 - is_hair))
+        hair_fill = push_pull(color, seen * is_hair)
+        hair_where = push_pull(hair_seen, seen)  # how hairy the unseen parts are, from the seen ones around
+        if "scalp" in self.regions:
+            scalp = image(self.regions["scalp"].float()[:, None])
+            seen_scalp = (seen * scalp).sum()
+            if seen_scalp > 0 and (seen * scalp * is_hair).sum() / seen_scalp > cfg.has_hair:
+                hair_where = torch.maximum(hair_where, scalp)
+        fill = hair_where * hair_fill + (1 - hair_where) * skin_fill
+        out = seen * color + (1 - seen) * fill
         return (out.clamp(0, 1) * 255 + 0.5).byte().permute(1, 2, 0).cpu().numpy()
+
+    def _two_bands(self, colors: list, weights: list, detail_weights: list) -> torch.Tensor:
+        """Smooth band: the weighted mean of every photo. Detail band: the photo that sees the texel best
+        (its detail weight to a high power)."""
+        k = self.cfg.smooth_texels
+        smooth_sum = torch.zeros_like(colors[0])
+        detail_sum = torch.zeros_like(colors[0])
+        weight_sum, power_sum = torch.zeros_like(weights[0]), torch.zeros_like(weights[0])
+        for color, weight, detail in zip(colors, weights, detail_weights, strict=True):
+            seen = (weight > 0).float()
+            low = F.avg_pool2d((color * seen)[None], k)[0] / F.avg_pool2d(seen[None], k)[0].clamp_min(1e-6)
+            low = F.interpolate(low[None], size=color.shape[-2:], mode="bilinear", align_corners=False)[0]
+            power = detail**self.cfg.detail_power
+            smooth_sum += weight * low
+            detail_sum += power * (color - low)
+            weight_sum += weight
+            power_sum += power
+        return smooth_sum / weight_sum.clamp_min(1e-8) + detail_sum / power_sum.clamp_min(1e-30)
 
 
 def push_pull(rgb: torch.Tensor, alpha: torch.Tensor) -> torch.Tensor:

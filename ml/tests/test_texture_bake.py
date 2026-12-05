@@ -9,6 +9,7 @@ from noseme_ml.doctor import assets_dir
 from noseme_ml.export.mesh import UVMesh
 from noseme_ml.texture import build_texel_map
 from noseme_ml.texture.bake import TextureBaker, push_pull
+from noseme_ml.texture.segment import BACKGROUND, FACE_SKIN
 
 RED, GREEN, BLUE = (220, 30, 30), (30, 200, 30), (30, 30, 220)
 # Camera on +Z looking back at the origin (OpenCV axes: x right, y down, z forward).
@@ -39,9 +40,9 @@ def pixel(x_mm: float, z_mm: float = 0.0) -> float:
     return x_mm * FOCAL / (DISTANCE - z_mm) + PHOTO / 2
 
 
-def bake(mesh, points, normals, photo, size=64):
+def bake(mesh, points, normals, photo, size=64, classes=None):
     baker = TextureBaker(build_texel_map(mesh, size), points, normals, "cpu")
-    seen = baker.add(photo, FLIP, np.array([0.0, 0.0, DISTANCE]), FOCAL, (PHOTO / 2, PHOTO / 2))
+    seen = baker.add(photo, FLIP, np.array([0.0, 0.0, DISTANCE]), FOCAL, (PHOTO / 2, PHOTO / 2), classes)
     return baker.finish(), seen
 
 
@@ -91,6 +92,15 @@ def test_a_part_hidden_behind_a_nearer_one_takes_no_color_from_it():
     np.testing.assert_allclose(texel(texture, 0.75, 0.5), GREEN, atol=3)  # the front square itself
     behind = texel(texture, 0.25, 0.5)  # the back square right behind it: filled from the red around
     assert behind[0] > 150 and behind[1] < 100, behind
+
+
+def test_what_the_segmenter_calls_background_gives_no_color():
+    photo = np.zeros((PHOTO, PHOTO, 3), np.uint8)
+    photo[:, : PHOTO // 2], photo[:, PHOTO // 2 :] = BLUE, RED  # blue: a wall the head is misplaced on
+    classes = np.full((PHOTO, PHOTO), FACE_SKIN, np.uint8)
+    classes[:, : PHOTO // 2] = BACKGROUND
+    texture, _ = bake(*scene(square(50, 0, 0, 1)), photo, classes=classes)
+    np.testing.assert_allclose(texel(texture, 0.3, 0.5), RED, atol=3)  # filled from the skin next to it
 
 
 @pytest.mark.assets

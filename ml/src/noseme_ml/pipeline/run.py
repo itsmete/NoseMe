@@ -39,6 +39,7 @@ class Job:
     images: dict = field(default_factory=dict)  # view -> the decoded photo (H, W, 3), for the texture
     fit: Any = None  # pipeline.fit.HeadFit, or #7's FitResult
     texture: np.ndarray | None = None
+    vertices_mm: np.ndarray | None = None  # the head as exported: the fit plus hair volume
     ms: dict = field(default_factory=dict)  # milliseconds per stage
 
 
@@ -95,23 +96,45 @@ def _texture(job: Job):
 
     from noseme_ml.export.mesh import vertex_normals
     from noseme_ml.texture.bake import TextureBaker
+    from noseme_ml.texture.hair import grow_hair, hair_thickness
 
-    mesh, vertices = job.models.mesh, job.fit.vertices_mm
+    models, vertices = job.models, job.fit.vertices_mm
+    mesh, steps = models.mesh, len(cameras) + 2
+    classes = {view: None for view in job.views}  # what each photo shows: background, hair, skin, clothes
+    if models.segmenter is not None:
+        classes = {view: models.segmenter.classes(job.images[view]) for view in job.views}
+    yield 1 / steps
+    masks = {k: np.asarray(v.cpu() if hasattr(v, "cpu") else v) for k, v in models.masks.items()}
+    regions = {}
+    if masks:
+        eyes = masks["eye_region"] | masks["left_eyeball"] | masks["right_eyeball"]
+        regions = {"scalp": mesh.split(masks["scalp"].astype(float)), "eyes": mesh.split(eyes.astype(float))}
+        if models.segmenter is not None:
+            seen = [(classes[view], camera) for view, camera in zip(job.views, cameras, strict=True)]
+            thickness = hair_thickness(vertices, mesh.flame_faces, masks["scalp"], seen)
+            vertices = grow_hair(vertices, mesh.flame_faces, thickness)
+    job.vertices_mm = vertices
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    baker = TextureBaker(job.models.texels, mesh.split(vertices), vertex_normals(vertices, mesh), device)
+    baker = TextureBaker(
+        models.texels, mesh.split(vertices), vertex_normals(vertices, mesh), device, regions=regions
+    )
     for i, (view, camera) in enumerate(zip(job.views, cameras, strict=True)):  # the front photo comes first
-        yield i / (len(cameras) + 1)
-        baker.add(job.images[view], camera.rotation, camera.translation, camera.focal_px, camera.center_px)
-    yield len(cameras) / (len(cameras) + 1)
+        yield (i + 1) / steps
+        photo = job.images[view]
+        baker.add(
+            photo, camera.rotation, camera.translation, camera.focal_px, camera.center_px, classes[view]
+        )
+    yield (steps - 1) / steps
     job.texture = baker.finish()
 
 
 def _export(job: Job):
     from noseme_ml.export import write_json_files, write_mesh_files
 
-    write_mesh_files(job.out_dir, job.models.mesh, job.fit.vertices_mm, job.texture)
+    vertices = job.vertices_mm if job.vertices_mm is not None else job.fit.vertices_mm
+    write_mesh_files(job.out_dir, job.models.mesh, vertices, job.texture)
     yield 0.5
-    write_json_files(job.out_dir, job.models.mesh, job.fit.vertices_mm)  # tools.json is empty until #10
+    write_json_files(job.out_dir, job.models.mesh, vertices)  # tools.json is empty until #10
 
 
 # None: no work yet. nose is #8 (no change to the head), tools is #10 (tools.json stays empty).
