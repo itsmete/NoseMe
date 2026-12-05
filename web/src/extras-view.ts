@@ -10,6 +10,8 @@ const PICT = '<rect x="3" y="4" width="16" height="14" rx="2.5"/><circle cx="8" 
 const PLUS = '<path d="M8 2.5v11M2.5 8h11"/>';
 // The photo-from-below hint's up arrow (#279 draft).
 const BELOW = '<path d="M8 13.5V5M4.5 8.5L8 5l3.5 3.5"/><path d="M3 2.5h10" opacity=".5"/>';
+// The video line's film strip (#254 draft).
+const FILM = '<rect x="2" y="3" width="12" height="10" rx="2"/><path d="M5 3v10M11 3v10M2 6.5h3M2 9.5h3M11 6.5h3M11 9.5h3"/>';
 function glyph(markup: string, viewBox: string, width: string): SVGElement {
   const el = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   for (const [k, v] of Object.entries({ viewBox, fill: "none", stroke: "currentColor", "stroke-width": width, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) el.setAttribute(k, v);
@@ -50,5 +52,6 @@ export function extrasSection(list: readonly Extra[], previews: ReadonlyMap<stri
       h("span", { class: "small muted" }, list.length ? t.extras.count(list.length) : "")),
     h("p", { class: "small muted x-lead" }, t.extras.lead),
     h("p", { class: "small muted x-hint" }, glyph(BELOW, "0 0 16 16", "1.6"), h("span", {}, t.extras.belowHint)),
-    h("div", { class: "xs" }, ...list.map((x, i) => tile(x, i, previews.get(x.key), on)), drop));
+    h("div", { class: "xs" }, ...list.map((x, i) => tile(x, i, previews.get(x.key), on)), drop),
+    h("p", { class: "small muted x-video" }, glyph(FILM, "0 0 16 16", "1.6"), h("span", {}, t.extras.video)));
 }
