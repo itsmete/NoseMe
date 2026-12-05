@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/itsmete/NoseMe/shared/contracts/changes.schema.json",
+  "title": "NoseMe changes.json v1.0",
+  "type": "object",
+  "required": ["version", "model", "tools_version", "created_at", "changes"],
+  "properties": {
+    "version": {"const": "1.0"},
+    "model": {"const": "head.glb"},
+    "tools_version": {"const": "1.0"},
+    "created_at": {"type": "string", "format": "date-time"},
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "value", "unit"],
+        "properties": {
+          "id": {
+            "enum": [
+              "dorsal_hump",
+              "tip_projection",
+              "tip_rotation",
+              "tip_width",
+              "alar_base_width",
+              "dorsum_width",
+              "radix_height",
+              "nose_length",
+              "columella_show",
+              "alar_flare",
+              "deviation_fix",
+              "supratip_break"
+            ]
+          },
+          "value": {"type": "number"},
+          "unit": {"enum": ["mm", "deg", "percent"]}
+        },
+        "additionalProperties": false
+      }
+    },
+    "measurements_before": {"type": "object", "additionalProperties": {"type": "number"}},
+    "measurements_after": {"type": "object", "additionalProperties": {"type": "number"}}
+  },
+  "additionalProperties": false
+}

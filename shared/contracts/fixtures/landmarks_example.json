@@ -1,0 +1,23 @@
+{
+  "version": "1.0",
+  "units": "mm",
+  "points": {
+    "glabella": {"index": 0, "position": [0, 62, 96]},
+    "nasion": {"index": 1, "position": [0, 52, 92]},
+    "rhinion": {"index": 2, "position": [0, 38, 104]},
+    "supratip": {"index": 3, "position": [0, 26, 112]},
+    "pronasale": {"index": 4, "position": [0, 22, 116]},
+    "columella": {"index": 5, "position": [0, 14, 110]},
+    "subnasale": {"index": 6, "position": [0, 10, 100]},
+    "alar_left": {"index": 7, "position": [17, 16, 98]},
+    "alar_right": {"index": 8, "position": [-17, 16, 98]},
+    "alar_crease_left": {"index": 9, "position": [15, 14, 94]},
+    "alar_crease_right": {"index": 10, "position": [-15, 14, 94]},
+    "labrale_superius": {"index": 11, "position": [0, -2, 104]},
+    "pogonion": {"index": 12, "position": [0, -48, 96]},
+    "endocanthion_left": {"index": 13, "position": [16, 50, 86]},
+    "endocanthion_right": {"index": 14, "position": [-16, 50, 86]},
+    "tragion_left": {"index": 15, "position": [72, 30, 0]},
+    "tragion_right": {"index": 16, "position": [-72, 30, 0]}
+  }
+}

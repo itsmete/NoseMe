@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/itsmete/NoseMe/shared/contracts/tools.schema.json",
+  "title": "NoseMe tools.json v1.0",
+  "type": "object",
+  "required": ["version", "units", "mesh", "tools"],
+  "properties": {
+    "version": {"const": "1.0"},
+    "units": {
+      "type": "object",
+      "required": ["length", "angle"],
+      "properties": {"length": {"const": "mm"}, "angle": {"const": "deg"}},
+      "additionalProperties": false
+    },
+    "mesh": {
+      "type": "object",
+      "required": ["file", "vertex_count"],
+      "properties": {"file": {"const": "head.glb"}, "vertex_count": {"type": "integer", "minimum": 1}},
+      "additionalProperties": false
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "level",
+          "unit",
+          "min",
+          "max",
+          "step",
+          "default",
+          "reference_view",
+          "symmetric",
+          "kind",
+          "indices",
+          "weights"
+        ],
+        "properties": {
+          "id": {
+            "enum": [
+              "dorsal_hump",
+              "tip_projection",
+              "tip_rotation",
+              "tip_width",
+              "alar_base_width",
+              "dorsum_width",
+              "radix_height",
+              "nose_length",
+              "columella_show",
+              "alar_flare",
+              "deviation_fix",
+              "supratip_break"
+            ]
+          },
+          "label": {
+            "type": "object",
+            "required": ["tr"],
+            "properties": {"tr": {"type": "string"}, "en": {"type": "string"}},
+            "additionalProperties": false
+          },
+          "level": {"enum": ["core", "extra"]},
+          "unit": {"enum": ["mm", "deg", "percent"]},
+          "min": {"type": "number"},
+          "max": {"type": "number"},
+          "step": {"type": "number", "exclusiveMinimum": 0},
+          "default": {"type": "number"},
+          "reference_view": {"enum": ["front", "right45", "left45", "right90", "left90", "below"]},
+          "symmetric": {"type": "boolean"},
+          "kind": {"enum": ["displace", "rotate"]},
+          "indices": {"type": "array", "items": {"type": "integer", "minimum": 0}, "minItems": 1},
+          "weights": {"type": "array", "items": {"type": "number", "minimum": 0, "maximum": 1}},
+          "vectors": {
+            "type": "array",
+            "items": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}
+          },
+          "pivot": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+          "axis": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}
+        },
+        "additionalProperties": false,
+        "allOf": [
+          {"if": {"properties": {"kind": {"const": "displace"}}}, "then": {"required": ["vectors"]}},
+          {"if": {"properties": {"kind": {"const": "rotate"}}}, "then": {"required": ["pivot", "axis"]}}
+        ]
+      }
+    }
+  },
+  "additionalProperties": false
+}
