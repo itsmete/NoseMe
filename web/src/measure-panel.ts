@@ -84,7 +84,7 @@ export function measurePanel(landmarks: LandmarksFile, backToEdit: () => void) {
       ...(raw.length ? [h("h3", {}, t.rawTitle), h("ul", { class: "measures" }, ...raw)] : []));
   }
 
-  const el = h("section", { class: "analysis tools", "aria-label": t.analysisTitle },
+  const el = h("section", { class: "analysis", "aria-label": t.analysisTitle },
     h("h2", {}, t.analysisTitle), body, h("p", { class: "hint" }, t.measureCaveat));
   return { el, update(base: ArrayLike<number>, after: ArrayLike<number>, changed: boolean) { last = { base, after, changed }; draw(); } };
 }
