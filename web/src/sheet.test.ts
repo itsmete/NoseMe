@@ -22,6 +22,8 @@ describe("sheetChanges", () => {
   it("skips a change for a tool it does not know", () => {
     expect(sheetChanges([{ id: "nope", value: 1 }], tools)).toEqual([]);
   });
+
+  it("leaves the verb empty for a tool without direction words", () => expect(sheetChanges([{ id: "x", value: 1 }], [tool("x", "Yeni", "mm", 0.1)])[0].verb).toBe(""));
 });
 
 const overlap = (a: { x: number; y: number; w: number; h: number }, b: typeof a) =>
@@ -91,8 +93,11 @@ describe("sheetLayout", () => {
     expect(L.measures.x + L.measures.w).toBeCloseTo(PAGE.w - L.pad.x, 9);
   });
 
-  it("fits the measure table, its header and all 8 measures, above the footer", () => {
+  it("fits the measure table (header and all 8 measures) and a line for each of the 12 tools above the footer", () => {
     expect(L.rowsFit).toBeGreaterThanOrEqual(MEASURES.length + 1);
+    expect(L.changes.top + 12 * L.changeRow(12)).toBeLessThanOrEqual(L.changes.bottom + 1e-9);
+    expect(L.changeRow(12)).toBeGreaterThanOrEqual(14 * 25.4 / 96); // still a 14 px line
+    expect([L.changeRow(0), L.changeRow(L.rowsFit)]).toEqual([5, 5]); // the draft's 5 mm while they fit
   });
 
   it("puts the disclaimer last, inside the page", () => {

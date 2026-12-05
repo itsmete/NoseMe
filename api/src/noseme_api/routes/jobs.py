@@ -15,7 +15,7 @@ StoreDep = Annotated[Store, Depends(get_store)]
 @router.post("/captures/{capture_id}/jobs", status_code=202)
 def start_job(capture_id: str, request: Request, store: StoreDep) -> dict:
     state = request.app.state
-    with store.lock:  # DECISION: one lock for check, create, submit, set_job_id: one job, inputs frozen
+    with store.lock(capture_id):  # DECISION: one lock for check, create, submit, set_job_id: one job
         record = store.get(capture_id)
         if not record["ready"]:
             raise ApiError("not_ready")

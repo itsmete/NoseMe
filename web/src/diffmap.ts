@@ -58,12 +58,14 @@ export function diffMaterial(): THREE.MeshStandardMaterial {
   return mat;
 }
 
-const num = (v: number) => v.toLocaleString("tr-TR");
+
+const mmText = (v: number) => v.toLocaleString("tr-TR"); // the Turkish decimal comma, 0.6 → "0,6"
+export const tickLabels = () => STEPS.map((s, i) => `${mmText(s.mm)}${i === STEPS.length - 1 ? "+" : ""}`); // "0,1" … "2+"
 
 /** The legend: the five bands and their floors. */
 export function legend(): HTMLElement {
   return h("div", { class: "legend", role: "group", "aria-label": t.diffLegend },
     h("span", { class: "title" }, t.diffLegend),
     h("div", { class: "steps-row", "aria-hidden": "true" }, ...STEPS.map((s) => h("span", { class: "sw", style: `background: ${s.color}` }))),
-    h("div", { class: "ticks" }, ...STEPS.map((s, i) => h("span", {}, `${num(s.mm)}${i === STEPS.length - 1 ? "+" : ""}`))));
+    h("div", { class: "ticks" }, ...tickLabels().map((s) => h("span", {}, s))));
 }

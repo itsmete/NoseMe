@@ -2,7 +2,8 @@
 name = "noseme-ml"
 version = "0.1.0"
 description = "NoseMe ML pipeline: photos to a textured, person-specific FLAME head"
-requires-python = ">=3.12,<3.13"
+# 3.13 for Google Colab, where the organizers time the project (issue 154). Development and CI use 3.12.
+requires-python = ">=3.12,<3.14"
 dependencies = [
   "numpy",
   "scipy",
