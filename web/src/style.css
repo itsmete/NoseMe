@@ -6,7 +6,7 @@
 @import "./tokens.css";
 :root {
   --card: var(--panel); --text: var(--ink);
-  --ok: #1d7a46; --warn: #9a6200; --error: var(--accent-dark); --info: var(--lav-dark);
+  --ok: var(--ink); --warn: var(--body); /* status is told by its shape; the only status colour is the error */ --error: var(--accent-dark); --info: var(--lav-dark);
   --radius: var(--r-row); --gap: var(--s-12);
   font: var(--t-body); color: var(--body); background: var(--bg);
   -webkit-font-smoothing: antialiased;
@@ -46,12 +46,13 @@ h3 { margin: 0; font-size: 1.05rem; }
 .ask p { margin: 0 0 8px; }
 .ask button { margin-right: 8px; }
 
-/* Buttons per components.css: the dark one for the main action, sage for the rest */
+/* Buttons per components.css: one dark button per screen (.primary) and the selected tab or view; sage for the rest */
 button { font: var(--t-label); min-height: var(--hit); padding: 0 var(--s-20); border-radius: var(--r-row); border: 0;
-  background: var(--deep); color: var(--panel); cursor: pointer; transition: background var(--t-fast) var(--ease); }
-button:not(:disabled):hover { background: var(--deep-hover); }
-button.ghost { background: var(--sage); color: var(--body); }
-button.ghost:not(:disabled):hover { background: var(--sage-hover); }
+  background: var(--sage); color: var(--body); cursor: pointer; transition: background var(--t-fast) var(--ease); }
+button:not(:disabled):hover { background: var(--sage-hover); }
+button.primary, button[aria-pressed="true"] { background: var(--deep); color: var(--panel); }
+button.primary:not(:disabled):hover, button[aria-pressed="true"]:not(:disabled):hover { background: var(--deep-hover); }
+input[type="range"] { accent-color: var(--deep); }
 button.danger { color: var(--error); }
 button.primary { min-height: 48px; }
 button:disabled { opacity: .4; cursor: default; }
@@ -141,7 +142,7 @@ button:disabled { opacity: .4; cursor: default; }
   padding: 14px var(--s-16); text-align: left; border-radius: var(--r-row); background: none; color: inherit; }
 .tool-head:not(:disabled):hover { background: none; }
 .tool-name { font: var(--t-label); color: var(--ink); }
-.tool-value { font: 600 16px/22px var(--font); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tool-value { font: 600 16px/22px var(--font); color: var(--muted); white-space: nowrap; } /* no tabular-nums: wide comma */
 .tool.changed .tool-value { color: var(--ink); }
 .tool.open .tool-value { font-size: 20px; line-height: 26px; }
 .tool-body { display: none; padding: 0 var(--s-16) 14px; }
