@@ -41,6 +41,9 @@ class FitConfig:
     oval_weight: float = 0.3
     # Normal-ray cosine range of the visibility ramp: far-side points out, silhouette points in.
     visibility: tuple[float, float] = (-0.2, 0.3)
+    # "analytic": the Jacobian written out, for the active parameters only. "autodiff": torch.func.jacfwd
+    # over every parameter; slower, kept as the reference the tests compare against.
+    jacobian: str = "analytic"
 
 
 @dataclass
@@ -151,10 +154,79 @@ def fit_views(
             robust = geman_mcclure_weight(((px - obs) / sigma[..., None]).norm(dim=-1), c)
             return static_w * vis * robust
 
+    def column_plan(active: np.ndarray) -> dict:
+        """What ``jacobian`` needs for one stage's ``active`` parameters, built once per stage."""
+        if np.any(np.diff(active) <= 0):
+            raise ValueError("active parameters must be sorted, the Jacobian columns follow that order")
+
+        def local(group: int) -> np.ndarray:  # active indices inside one parameter group
+            return active[(active >= ofs[group]) & (active < ofs[group + 1])] - ofs[group]
+
+        shape_ids, expr_ids = local(0), local(1)
+        # Prior rows: residual row k holds coefficient k (shape, then expression, then log focal).
+        prior = torch.zeros(n_shape + n_expr + 1, len(active), dtype=dt, device=dev)
+        cols = np.flatnonzero(active < ofs[2])
+        prior[active[cols], cols] = prior_w[active[cols]]
+        if np.any(active == ofs[2]):
+            prior[-1, int(np.flatnonzero(active == ofs[2])[0])] = 1 / focal_sigma
+        return {
+            "shape": model.shape_basis[shape_ids] if len(shape_ids) else None,  # (k, N, 3)
+            "expr": model.expr_basis[expr_ids] if len(expr_ids) else None,
+            "focal": bool(np.any(active == ofs[2])),
+            "rot": torch.as_tensor(local(3), device=dev),
+            "trans": torch.as_tensor(local(4), device=dev),
+            "prior": prior,
+            "index": torch.as_tensor(active, device=dev),
+        }
+
+    eye_v = torch.eye(n_view, dtype=dt, device=dev)
+
+    def jacobian(vec: torch.Tensor, rot_base: torch.Tensor, w: torch.Tensor, plan: dict) -> torch.Tensor:
+        """d residual / d vec[active], written out instead of traced by jacfwd.
+
+        The landmarks are linear in shape and expression, so their columns are the bases turned into each
+        camera. Rotation columns hold at a zero rotation update, which ``run_stage`` keeps true: every
+        accepted step folds the update into ``rot_base``.
+        """
+        beta, psi, g, _, t = split(vec)
+        q = torch.einsum("vij,nj->vni", rot_base, model.points(beta, psi))  # landmarks turned to each camera
+        cam = q + t[:, None]
+        inv_z = 1 / cam[..., 2]
+        a = (focal0 * torch.exp(g))[:, None] * inv_z * w.sqrt() / sigma  # (V, N): focal / depth, weighted
+        zero = torch.zeros_like(a)
+        # d(weighted pixel residual) / d(camera point): (V, N, 2, 3)
+        d_cam = torch.stack(
+            [
+                torch.stack([a, zero, -a * cam[..., 0] * inv_z], -1),
+                torch.stack([zero, a, -a * cam[..., 1] * inv_z], -1),
+            ],
+            -2,
+        )
+        cols = []
+        if plan["shape"] is not None or plan["expr"] is not None:
+            through = torch.einsum("vnij,vjk->vnik", d_cam, rot_base)  # d residual / d FLAME-frame point
+            for basis in (plan["shape"], plan["expr"]):
+                if basis is not None:
+                    cols.append(torch.einsum("vnij,knj->vnik", through, basis))
+        if plan["focal"]:  # d pixel / d log focal = focal * (X / Z, Y / Z)
+            cols.append((a[..., None] * cam[..., :2])[..., None])
+        n_lm = cam.shape[1]
+        if len(plan["rot"]):  # d cam / d rotation update = -[q]x, so each row becomes q x row
+            turn = torch.linalg.cross(q[..., None, :].expand_as(d_cam), d_cam)
+            per_view = torch.einsum("vnij,vw->vniwj", turn, eye_v).reshape(n_view, n_lm, 2, -1)
+            cols.append(per_view[..., plan["rot"]])
+        if len(plan["trans"]):  # d cam / d translation = identity, for its own view only
+            per_view = torch.einsum("vnij,vw->vniwj", d_cam, eye_v).reshape(n_view, n_lm, 2, -1)
+            cols.append(per_view[..., plan["trans"]])
+        data = torch.cat(cols, -1).reshape(n_view * n_lm * 2, -1)
+        return torch.cat([data, plan["prior"]])
+
     def run_stage(active: np.ndarray, iters: int, c: float, rot_base: torch.Tensor) -> torch.Tensor:
         """LM on the ``active`` parameters; returns the updated base rotations (x is updated in place)."""
         nonlocal x
         lam = 1e-2
+        plan = column_plan(active)
+        index = plan["index"]
         for _ in range(iters):
             w = weights(x, rot_base, c)
 
@@ -163,13 +235,16 @@ def fit_views(
 
             res = fun(x)
             cost = 0.5 * float(res @ res)
-            jac = torch.func.jacfwd(fun)(x)[:, active]
+            if cfg.jacobian == "autodiff":
+                jac = torch.func.jacfwd(fun)(x)[:, index]
+            else:
+                jac = jacobian(x, rot_base, w, plan)
             jtj, jtr = jac.T @ jac, jac.T @ res
             new_cost = cost
             for _ in range(10):  # raise the damping until the step helps
                 damping = lam * torch.diag(jtj.diagonal().clamp_min(1e-6))
                 x_new = x.clone()
-                x_new[active] += torch.linalg.solve(jtj + damping, -jtr)
+                x_new[index] += torch.linalg.solve(jtj + damping, -jtr)
                 rot_new = so3_exp(x_new[ofs[3] : ofs[4]].reshape(-1, 3)) @ rot_base
                 x_new[ofs[3] : ofs[4]] = 0.0
                 new_res = residual(x_new, rot_new, w)

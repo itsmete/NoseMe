@@ -63,8 +63,9 @@ def test_when_qc_crashes_the_record_still_matches_the_files(store):
     assert (record["inputs"]["front"]["type"], record["qc"], record["ready"]) == ("image/jpeg", None, False)
 
 
-def test_qc_runs_one_at_a_time(store):
-    capture_id, running, most = store.create(5)["id"], [0], [0]
+@pytest.mark.parametrize("captures", [1, 4], ids=["one capture", "four captures"])
+def test_qc_runs_one_at_a_time(store, captures):
+    ids, running, most = [store.create(5)["id"] for _ in range(captures)], [0], [0]
 
     def slow_check(inputs):
         running[0] += 1
@@ -74,13 +75,15 @@ def test_qc_runs_one_at_a_time(store):
         return qc_for(inputs)
 
     slots = ("front", "right45", "left45", "right90")
-    args = [(store, capture_id, s, b"\xff\xd8\xff", "image/jpeg", slow_check) for s in slots]
+    args = [
+        (store, ids[n % captures], s, b"\xff\xd8\xff", "image/jpeg", slow_check) for n, s in enumerate(slots)
+    ]
     uploads = [threading.Thread(target=put, args=a) for a in args]
     for upload in uploads:
         upload.start()
     for upload in uploads:
         upload.join()
-    assert most[0] == 1 and sum(bool(i) for i in store.get(capture_id)["inputs"].values()) == 4
+    assert most[0] == 1 and sum(bool(i) for c in ids for i in store.get(c)["inputs"].values()) == 4
 
 
 @pytest.mark.parametrize("method", ["_drop", "put_input", "remove_input"])

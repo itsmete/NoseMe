@@ -6,7 +6,7 @@ import pytest
 from noseme_ml.embedding.geometry import similarity_transform
 from noseme_ml.fit import multiview
 from noseme_ml.fit.init import azimuth_of
-from noseme_ml.fit.multiview import fit_views
+from noseme_ml.fit.multiview import FitConfig, fit_views
 from noseme_ml.fit.observation import FitError, ViewObservation
 from noseme_ml.fit.synthetic import render_scene, toy_head
 
@@ -76,6 +76,21 @@ def test_rmse_stays_meaningful_when_landmark_weights_are_set(head):
     halved = fit_views(scene.views, model, ids, landmark_weights=np.full(len(ids), 0.5))
     assert halved.rmse_px.min() > 1.0  # an empty mask would read 0
     np.testing.assert_allclose(halved.rmse_px, plain.rmse_px, rtol=0.25)
+
+
+def test_the_written_out_jacobian_fits_the_same_head_as_autodiff(head):
+    model, ids, eyeballs = head
+    scene = render_scene(model, eyeballs, np.random.default_rng(5), n_shape=6, noise_px=NOISE)
+    trust = np.random.default_rng(6).uniform(0.5, 1.5, len(ids))  # uneven weights reach every column
+    analytic, autodiff = (
+        fit_views(scene.views, model, ids, FitConfig(jacobian=how), landmark_weights=trust)
+        for how in ("analytic", "autodiff")
+    )
+    for name in ("rotation", "translation", "focal_px", "rmse_px"):
+        np.testing.assert_allclose(getattr(analytic, name), getattr(autodiff, name), rtol=1e-8, atol=1e-8)
+    for name in ("shape", "expression"):
+        got, want = getattr(analytic, name).numpy(), getattr(autodiff, name).numpy()
+        np.testing.assert_allclose(got, want, atol=1e-8)
 
 
 def test_a_view_passes_both_hints_to_the_pose_start(head, monkeypatch):

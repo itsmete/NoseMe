@@ -24,8 +24,8 @@ from noseme_ml.pipeline.models import Models, get_models
 from noseme_ml.pipeline.report import write_report
 from noseme_ml.types import CaptureSet, PhotoRejected, ReconstructionError, ReconstructionResult
 
-SKIN_GREY = (190, 172, 163)  # the flat texture until #9 bakes the real one
-TEXTURE_SIZE = 256
+SKIN_GREY = (190, 172, 163)  # the flat texture when there is nothing to bake from (a stand-in fit)
+FLAT_SIZE = 256
 
 
 @dataclass
@@ -36,8 +36,10 @@ class Job:
     analysis: Any = None  # qc.CaptureAnalysis
     observations: list = field(default_factory=list)  # fit.ViewObservation of each photo with a face
     views: list = field(default_factory=list)  # the view of each observation
+    images: dict = field(default_factory=dict)  # view -> the decoded photo (H, W, 3), for the texture
     fit: Any = None  # pipeline.fit.HeadFit, or #7's FitResult
     texture: np.ndarray | None = None
+    vertices_mm: np.ndarray | None = None  # the head as exported: the fit plus hair volume
     ms: dict = field(default_factory=dict)  # milliseconds per stage
 
 
@@ -63,6 +65,7 @@ def _landmarks(job: Job):
         if i:  # the runner has reported 0 already
             yield i / len(photos)
         image = load_image(path)
+        job.images[view] = image.rgb
         found = job.models.detector.detect(image.rgb, max_side=SETTINGS.max_side)
         if found.found:  # an optional photo without a face was already a QC warning
             size = (image.width, image.height)
@@ -84,16 +87,54 @@ def _fit(job: Job) -> None:
         ) from error
 
 
-def _texture(job: Job) -> None:
-    job.texture = np.full((TEXTURE_SIZE, TEXTURE_SIZE, 3), SKIN_GREY, dtype=np.uint8)
+def _texture(job: Job):
+    cameras = getattr(job.fit, "cameras", ())
+    if job.models.texels is None or not cameras:  # nothing to project with: flat skin
+        job.texture = np.full((FLAT_SIZE, FLAT_SIZE, 3), SKIN_GREY, dtype=np.uint8)
+        return
+    import torch
+
+    from noseme_ml.export.mesh import vertex_normals
+    from noseme_ml.texture.bake import TextureBaker
+    from noseme_ml.texture.hair import grow_hair, hair_thickness
+
+    models, vertices = job.models, job.fit.vertices_mm
+    mesh, steps = models.mesh, len(cameras) + 2
+    classes = {view: None for view in job.views}  # what each photo shows: background, hair, skin, clothes
+    if models.segmenter is not None:
+        classes = {view: models.segmenter.classes(job.images[view]) for view in job.views}
+    yield 1 / steps
+    masks = {k: np.asarray(v.cpu() if hasattr(v, "cpu") else v) for k, v in models.masks.items()}
+    regions = {}
+    if masks:
+        eyes = masks["eye_region"] | masks["left_eyeball"] | masks["right_eyeball"]
+        regions = {"scalp": mesh.split(masks["scalp"].astype(float)), "eyes": mesh.split(eyes.astype(float))}
+        if models.segmenter is not None:
+            seen = [(classes[view], camera) for view, camera in zip(job.views, cameras, strict=True)]
+            thickness = hair_thickness(vertices, mesh.flame_faces, masks["scalp"], seen)
+            vertices = grow_hair(vertices, mesh.flame_faces, thickness)
+    job.vertices_mm = vertices
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    baker = TextureBaker(
+        models.texels, mesh.split(vertices), vertex_normals(vertices, mesh), device, regions=regions
+    )
+    for i, (view, camera) in enumerate(zip(job.views, cameras, strict=True)):  # the front photo comes first
+        yield (i + 1) / steps
+        photo = job.images[view]
+        baker.add(
+            photo, camera.rotation, camera.translation, camera.focal_px, camera.center_px, classes[view]
+        )
+    yield (steps - 1) / steps
+    job.texture = baker.finish()
 
 
 def _export(job: Job):
     from noseme_ml.export import write_json_files, write_mesh_files
 
-    write_mesh_files(job.out_dir, job.models.mesh, job.fit.vertices_mm, job.texture)
+    vertices = job.vertices_mm if job.vertices_mm is not None else job.fit.vertices_mm
+    write_mesh_files(job.out_dir, job.models.mesh, vertices, job.texture)
     yield 0.5
-    write_json_files(job.out_dir, job.models.mesh, job.fit.vertices_mm)  # tools.json is empty until #10
+    write_json_files(job.out_dir, job.models.mesh, vertices)  # tools.json is empty until #10
 
 
 # None: no work yet. nose is #8 (no change to the head), tools is #10 (tools.json stays empty).
