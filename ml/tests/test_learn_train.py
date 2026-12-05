@@ -63,10 +63,11 @@ def test_learned_settings_come_back_as_saved_and_only_for_the_same_landmark_rows
         learn.learned_settings(np.array([1, 2, 3]), path)
 
 
-def test_the_fitter_takes_the_learned_settings_only_when_switched_on(toy, tmp_path, monkeypatch):
+def test_the_fitter_takes_the_learned_settings_from_assets_only_when_switched_on(toy, tmp_path, monkeypatch):
     model, ids, eyeballs = toy
-    learn.save_settings({"shape_prior": 2.0}, ids, np.full(468, 0.5), "test", tmp_path / "w.json")
-    monkeypatch.setattr(learn, "LEARNED", tmp_path / "w.json")
+    monkeypatch.setenv("NOSEME_ASSETS", str(tmp_path))
+    written = learn.save_settings({"shape_prior": 2.0}, ids, np.full(468, 0.5), "test")
+    assert written == tmp_path / "learned" / "fit_weights.json"
     monkeypatch.setattr(fitter_module, "_load", lambda device, assets: Fitter(model, ids, eyeballs))
     monkeypatch.delenv("NOSEME_FIT_LEARNED", raising=False)
     assert Fitter.load("cpu").landmark_weights is None
@@ -74,3 +75,15 @@ def test_the_fitter_takes_the_learned_settings_only_when_switched_on(toy, tmp_pa
     assert Fitter.load("cpu").config.shape_prior == 2.0
     assert Fitter.load("cpu").landmark_weights[0] == 0.5
     assert Fitter.load("cpu", learned=False).config == FitConfig()
+
+
+def test_switching_on_without_a_learned_file_fails_at_load_naming_the_file_and_the_command(
+    toy, tmp_path, monkeypatch
+):
+    model, ids, eyeballs = toy
+    monkeypatch.setenv("NOSEME_ASSETS", str(tmp_path))
+    monkeypatch.setattr(fitter_module, "_load", lambda device, assets: Fitter(model, ids, eyeballs))
+    with pytest.raises(
+        FileNotFoundError, match=r"learned/fit_weights\.json.*scripts/learn_fit_weights\.py train"
+    ):
+        Fitter.load("cpu", learned=True)
