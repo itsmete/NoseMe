@@ -203,6 +203,7 @@
         <li><span>Saat, MC kararı: ilk <code>uploaded_at</code>'ten beri, büyük; altında modelin kendi süresi küçük.</span></li>
         <li><span>İş bitince ilerleme ekranı beklemeden editöre geçer; saat sol üstte bir çip olarak devam eder: "Model açılıyor".</span></li>
         <li><span>İlk çizilen karede saat durur, tik çıkar: "Düzenlemeye hazır". 4 sn sonra çip küçülür ve orada kalır.</span></li>
+        <li><span>MC kararı: bitiş cümlesi <code>processing.doneSinceUpload</code> ekranda görünmez; çipin ekran okuyucu etiketi ve üstüne gelince çıkan ipucu olur.</span></li>
       </ul>
     </div>
     <div class="board">
@@ -381,7 +382,7 @@ function renderEd(state) {
   st.innerHTML = `<div class="ed">
     ${ready ? `<div class="head3">${pose(-30)}</div>` : '<div class="skel"><span></span></div>'}
     <div class="panelx">${'<i></i>'.repeat(6)}</div>
-    <div class="chip ${small ? 'small' : ''}">${ready ? ICON.ok : ICON.half}<b id="ct">${t10(ready ? 48600 : 47300)}</b><span>${ready ? S.handoff.ready : S.handoff.opening}</span></div>
+    <div class="chip ${small ? 'small' : ''}" ${ready ? `title="${S.processing.doneSinceUpload.replace('{seconds}', 49)}" aria-label="${S.processing.doneSinceUpload.replace('{seconds}', 49)}"` : ''}>${ready ? ICON.ok : ICON.half}<b id="ct">${t10(ready ? 48600 : 47300)}</b><span>${ready ? S.handoff.ready : S.handoff.opening}</span></div>
   </div>`;
   if (!ready) { let t = 0; edTimer = setInterval(() => { t += 100; $('#ct').innerHTML = t10(47300 + t); }, 100); }
 }
