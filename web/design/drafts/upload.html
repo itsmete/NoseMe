@@ -16,35 +16,65 @@
 .group + .group { margin-top: var(--s-32); }
 .slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-16); }
 
-/* Slot: a tone tile. The pose sign shows the angle to shoot. */
-.slot { position: relative; display: grid; grid-template-rows: 1fr auto; min-height: 340px; padding: var(--s-20); border-radius: var(--r-panel); background: var(--panel); transition: background var(--t-fast); }
-.slot.small { min-height: 250px; }
+/* Slot: a tone tile. The picture sits in a fixed box, so the name, status and actions line up across tiles. */
+.slot { position: relative; display: flex; flex-direction: column; gap: var(--s-16); min-height: 340px; padding: var(--s-12) var(--s-12) var(--s-16); border-radius: var(--r-panel); background: var(--panel); transition: background var(--t-fast); }
+.slot.small { min-height: 0; }
 .slot.drag { background: var(--row-hover); }
-.slot .pose { display: grid; place-items: center; }
+.slot .pose { position: relative; overflow: hidden; height: 216px; display: grid; place-items: center; border-radius: var(--r-row); background: var(--sage); }
+.slot.small .pose { height: 148px; }
 .slot .pose svg { width: min(150px, 70%); height: auto; overflow: visible; }
 .slot.small .pose svg { width: min(110px, 60%); }
-.slot.filled .pose { margin: calc(-1 * var(--s-8)) calc(-1 * var(--s-8)) 0; border-radius: var(--r-row); background: var(--row); }
-.slot .meta { display: grid; gap: var(--s-4); }
-.slot .name { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-8); }
-.slot .actions { display: flex; align-items: center; gap: var(--s-4); margin-top: var(--s-8); flex-wrap: wrap; }
-.slot .msg { margin: var(--s-4) 0 0; font: var(--t-small); color: var(--body); }
+.slot .meta { flex: 1; display: flex; flex-direction: column; gap: var(--s-4); padding: 0 var(--s-8); }
+.slot .name { display: flex; align-items: center; justify-content: space-between; gap: var(--s-12); min-height: 28px; }
+.slot .name .h3 { margin: 0; }
+.slot .actions { display: flex; align-items: center; gap: var(--s-4); margin-top: auto; padding-top: var(--s-8); flex-wrap: wrap; }
+.slot .msg { margin: 0; font: var(--t-small); color: var(--body); }
 .slot.error .msg { color: var(--accent-dark); }
-.slot .bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; margin-top: var(--s-8); }
+.slot .bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; margin-top: var(--s-4); }
 .slot .bar i { display: block; height: 100%; background: var(--ink); }
+/* Status: icon in a fixed 16 px box, text after it; the pair keeps to the right edge of the name row. */
+.slot .status { flex: none; padding-right: var(--s-4); }
+.status .up { animation: up-nudge 1.2s var(--ease) infinite; }
+@keyframes up-nudge { 0%, 100% { transform: translateY(1px); } 50% { transform: translateY(-1.5px); } }
+@media (prefers-reduced-motion: reduce) { .status .up { animation: none; } }
+.slot .menu { left: var(--s-12); right: var(--s-12); bottom: 64px; }
 
 .pose-line { fill: none; stroke: var(--mid); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .pose-soft { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; }
 .pose-turn { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .filled .pose-line { stroke: var(--body); }
 /* Rendered FLAME demo head (never a real person): grey and faint as the guide in an empty slot, in colour once filled. */
-.slot .pose { position: relative; overflow: hidden; }
-.slot .pose img.face { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: grayscale(1) contrast(.9); opacity: .38; }
+.slot .pose img.face { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: grayscale(1) contrast(.9); opacity: .4; }
 .slot.filled .pose img.face { object-fit: cover; object-position: 50% 30%; filter: none; opacity: 1; }
+/* Video: the head turns right to left in the tile (rendered frames), under a thin arc that says the same. */
+.slot .pose .turn { position: absolute; left: 50%; top: 10px; width: 120px; height: 28px; transform: translateX(-50%); overflow: visible; }
+.slot .pose .turn path { fill: none; stroke: var(--mid); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.slot .pose .len { position: absolute; right: 10px; bottom: 10px; }
 
-.tips { align-self: start; position: sticky; top: var(--s-24); display: grid; gap: var(--s-12); padding-top: var(--s-8); }
-.tips ul { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s-8); }
-.tips li { display: flex; gap: var(--s-12); font: var(--t-small); color: var(--body); }
-.tips li::before { content: ""; flex: none; width: 6px; height: 6px; margin-top: 7px; border-radius: 50%; background: var(--mid); }
+/* Tips: a framed example on top (the face fills the frame, eyes on the level line), then one icon per tip. */
+.tips { align-self: start; position: sticky; top: var(--s-24); display: grid; gap: var(--s-16); padding: var(--s-12) var(--s-12) var(--s-20); border-radius: var(--r-panel); background: var(--panel); }
+.tips .h3 { margin: var(--s-4) var(--s-8) 0; }
+.example { position: relative; height: 188px; border-radius: var(--r-row); background: var(--sage); overflow: hidden; }
+.example img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 32%; opacity: 0; transition: opacity .6s var(--ease); }
+.example img.on { opacity: 1; }
+.example .frame { position: absolute; inset: 18px 52px 10px; animation: frame 4.8s var(--ease) infinite; }
+.example .frame i { position: absolute; width: 18px; height: 18px; border: 2px solid var(--panel); }
+.example .frame i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; border-radius: 6px 0 0 0; }
+.example .frame i:nth-child(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; border-radius: 0 6px 0 0; }
+.example .frame i:nth-child(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; border-radius: 0 0 0 6px; }
+.example .frame i:nth-child(4) { right: 0; bottom: 0; border-left: 0; border-top: 0; border-radius: 0 0 6px 0; }
+.example .level { position: absolute; left: 22px; right: 22px; top: 41%; height: 0; border-top: 1.5px dashed color-mix(in srgb, var(--panel) 80%, transparent); }
+@keyframes frame { 0%, 100% { transform: scale(1.04); opacity: .7; } 50% { transform: scale(1); opacity: 1; } }
+.tips ul { margin: 0; padding: 0 var(--s-4); list-style: none; display: grid; gap: 2px; }
+.tips li { display: grid; grid-template-columns: 32px 1fr; align-items: center; gap: var(--s-12); min-height: 40px; font: var(--t-small); color: var(--body);
+  opacity: 0; animation: rise .6s var(--ease) both; animation-delay: calc(200ms + var(--i) * 70ms); }
+.tips li .ic { width: 32px; height: 32px; border-radius: 50%; background: var(--sage); display: grid; place-items: center; color: var(--ink); }
+.tips li .ic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.tips .limits { display: grid; gap: var(--s-8); padding: var(--s-12) var(--s-8) 0; border-top: 1px solid var(--line); }
+.tips .limits .row-l { display: grid; gap: var(--s-4); }
+.tips .limits .row-l > span { font: var(--t-tiny); color: var(--mid); }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .tips li { animation: none; opacity: 1; } .example .frame { animation: none; } }
 
 /* Action bar: what is missing, then the one dark button */
 .actionbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; background: var(--bg); }
@@ -55,6 +85,7 @@
 @media (max-width: 1100px) {
   .page { grid-template-columns: 1fr; }
   .tips { position: static; order: 3; }
+  .example { width: 100%; max-width: 300px; justify-self: center; }
 }
 /* Phone: tiles become rows */
 @media (max-width: 760px) {
@@ -62,11 +93,14 @@
   .intro { padding-top: var(--s-8); }
   .intro .h1 { font-size: 24px; line-height: 30px; }
   .slots { grid-template-columns: 1fr; gap: var(--s-8); }
-  .slot, .slot.small { min-height: 0; grid-template-rows: none; grid-template-columns: 76px 1fr; gap: var(--s-16); padding: var(--s-12); border-radius: var(--r-row); align-items: center; }
-  .slot .pose { width: 76px; height: 92px; border-radius: var(--r-chip); background: var(--row); }
-  .slot.filled .pose { margin: 0; }
+  .slot, .slot.small { min-height: 0; flex-direction: row; gap: var(--s-16); padding: var(--s-12); border-radius: var(--r-row); align-items: center; }
+  .slot .pose, .slot.small .pose { flex: none; width: 76px; height: 92px; border-radius: var(--r-chip); }
   .slot .pose svg, .slot.small .pose svg { width: 56px; }
-  .slot .actions { margin-top: var(--s-4); }
+  .slot .pose .turn { width: 60px; top: 4px; }
+  .slot .pose .len { display: none; }
+  .slot .meta { padding: 0; }
+  .slot .actions { padding-top: var(--s-4); }
+  .slot .menu { left: var(--s-8); right: var(--s-8); bottom: calc(100% - 8px); }
   .actionbar .in { flex-wrap: wrap; padding: var(--s-12) var(--s-16) var(--s-16); gap: var(--s-8); }
   .actionbar .btn-primary { width: 100%; margin: 0; }
 }
@@ -95,9 +129,10 @@
     </section>
   </div>
   <aside class="tips">
+    <div class="example" aria-hidden="true"><img id="ex-a" alt=""><img id="ex-b" alt=""><span class="level"></span><span class="frame"><i></i><i></i><i></i><i></i></span></div>
     <h2 class="h3" id="tips-title"></h2>
     <ul id="tips"></ul>
-    <p class="small muted" id="types"></p>
+    <div class="limits" id="limits"></div>
   </aside>
 </main>
 
@@ -132,7 +167,7 @@ const SCENES = {
     left45:  { state: 'error', type: 'HEIC', bytes: 1840112, yaw: -8, message: 'Bu fotoğraftaki baş açısı 8°. Bu alan için yaklaşık 45° gerekli.' },
     right90: { state: 'tooLarge', type: 'JPEG', bytes: 27262976 },
     left90:  { state: 'uploading', type: 'JPEG', bytes: 2900000, progress: .62 },
-    video:   { state: 'empty' },
+    video:   { state: 'tooLong', type: 'MOV', bytes: 61865984, seconds: 24 },
   },
   empty: Object.fromEntries(['front', 'right45', 'left45', 'right90', 'left90', 'video'].map(k => [k, { state: 'empty' }])),
   ready: {
@@ -175,42 +210,80 @@ function pose(yaw) {
   return s + '</svg>';
 }
 
+// Status icons (MC, 5 Dec): check = fits, dash = usable, cross = does not fit, up arrow = uploading.
+const sv = (d, cls = '') => `<svg viewBox="0 0 16 16" class="${cls}"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const ICON = {
-  ok: '<svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  running: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg>',
-  warning: '<svg viewBox="0 0 16 16"><path d="M8 2.5l6 11H2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
-  failed: '<svg viewBox="0 0 16 16"><path d="M8 1.8l6.2 6.2L8 14.2 1.8 8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+  ok: sv('M3 8.5l3 3 7-7'),
+  usable: sv('M3.5 8h9'),
+  notOk: sv('M4 4l8 8M12 4l-8 8'),
+  uploading: sv('M8 13.5V3M3.8 7.2L8 3l4.2 4.2', 'up'),
+  checking: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg>',
+  attention: '<svg viewBox="0 0 16 16"><path d="M8 2.5l6 11H2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+};
+// Menu item icons, 18 px line drawings.
+const MI = {
+  shrink: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7V2.5H7M15.5 11v4.5H11"/><path d="M10.5 3.5h4v4M3.5 10.5v4h4" opacity=".45"/><path d="M14.5 3.5L10 8M3.5 14.5L8 10"/></svg>',
+  clip: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4.5" width="14" height="9" rx="2"/><path d="M11 4.5v9" stroke-dasharray="1.6 2"/></svg>',
+  other: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5h9.5l-3-3M15 11.5H5.5l3 3"/></svg>',
+  remove: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 5h11M7 5V3.5h4V5M5 5l.8 9.5h6.4L13 5"/></svg>',
 };
 const mb = b => (b / 1048576).toLocaleString('tr-TR', { maximumFractionDigits: 1 });
+const TURN = [60, 45, 30, 15, 0, -15, -30, -45, -60];   // video tile frames, right to left
 
 function slot(id, small) {
   const d = scene[id], t = S.upload.slots[id], isVideo = id === 'video';
-  const filled = !['empty', 'tooLarge'].includes(d.state);
+  const filled = !['empty', 'tooLarge', 'tooLong'].includes(d.state);
   const cls = ['slot', small && 'small', filled && 'filled', d.state === 'error' && 'error'].filter(Boolean).join(' ');
-  let status = '', extra = '', actions = '';
-  if (d.state === 'empty') actions = `<button class="btn btn-small">${isVideo ? S.upload.chooseVideo : S.upload.choose}</button>`;
-  if (d.state === 'tooLarge') {
-    extra = `<p class="msg">${fill(S.upload.tooLarge, { size_mb: mb(d.bytes) })}</p>`;
-    actions = `<button class="btn btn-small">${S.upload.shrink}</button><button class="link">${S.app.cancel}</button>`;
+  let status = '', extra = '', actions = '', menu = '';
+  if (d.state === 'empty') actions = `<button class="btn btn-small" data-act="choose">${isVideo ? S.upload.chooseVideo : S.upload.choose}</button>`;
+  // Too large or too long: the tile says so in a line; the choices sit in a menu.
+  if (d.state === 'tooLarge' || d.state === 'tooLong') {
+    const big = d.state === 'tooLarge', M = S.upload.menu;
+    status = `<span class="status">${ICON.attention}${big ? S.upload.tooLargeLabel : S.upload.tooLongLabel}</span>`;
+    extra = `<p class="msg">${big ? fill(S.upload.tooLargeShort, { size_mb: mb(d.bytes), max_mb: LIMITS.photo.max_bytes / 1048576 })
+      : fill(S.upload.tooLongShort, { seconds: d.seconds, max_s: LIMITS.video.max_seconds })}</p>`;
+    actions = `<button class="btn btn-small" aria-haspopup="menu" aria-expanded="false" data-menu="${id}">${S.upload.manage}</button>`;
+    const item = (icon, title, note, act) => `<button role="menuitem" data-act="${act}">${icon}<span>${title}</span><small>${note}</small></button>`;
+    menu = `<div class="menu" role="menu" id="menu-${id}" hidden>
+      <span class="menu-head">${big ? fill(S.upload.tooLarge, { size_mb: mb(d.bytes) }) : fill(S.upload.tooLong, { seconds: d.seconds, max_s: LIMITS.video.max_seconds })}</span>
+      ${big ? item(MI.shrink, S.upload.shrink, fill(M.shrinkNote, { size_mb: 4 }), 'shrink') : item(MI.clip, S.upload.clip, fill(M.clipNote, { max_s: LIMITS.video.max_seconds }), 'clip')}
+      ${item(MI.other, big ? M.chooseOther : M.chooseOtherVideo, M.chooseOtherNote, 'choose')}
+      ${item(MI.remove, S.upload.remove, M.removeNote, 'drop')}
+    </div>`;
   }
-  if (d.state === 'uploading') { status = `<span class="status">${ICON.running}${S.upload.uploading} %${Math.round(d.progress * 100)}</span>`; extra = `<div class="bar"><i style="width:${d.progress * 100}%"></i></div>`; }
-  if (d.state === 'checking') status = `<span class="status">${ICON.running}${S.upload.checking}</span>`;
+  if (d.state === 'uploading') { status = `<span class="status">${ICON.uploading}${S.upload.uploading} %${Math.round(d.progress * 100)}</span>`; extra = `<div class="bar"><i style="width:${d.progress * 100}%"></i></div>`; }
+  if (d.state === 'checking') status = `<span class="status">${ICON.checking}${S.upload.checking}</span>`;
   if (d.state === 'ok') status = `<span class="status">${ICON.ok}${S.upload.ok}</span>`;
-  if (d.state === 'warning') { status = `<span class="status">${ICON.warning}${S.upload.usable}</span>`; extra = `<p class="msg">${d.message}</p>`; }
-  if (d.state === 'error') { status = `<span class="status failed">${ICON.failed}${S.upload.notOk}</span>`; extra = `<p class="msg">${d.message}</p>`; }
-  if (['ok', 'warning', 'error'].includes(d.state))
-    actions = `<span class="tiny muted">${d.type} · ${mb(d.bytes)} MB</span><span style="flex:1"></span><button class="link">${S.upload.replace}</button><button class="link">${S.upload.remove}</button>`;
+  if (d.state === 'warning') { status = `<span class="status">${ICON.usable}${S.upload.usable}</span>`; extra = `<p class="msg">${d.message}</p>`; }
+  if (d.state === 'error') { status = `<span class="status failed">${ICON.notOk}${S.upload.notOk}</span>`; extra = `<p class="msg">${d.message}</p>`; }
+  if (d.state === 'ok' && d.message) extra = `<p class="msg">${d.message}</p>`;
+  if (['ok', 'warning', 'error'].includes(d.state) && d.bytes)
+    actions = `<span class="tiny muted">${d.type} · ${d.bytes < 1048576 ? Math.max(1, Math.round(d.bytes / 1024)) + ' KB' : mb(d.bytes) + ' MB'}</span><span style="flex:1"></span><button class="link" data-act="choose">${S.upload.replace}</button><button class="link" data-act="remove">${S.upload.remove}</button>`;
+  let pic = pose(YAW[id]);
+  if (d.preview) pic = `<img class="face" src="${d.preview}" alt="">`;
+  else if (IMG && !isVideo) pic = `<img class="face" src="${IMG[filled && d.yaw !== undefined ? d.yaw : YAW[id]]}" alt="">`;
+  if (IMG && isVideo && !d.preview) pic = `<img class="face" data-turn src="${IMG[0]}" alt=""><svg class="turn" viewBox="0 0 120 28" aria-hidden="true"><path d="M8 24C30 6 90 6 112 24"/><path d="M14 15.5L8 24l10 .5"/></svg>`
+    + (filled && d.seconds ? `<span class="chip len">${d.seconds} sn</span>` : '');
   return `<article class="${cls}" data-slot="${id}">
-    <div class="pose">${IMG && YAW[id] !== null ? `<img class="face" src="${IMG[filled && d.yaw !== undefined ? d.yaw : YAW[id]]}" alt="">` : pose(YAW[id])}</div>
+    <div class="pose">${pic}</div>
     <div class="meta">
       <div class="name"><h3 class="h3">${t.name}</h3>${status}</div>
-      <p class="small muted" style="margin:0">${filled ? '' : t.hint}</p>
+      ${filled || d.state.startsWith('too') ? '' : `<p class="small muted" style="margin:0">${t.hint}</p>`}
       ${extra}
       <div class="actions">${actions}</div>
     </div>
+    ${menu}
   </article>`;
 }
 
+// Tip icons, in the order of upload.tips: light, neutral face, no glasses, fill the frame, phone at eye level.
+const TIP = [
+  '<svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="3.2"/><path d="M9 1.8v1.8M9 14.4v1.8M1.8 9h1.8M14.4 9h1.8M3.9 3.9l1.3 1.3M12.8 12.8l1.3 1.3M3.9 14.1l1.3-1.3M12.8 5.2l1.3-1.3"/></svg>',
+  '<svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="7"/><path d="M6.4 7.2v.4M11.6 7.2v.4M6.2 11.6h5.6"/></svg>',
+  '<svg viewBox="0 0 18 18"><circle cx="5.2" cy="10" r="2.7"/><circle cx="12.8" cy="10" r="2.7"/><path d="M7.9 10h2.2M2.5 2.5l13 13"/></svg>',
+  '<svg viewBox="0 0 18 18"><path d="M2 6V2.5h3.5M12.5 2.5H16V6M16 12v3.5h-3.5M5.5 15.5H2V12"/><ellipse cx="9" cy="9" rx="3.6" ry="4.6"/></svg>',
+  '<svg viewBox="0 0 18 18"><rect x="5.5" y="2" width="7" height="14" rx="1.8"/><path d="M1.5 7h2.5M14 7h2.5" stroke-dasharray="1.4 1.6"/></svg>',
+];
 function render() {
   $('#steps').innerHTML = Object.entries(S.app.steps).map(([k, v], i) =>
     `<li ${k === 'photos' ? 'aria-current="step"' : ''}><span class="num">${i + 1}</span><span class="step-name">${v}</span></li>`).join('');
@@ -223,9 +296,11 @@ function render() {
   $('#required').innerHTML = REQUIRED.map(id => slot(id)).join('');
   $('#optional').innerHTML = OPTIONAL.map(id => slot(id, true)).join('');
   $('#tips-title').textContent = S.upload.tipsTitle;
-  $('#tips').innerHTML = S.upload.tips.map(t => `<li>${t}</li>`).join('');
-  $('#types').innerHTML = fill(S.upload.photoTypes, { max_mb: LIMITS.photo.max_bytes / 1048576 }) + '<br>' +
-    fill(S.upload.videoTypes, { max_mb: LIMITS.video.max_bytes / 1048576, max_s: LIMITS.video.max_seconds });
+  $('#tips').innerHTML = S.upload.tips.map((t, i) => `<li style="--i:${i}"><span class="ic">${TIP[i] || TIP[0]}</span>${t}</li>`).join('');
+  // Limits as chips, from GET /api/v1/limits: the types the picker accepts, then the caps.
+  const L = S.upload.limits, chips = a => `<div class="chips">${a.map(([c, soft]) => `<span class="chip${soft ? ' soft' : ''}">${c}</span>`).join('')}</div>`;
+  $('#limits').innerHTML = `<div class="row-l"><span>${L.photo}</span>${chips([['JPEG'], ['PNG'], ['HEIC'], [fill(L.maxSize, { max_mb: LIMITS.photo.max_bytes / 1048576 }), 1]])}</div>
+    <div class="row-l"><span>${L.video}</span>${chips([['MP4'], ['MOV'], [fill(L.maxSize, { max_mb: LIMITS.video.max_bytes / 1048576 }), 1], [fill(L.maxLen, { max_s: LIMITS.video.max_seconds }), 1]])}</div>`;
   const missing = REQUIRED.filter(id => ['empty', 'tooLarge'].includes(scene[id].state)).length;
   const errors = REQUIRED.filter(id => scene[id].state === 'error').length;
   const busy = REQUIRED.some(id => ['uploading', 'checking'].includes(scene[id].state));
@@ -233,13 +308,54 @@ function render() {
   $('#privacy').textContent = S.app.privacy;
   $('#start').textContent = S.upload.start;
   $('#start').disabled = !!(missing || errors || busy);
+  // ?menu=video|right90 opens that tile's manage menu, for review; it stays shut once closed.
+  if (autoMenu && $('#menu-' + autoMenu)) { $('#menu-' + autoMenu).hidden = false; $(`[data-menu="${autoMenu}"]`).setAttribute('aria-expanded', 'true');
+    $(`[data-slot="${autoMenu}"]`).scrollIntoView({ block: 'center' }); }
 }
+let autoMenu = new URLSearchParams(location.search).get('menu');
 render();
-renderYaws(new URLSearchParams(location.search).get('head') || '../../../outputs/design/flame_head.json', [0, 45, -45, 90, -90, -8]).then(r => { IMG = r; render(); }).catch(e => console.warn('demo head not found, keeping the glyphs', e));
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+renderYaws(new URLSearchParams(location.search).get('head') || '../../../outputs/design/flame_head.json', [...new Set([0, 45, -45, 90, -90, -8, ...TURN])])
+  .then(r => { IMG = r; render(); example(); }).catch(e => console.warn('demo head not found, keeping the glyphs', e));
+
+// Video tile: the rendered head turns right to left and back, about eight frames a second.
+let f = 0, dir = 1;
+setInterval(() => {
+  const img = document.querySelector('img[data-turn]'); if (!img || !IMG || still) return;
+  f += dir; if (f === TURN.length - 1 || f === 0) dir = -dir;
+  img.src = IMG[TURN[f]];
+}, 125);
+// Tips example: front, right, left, as the three photos; the frame breathes in CSS.
+function example() {
+  const seq = [0, 45, -45], a = $('#ex-a'), b = $('#ex-b'); let k = 0;
+  a.src = IMG[0]; a.classList.add('on'); if (still) return;
+  setInterval(() => { k = (k + 1) % seq.length; const [on, off] = k % 2 ? [b, a] : [a, b]; on.src = IMG[seq[k]]; on.classList.add('on'); off.classList.remove('on'); }, 3200);
+}
+
+// Manage menu: opens over its tile; Esc or a click outside closes it and gives focus back to the button.
+function closeMenus(focus) {
+  autoMenu = null;
+  document.querySelectorAll('.menu:not([hidden])').forEach(m => { m.hidden = true; const b = document.querySelector(`[data-menu="${m.id.slice(5)}"]`); b?.setAttribute('aria-expanded', 'false'); if (focus) b?.focus(); });
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-menu]');
+  if (b) { const m = $('#menu-' + b.dataset.menu), open = m.hidden; closeMenus(); m.hidden = !open; b.setAttribute('aria-expanded', open); if (open) m.querySelector('button').focus(); return; }
+  if (!e.target.closest('.menu')) closeMenus();
+  else if (e.target.closest('[role="menuitem"]')) closeMenus(true);
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeMenus(true);
+  const m = e.target.closest?.('.menu'); if (!m || !['ArrowDown', 'ArrowUp'].includes(e.key)) return;
+  const items = [...m.querySelectorAll('[role="menuitem"]')], i = items.indexOf(e.target);
+  items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); e.preventDefault();
+});
+
+// Start: the job is created and the progress screen opens (docs/API.md 3.3).
+$('#start').onclick = () => { location.href = 'processing.html'; };
 
 // Drag over a slot: the tile darkens one tone.
 document.addEventListener('dragover', e => { const s = e.target.closest('.slot'); document.querySelectorAll('.slot.drag').forEach(x => x !== s && x.classList.remove('drag')); if (s) { e.preventDefault(); s.classList.add('drag'); } });
-document.addEventListener('drop', e => { e.preventDefault(); document.querySelectorAll('.slot.drag').forEach(x => x.classList.remove('drag')); });
+document.addEventListener('drop', e => { e.preventDefault(); const s = e.target.closest('.slot'); document.querySelectorAll('.slot.drag').forEach(x => x.classList.remove('drag')); });
 </script>
 </body>
 </html>
