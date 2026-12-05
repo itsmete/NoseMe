@@ -31,8 +31,7 @@ are more like the renders is the held-out check of #6, run locally with `NOSEME_
 
 ## Accuracy on the 5000-head synthetic set (#223)
 
-Heads here are **synthetic FLAME heads** with landmarks made by `render_scene`, not by MediaPipe on a photo, so
-these numbers are a floor for the real error. Real photos have no ground truth.
+Synthetic heads, landmarks made by `render_scene`, not by MediaPipe: a floor for the real error.
 
 Made and run with (the set and the CSV stay under `data/` and `outputs/`, gitignored):
 
@@ -218,10 +217,3 @@ Fit time per head (information, not a goal): p50 0.063 s, p90 0.086 s, max 0.190
 - Heads come from the first 100 shape components of FLAME 2023 and no expression; the fitter uses a FLAME head,
   so the model is always right. Real faces are outside FLAME by some amount.
 - Percentiles are over heads. Within a head the error is a mean over the vertices of the region.
-
-### History of the first numbers
-
-| Date | Fit | Heads | face / nose / head-frame face, mean (mm) |
-|---|---|---|---|
-| 5 Dec | `Fitter`, harness (`eval.harness`), size 1.0, 3 views, 1.5 px, no bias | 50 | 0.631 / 0.416 / 1.547 |
-| 5 Dec | `Fitter` on the 5000-head set, all conditions | 5000 | 1.754 / 1.040 / 3.532 |
