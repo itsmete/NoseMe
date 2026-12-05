@@ -4,19 +4,15 @@ import { api } from "./api";
 import { h } from "./dom";
 import type { Forming } from "./forming";
 import { pollJob } from "./poll";
-import { clockStart } from "./prefetch";
 import { startOutcome } from "./start";
 import { t } from "./strings";
 import { topbar } from "./topbar";
-import type { Capture, Job } from "./types";
+import type { Job } from "./types";
 
 export interface ProgressCtx {
   pollMs: number;
   job: Job;
-  /** The capture, for the big clock from its first upload; null if unknown. */
-  capture: Capture | null;
-  /** `shownMs`: the big clock's value when done was seen, so the editor's clock goes on from there. */
-  done(job: Job, shownMs: number): void;
+  done(job: Job): void;
   back(message: string): void;
   /** "Tekrar dene" started a new job for the same photos: follow it. */
   restart(job: Job): void;
@@ -55,9 +51,7 @@ export async function retryJob(d: RetryDeps): Promise<void> {
 
 export function progressScreen(root: HTMLElement, ctx: ProgressCtx): () => void {
   let job = ctx.job;
-  let seenAt = performance.now();
   let netError = "";
-  let shownMs = 0;
   let closed = false;
   let forming: Forming | null = null;
 
@@ -88,19 +82,11 @@ export function progressScreen(root: HTMLElement, ctx: ProgressCtx): () => void 
     forming?.setJob(job);
   }
 
-  // The job's time runs between polls: the last elapsed_ms plus the local time since it came, never back. Not on
-  // screen any more (#184); at done the editor's clock chip goes on from the time since the first upload (row 18).
-  const shownBig = () => {
-    const live = job.status === "queued" || job.status === "running";
-    shownMs = Math.max(shownMs, job.elapsed_ms + (live ? performance.now() - seenAt : 0));
-    return clockStart(ctx.capture, { created_at: job.created_at, elapsed_ms: shownMs });
-  };
-
   draw();
   const stopPolling = pollJob({
-    job, pollMs: ctx.pollMs, getJob: api.getJob, done: (j) => ctx.done(j, shownBig()), back: ctx.back,
+    job, pollMs: ctx.pollMs, getJob: api.getJob, done: ctx.done, back: ctx.back,
     failed: (j) => { job = j; draw(); showFailed(j); },
-    update(next, error) { shownBig(); job = next; netError = error; seenAt = performance.now(); draw(); },
+    update(next, error) { job = next; netError = error; draw(); },
   });
   // Failed in place: the error with a diamond, "Fotoğraflara dön" and "Tekrar dene".
   function showFailed(j: Job) {
