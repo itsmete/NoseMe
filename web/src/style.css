@@ -398,7 +398,8 @@ main:has(.upload) > :not(.topbar) { max-width: 1240px; }
 .place > p { margin: 0 var(--s-8) var(--s-8); }
 .place .item { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: var(--s-12); padding: var(--s-8); border-radius: 16px; }
 .place .item:hover { background: var(--sage); }
-.place .th { width: 52px; height: 64px; border-radius: 12px; background: var(--sage) center / cover no-repeat; }
+.place .th { width: 52px; height: 64px; border-radius: 12px; background: var(--sage) center / cover no-repeat; display: grid; place-items: center; color: var(--muted); }
+.place .th svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
 .place .txt { display: grid; gap: 2px; min-width: 0; }
 .place .txt b { font: var(--t-label); color: var(--ink); }
 .place .txt span { font: var(--t-tiny); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

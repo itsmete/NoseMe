@@ -30,6 +30,7 @@ const MENU = {
 // The helpers' line icons (#196 draft): a photo stack, an arrow to the other slot, a film strip.
 const STACK = '<rect x="6" y="5" width="11" height="14" rx="2"/><path d="M4 16V5a2 2 0 0 1 2-2h8"/><circle cx="11.5" cy="10.5" r="2"/><path d="M8.5 16.5c.6-1.6 1.6-2.4 3-2.4s2.4.8 3 2.4"/>';
 const ARROW = '<path d="M2.5 8h10M9 4.5L12.5 8 9 11.5"/>';
+const PICT = '<rect x="3" y="4" width="16" height="14" rx="2.5"/><circle cx="8" cy="9" r="1.6"/><path d="M3.5 16l5-4.5 3.5 3 2.5-2 4 3.5"/>';
 const FILM = '<rect x="2" y="3" width="12" height="10" rx="2"/><path d="M5 3v10M11 3v10M2 6.5h3M2 9.5h3M11 6.5h3M11 9.5h3"/>';
 function svgIcon(markup: string, viewBox = "0 0 18 18"): SVGElement {
   const el = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -178,7 +179,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       h("button", { class: "btn btn-small", disabled: !!drop, onclick: () => input.click() }, t.pickMany));
     if (!drop || drop === "busy") return zone;
     const { files: list, plan, choice, yaws } = drop;
-    const final = finalPlacement(plan.placed, choice);
+    const final = finalPlacement(plan.placed, choice, (s) => !ctx.capture?.inputs[s] && !state[s].busy);
     const cancel = () => { drop = null; freeThumbs(); render(); };
     const confirm = () => {
       // Nothing was uploaded before this click. A slot filled meanwhile keeps its photo.
@@ -186,18 +187,25 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       cancel();
     };
     const menu = (k: number) => h("select", { "aria-label": list[plan.placed[k]!.index]!.name,
-      onchange: (e) => { choice[k] = ((e.target as HTMLSelectElement).value || null) as PhotoSlot | null; render(); } },
+      onchange: (e) => {
+        choice[k] = ((e.target as HTMLSelectElement).value || null) as PhotoSlot | null;
+        render();
+        screen?.querySelectorAll<HTMLElement>(".place select")[k]?.focus(); // render() rebuilt it: keep the person's place
+      } },
       ...PHOTO_SLOTS.map((s) => h("option", { value: s, selected: choice[k] === s }, slotText[s].label)),
       h("option", { value: "", selected: choice[k] === null }, t.dropSkip));
     // One row per photo with its thumbnail, slot and file name; the ones it could not place under "Yerleştirilemedi".
     const row = (index: number, title: string, note: string, pick: HTMLElement | null, skip = false) => h("div", { class: `item${skip ? " skip" : ""}` },
-      h("span", { class: "th", style: `background-image:url(${thumb(index)})` }), h("span", { class: "txt" }, h("b", {}, title), h("span", {}, note)), pick);
+      yaws[index] == null ? h("span", { class: "th" }, svgIcon(PICT, "0 0 22 22")) // no readable picture: the draft's icon
+        : h("span", { class: "th", style: `background-image:url(${thumb(index)})` }), h("span", { class: "txt" }, h("b", {}, title), h("span", {}, note)), pick);
     const yaw = (index: number) => Math.round(Math.abs(yaws[index] ?? 0));
     // #196 in the page (design agent via main, bus #383): the strip's place, the same content, focus on the title, Escape.
     return h("div", { class: "place", role: "group", "aria-labelledby": "place-title" },
-      h("h2", { class: "h3", id: "place-title", tabindex: "-1" }, t.dropTitleN(list.length)),
+      h("h2", { class: "h2", id: "place-title", tabindex: "-1" }, t.dropTitleN(list.length)),
       h("p", { class: "small mid" }, plan.placed.length ? t.dropLead : t.dropNone),
-      ...plan.placed.map(({ slot, index }, k) => row(index, t.dropAngle(slotText[slot].label, yaw(index)), list[index]!.name, menu(k), choice[k] === null)),
+      // A row that will not upload (Yüklenmesin, its slot taken by an earlier row or filled meanwhile) looks dimmed.
+      ...plan.placed.map(({ slot, index }, k) => row(index, t.dropAngle(slotText[choice[k] ?? slot].label, yaw(index)), list[index]!.name, menu(k),
+        !final.some((f) => f.index === index))),
       plan.unplaced.length ? h("h3", { class: "kicker" }, t.dropSkippedTitle) : null,
       ...plan.unplaced.map(({ index, reason }) => row(index, t.dropReason[reason], list[index]!.name, null, true)),
       h("div", { class: "foot" }, h("button", { class: "btn btn-small", onclick: cancel }, t.cancel),

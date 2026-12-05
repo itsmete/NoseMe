@@ -136,4 +136,6 @@ describe("finalPlacement", () => {
   it("leaves out a row set to Yüklenmesin", () => expect(finalPlacement(placed, ["front", null, "left45"]).map((p) => p.index)).toEqual([0, 3]));
   it("moves a row to the slot the person picked", () => expect(finalPlacement(placed, ["right90", "right45", "left45"])[0]).toEqual({ slot: "right90", index: 0 }));
   it("gives a slot picked twice to the first row only", () => expect(finalPlacement(placed, ["front", "front", "left45"]).map((p) => p.index)).toEqual([0, 3]));
+  it("leaves out a row whose slot was filled meanwhile, so the count matches", () =>
+    expect(finalPlacement(placed, ["front", "right45", "left45"], (slot) => slot !== "right45").map((p) => p.index)).toEqual([0, 3]));
 });
