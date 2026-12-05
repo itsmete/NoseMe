@@ -17,15 +17,28 @@ export const LOOK = {
   exposure: 1.0,
 };
 
-/** The skin material: keeps the photo texture (and its color space), never metal. */
+// The FLAME mouth is an open slit: drawn one-sided, the page shows through it as a pale line. Both sides are
+// drawn and the inside is dark, like a closed mouth (MC's design draft, web/design/drafts/head3d.js darkInside).
+export const INSIDE = "vec3(.12, .065, .06)";
+const CHUNK = "#include <dithering_fragment>";
+
+/** Draws the material on both sides and paints its back faces dark. Returns the same material. */
+export function darkInside<M extends THREE.Material>(mat: M): M {
+  mat.side = THREE.DoubleSide;
+  mat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace(CHUNK, `${CHUNK}\n  if (!gl_FrontFacing) gl_FragColor.rgb = ${INSIDE};`);
+  };
+  return mat;
+}
+
+/** The skin material: keeps the photo texture (and its color space), never metal, dark inside the mouth. */
 export function skinMaterial(old: THREE.Material): THREE.MeshPhysicalMaterial {
   const map = (old as THREE.MeshStandardMaterial).map ?? null;
   const color = (old as THREE.MeshStandardMaterial).color?.clone() ?? new THREE.Color(0xffffff);
-  return new THREE.MeshPhysicalMaterial({
+  return darkInside(new THREE.MeshPhysicalMaterial({
     map, color, metalness: 0, roughness: LOOK.roughness,
     sheen: LOOK.sheen, sheenRoughness: LOOK.sheenRoughness, sheenColor: new THREE.Color(LOOK.sheenColor),
-    side: old.side,
-  });
+  }));
 }
 
 /** Sets the lights of the scene to the look: the hemisphere and every directional light (the camera light too). */

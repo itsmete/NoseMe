@@ -323,5 +323,32 @@
     "retake": "Yeniden çek",
     "use": "Kullan",
     "camera": "Kamera görüntüsü"
+  },
+  "assist": {
+    "fromVideo": "Videodan kare seç",
+    "fromVideoTitle": "Videodan kare seç: {slot}",
+    "fromVideoLead": "Videoda {slot} açısına en yakın kare seçildi. Başka bir kareye dokunarak değiştirebilirsiniz.",
+    "nearest": "En yakın kare",
+    "frameAngle": "Baş açısı {deg}°, hedef {target}°",
+    "videoStays": "Video olduğu gibi yüklenir, bu kare ayrıca eklenir.",
+    "useFrame": "Bu kareyi kullan",
+    "netLost": "Bağlantı koptu",
+    "netLostText": "Fotoğraf yüklenemedi. Dosya sizde duruyor, tekrar deneyebilirsiniz.",
+    "retry": "Tekrar dene",
+    "webcam": "Kamerayla çek",
+    "webcamTitle": "Kamerayla çek: {slot}",
+    "webcamLead": "Kameraya {slot} açısıyla bakın. Üç iyi okumadan sonra kendiliğinden çeker.",
+    "reading": "İyi okuma {n} / 3",
+    "shotIn": "Çekiliyor",
+    "manual": "Şimdi çek",
+    "closeCamera": "Kamerayı kapat",
+    "orFile": "Dosyadan seç",
+    "noCamera": "Bu tarayıcı kameraya erişemiyor. Dosyadan seçebilirsiniz.",
+    "taken": "Çekildi"
+  },
+  "handoff": {
+    "opening": "Model açılıyor",
+    "ready": "Düzenlemeye hazır",
+    "since": "Yüklemeden beri"
   }
 }
