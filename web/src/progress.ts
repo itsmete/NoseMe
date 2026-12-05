@@ -1,14 +1,14 @@
-// Progress screen (F18): polls GET /api/v1/jobs/{id} every poll_ms, counts the seconds between polls,
-// shows the stage list and the API's Turkish message. docs/API.md 3.3. Look: web/design/drafts/processing.html.
+// Progress screen (F18): polls GET /api/v1/jobs/{id} every poll_ms. docs/API.md 3.3. Look: MC's processing draft
+// in #184: the forming head is the screen, then the title, one line and a thin bar; no clock, no stage list.
 import { api } from "./api";
-import { clock, h, narrowSeps } from "./dom";
+import { h } from "./dom";
+import type { Forming } from "./forming";
 import { pollJob } from "./poll";
 import { clockStart } from "./prefetch";
 import { startOutcome } from "./start";
-import { stageText, t } from "./strings";
+import { t } from "./strings";
 import { topbar } from "./topbar";
 import type { Capture, Job } from "./types";
-import { STAGES } from "./types";
 
 export interface ProgressCtx {
   pollMs: number;
@@ -23,12 +23,18 @@ export interface ProgressCtx {
   wipe(): void;
 }
 
-/** The lead line: the queue position while queued, nothing while failed (the error sits below), else the API's line. */
-export function leadLine(job: Job, netError: string): string {
-  if (netError) return netError;
-  if (job.status === "failed") return "";
-  if (job.status === "queued" && job.queue_position > 0) return t.queuedLine(job.queue_position);
-  return job.message;
+/**
+ * Title ("Model hazırlanamadı" when failed), the one line under it and whether the bar shows. The line is a network problem first, then the queue
+ * position while queued, "Bu sayfayı kapatmayın…" while working, and nothing once done or failed (the error sits
+ * below). The API's stage message is not shown (MC: no second by second account).
+ */
+export function screenState(job: Job, netError: string): { title: string; line: string; bar: boolean } {
+  const live = job.status === "queued" || job.status === "running";
+  const line = netError ? netError
+    : job.status === "queued" && job.queue_position > 0 ? t.queuedLine(job.queue_position)
+    : live ? t.keepOpen : "";
+  const title = job.status === "done" ? t.modelReady : job.status === "failed" ? t.failedTitle : t.progressTitle;
+  return { title, line, bar: live };
 }
 
 export interface RetryDeps {
@@ -47,75 +53,58 @@ export async function retryJob(d: RetryDeps): Promise<void> {
   else d.showError(r.message);
 }
 
-export type StageState = "done" | "running" | "waiting" | "failed";
-
-/** The state of each stage: before the current one done, the current one running (or failed), the rest waiting. */
-export function stageStates(job: Job): StageState[] {
-  const here = STAGES.indexOf(job.stage!);
-  return STAGES.map((_, i) => {
-    if (job.status === "done" || (here >= 0 && i < here)) return "done";
-    if (i === here) return job.status === "failed" ? "failed" : "running";
-    return "waiting";
-  });
-}
-
 export function progressScreen(root: HTMLElement, ctx: ProgressCtx): () => void {
   let job = ctx.job;
   let seenAt = performance.now();
   let netError = "";
   let shownMs = 0;
-  let shownBig = 0;
   let closed = false;
+  let forming: Forming | null = null;
 
   const fill = h("i", {});
-  const bar = h("div", { class: "meter", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100" }, fill);
-  const pct = h("span", {});
-  const big = h("span", { class: "time" });
-  const model = h("span", { class: "part" });
-  const message = h("p", { class: "lead", "aria-live": "polite" });
-  const stages = h("ol", { class: "stages" });
+  const bar = h("div", { class: "meter", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-label": t.progressTitle }, fill);
+  const title = h("h1", { class: "h1" });
+  const line = h("p", { class: "lead", "aria-live": "polite" });
+  const stage = h("figure", { class: "stage", "aria-hidden": "true" });
   const result = h("section", { class: "result failed", hidden: true, role: "alert" });
-  root.replaceChildren(topbar("model", ctx.wipe), h("div", { class: "processing" },
-    h("section", { class: "head" }, h("h1", { class: "h1" }, t.progressTitle), message),
-    h("section", { class: "clock" }, h("span", { class: "kicker" }, t.clockUpload), big, model),
-    h("section", { class: "bar-row" }, bar, h("div", { class: "small" }, pct, h("span", {}, t.keepOpen))),
-    stages, result));
+  const page = h("div", { class: "processing" },
+    stage, h("section", { class: "info" }, title, line, bar, result));
+  root.replaceChildren(topbar("model", ctx.wipe), page);
+  // The demo head, never the person's (decision 20). Without it (404, no WebGL) only the title and the bar stay.
+  void import("./forming").then((m) => m.formingHead(stage)).then((f) => {
+    if (closed) return f?.stop();
+    if (!f) return stage.remove();
+    forming = f; f.setJob(job);
+  }, () => stage.remove());
 
   function draw() {
     const p = Math.round(job.progress * 100);
+    const s = screenState(job, netError);
     fill.style.width = `${p}%`;
     bar.setAttribute("aria-valuenow", String(p));
-    pct.textContent = `%${p}`;
-    message.textContent = leadLine(job, netError);
-    const states = stageStates(job);
-    stages.replaceChildren(...STAGES.map((s, i) => h("li", { class: states[i]! }, stageIcon(states[i]!), h("span", {}, stageText[s]))));
+    bar.hidden = !s.bar;
+    title.textContent = s.title;
+    line.textContent = s.line;
+    forming?.setJob(job);
   }
 
-  // Two clocks (DECISIONS row 18). The big one from the first upload; the small one the job's own time, which
-  // runs between polls: the last elapsed_ms from the API plus the local time since it came. Both stop with the job.
-  // A 100 ms interval shows the tenths with less battery than requestAnimationFrame on a phone.
-  const tick = () => {
+  // The job's time runs between polls: the last elapsed_ms plus the local time since it came, never back. Not on
+  // screen any more (#184); at done the editor's clock chip goes on from the time since the first upload (row 18).
+  const shownBig = () => {
     const live = job.status === "queued" || job.status === "running";
-    // Never back: a poll can answer a little less than the local count ran ahead between polls.
-    const ms = shownMs = Math.max(shownMs, job.elapsed_ms + (live ? performance.now() - seenAt : 0));
-    shownBig = clockStart(ctx.capture, { created_at: job.created_at, elapsed_ms: ms });
-    const [whole, tenth] = clock(shownBig).split(",");
-    big.replaceChildren(...narrowSeps(whole!), h("small", {}, ...narrowSeps(`,${tenth}`))); // the tenths smaller, as in the draft
-    model.replaceChildren(...narrowSeps(t.clockModel(clock(ms))));
+    shownMs = Math.max(shownMs, job.elapsed_ms + (live ? performance.now() - seenAt : 0));
+    return clockStart(ctx.capture, { created_at: job.created_at, elapsed_ms: shownMs });
   };
 
   draw();
-  tick();
-  const clockTimer = setInterval(tick, 100);
   const stopPolling = pollJob({
-    // At done, `job` is still the last running one, so tick() counts the time since that poll in.
-    job, pollMs: ctx.pollMs, getJob: api.getJob, done: (j) => { tick(); ctx.done(j, shownBig); }, back: ctx.back,
-    failed: (j) => { job = j; tick(); draw(); showFailed(j); },
-    update(next, error) { job = next; netError = error; seenAt = performance.now(); draw(); },
+    job, pollMs: ctx.pollMs, getJob: api.getJob, done: (j) => ctx.done(j, shownBig()), back: ctx.back,
+    failed: (j) => { job = j; draw(); showFailed(j); },
+    update(next, error) { shownBig(); job = next; netError = error; seenAt = performance.now(); draw(); },
   });
-  // Failed in place (MC's processing draft): the error with a diamond, "Fotoğraflara dön" and "Tekrar dene".
+  // Failed in place: the error with a diamond, "Fotoğraflara dön" and "Tekrar dene".
   function showFailed(j: Job) {
-    const msg = h("p", { class: "msg" }, stageIcon("failed"), h("span", {}, j.error?.message ?? t.unexpectedError));
+    const msg = h("p", { class: "msg" }, failedIcon(), h("span", {}, j.error?.message ?? t.unexpectedError));
     const retry = h("button", { type: "button", class: "primary", onclick: () => {
       retry.setAttribute("disabled", "");
       return retryJob({
@@ -126,24 +115,19 @@ export function progressScreen(root: HTMLElement, ctx: ProgressCtx): () => void 
     result.replaceChildren(msg, h("div", { class: "acts" },
       h("button", { type: "button", onclick: () => ctx.back("") }, t.retry), retry));
     result.hidden = false;
-    clearInterval(clockTimer); // the clocks are frozen now
-    retry.focus(); // brings the actions into view below the fold, and keyboard users land on them
+    page.classList.add("failed"); // the head gets smaller so the actions fit above the fold
+    retry.focus({ preventScroll: true }); // keyboard users land on the actions
+    result.scrollIntoView({ block: "nearest" });
   }
 
-  return () => { closed = true; stopPolling(); clearInterval(clockTimer); };
+  return () => { closed = true; stopPolling(); forming?.stop(); };
 }
 
-// The stage icons of the draft: a tick, a half disc, a ring.
-const ICONS = {
-  done: '<path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
-  running: '<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/>',
-  waiting: '<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"/>',
-  failed: '<path d="M8 1.8l6.2 6.2L8 14.2 1.8 8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
-};
-function stageIcon(state: keyof typeof ICONS): SVGElement {
+// The diamond of a failed state (README: status is a shape, the word sits next to it).
+function failedIcon(): SVGElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 16 16");
   svg.setAttribute("aria-hidden", "true");
-  svg.innerHTML = ICONS[state]; // fixed markup from this file, never data
+  svg.innerHTML = '<path d="M8 1.8l6.2 6.2L8 14.2 1.8 8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>'; // fixed markup
   return svg;
 }
