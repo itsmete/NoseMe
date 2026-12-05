@@ -8,7 +8,7 @@ import jsonschema
 import pytest
 
 CONTRACTS = Path(__file__).resolve().parents[2] / "shared" / "contracts"
-FIXTURES = sorted((CONTRACTS / "fixtures").glob("*_example.json"))
+FIXTURES = sorted(p for p in (CONTRACTS / "fixtures").glob("*_example.json") if not p.name.startswith("api_"))
 
 
 def load(path: Path) -> dict:

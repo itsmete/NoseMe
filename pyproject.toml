@@ -1,5 +1,4 @@
 # NoseMe root: uv workspace plus shared tool config. The root itself is not a package.
-# The backend orchestrator adds "api" to the members later, with MC's OK.
 
 [tool.uv]
 link-mode = "hardlink"
