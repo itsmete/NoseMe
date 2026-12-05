@@ -6,6 +6,7 @@ from typing import Annotated, BinaryIO
 
 from fastapi import APIRouter, Depends, Request, UploadFile
 
+from noseme_api.cleanup import delete_capture
 from noseme_api.errors import UNSUPPORTED_VIDEO, ApiError
 from noseme_api.routes.health import MB
 from noseme_api.sniff import accepts, sniff
@@ -26,7 +27,11 @@ def receive(source: BinaryIO, slot: str, max_mb: int, folder: Path) -> tuple[Pat
     if not accepts(slot, mime):
         raise ApiError("unsupported_file", message=UNSUPPORTED_VIDEO if slot == "video" else None)
     size = 0
-    with tempfile.NamedTemporaryFile(dir=folder, suffix=".part", delete=False) as out:
+    try:
+        out = tempfile.NamedTemporaryFile(dir=folder, suffix=".part", delete=False)
+    except FileNotFoundError:  # CASE: the capture was deleted while the file arrived
+        raise ApiError("not_found") from None
+    with out:
         try:
             while chunk:
                 size += len(chunk)
@@ -70,3 +75,9 @@ def delete_input(capture_id: str, slot: Slot, request: Request, store: StoreDep)
     with store.lock:  # a job cannot start while the input changes
         check_idle(store.get(capture_id), request.app.state.jobs)
         return public(store.remove_input(capture_id, slot, request.app.state.pipeline.check_photos))
+
+
+@router.delete("/{capture_id}", status_code=204)
+def remove_capture(capture_id: str, request: Request, store: StoreDep) -> None:
+    state = request.app.state
+    delete_capture(store, state.jobs, state.worker, capture_id)
