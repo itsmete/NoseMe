@@ -85,7 +85,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 @media (min-width: 900px) {
   main:has(.editor) { max-width: 1280px; }
   .editor { grid-template-columns: minmax(0, 1fr) 340px; }
-  .editor .viewer { height: min(80vh, 760px); }
+  .editor .viewer { height: clamp(320px, calc(100vh - 240px), 760px); } /* view buttons stay above the bottom bar */
 }
 @media (max-width: 899px) { /* the head stays in sight while the sliders scroll under it */
   .stage { position: sticky; top: 0; z-index: 1; background: var(--bg); padding-bottom: 6px; }

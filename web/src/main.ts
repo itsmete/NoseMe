@@ -47,16 +47,34 @@ function showProgress(job: Job) {
   stop = progressScreen(root, { pollMs: limits.poll_ms, job, done: showDone, back: showUpload, wipe });
 }
 
-// Placeholder until the editor (#18) takes over from here.
+// The model is ready: the time it took (F18), then the editor on request.
 function showDone(job: Job) {
   stop();
   root.replaceChildren(
     h("header", {}, h("h1", {}, t.doneTitle)),
     h("p", { class: "elapsed" }, t.elapsed(clock(job.elapsed_ms))),
     h("footer", { class: "bar" },
-      h("button", { class: "primary", disabled: true }, t.openEditor),
+      h("button", { class: "primary", onclick: () => showEditor(job) }, t.openEditor),
       h("button", { class: "ghost danger", onclick: wipe }, t.deleteAll)),
   );
+}
+
+// three.js comes with the editor module, only when it is opened.
+async function showEditor(job: Job) {
+  stop();
+  let cancelled = false;
+  stop = () => { cancelled = true; };
+  root.replaceChildren(h("p", { class: "notice", role: "status" }, t.loadingModel));
+  let mod: typeof import("./editor-screen");
+  try {
+    mod = await import("./editor-screen");
+  } catch {
+    if (cancelled) return;
+    root.replaceChildren(h("p", { class: "status error", role: "alert" }, t.networkError),
+      h("button", { onclick: () => showEditor(job) }, t.tryAgain));
+    return;
+  }
+  if (!cancelled) stop = mod.editorScreen(root, { job, wipe });
 }
 
 async function boot() {

@@ -42,5 +42,7 @@ export const api = {
   removeInput: (id: string, slot: Slot) => request<Capture>("DELETE", `/api/v1/captures/${id}/inputs/${slot}`),
   startJob: (id: string) => request<Job>("POST", `/api/v1/captures/${id}/jobs`),
   getJob: (id: string) => request<Job>("GET", `/api/v1/jobs/${id}`),
+  /** A JSON result file, by the link in job.files (docs/API.md 3.4). */
+  jsonFile: <T>(path: string) => request<T>("GET", path),
   deleteCapture: (id: string) => request<void>("DELETE", `/api/v1/captures/${id}`),
 };
