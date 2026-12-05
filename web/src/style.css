@@ -873,8 +873,13 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .choice > span { display: grid; gap: 2px; font: var(--t-small); color: var(--mid); }
 .choice b { font: var(--t-label); color: var(--ink); }
 .export-sheet .contents li span:first-child { flex: 1; }
+.export-sheet .contents li { font-variant-numeric: tabular-nums; }
+.export-sheet .contents li::before { content: none; } /* no bullet dots here (#382 review) */
 .export-sheet .contents li span:last-child { color: var(--mid); }
 .row-inline { display: flex; align-items: center; gap: var(--s-12); flex-wrap: wrap; margin-top: var(--s-16); }
 .export-sheet .btn .ic, .compare-foot .ic { width: 18px; height: 18px; flex: none; }
 .compare-foot button { display: inline-flex; align-items: center; gap: var(--s-8); }
 @media (prefers-reduced-motion: reduce) { .choice, .choice input { transition: none; } }
+
+/* On a phone the compare footer stays at the bottom of the screen (drafts/compare.html, #382 review). */
+@media (max-width: 860px) { .panel-foot.compare-foot { position: sticky; bottom: 0; z-index: 3; background: var(--panel); } }
