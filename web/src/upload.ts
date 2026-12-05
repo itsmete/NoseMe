@@ -253,7 +253,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         else if (key === "Enter") done(true);
         else if (key === "Escape") done(false);
       } },
-      h("div", {}, h("h3", { class: "h2" }, t.fromVideoTitle(slotText[slot].label)),
+      h("div", {}, h("h3", { class: "h2", tabindex: "-1" }, t.fromVideoTitle(slotText[slot].label)),
         h("p", { class: "small mid" }, t.fromVideoLead(slotText[slot].label))),
       h("div", { class: "preview" }, h("img", { src: chosen.url, alt: "" }),
         h("span", { class: "chip read" }, angle.close ? "✓ " : "", t.frameAngle(angle.deg, angle.target))),
@@ -263,7 +263,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       h("div", { class: "foot" }, h("span", { class: "small muted note" }, t.videoStays),
         h("div", { class: "pair" }, h("button", { class: "btn", onclick: () => done(false) }, t.cancel),
           h("button", { class: "btn btn-primary", onclick: () => done(true) }, t.useFrame))));
-    queueMicrotask(() => { if (box.isConnected && !box.contains(document.activeElement)) box.focus(); });
+    queueMicrotask(() => { if (box.isConnected && !box.contains(document.activeElement)) box.querySelector<HTMLElement>("h3")!.focus(); }); // Escape cancels
     return box;
   }
 
@@ -376,7 +376,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       : chip === "busy" ? h("span", { class: "status" }, statusIcon(busyIcon(st.busy!)), st.busy!)
       : chip ? h("span", { class: `status${chip === "notOk" ? " failed" : ""}` }, statusIcon(STATUS[chip][0]), STATUS[chip][1]) : null;
     const small = !REQUIRED_SLOTS.includes(slot);
-    const card = h("article", { class: `slot${small ? " compact" : ""}${filled ? " filled" : ""}${st.frames ? " wide" : ""}`,
+    const card = h("article", { class: `slot${small ? " compact" : ""}${filled ? " filled" : ""}`, style: `--o:${2 * SLOTS.indexOf(slot)}`,
       ondragover: (e) => { e.preventDefault(); card.classList.add("drag"); },
       ondragleave: () => card.classList.remove("drag"),
       ondrop: (e) => {
@@ -397,7 +397,6 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         st.noFrame ? h("p", { class: "msg" }, st.noFrame === "none" ? t.noFrame(slotText[slot].label) : t.videoUnreadable) : null,
         st.search ? h("div", { class: "meter" }, h("i", { style: `width:${st.search.total ? (st.search.n / st.search.total) * 100 : 0}%` })) : null,
         st.search?.total ? h("p", { class: "small mid num" }, t.searchCount(st.search.n, st.search.total)) : null,
-        st.frames ? frameBox(slot as PhotoSlot, st) : null,
         camera?.slot === slot ? camera.box : null,
         filled ? moveBox(slot) : null,
         h("div", { class: "actions" }, file, ...slotActions(slot, st, filled, input, () => file.click()))),
@@ -500,6 +499,14 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   document.addEventListener("keydown", onKey);
   document.addEventListener("click", onClick);
 
+  // The frame picker sits under its tile's row (#196 in the page): the other tiles stay where they are; on a phone,
+  // where tiles are rows, it comes right after its tile.
+  const pickers = (slots: readonly Slot[]) => slots.filter((s) => state[s].frames).map((s) => {
+    const box = frameBox(s as PhotoSlot, state[s]);
+    box.style.setProperty("--o", String(2 * SLOTS.indexOf(s) + 1));
+    return box;
+  });
+
   async function start() {
     starting = true;
     topError = "";
@@ -525,9 +532,10 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         dropBox()),
       h("div", {},
         h("section", { class: "group" }, h("p", { class: "kicker" }, t.required),
-          h("div", { class: "slots" }, ...REQUIRED_SLOTS.map(slotCard))),
+          h("div", { class: "slots" }, ...REQUIRED_SLOTS.map(slotCard), ...pickers(REQUIRED_SLOTS))),
         h("section", { class: "group" }, h("p", { class: "kicker" }, t.optional),
-          h("div", { class: "slots" }, ...SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s)).map(slotCard)))),
+          h("div", { class: "slots" }, ...SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s)).map(slotCard),
+            ...pickers(SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s)))))),
       h("aside", { class: tipsIn ? "tips intro" : "tips" },
         h("div", { class: "example", "aria-hidden": "true" }, poseGlyph(0), h("span", { class: "level" }),
           h("span", { class: "frame", style: `animation-delay: -${Math.round(performance.now() - shownAt)}ms` }, h("i"), h("i"), h("i"), h("i"))),

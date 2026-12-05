@@ -302,7 +302,6 @@ main:has(.upload) > :not(.topbar) { max-width: 1240px; }
 /* Slot (#183): the picture sits in a fixed box, so name, status and actions line up across tiles. */
 .slot { position: relative; display: flex; flex-direction: column; gap: var(--s-16); min-height: 340px; padding: var(--s-12) var(--s-12) var(--s-16); border-radius: var(--r-panel); background: var(--panel); transition: background var(--t-fast); }
 .slot.compact { min-height: 0; }
-.slot.wide { grid-column: 1 / -1; }
 .slot.drag { background: var(--row-hover); }
 .slot .pose { position: relative; overflow: hidden; flex: none; height: 216px; display: grid; place-items: center; border-radius: var(--r-row); background: var(--sage); }
 .slot.compact .pose { height: 148px; }
@@ -369,7 +368,9 @@ main:has(.upload) > :not(.topbar) { max-width: 1240px; }
 .actionbar .in { max-width: 1240px; margin: 0 auto; display: flex; align-items: center; gap: var(--s-16); padding: var(--s-16) var(--s-24) var(--s-20); }
 .actionbar .state { display: grid; gap: 2px; }
 .actionbar .btn-primary { margin-left: auto; height: 56px; padding: 0 var(--s-32); }
-.frames { display: grid; gap: var(--s-16); margin-top: var(--s-8); }
+.frames { display: grid; gap: var(--s-16); }
+.slots > .frames { grid-column: 1 / -1; order: 99; padding: var(--s-20); border-radius: var(--r-panel); background: var(--panel); }
+.frames h3:focus { outline: none; }
 .frames .preview { position: relative; aspect-ratio: 4 / 3; max-height: 300px; border-radius: var(--r-row); background: var(--sage); display: grid; place-items: center; overflow: hidden; }
 .frames .preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .frames .preview .read { position: absolute; left: var(--s-12); bottom: var(--s-12); background: color-mix(in srgb, var(--panel) 80%, transparent); backdrop-filter: blur(8px); font-variant-numeric: tabular-nums; }
@@ -430,8 +431,7 @@ main:has(.upload) > :not(.topbar) { max-width: 1240px; }
   .slot .actions { padding-top: var(--s-4); }
   .slot .menu { left: var(--s-8); right: var(--s-8); bottom: calc(100% - 8px); }
   .slot .pose svg, .slot.compact .pose svg { width: 56px; }
-  .slot.wide { flex-direction: column; align-items: stretch; }
-  .slot.wide .pose { display: none; }
+  .slots > .slot, .slots > .frames { order: var(--o); } /* the picker right after its tile */
   .frames .strip { grid-template-columns: repeat(6, 1fr); }
   .many { flex-wrap: wrap; row-gap: var(--s-8); }
   .many p { flex: 1 1 calc(100% - 56px); }
