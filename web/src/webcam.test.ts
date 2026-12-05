@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Analysis } from "./analysis/analyze";
-import { cameraAvailable, guide, nextStreak, STREAK } from "./webcam";
+import { cameraAvailable, guide, nextStreak, readingText, STREAK } from "./webcam";
 import { t } from "./strings";
 
 type Extra = Partial<{ faceCount: number; brightness: number; sharpness: number; faceFraction: number; facePx: number }>;
@@ -42,4 +42,10 @@ describe("nextStreak", () => {
   it(`shoots after ${STREAK} good readings in a row`, () =>
     expect([true, true, true].reduce(nextStreak, 0)).toBe(STREAK));
   it("starts over after a bad reading", () => expect([true, true, false, true].reduce(nextStreak, 0)).toBe(1));
+});
+
+describe("readingText", () => {
+  it("counts good readings as 'İyi okuma n / 3'", () => expect(readingText({ good: true, text: t.camHold }, 2)).toBe("İyi okuma 2 / 3"));
+  it("never counts past 3", () => expect(readingText({ good: true, text: t.camHold }, 5)).toBe("İyi okuma 3 / 3"));
+  it("shows the guidance after a bad reading", () => expect(readingText({ good: false, text: t.camCloser }, 0)).toBe(t.camCloser));
 });
