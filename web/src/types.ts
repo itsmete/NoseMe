@@ -76,3 +76,38 @@ export interface Job {
 export interface ApiErrorBody {
   error: { code: string; message: string; params?: Record<string, unknown> };
 }
+
+// docs/ML_INTERFACE.md sections 5 and 7: tools.json and views.json. Lengths in mm, angles in degrees.
+export const VIEW_IDS = ["front", "right45", "left45", "right90", "left90", "below"] as const;
+export type ViewId = (typeof VIEW_IDS)[number];
+export type Vec3 = [number, number, number];
+type Label = { tr: string; en?: string };
+
+export interface Tool {
+  id: string;
+  label: Label;
+  level: "core" | "extra";
+  unit: "mm" | "deg" | "percent";
+  min: number;
+  max: number;
+  step: number;
+  default: number;
+  reference_view: ViewId;
+  symmetric: boolean;
+  kind: "displace" | "rotate";
+  indices: number[];
+  weights: number[];
+  vectors?: Vec3[];
+  pivot?: Vec3;
+  axis?: Vec3;
+}
+
+export interface ToolsFile {
+  version: "1.0";
+  units: { length: "mm"; angle: "deg" };
+  mesh: { file: "head.glb"; vertex_count: number };
+  tools: Tool[];
+}
+
+export interface View { id: ViewId; label: Label; position: Vec3; target: Vec3; up: Vec3 }
+export interface ViewsFile { version: "1.0"; units: "mm"; fov_deg: number; views: View[] }
