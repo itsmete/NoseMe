@@ -22,6 +22,7 @@ def client(tmp_path) -> TestClient:
     """The app with the fake pipeline setting, its worker started (ready) and stopped by the app's lifespan.
     A crash answers 500, as on the server, instead of raising."""
     app = create_app(Settings(pipeline="fake", data_dir=tmp_path / "data"))
+    app.state.pipeline.demo_head = tmp_path / "no-demo-head.glb"  # tests never read the repo's outputs/
     with TestClient(app, raise_server_exceptions=False) as client:
         assert app.state.worker.wait_ready(5)
         yield client
