@@ -248,3 +248,12 @@ button.link:not(:disabled):hover { background: none; color: var(--ink); text-dec
   .processing .time { font-size: 72px; letter-spacing: -3px; }
 }
 @media (prefers-reduced-motion: reduce) { .processing .meter i { transition: none; } }
+
+/* Failed in place, web/design/drafts/processing.html (#139) */
+.processing .stages li.failed { color: var(--accent-dark); background: var(--panel); font-weight: 500; }
+.processing .result { display: grid; gap: var(--s-16); }
+.processing .result[hidden] { display: none; }
+.processing .result .msg { display: flex; gap: var(--s-12); align-items: flex-start; font: var(--t-lead); color: var(--accent-dark); margin: 0; }
+.processing .result .msg svg { flex: none; width: 20px; height: 20px; margin-top: 4px; }
+.processing .result .acts { display: flex; gap: var(--s-8); flex-wrap: wrap; }
+@media (max-width: 760px) { .processing .result .acts button { flex: 1; } }

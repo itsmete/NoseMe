@@ -46,7 +46,7 @@ function showUpload(notice?: string) {
 function showProgress(job: Job) {
   stop();
   loadEditorModule().catch(() => {}); // #115: three.js loads while the job runs; a failure is retried on open
-  stop = progressScreen(root, { pollMs: limits.poll_ms, job, capture, done: (j, shown) => showEditor(j, true, editorClock(j, true, capture, () => performance.now(), shown)), back: showUpload, wipe });
+  stop = progressScreen(root, { pollMs: limits.poll_ms, job, capture, done: (j, shown) => showEditor(j, true, editorClock(j, true, capture, () => performance.now(), shown)), back: (m) => showUpload(m || undefined), restart: showProgress, wipe });
 }
 
 // The model is ready: the editor opens by itself (#115). Straight from the progress screen (`live`) the clock
