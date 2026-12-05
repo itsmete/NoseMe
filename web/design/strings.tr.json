@@ -1,0 +1,327 @@
+{
+  "_note": "All NoseMe UI text in one place (decision 10). Keys are English, values Turkish. API and ML messages (QC warnings, job stage messages, errors) come from the server as ready Turkish text and are not repeated here.",
+  "app": {
+    "name": "NoseMe",
+    "steps": {
+      "photos": "Fotoğraflar",
+      "model": "Model",
+      "edit": "Düzenle",
+      "compare": "Karşılaştır"
+    },
+    "privacy": "Fotoğraflar ve model bu bilgisayardan çıkmaz.",
+    "deleteData": "Verilerimi sil",
+    "deleteConfirm": "Fotoğraflar, model ve tüm değişiklikler silinecek. Bu geri alınamaz.",
+    "deleteDo": "Sil",
+    "cancel": "Vazgeç",
+    "back": "Geri dön"
+  },
+  "home": {
+    "kicker": "Burun estetiği simülasyonu",
+    "title": "Ameliyattan önce, kendi yüzünüzde görün.",
+    "lead": "Telefonla çekilmiş üç fotoğraftan yaklaşık bir dakikada size ait 3B bir kafa oluşur. Burnu milimetreyle düzenleyin, öncesini ve sonrasını aynı açılardan karşılaştırın.",
+    "start": "Başla",
+    "how": "Nasıl çalışır",
+    "steps": [
+      {
+        "title": "Üç fotoğraf",
+        "text": "Önden ve iki yandan. Profil ve kısa bir video isteğe bağlı."
+      },
+      {
+        "title": "Yaklaşık bir dakika",
+        "text": "Yüzünüz ve ten dokunuz 3B bir modele dönüşür."
+      },
+      {
+        "title": "Düzenle ve karşılaştır",
+        "text": "Kemer, uç, kanatlar. Her değişiklik mm ya da derece olarak."
+      }
+    ],
+    "privacyTitle": "Fotoğraflarınız bu bilgisayarda kalır",
+    "privacy": "Hiçbir fotoğraf ya da model internete gönderilmez. İşiniz bitince tek tıkla silinir, en geç 12 saat sonra kendiliğinden silinir.",
+    "disclaimer": "Bu bir görsel simülasyondur, ameliyat sonucunun tahmini değildir. Şişlik ve iyileşme modelde yoktur."
+  },
+  "upload": {
+    "title": "Üç fotoğraf yükleyin",
+    "lead": "Önden ve iki yandan çekilmiş üç fotoğraf yeter. Profil fotoğrafları ve kısa bir video sonucu iyileştirir.",
+    "required": "Zorunlu",
+    "optional": "İsteğe bağlı",
+    "slots": {
+      "front": {
+        "name": "Ön",
+        "hint": "Yüz kameraya dönük"
+      },
+      "right45": {
+        "name": "Sağ çapraz",
+        "hint": "Sağ yanak görünür, yaklaşık 45°"
+      },
+      "left45": {
+        "name": "Sol çapraz",
+        "hint": "Sol yanak görünür, yaklaşık 45°"
+      },
+      "right90": {
+        "name": "Sağ profil",
+        "hint": "Tam yandan, 90°"
+      },
+      "left90": {
+        "name": "Sol profil",
+        "hint": "Tam yandan, 90°"
+      },
+      "video": {
+        "name": "Kısa video",
+        "hint": "5 ile 10 sn, baş sağdan sola döner"
+      }
+    },
+    "empty": "Henüz fotoğraf yüklenmedi",
+    "choose": "Fotoğraf seç",
+    "chooseVideo": "Video seç",
+    "takePhoto": "Fotoğraf çek",
+    "drop": "Bırakın",
+    "uploading": "Yükleniyor",
+    "checking": "Kontrol ediliyor",
+    "ok": "Uygun",
+    "usable": "Kullanılabilir",
+    "notOk": "Uygun değil",
+    "replace": "Değiştir",
+    "remove": "Kaldır",
+    "photoTypes": "JPEG, PNG ya da HEIC, en çok {max_mb} MB",
+    "videoTypes": "MP4 ya da MOV, en çok {max_mb} MB ve {max_s} sn",
+    "tooLarge": "Bu fotoğraf {size_mb} MB. Yüklemeden önce küçültelim mi?",
+    "shrink": "Küçült ve yükle",
+    "tooLong": "Bu video {seconds} sn. İlk {max_s} saniyesini kullanalım mı?",
+    "clip": "Kırp ve yükle",
+    "tipsTitle": "İyi bir çekim için",
+    "tips": [
+      "Gün ışığı ya da eşit, yumuşak ışık",
+      "Nötr ifade, ağız kapalı",
+      "Alın açık, gözlük yok",
+      "Yüz kadrajın büyük kısmını kaplasın",
+      "Telefon göz hizasında"
+    ],
+    "missing": "{n} zorunlu fotoğraf eksik",
+    "fix": "Kırmızı işaretli fotoğrafı değiştirin",
+    "ready": "Hazır. Model yaklaşık 1 dakikada oluşur.",
+    "start": "Modeli oluştur"
+  },
+  "processing": {
+    "title": "Model hazırlanıyor",
+    "elapsed": "Geçen süre",
+    "queued": "Sırada",
+    "done": "Model hazır.",
+    "doneIn": "Model {seconds} saniyede hazırlandı.",
+    "open": "Modeli aç",
+    "retry": "Tekrar dene",
+    "backToPhotos": "Fotoğraflara dön",
+    "keepOpen": "Bu sayfayı kapatmayın. Hazır olunca model açılır.",
+    "stages": {
+      "qc": "Fotoğraflar kontrol ediliyor",
+      "landmarks": "Yüz noktaları bulunuyor",
+      "fit": "Kafa modeli oturtuluyor",
+      "nose": "Burun kişiye uyarlanıyor",
+      "texture": "Ten dokusu giydiriliyor",
+      "tools": "Burun araçları hazırlanıyor",
+      "export": "Model kaydediliyor"
+    },
+    "clock": {
+      "upload": "Yüklemeden beri",
+      "job": "Geçen süre",
+      "modelPart": "Model {time}"
+    },
+    "doneSinceUpload": "İlk fotoğraftan bu yana {seconds} saniyede hazır."
+  },
+  "editor": {
+    "title": "Burun araçları",
+    "noChange": "Değişiklik yok",
+    "changed": "{n} araç değişti",
+    "core": "Temel araçlar",
+    "extra": "Ek araçlar",
+    "undo": "Geri al",
+    "resetAll": "Tümünü sıfırla",
+    "resetOne": "Sıfırla",
+    "compare": "Karşılaştır",
+    "loading": "Model yükleniyor"
+  },
+  "views": {
+    "front": "Ön",
+    "right45": "Sağ 45°",
+    "right90": "Sağ profil",
+    "left45": "Sol 45°",
+    "left90": "Sol profil",
+    "below": "Alt"
+  },
+  "tools": {
+    "dorsal_hump": {
+      "min": "Azalt",
+      "max": "Artır"
+    },
+    "tip_projection": {
+      "min": "Geri çek",
+      "max": "Öne çıkar"
+    },
+    "tip_rotation": {
+      "min": "İndir",
+      "max": "Kaldır"
+    },
+    "tip_width": {
+      "min": "İncelt",
+      "max": "Genişlet"
+    },
+    "alar_base_width": {
+      "min": "Daralt",
+      "max": "Genişlet"
+    },
+    "dorsum_width": {
+      "min": "Daralt",
+      "max": "Genişlet"
+    },
+    "radix_height": {
+      "min": "Alçalt",
+      "max": "Yükselt"
+    },
+    "nose_length": {
+      "min": "Kısalt",
+      "max": "Uzat"
+    },
+    "columella_show": {
+      "min": "Gizle",
+      "max": "Göster"
+    },
+    "alar_flare": {
+      "min": "Kapat",
+      "max": "Aç"
+    },
+    "deviation_fix": {
+      "min": "Azalt",
+      "max": "Düzelt"
+    },
+    "supratip_break": {
+      "min": "Azalt",
+      "max": "Derinleştir"
+    }
+  },
+  "compare": {
+    "title": "Karşılaştır",
+    "before": "Öncesi",
+    "after": "Sonrası",
+    "sideBySide": "Yan yana",
+    "curtain": "Perde",
+    "curtainHint": "Çizgiyi sürükleyin",
+    "measures": "Ölçüm çizgileri",
+    "diffMap": "Fark haritası",
+    "balance": "Profil dengesi",
+    "diffLegend": "Değişim, mm",
+    "noChange": "Henüz değişiklik yok. Düzenleme ekranında bir araç kullanın.",
+    "backToEdit": "Düzenlemeye dön",
+    "sheet": "Pafta indir",
+    "export": "Dışa aktar"
+  },
+  "analysis": {
+    "title": "Estetik analiz",
+    "inRange": "{total} ölçümden {n} tanesi ideal aralıkta",
+    "band": "Aralık",
+    "bands": {
+      "general": "Genel",
+      "female": "Kadın",
+      "male": "Erkek"
+    },
+    "ideal": "İdeal {range}",
+    "caveat": "İdeal aralıklar yaşa, cinsiyete ve kökene göre değişir. Bu bir simülasyondur, ameliyat sonucu tahmini değildir.",
+    "measures": {
+      "nasofrontal": "Alın-burun açısı",
+      "nasolabial": "Burun-dudak açısı",
+      "nasofacial": "Burun-yüz açısı",
+      "nasomental": "Burun-çene açısı",
+      "goode": "Goode oranı",
+      "eline": "E çizgisi, üst dudak",
+      "chin": "Çene, sıfır meridyeni",
+      "alarIntercanthal": "Kanat genişliği / göz arası"
+    },
+    "notes": {
+      "overRotated": "Burun ucu fazla kalkık görünebilir.",
+      "overProjected": "Burun ucu fazla çıkık görünebilir.",
+      "lowRadix": "Burun kökü fazla alçak görünebilir."
+    },
+    "raw": {
+      "title": "Ölçüler",
+      "tipProjection": "Burun ucu çıkıklığı",
+      "noseLength": "Burun uzunluğu",
+      "alarBase": "Kanat tabanı genişliği"
+    },
+    "hint": "Bir ölçünün üstüne gelin, çizgisi kafada görünür."
+  },
+  "export": {
+    "title": "Dışa aktar",
+    "lead": "Düzenlenmemiş model dokusuyla birlikte ve yaptığınız değişikliklerin listesi bir zip dosyasında iner.",
+    "glb": "GLB",
+    "glbHint": "Tek dosya, dokusu içinde. Çoğu 3B görüntüleyici açar.",
+    "obj": "OBJ ve doku",
+    "objHint": "Model, malzeme ve doku ayrı dosyalarda.",
+    "contains": "İçinde",
+    "changesFile": "Değişiklik listesi (JSON)",
+    "changesNone": "Değişiklik yok. Yalnız model iner.",
+    "download": "İndir",
+    "sheetTitle": "Pafta",
+    "sheetHint": "6 görünümün öncesi ve sonrası tek sayfada",
+    "png": "PNG",
+    "pdf": "PDF",
+    "noCopy": "Dosya bu bilgisayara iner. Sunucu bir kopya tutmaz."
+  },
+  "sheet": {
+    "title": "Öncesi ve sonrası",
+    "case": "Vaka",
+    "date": "Tarih",
+    "changes": "Değişiklikler",
+    "measures": "Ölçümler",
+    "print": "Yazdır",
+    "pdf": "PDF olarak kaydet",
+    "rendering": "Görünümler çiziliyor",
+    "footer": "NoseMe görsel simülasyonudur, ameliyat sonucunun tahmini değildir. Ölçümler modelden alınmıştır."
+  },
+  "states": {
+    "notFound": {
+      "title": "Kayıt bulunamadı",
+      "text": "Silinmiş ya da süresi dolmuş olabilir. Fotoğraflar en geç 12 saat sonra kendiliğinden silinir.",
+      "action": "Baştan başla"
+    },
+    "queueFull": {
+      "title": "Sistem şu an dolu",
+      "text": "Önünüzde bekleyen modeller var. Biraz sonra kendiliğinden tekrar deneyeceğiz.",
+      "retryIn": "{s} sn sonra tekrar denenecek",
+      "action": "Şimdi dene"
+    },
+    "offline": {
+      "title": "Bağlantı koptu",
+      "text": "Sunucuya ulaşılamıyor. Bağlantı gelince kaldığınız yerden devam edersiniz, hiçbir şey kaybolmaz.",
+      "waiting": "Bağlantı bekleniyor",
+      "action": "Tekrar dene"
+    },
+    "deleted": {
+      "title": "Verileriniz silindi",
+      "text": "Fotoğraflar, model ve tüm değişiklikler bu bilgisayardan silindi.",
+      "action": "Yeniden başla"
+    },
+    "loadFailed": {
+      "title": "Model açılamadı",
+      "text": "Dosya eksik ya da bozuk olabilir. Modeli yeniden oluşturabilirsiniz.",
+      "action": "Modeli yeniden oluştur"
+    }
+  },
+  "capture": {
+    "title": "Fotoğraf çek",
+    "shot": "{n} / {total}",
+    "guides": {
+      "front": "Telefona düz bakın. Yüzünüz çerçeveyi doldursun.",
+      "right45": "Başınızı yavaşça sola çevirin, sağ yanağınız görünsün.",
+      "left45": "Başınızı yavaşça sağa çevirin, sol yanağınız görünsün."
+    },
+    "checks": {
+      "light": "Işık eşit",
+      "center": "Yüz ortada",
+      "angle": "Açı {now}°, hedef {target}°",
+      "glasses": "Gözlük yok"
+    },
+    "shutter": "Çek",
+    "gallery": "Galeriden seç",
+    "retake": "Yeniden çek",
+    "use": "Kullan",
+    "camera": "Kamera görüntüsü"
+  }
+}

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NoseMe ekranları</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<style>
+.wrap { max-width: 880px; margin: 0 auto; padding: var(--s-56) var(--s-24) var(--s-80); display: grid; gap: var(--s-40); }
+.flow { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s-8); counter-reset: s; }
+.flow li { counter-increment: s; display: grid; grid-template-columns: 40px 1fr auto; gap: var(--s-16); align-items: start; padding: var(--s-20); border-radius: var(--r-row); background: var(--panel); }
+.flow li::before { content: counter(s); font: var(--t-h2); color: var(--muted); font-variant-numeric: tabular-nums; }
+.flow h2 { margin: 0 0 var(--s-4); }
+.flow p { margin: 0; }
+.states { display: flex; gap: var(--s-4); flex-wrap: wrap; margin-top: var(--s-8); }
+.flow .btn { align-self: center; }
+@media (max-width: 760px) { .wrap { padding: var(--s-24) var(--s-16) var(--s-56); } .flow li { grid-template-columns: 28px 1fr; } .flow .btn { grid-column: 2; justify-self: start; } }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header style="display:grid;gap:12px">
+    <p class="kicker">Tasarım taslakları</p>
+    <h1 class="display">NoseMe</h1>
+    <p class="lead">Bir akış, sekiz sayfa. Kafa, FLAME şablonundan yer tutucudur; gerçek uygulamada kişinin kendi modeli gelir.</p>
+  </header>
+  <ol class="flow">
+    <li><div><h2 class="h2">Giriş</h2><p class="small mid">Dönen 3B kafa, burnu öncesi ile sonrası arasında gidip gelir. Nasıl çalışır, gizlilik.</p></div>
+      <a class="btn btn-small" href="home.html">Aç</a></li>
+    <li><div><h2 class="h2">Fotoğraf çek</h2><p class="small mid">Telefonda kamera rehberi: poz çizgisi, canlı kontroller, deklanşör, gözden geçir.</p>
+      <div class="states"><a class="link" href="capture.html">Ön</a><a class="link" href="capture.html?shot=2">Sağ 45°</a><a class="link" href="capture.html?shot=3&amp;state=review">Gözden geçir</a></div></div>
+      <a class="btn btn-small" href="capture.html">Aç</a></li>
+    <li><div><h2 class="h2">Fotoğraflar</h2><p class="small mid">Etiketli alanlar, poz işaretleri, kontrol uyarıları, büyük fotoğrafı küçültme önerisi.</p>
+      <div class="states"><a class="link" href="upload.html">Karışık durumlar</a><a class="link" href="upload.html?state=empty">Boş</a><a class="link" href="upload.html?state=ready">Hazır</a></div></div>
+      <a class="btn btn-small" href="upload.html">Aç</a></li>
+    <li><div><h2 class="h2">Model hazırlanıyor</h2><p class="small mid">Geçen süre, ilerleme, aşamalar. Sırada ve hata durumları.</p>
+      <div class="states"><a class="link" href="processing.html">Çalışıyor</a><a class="link" href="processing.html?state=queued">Sırada</a><a class="link" href="processing.html?state=failed">Hata</a></div></div>
+      <a class="btn btn-small" href="processing.html">Aç</a></li>
+    <li><div><h2 class="h2">Düzenle</h2><p class="small mid">3B kafa, bağımsız araçlar, hover'da bölge ve yön okları, görünüm önizleme, geri al.</p></div>
+      <a class="btn btn-small" href="tool-panel.html">Aç</a></li>
+    <li><div><h2 class="h2">Karşılaştır</h2><p class="small mid">Yan yana ve perde, ölçüm çizgileri, fark haritası, profil dengesi, estetik analiz, dışa aktarma.</p>
+      <div class="states"><a class="link" href="compare.html">Örnek değişiklik</a><a class="link" href="compare.html?c=">Değişiklik yok</a></div></div>
+      <a class="btn btn-small btn-primary" href="compare.html">Aç</a></li>
+    <li><div><h2 class="h2">Pafta</h2><p class="small mid">A4 yatay: 6 görünümün öncesi ve sonrası, değişiklikler, ölçümler. Yazdır ya da PDF.</p>
+      <div class="states"><a class="link" href="sheet.html">Örnek</a><a class="link" href="sheet.html?c=">Değişiklik yok</a><a class="link" href="sheet.html?band=female">Kadın aralığı</a></div></div>
+      <a class="btn btn-small" href="sheet.html">Aç</a></li>
+    <li><div><h2 class="h2">Durumlar</h2><p class="small mid">Bulunamadı, sistem dolu, bağlantı yok, açılamadı, silindi ve silme onayı.</p>
+      <div class="states"><a class="link" href="states.html?s=notFound">Bulunamadı</a><a class="link" href="states.html?s=queueFull">Dolu</a><a class="link" href="states.html?s=offline">Bağlantı yok</a><a class="link" href="states.html?s=loadFailed">Açılamadı</a><a class="link" href="states.html?s=deleted">Silindi</a><a class="link" href="states.html?s=confirm">Silme onayı</a></div></div>
+      <a class="btn btn-small" href="states.html">Aç</a></li>
+  </ol>
+</main>
+</body>
+</html>
