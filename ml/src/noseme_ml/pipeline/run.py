@@ -1,0 +1,133 @@
+"""``reconstruct``: the stage runner of docs/ML_INTERFACE.md section 2.
+
+A stage is a function of the job. It may be a generator that yields its progress (a number between 0 and 1)
+now and then: the runner reports 0 before and 1 after every stage, and each yield in between.
+Any exception of a stage that is not a ``PhotoRejected`` or ``ReconstructionError`` becomes a
+``ReconstructionError(stage, ...)``. ``on_progress`` is called outside that guard, so whatever it raises
+(the API cancels a job that way) reaches the caller unchanged. A stage that can run longer than a second
+must yield at least once a second.
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from noseme_ml.pipeline.fit import fit_head
+from noseme_ml.pipeline.messages import FIT_PHOTO_UNUSABLE, STAGE_FAILED, STAGES
+from noseme_ml.pipeline.models import Models, get_models
+from noseme_ml.pipeline.report import write_report
+from noseme_ml.types import CaptureSet, PhotoRejected, ReconstructionError, ReconstructionResult
+
+SKIN_GREY = (190, 172, 163)  # the flat texture until #9 bakes the real one
+TEXTURE_SIZE = 256
+
+
+@dataclass
+class Job:
+    capture: CaptureSet
+    out_dir: Path
+    models: Models | None = None  # loaded by the qc stage, so a load failure is a qc error
+    analysis: Any = None  # qc.CaptureAnalysis
+    observations: list = field(default_factory=list)  # fit.ViewObservation of each photo with a face
+    views: list = field(default_factory=list)  # the view of each observation
+    fit: Any = None  # pipeline.fit.HeadFit, or #7's FitResult
+    texture: np.ndarray | None = None
+    ms: dict = field(default_factory=dict)  # milliseconds per stage
+
+
+def _qc(job: Job) -> None:
+    from noseme_ml.qc import analyze_capture
+
+    job.models = get_models()  # a no-op after warmup; a cold start takes a few seconds
+    job.analysis = analyze_capture(job.capture, detector=job.models.detector)
+    if not job.analysis.report.ok:
+        raise PhotoRejected(job.analysis.report)
+
+
+def _landmarks(job: Job):
+    # QC keeps its numbers, not its landmarks, so each photo is read once more (about 0.1 s each).
+    from noseme_ml.fit.observation import ViewObservation
+    from noseme_ml.io import load_image
+    from noseme_ml.qc import SETTINGS
+
+    azimuth = dict(SETTINGS.expected_yaw)
+    photos = [(view, path) for view, path in job.analysis.capture.photos().items() if path is not None]
+    for i, (view, path) in enumerate(photos):
+        if i:  # the runner has reported 0 already
+            yield i / len(photos)
+        image = load_image(path)
+        found = job.models.detector.detect(image.rgb, max_side=SETTINGS.max_side)
+        if found.found:  # an optional photo without a face was already a QC warning
+            size = (image.width, image.height)
+            job.observations.append(ViewObservation(found.landmarks, size, image.focal_35mm, azimuth[view]))
+            job.views.append(view)
+
+
+def _fit(job: Job) -> None:
+    from noseme_ml.fit.observation import FitError
+    from noseme_ml.qc.messages import VIEW_LABEL
+
+    try:
+        job.fit = fit_head(job.observations, job.models)
+    except FitError as error:  # the real fit says which photo is no face: the user retakes that one
+        label = VIEW_LABEL[job.views[error.view]]
+        raise ReconstructionError(
+            "fit", FIT_PHOTO_UNUSABLE.format(view=label[0].upper() + label[1:])
+        ) from error
+
+
+def _texture(job: Job) -> None:
+    job.texture = np.full((TEXTURE_SIZE, TEXTURE_SIZE, 3), SKIN_GREY, dtype=np.uint8)
+
+
+def _export(job: Job):
+    from noseme_ml.export import write_json_files, write_mesh_files
+
+    write_mesh_files(job.out_dir, job.models.mesh, job.fit.vertices_mm, job.texture)
+    yield 0.5
+    write_json_files(job.out_dir, job.models.mesh, job.fit.vertices_mm)  # tools.json is empty until #10
+
+
+# None: no work yet. nose is #8 (no change to the head), tools is #10 (tools.json stays empty).
+STAGE_FUNCTIONS = dict(
+    zip(STAGES, (_qc, _landmarks, _fit, None, _texture, None, _export), strict=True),
+)
+
+
+def _guarded(stage: str, call: Callable[[], Any]) -> Any:
+    try:
+        return call()
+    except (PhotoRejected, ReconstructionError):
+        raise
+    except Exception as error:
+        raise ReconstructionError(stage, STAGE_FAILED[stage]) from error
+
+
+def reconstruct(
+    capture: CaptureSet, out_dir: str | Path, on_progress: Callable[[str, float], None] | None = None
+) -> ReconstructionResult:
+    """Write the output folder of docs/ML_INTERFACE.md section 3 into ``out_dir``.
+
+    Raises ``PhotoRejected`` when QC finds an error, ``ReconstructionError(stage, message)`` for anything else
+    that goes wrong, and whatever ``on_progress`` raises. The qc stage loads the models if ``warmup`` did not.
+    """
+    notify = on_progress or (lambda stage, fraction: None)
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    job = Job(capture, out_dir)
+    for name, stage in STAGE_FUNCTIONS.items():
+        notify(name, 0.0)
+        start = time.perf_counter()
+        steps = stage and _guarded(name, lambda stage=stage: stage(job))
+        while steps and (fraction := _guarded(name, lambda steps=steps: next(steps, None))) is not None:
+            notify(name, fraction)
+        job.ms[name] = (time.perf_counter() - start) * 1000
+        notify(name, 1.0)
+    _guarded("export", lambda: write_report(job))  # last: it holds the time of every stage
+    return ReconstructionResult(out_dir, sorted(p.name for p in out_dir.iterdir()), dict(job.ms))
