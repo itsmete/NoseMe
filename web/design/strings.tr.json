@@ -447,6 +447,7 @@
       "center": "Yüz ortada",
       "angle": "Açı {now}°, hedef {target}°",
       "anyAngle": "Her açı olur",
+      "fullProfile": "Tam profil",
       "oneFace": "Tek kişi"
     },
     "shutter": "Çek",
