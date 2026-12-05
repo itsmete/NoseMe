@@ -14,7 +14,10 @@ def test_healthz_answers_ok_with_an_empty_queue(client, check_schema):
     response = client.get("/healthz")
     assert response.status_code == 200
     assert response.json() == {
-        "status": "ok", "api_version": "1.0", "pipeline": "fake", "ready": True,
+        "status": "ok",
+        "api_version": "1.0",
+        "pipeline": "fake",
+        "ready": True,
         "queue": {"running": 0, "waiting": 0},
     }
     check_schema("api_health", response.json())
@@ -23,6 +26,7 @@ def test_healthz_answers_ok_with_an_empty_queue(client, check_schema):
 def test_healthz_still_answers_200_with_ready_false_while_warmup_runs_then_true(tmp_path, check_schema):
     gate = threading.Event()
     app = create_app(Settings(pipeline="fake", data_dir=tmp_path / "data"))
+    app.state.pipeline.demo_head = tmp_path / "no-demo-head.glb"  # tests never read the repo's outputs/
     app.state.worker.pipeline.warmup = gate.wait  # the models "load" until the gate opens
     with TestClient(app) as client:
         response = client.get("/healthz")
