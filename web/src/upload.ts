@@ -333,9 +333,11 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       const f = list[i]!, a = frameAngle(f.yaw, slot);
       img.src = f.url;
       chip.textContent = `${a.close ? "✓ " : ""}${t.frameAngle(a.deg, a.target)}`;
+      slider.setAttribute("aria-valuetext", t.frameAngle(a.deg, a.target)); // read out as the angle, not "3"
     };
     const slider = h("input", { type: "range", min: "0", max: String(list.length - 1), step: "1", value: String(pick),
-      "aria-label": t.nearest, oninput: (e) => show(Number((e.target as HTMLInputElement).value)) }) as HTMLInputElement;
+      "aria-label": t.frameScrub, "aria-valuetext": t.frameAngle(angle.deg, angle.target),
+      oninput: (e) => show(Number((e.target as HTMLInputElement).value)) }) as HTMLInputElement;
     const near = h("span", { class: "near", "aria-hidden": "true" });
     near.style.left = `${list.length > 1 ? (best / (list.length - 1)) * 100 : 50}%`;
     const box = h("div", { class: "frames", role: "dialog", tabindex: "-1", "aria-label": t.fromVideoTitle(slotText[slot].label),
