@@ -44,6 +44,7 @@ EYE_CONTOURS = (
     (33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7),
     (263, 466, 388, 387, 386, 385, 384, 398, 362, 382, 381, 380, 374, 373, 390, 249),
 )
+PUPIL = (0.04, 0.035, 0.03)  # the color of a pupil
 WHITE_LUMA = 0.78  # the white of an eye is lifted to at least this brightness, keeping its hue
 EYELID_MM = 10.0  # on the eyeballs, nearer surfaces up to this far in front (the lids) do not hide them
 KNOWN_PULL = 10.0  # in the fill, how hard a seen vertex holds its own color against its neighbors (per mm^2)
@@ -287,10 +288,10 @@ class TextureBaker:
         """Each eyeball built from the front photo's iris, so the fitted lids, which never match the real
         ones, show no lid, lash or corner on it. The camera ray through the iris center (landmark 468 or
         473) meets the eyeball where the iris sits; the iris radius (the mean distance of its four rim
-        landmarks) sets how wide it is. The iris is read from the photo around that center by its angle and
-        its share of the radius; where a lid covers it, from the mirrored side (top and bottom swapped),
-        else the median of its ring. The white is the median of the white the photo shows. A soft dark
-        ring (the limbus) joins them."""
+        landmarks) sets how wide it is. The iris is a smooth radial profile (a low quantile of 16 rings,
+        read from the photo around that center, or from the mirrored side where a lid covers it) plus the
+        photo's finest iris detail, softly limited, so a reflection of the room cannot show. The white is
+        the bright part of the white the photo shows. Soft blends join iris, limbus ring and white."""
         view, dev = self.eye_view, self.dev
         image, open_, rot, trans = view["image"], view["open"], view["rotation"], view["translation"]
         focal, (cx, cy), marks = view["focal"], view["center"], view["landmarks"]
@@ -302,12 +303,14 @@ class TextureBaker:
         shade = self._on_texels(self._shade()).clamp(0.8, 1)  # the lids' light shadow on the eye
         out = out.clone()
 
-        def sample(x: torch.Tensor, y: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-            """Photo colors at pixels (x, y), and whether each lies in an eye opening."""
+        # The photo, its blur (the iris detail is what the blur leaves out) and the soft eye openings.
+        layers = torch.cat([image, _gauss(image[None], 2.0)[0], _gauss(open_[None, None].float(), 1.5)[0]])
+
+        def sample(x: torch.Tensor, y: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+            """At pixels (x, y): the photo's color, its fine detail, how surely in an eye opening."""
             grid = torch.stack([(x + 0.5) / w * 2 - 1, (y + 0.5) / h * 2 - 1], 1)[None, :, None]
-            colors = F.grid_sample(image[None], grid, mode="bilinear", align_corners=False)[0, :, :, 0].T
-            inside = (x >= 0) & (x < w) & (y >= 0) & (y < h)
-            return colors, inside & open_[y.long().clamp(0, h - 1), x.long().clamp(0, w - 1)]
+            got = F.grid_sample(layers[None], grid, mode="bilinear", align_corners=False)[0, :, :, 0].T
+            return got[:, :3], got[:, :3] - got[:, 3:6], ((got[:, 6] - 0.25) / 0.5).clamp(0, 1)
 
         for sign in (1.0, -1.0):
             ball = torch.as_tensor(self.vertex_regions["eyeballs"] > 0.5, device=dev) & (
@@ -346,18 +349,34 @@ class TextureBaker:
             share = torch.acos((point @ gaze).clamp(-1, 1)) / angle  # 0 at the iris center, 1 at its rim
             turn = torch.atan2(point @ e2, point @ e1)
             x, y = center[0] + share * iris_px * turn.cos(), center[1] + share * iris_px * turn.sin()
-            direct, ok = sample(x, y)
-            mirrored, ok_mirrored = sample(x, 2 * center[1] - y)
-            iris = torch.where(ok[:, None], direct, mirrored)
-            known = (ok | ok_mirrored) & (share < 1)
-            rings = (share.clamp(0, 0.999) * 8).long()
-            ring_color = torch.stack(
-                [_median(iris[known & (rings == r)], fallback=(0.3, 0.2, 0.15)) for r in range(8)]
-            )
-            iris = torch.where(known[:, None], iris, ring_color[rings])
+            direct, fine, sure = sample(x, y)
+            mirrored, fine_mirrored, sure_mirrored = sample(x, 2 * center[1] - y)
+            use_mirror = (sure < 0.5) & (sure_mirrored > sure)
+            color = torch.where(use_mirror[:, None], mirrored, direct)
+            fine = torch.where(use_mirror[:, None], fine_mirrored, fine)
+            known = torch.maximum(sure, sure_mirrored) > 0.5
+            rings, bins = (share.clamp(0, 0.999) * 16).long(), 16
             luma = torch.tensor(LUMA, device=dev)
-            glint = iris @ luma > ring_color[rings] @ luma + self.cfg.highlight  # the room in the eye
-            iris = torch.where(glint[:, None], ring_color[rings], iris)
+            profile = torch.full((bins, 3), float("nan"), device=dev)
+            for r in range(bins):
+                chosen = color[known & (rings == r)]
+                if len(chosen) >= 20:  # a low quantile: the room's reflections only ever brighten the iris
+                    profile[r] = chosen.quantile(0.35, dim=0)
+            have = ~profile[:, 0].isnan()
+            if not have.any():
+                continue
+            filled_at = torch.arange(bins, device=dev)[have]
+            nearest = (torch.arange(bins, device=dev)[:, None] - filled_at[None]).abs().argmin(1)
+            profile = profile[have][nearest]  # rings no photo pixel reached: the nearest ring that has one
+            where = (share * bins - 0.5).clamp(0, bins - 1)  # linear between ring centers: no steps
+            low = where.floor().long().clamp(max=bins - 2)
+            t = (where - low)[:, None]
+            smooth = (1 - t) * profile[low] + t * profile[low + 1]
+            # Fibers are lighter and darker than their ring; the room's reflections are only lighter.
+            fine = 0.03 * torch.tanh(fine.clamp_min(0) / 0.03) + 0.08 * torch.tanh(fine.clamp_max(0) / 0.08)
+            iris = smooth + fine * known[:, None]
+            pupil = ((0.38 - share) / 0.06).clamp(0, 1)[:, None]  # a third of the iris, soft at its edge
+            iris = (1 - pupil) * iris + pupil * torch.tensor(PUPIL, device=dev)
 
             around = torch.nonzero(open_)  # the white: open pixels beyond the iris, near it
             gap = (around.flip(1).float() - center).norm(dim=1)
@@ -370,10 +389,12 @@ class TextureBaker:
             lift = WHITE_LUMA / (white_color @ luma).clamp_min(1e-3)
             white_color = (white_color * lift.clamp_min(1)).clamp(0, 1)  # in the open, a white is this bright
             white_color = 0.5 * white_color + 0.5 * (white_color @ luma)  # the lid's skin tint half gone
-            edge = ring_color[7] * 0.6  # the limbus, darker than the iris rim
-            blend = ((share - 1) / 0.15).clamp(0, 1)[:, None]
+            edge = profile[-1] * 0.6  # the limbus, darker than the iris rim
+            to_edge = ((share - 0.94) / 0.06).clamp(0, 1)[:, None]
+            to_white = ((share - 1) / 0.07).clamp(0, 1)[:, None]
             round_ = (1 - 0.25 * ((share - 1) / 1.5).clamp(0, 1))[:, None]  # darker toward the corners
-            eye = torch.where((share < 1)[:, None], iris, (1 - blend) * edge + blend * white_color * round_)
+            eye = (1 - to_edge) * iris + to_edge * edge
+            eye = (1 - to_white) * eye + to_white * white_color * round_
             out[texels] = eye * shade[texels, None]
         return out
 
