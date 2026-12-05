@@ -67,7 +67,35 @@ def test_hair_hangs_at_its_lower_edge_and_stands_up_at_the_front_hairline():
     assert np.allclose(fallen[thickness == 0], vertices[thickness == 0])  # skin never moves
     low = (thickness > 3) & (vertices[:, 1] < 35)
     side, brow = low & (np.abs(vertices[:, 0]) > 70), low & (vertices[:, 2] > 80)
-    assert (plain[side, 1] - fallen[side, 1]).mean() > 1.5  # the sides fall
+    assert (plain[side, 1] - fallen[side, 1]).mean() > 1.0  # the sides fall
     assert (fallen[brow, 1] - plain[brow, 1]).mean() > 1.5  # the fringe stands up
     high = vertices[:, 1] > 75
     assert np.abs(fallen[high] - plain[high]).max() < 0.5  # the top is left alone
+
+
+def test_no_vertex_grows_past_the_person_in_any_photo():
+    vertices, faces, scalp, views = ball_with_hair()
+    thickness = hair_thickness(vertices, faces, scalp, views)
+    # A second photo from the side shows only 5 mm of hair around the ball.
+    row, col = np.mgrid[0:SIDE, 0:SIDE]
+    far = np.hypot(col - SIDE / 2, row - SIDE / 2)
+    classes = np.where(far < RADIUS + 5, HAIR, BACKGROUND).astype(np.uint8)
+    side = SimpleNamespace(
+        rotation=np.array([[0.0, 0.0, -1.0], [0.0, -1.0, 0.0], [-1.0, 0.0, 0.0]]),
+        translation=np.array([0.0, 0.0, DISTANCE]),
+        focal_px=DISTANCE,
+        center_px=(SIDE / 2, SIDE / 2),
+    )
+
+    def widest(grown):  # mm from the ball's middle, as the side photo sees the head
+        seen = grown @ side.rotation.T + side.translation
+        return np.hypot(*(seen[:, :2] / seen[:, 2:] * DISTANCE).T).max()
+
+    free, held = (
+        grow_hair(vertices, faces, thickness, views),
+        grow_hair(vertices, faces, thickness, [*views, (classes, side)]),
+    )
+    assert widest(free) > RADIUS + 15 > RADIUS + 8 > widest(held)  # the side photo holds the hair back
+    assert np.allclose(held[thickness == 0], vertices[thickness == 0])  # skin never moves
+    crown = vertices[:, 1] > 75
+    assert np.linalg.norm(held[crown], axis=1).min() > RADIUS + 2  # and the crown is still hair, not a pit

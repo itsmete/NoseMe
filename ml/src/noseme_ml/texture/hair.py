@@ -13,7 +13,8 @@ edge-on, stays round, and a short back is not swollen by a long top. Toward the 
 as cut hair does. Then the grown head is fitted to the photos' outlines in a few rounds, since the first
 measure stops at any gap in the hair. The thickness fades to zero toward the edge of the scalp (sooner at
 the lower edge, where hair hangs) and wherever the photos show skin, so the face is never moved.
-``grow_hair`` moves the vertices: out, and near the edges down or up, as hair falls.
+``grow_hair`` moves the vertices: out, and near the edges down or up, as hair falls, and never past the
+person's outline in any photo.
 """
 
 from __future__ import annotations
@@ -23,10 +24,11 @@ from dataclasses import dataclass
 import numpy as np
 import trimesh
 from scipy import sparse
+from scipy.ndimage import distance_transform_edt
 from scipy.sparse.csgraph import connected_components, dijkstra
 from scipy.sparse.linalg import spsolve
 
-from noseme_ml.texture.segment import HAIR
+from noseme_ml.texture.segment import BACKGROUND, HAIR
 
 FRONT_FACING = 0.5  # an edge vertex whose normal points this much forward (+Z) is on the front hairline
 
@@ -52,6 +54,8 @@ class HairSettings:
     lift_band_mm: float = 28.0  # hair this close to the front hairline stands up from it
     lift: float = 1.0  # turned this far (radians) from straight out toward up, right at the hairline
     reach_mm: float = 16.0  # how far along the normal, both ways, a round looks for the hair's edge
+    ceiling_mm: float = 1.0  # a grown vertex may land this far off the person in a photo, no further
+    ceiling_rounds: int = 8  # rounds in which the neighbors of a vertex held back follow it
 
 
 def hair_zone(
@@ -282,4 +286,37 @@ def grow_hair(
     average = sparse.diags(1 / np.maximum(links.sum(1).A1, 1)) @ links
     for _ in range(2):  # no vertex falls alone, and none further than the photos allow
         share = np.minimum(share, average @ share + 0.2)
-    return grown + share[:, None] * fall
+    grown = grown + share[:, None] * fall
+
+    # The photos' outlines are a ceiling. A vertex of the grown head that lands on a photo's background
+    # makes the head wider there than the person is, whichever side of the head it is on. Each such vertex
+    # comes back toward the skull until every photo shows the person where it lands, and its neighbors
+    # follow, so no step is left around it.
+    ids = np.flatnonzero(haired)
+    move = grown[ids] - vertices_mm[ids]
+    shares = np.linspace(0.0, 1.0, 26)
+    at = vertices_mm[ids, None] + shares[None, :, None] * move[:, None]
+    inside = np.ones((len(ids), len(shares)), bool)
+    for classes, cam in views:
+        inside &= _off_person_mm(classes, cam, at) <= cfg.ceiling_mm
+    kept = np.ones(len(vertices_mm))
+    kept[ids] = shares[np.cumprod(inside, axis=1).sum(1).clip(1) - 1] * inside[:, 0]
+    ceiling = kept.copy()
+    for _ in range(cfg.ceiling_rounds):  # rounded under the ceiling: a held vertex leaves a slope, not a pit
+        kept = np.minimum(ceiling, (kept + average @ kept) / 2)
+    return vertices_mm + kept[:, None] * (grown - vertices_mm)
+
+
+def _off_person_mm(classes: np.ndarray, cam, points: np.ndarray) -> np.ndarray:
+    """How far (mm, at their own depth) ``points`` (..., 3) land off the person in the photo seen through
+    ``cam``: 0 on hair, skin, clothes or an accessory, and outside the frame, where the photo says nothing."""
+    h, w = classes.shape
+    k = max(1, max(h, w) // 512)  # the class map is no finer than this
+    off_px = distance_transform_edt(classes[::k, ::k] == BACKGROUND) * k
+    cam_pts = points @ cam.rotation.T + cam.translation
+    depth = np.maximum(cam_pts[..., 2], 1e-6)
+    u = cam_pts[..., 0] / depth * cam.focal_px + cam.center_px[0]
+    v = cam_pts[..., 1] / depth * cam.focal_px + cam.center_px[1]
+    in_frame = (u >= 0) & (u < w) & (v >= 0) & (v < h) & (cam_pts[..., 2] > 0)
+    off = off_px[v.astype(int).clip(0, h - 1) // k, u.astype(int).clip(0, w - 1) // k]
+    return np.where(in_frame, off * depth / cam.focal_px, 0.0)
