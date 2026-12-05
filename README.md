@@ -40,7 +40,15 @@ Python 3.12, uv, and an NVIDIA GPU with a current driver (CUDA 13.0 wheels, RTX 
 4. Place FLAME by hand. Log in at <https://flame.is.tue.mpg.de/>, download FLAME 2023 (the Open version) and
    copy `flame2023_Open.pkl` to `assets/flame/flame2023_Open.pkl`. `assets/` is gitignored. To share one
    folder between several worktrees, set `NOSEME_ASSETS=/path/to/assets` for the script and the doctor.
-5. Check everything:
+5. Build the dense landmark embedding from FLAME (a few seconds; it writes
+   `assets/flame/mediapipe_dense_embedding.npz`, which the real pipeline needs to start):
+
+   ```bash
+   uv run python scripts/build_mediapipe_embedding.py
+   ```
+
+   Without it `warmup()` fails and `/healthz` never turns ready (#268).
+6. Check everything:
 
    ```bash
    uv run python -m noseme_ml.doctor --require-gpu
@@ -48,7 +56,7 @@ Python 3.12, uv, and an NVIDIA GPU with a current driver (CUDA 13.0 wheels, RTX 
 
    It prints the torch, CUDA and GPU facts, runs a matmul and a `scatter_add` on the GPU, checks MediaPipe
    and OpenCV, and lists each asset as OK or MISSING with where to get it. Missing assets do not fail it.
-6. Tests: `uv run pytest -q -m "not gpu and not assets"` (what CI runs). Locally also run
+7. Tests: `uv run pytest -q -m "not gpu and not assets"` (what CI runs). Locally also run
    `uv run pytest -q -m "gpu or assets"`.
 
 ## Hardware
