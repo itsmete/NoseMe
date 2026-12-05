@@ -20,13 +20,16 @@ import { REQUIRED_SLOTS, SLOTS } from "./types";
 // The pose sign's angle per slot; positive shows the person's right cheek (the draft's sign).
 const YAW: Record<Slot, number | null> = { front: 0, right45: 45, left45: -45, right90: 90, left90: -90, video: null };
 const PHOTO_SLOTS: PhotoSlot[] = ["front", "right45", "left45", "right90", "left90"]; // the placement row's slot menu
-// The video tile's arc over the turning head, right to left (#183 draft).
-function turnArc(): SVGElement {
+// The video tile's orbit around the turning head, seen from a little above (#183 draft): the faint far half goes
+// behind the head, the near half with the arrow (right to left) in front of it.
+function turnArc(half: "far" | "near"): SVGElement {
   const el = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   el.setAttribute("class", "turn");
   el.setAttribute("viewBox", "0 0 120 40");
   el.setAttribute("aria-hidden", "true");
-  el.innerHTML = '<path d="M108.9 24.1A52 12 0 0 1 11.1 24.1"/><path d="M13.8 30.6L11.1 24.1 18.1 23.8"/>'; // fixed markup
+  el.innerHTML = half === "far" // fixed markup
+    ? '<path class="far" d="M11.1 15.9A52 12 0 0 1 108.9 15.9"/>'
+    : '<path d="M108.9 24.1A52 12 0 0 1 11.1 24.1"/><path d="M13.8 30.6L11.1 24.1 18.1 23.8"/>';
   return el;
 }
 // The "Yönet" menu's 18 px line icons (#183 draft).
@@ -408,7 +411,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       } },
       h("div", { class: "pose" }, preview ? h("img", { class: "face", src: preview, alt: "", onerror: (e) => (e.target as HTMLElement).replaceWith(glyph()) })
         : !stills ? glyph()
-        : slot === "video" ? h("span", { class: "turning" }, h("img", { class: "face guide", "data-turn": "", src: stills[TURN[turn[0]]!]!, alt: "" }), turnArc())
+        : slot === "video" ? h("span", { class: "turning" }, turnArc("far"), h("img", { class: "face guide", "data-turn": "", src: stills[TURN[turn[0]]!]!, alt: "" }), turnArc("near"))
         : h("img", { class: "face guide", src: stills[YAW[slot]!]!, alt: "" })),
       h("div", { class: "meta" },
         h("div", { class: "name" }, h("h3", { class: "h3" }, slotText[slot].label), status),
