@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampSplit, layout, splitAt, splitKey } from "./compare";
+import { clampSplit, keepInside, labelsShown, layout, paneFov, splitAt, splitKey } from "./compare";
 
 describe("layout", () => {
   it("draws only the edited head over the whole canvas in single mode", () => {
@@ -95,5 +95,75 @@ describe("splitKey", () => {
 
   it("ignores other keys", () => {
     expect(splitKey(0.5, "a")).toBeNull();
+  });
+});
+
+describe("paneFov", () => {
+  it("keeps the views.json fov for a square or wide pane", () => {
+    expect(paneFov(20, 1)).toBe(20);
+    expect(paneFov(20, 1.6)).toBe(20);
+  });
+
+  it("widens the fov of a pane half as wide as tall so it shows the views.json frame across", () => {
+    // 2 * atan(tan(10°) / 0.5) = 2 * atan(0.352654) = 38.850800°
+    expect(paneFov(20, 0.5)).toBeCloseTo(38.8508, 4);
+  });
+
+  it("widens a little for a slightly narrow pane", () => {
+    // 2 * atan(tan(10°) / 0.8) = 2 * atan(0.220409) = 24.859508°
+    expect(paneFov(20, 0.8)).toBeCloseTo(24.8595, 4);
+  });
+
+  it("keeps the fov before the canvas has a size", () => {
+    expect(paneFov(20, 0)).toBe(20);
+  });
+});
+
+describe("keepInside", () => {
+  it("leaves a curtain in the middle where it is", () => {
+    expect(keepInside(0.5, 800)).toBe(0.5);
+  });
+
+  it("stops 24 px from the left edge", () => {
+    // 24 / 800 = 0.03
+    expect(keepInside(0, 800)).toBeCloseTo(0.03, 6);
+  });
+
+  it("stops 24 px from the right edge", () => {
+    // 1 - 24 / 800 = 0.97
+    expect(keepInside(1, 800)).toBeCloseTo(0.97, 6);
+  });
+
+  it("stays in the middle when the canvas is too narrow to move", () => {
+    expect(keepInside(0.1, 40)).toBe(0.5);
+  });
+
+  it("stays in the middle before the canvas has a size", () => {
+    expect(keepInside(0.1, 0)).toBe(0.5);
+  });
+});
+
+describe("labelsShown", () => {
+  it("shows no label for one head", () => {
+    expect(labelsShown("single", 0.5, 800)).toEqual({ before: false, after: false });
+  });
+
+  it("shows both labels side by side, whatever the curtain was", () => {
+    expect(labelsShown("side", 0.03, 375)).toEqual({ before: true, after: true });
+  });
+
+  it("hides the before label when the curtain leaves its side too thin", () => {
+    // 0.1 * 800 = 80 px < 96
+    expect(labelsShown("curtain", 0.1, 800)).toEqual({ before: false, after: true });
+  });
+
+  it("hides the after label when the curtain leaves its side too thin", () => {
+    // (1 - 0.9) * 800 = 80 px < 96
+    expect(labelsShown("curtain", 0.9, 800)).toEqual({ before: true, after: false });
+  });
+
+  it("shows a label that just fits", () => {
+    // 0.12 * 800 = 96 px
+    expect(labelsShown("curtain", 0.12, 800).before).toBe(true);
   });
 });

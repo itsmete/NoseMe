@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { ease, type Pose, poseAt } from "./camera";
-import { type CompareMode, layout } from "./compare";
+import { type CompareMode, layout, paneFov } from "./compare";
 import { applyLook } from "./look";
 import { mmFromMeters, writeMeters } from "./mesh";
 import { computeNormals, weldGroups } from "./tools";
@@ -111,6 +111,7 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
       renderer.setViewport(p.viewport.x, p.viewport.y, p.viewport.w, p.viewport.h);
       renderer.setScissor(p.scissor.x, p.scissor.y, p.scissor.w, p.scissor.h);
       camera.aspect = p.aspect; // the same camera for both sides, only the frame differs
+      camera.fov = before && mode === "side" ? paneFov(fovDeg, p.aspect) : fovDeg; // a narrow pane keeps the profile
       camera.updateProjectionMatrix();
       renderer.render(scene, camera);
     }

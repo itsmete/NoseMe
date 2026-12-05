@@ -1,6 +1,7 @@
 // Upload screen (F1, F2): three required photo slots with pose drawings, optional profiles and video,
 // QC warnings per slot, compress or clip before upload, start the job. docs/API.md 3.1 to 3.3.
 import { analyzePhoto } from "./analysis/analyze";
+import { placeDrops, type DropPlan } from "./analysis/drop";
 import type { PhotoSlot } from "./analysis/pose";
 import { applyMove, suggestMove, type Suggestion } from "./analysis/relocate";
 import { api, ApiError } from "./api";
@@ -38,6 +39,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
   const measured = new Map<Slot, PhotoSlot | null>();
   const analyze = ctx.analyze ?? analyzePhoto;
   let screen: HTMLElement | undefined;
+  let drop: { files: File[]; plan: DropPlan } | "busy" | null = null;
   let queue = Promise.resolve();
   let starting = false;
   let topError = ctx.notice ?? "";
@@ -87,6 +89,47 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
     return h("div", { class: "ask" }, h("p", {}, (s.swap ? t.swapAsk : t.moveAsk)(slotText[s.to].label)),
       h("button", { disabled: busy, onclick: () => move(s) }, s.swap ? t.swap : t.move),
       h("button", { class: "ghost", onclick: () => { measured.delete(slot); render(); } }, t.keep));
+  }
+
+  async function dropped(list: File[]) {
+    if (!list.length || drop === "busy") return;
+    drop = "busy";
+    render();
+    const items = [];
+    for (const file of list) { // one by one: MediaPipe runs one image at a time
+      const photo = ctx.limits.photo.types.includes(fileType(file));
+      const hash = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+      const key = Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
+      items.push({ key, photo, analysis: photo ? await analyze(file) : null });
+    }
+    if (!screen?.isConnected) return; // the job started meanwhile
+    drop = { files: list, plan: placeDrops(items, (slot) => !ctx.capture?.inputs[slot] && !state[slot].busy) };
+    render();
+  }
+
+  function dropBox() {
+    const input = h("input", { type: "file", multiple: true, hidden: true, accept: [...ctx.limits.photo.types, ".heic", ".heif"].join(","),
+      onchange: (e) => dropped([...((e.target as HTMLInputElement).files ?? [])]) }) as HTMLInputElement;
+    const zone = h("div", { class: "ask",
+      ondragover: (e) => e.preventDefault(),
+      ondrop: (e) => { e.preventDefault(); dropped([...((e as DragEvent).dataTransfer?.files ?? [])]); } },
+      h("p", {}, t.dropTitle), input, h("button", { class: "ghost", disabled: !!drop, onclick: () => input.click() }, t.pickMany));
+    if (drop === "busy") return h("div", {}, zone, h("p", { class: "status busy" }, t.dropReading));
+    if (!drop) return zone;
+    const { files: list, plan } = drop;
+    const confirm = () => {
+      // Nothing was uploaded before this click. A slot filled meanwhile keeps its photo.
+      for (const { slot, index } of plan.placed) if (!ctx.capture?.inputs[slot] && !state[slot].busy) picked(slot, list[index]!);
+      drop = null;
+      render();
+    };
+    return h("div", { class: "ask" },
+      plan.placed.length ? h("ul", {}, ...plan.placed.map(({ slot, index }) => h("li", {}, t.dropPlace(slotText[slot].label, list[index]!.name))))
+        : h("p", {}, t.dropNone),
+      plan.unplaced.length ? h("ul", { class: "warnings" }, ...plan.unplaced.map(({ index, reason }) =>
+        h("li", { class: "warning" }, t.dropSkipped(list[index]!.name, t.dropReason[reason])))) : null,
+      plan.placed.length ? h("button", { onclick: confirm }, t.dropConfirm) : null,
+      h("button", { class: "ghost", onclick: () => { drop = null; render(); } }, t.cancel));
   }
 
   async function capture(): Promise<Capture> {
@@ -214,6 +257,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
       h("p", { class: "privacy" }, t.privacy),
       topError ? h("p", { class: "notice", role: "status" }, topError) : null,
       warningList(warningsFor(c?.qc ?? null, null)),
+      dropBox(),
       h("h2", {}, t.required),
       h("section", { class: "slots" }, ...REQUIRED_SLOTS.map(slotCard)),
       h("h2", {}, t.optional),
