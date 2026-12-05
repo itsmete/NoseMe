@@ -79,6 +79,18 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .tools button[aria-pressed="true"] { background: var(--accent); color: #fff; }
 .diff-bar { height: 12px; border-radius: 6px; }
 .diff-ticks { display: flex; justify-content: space-between; font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Before and after (#19): labels in the top corners, the curtain line over the canvas */
+.viewer .tag { position: absolute; top: 10px; padding: 4px 10px; border-radius: 999px; background: #000a; color: #fff; font-size: .85rem; font-weight: 600; pointer-events: none; display: none; }
+.viewer .tag.before { left: 10px; }
+.viewer .tag.after { right: 10px; }
+.viewer[data-compare="side"] .tag, .viewer[data-compare="curtain"] .tag { display: block; }
+.viewer[data-compare="side"]::after { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; background: #fff; pointer-events: none; }
+.viewer .curtain { position: absolute; top: 0; bottom: 0; width: 32px; transform: translateX(-50%); cursor: ew-resize; touch-action: none; display: none; }
+.viewer .curtain::before { content: ""; position: absolute; top: 0; bottom: 0; left: 15px; width: 2px; background: #fff; box-shadow: 0 0 4px #0006; }
+.viewer .curtain::after { content: "⇔"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 32px; height: 32px; border-radius: 50%; background: #fff; color: #333; display: grid; place-items: center; box-shadow: 0 1px 4px #0005; }
+.viewer .curtain:focus-visible::after { outline: 3px solid var(--accent); }
+.viewer[data-compare="curtain"] .curtain { display: block; }
+.viewer .tag[hidden] { display: none; }
 .panel { display: grid; gap: var(--gap); align-content: start; }
 .tools { display: grid; gap: 10px; background: var(--card); border-radius: var(--radius); padding: 12px; }
 .tools summary { cursor: pointer; color: var(--muted); font-weight: 600; }

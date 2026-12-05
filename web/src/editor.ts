@@ -1,8 +1,10 @@
-// Editor body (F5, F6, F10, F11): the viewer and one slider per tool, with undo and reset.
+// Editor body (F5, F6, F8, F9, F10, F11): the viewer and one slider per tool, with undo and reset, and before
+// and after side by side or under a curtain, with the same camera.
 // The sliders change the model live; a drag is one undo step (editor-state.ts).
+import { type CompareMode, keepInside, labelsShown, splitAt, splitKey } from "./compare";
 import { diffColors, largest, legend, signedMove } from "./diffmap";
 import { h } from "./dom";
-import { canUndo, commit, type EditorState, initial, preview, reset, undo } from "./editor-state";
+import { canUndo, changes, commit, type Change, type EditorState, initial, preview, reset, undo } from "./editor-state";
 import { formatValue, splitLevels, toolsCheck } from "./panel";
 import { t } from "./strings";
 import { applyTools, computeNormals, weldGroups } from "./tools";
@@ -12,6 +14,8 @@ import { createViewer, type Head } from "./viewer";
 export interface Editor {
   el: HTMLElement;
   state(): EditorState;
+  /** The changes list for the export (changes.schema.json). */
+  changes(): Change[];
   dispose(): void;
 }
 
@@ -111,6 +115,50 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile)
     : [h("p", { class: "status warning", role: "status" }, check === "empty" ? t.toolsEmpty : t.toolsMismatch)];
   undoBtn.disabled = true;
 
+  // Before and after (F8, F9). The labels and the curtain sit over the canvas, so a drag on them never turns the head.
+  let mode: CompareMode = "single";
+  let split = 0.5;
+  const tags = [h("span", { class: "tag before" }, t.before), h("span", { class: "tag after" }, t.after)];
+  const handle = h("div", {
+    class: "curtain", role: "slider", tabindex: "0", "aria-label": t.curtain, "aria-valuemin": "0", "aria-valuemax": "100",
+  });
+  handle.addEventListener("pointerdown", (e) => { handle.setPointerCapture(e.pointerId); drag(e); });
+  handle.addEventListener("pointermove", (e) => { if (handle.hasPointerCapture(e.pointerId)) drag(e); });
+  handle.addEventListener("keydown", (e) => {
+    const next = splitKey(split, e.key, e.shiftKey);
+    if (next === null) return;
+    e.preventDefault();
+    moveSplit(next);
+  });
+  function drag(e: PointerEvent) {
+    const r = viewer.el.getBoundingClientRect();
+    moveSplit(splitAt(e.clientX, r.left, r.width));
+  }
+  function moveSplit(next: number) {
+    split = keepInside(next, viewer.el.clientWidth);
+    const shown = labelsShown(mode, split, viewer.el.clientWidth); // a label never sits over the other side
+    tags[0].hidden = !shown.before;
+    tags[1].hidden = !shown.after;
+    handle.style.left = `${split * 100}%`;
+    handle.setAttribute("aria-valuenow", String(Math.round(split * 100)));
+    viewer.setCompare(mode, split);
+  }
+  const modeButtons = new Map<CompareMode, HTMLElement>();
+  function setMode(next: CompareMode) {
+    mode = next;
+    viewer.el.dataset.compare = mode;
+    for (const [m, b] of modeButtons) b.setAttribute("aria-pressed", String(m === mode));
+    moveSplit(split);
+  }
+  viewer.el.append(...tags, handle);
+  const compareBar = h("div", { class: "views compare", role: "group", "aria-label": t.compare },
+    ...([["single", t.editMode], ["side", t.sideBySide], ["curtain", t.curtainMode]] as const).map(([m, label]) => {
+      const b = h("button", { type: "button", class: "ghost", "aria-pressed": "false", onclick: () => setMode(m) }, label);
+      modeButtons.set(m, b);
+      return b;
+    }));
+  setMode("single");
+
   const viewBar = h("div", { class: "views", role: "group", "aria-label": t.views },
     ...views.views.map((v) => {
       const b = h("button", { type: "button", class: "ghost", "aria-pressed": "false", onclick: () => show(v.id) }, v.label.tr);
@@ -120,10 +168,11 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile)
   show("front", false);
 
   const el = h("section", { class: "editor" },
-    h("div", { class: "stage" }, viewer.el, viewBar), h("div", { class: "panel" }, ...body));
+    h("div", { class: "stage" }, compareBar, viewer.el, viewBar), h("div", { class: "panel" }, ...body));
   return {
     el,
     state: () => state,
+    changes: () => changes(state, tools),
     dispose() { cancelAnimationFrame(frame); viewer.dispose(); el.remove(); },
   };
 }
