@@ -1,0 +1,49 @@
+"""Hair volume on a ball: the grown head follows the photo's hair outline and stays round behind it."""
+
+from types import SimpleNamespace
+
+import numpy as np
+import trimesh
+
+from noseme_ml.texture.hair import hair_thickness
+from noseme_ml.texture.segment import BACKGROUND, FACE_SKIN, HAIR
+
+RADIUS, HAIR_MM, SIDE, DISTANCE = 90.0, 25.0, 300, 600.0
+
+
+def ball_with_hair():
+    """A 90 mm ball whose upper half is scalp, and one front photo that shows 25 mm of hair around it."""
+    ball = trimesh.creation.icosphere(subdivisions=4, radius=RADIUS)
+    vertices, faces = np.asarray(ball.vertices), np.asarray(ball.faces)
+    scalp = vertices[:, 1] > 0
+    row, col = np.mgrid[0:SIDE, 0:SIDE]
+    far = np.hypot(col - SIDE / 2, row - SIDE / 2)  # 1 px is 1 mm at the ball's middle
+    classes = np.full((SIDE, SIDE), BACKGROUND, np.uint8)
+    classes[far < RADIUS] = FACE_SKIN
+    classes[(far < RADIUS + HAIR_MM) & (row < SIDE / 2)] = HAIR  # on the scalp and 25 mm around it
+    camera = SimpleNamespace(
+        rotation=np.diag([1.0, -1.0, -1.0]),
+        translation=np.array([0.0, 0.0, DISTANCE]),
+        focal_px=DISTANCE,
+        center_px=(SIDE / 2, SIDE / 2),
+    )
+    return vertices, faces, scalp, [(classes, camera)]
+
+
+def test_hair_grows_to_the_photo_s_outline_and_runs_out_toward_the_nape():
+    vertices, faces, scalp, views = ball_with_hair()
+    thickness = hair_thickness(vertices, faces, scalp, views)
+    assert thickness[~scalp].max() == 0  # the face and the neck never move
+    high = vertices[:, 1] > 45  # clear of the soft edge of the scalp
+    rim = high & (np.abs(vertices[:, 2]) < 8)  # on the outline of the front photo
+    assert abs(np.median(thickness[rim]) - HAIR_MM) < 5, np.median(thickness[rim])
+    crown_back = high & (vertices[:, 2] < -40)  # no photo sees it: round, never a cap or a hole
+    assert 10 < thickness[crown_back].min() and thickness[crown_back].max() < HAIR_MM + 5
+    nape = scalp & (vertices[:, 2] < -40) & (vertices[:, 1] < 25)
+    assert thickness[nape].mean() < 0.6 * thickness[crown_back].mean()  # cut hair runs out at the nape
+
+
+def test_a_head_without_hair_in_the_photos_stays_bald():
+    vertices, faces, scalp, views = ball_with_hair()
+    classes = np.where(views[0][0] == HAIR, BACKGROUND, views[0][0])
+    assert hair_thickness(vertices, faces, scalp, [(classes, views[0][1])]).max() == 0

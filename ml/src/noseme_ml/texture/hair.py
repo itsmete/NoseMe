@@ -7,10 +7,12 @@ FLAME is a bald head. Two things are read from the photos (segmenter class HAIR)
   nearly across the view ray count: there a step outward moves across the outline in the photo.
 - **Where.** A scalp vertex that faces a camera is covered when the photo shows hair where it lands.
 
-Between the measured spots the thickness is spread from the neighbors, and never below the person's median:
-the top of the head, which no photo sees edge-on, keeps the volume of the sides. The thickness fades to zero
-over ``fade_mm`` toward the edge of the scalp and wherever the photos show skin, so the hairline is soft and
-the face is never moved.
+Between the measured spots each vertex takes the mean of its neighbors (solved exactly), and high on the
+head never less than the person's median: the crown, which no photo sees edge-on, stays round and keeps the
+volume of the sides. Toward the nape that floor runs out, as cut hair does. Then the grown head is fitted
+to the photos' outlines in a few rounds, since the first measure stops at any gap in the hair. The
+thickness fades to zero over ``fade_mm`` toward the edge of the scalp and wherever the photos show skin,
+so the hairline is soft and the face is never moved.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ import numpy as np
 import trimesh
 from scipy import sparse
 from scipy.sparse.csgraph import dijkstra
+from scipy.sparse.linalg import spsolve
 
 from noseme_ml.texture.segment import HAIR
 
@@ -28,11 +31,15 @@ from noseme_ml.texture.segment import HAIR
 @dataclass(frozen=True)
 class HairSettings:
     step_mm: float = 2.0
-    max_mm: float = 36.0  # thicker than this is a hat or a bad mask
+    max_mm: float = 55.0  # thicker than this is a hat or a bad mask
     across_view: float = 0.35  # |cos| between normal and view ray below which a vertex is on the outline
     facing_view: float = 0.3  # cos above which a vertex faces the camera, for where the hair is
-    fade_mm: float = 12.0  # the thickness rises from 0 to full over this distance from the scalp's edge
-    smooth_steps: int = 300  # neighbor averaging rounds that spread the measured values
+    fade_mm: float = 18.0  # the thickness rises from 0 to full over this distance from the scalp's edge
+    taper_mm: float = 70.0  # unmeasured hair reaches the person's median thickness this far above the nape
+    round_steps: int = 4  # neighbor averaging rounds over the thickness, each fitting round
+    fit_rounds: int = 6  # rounds of fitting the grown head to the photos' outlines
+    fit_step: float = 0.7  # share of the way to the photo's outline a vertex moves per round
+    reach_mm: float = 16.0  # how far along the normal, both ways, a round looks for the hair's edge
 
 
 def hair_zone(
@@ -85,6 +92,7 @@ def hair_thickness(
     steps = np.arange(0.0, cfg.max_mm + cfg.step_mm / 2, cfg.step_mm)
     total, count = np.zeros(n), np.zeros(n)  # thickness measured on the outline
     hair_sum, hair_weight = np.zeros(n), np.zeros(n)  # hair or skin where the vertex faces a camera
+    outline = []  # per view: which scalp vertices lie on the head's outline there
     for classes, cam in views:
         base = vertices_mm[ids] @ cam.rotation.T + cam.translation
         facing = (normals[ids] @ cam.rotation.T * -base / np.linalg.norm(base, axis=1, keepdims=True)).sum(1)
@@ -94,6 +102,7 @@ def hair_thickness(
         ).sum(1)
         total[ids[across]] += np.clip(run - 1, 0, None)[across] * cfg.step_mm
         count[ids[across]] += 1
+        outline.append(across)
         faces_cam = facing > cfg.facing_view
         hair_sum[ids[faces_cam]] += facing[faces_cam] * _hair_at(classes, cam, vertices_mm[ids[faces_cam]])
         hair_weight[ids[faces_cam]] += facing[faces_cam]
@@ -112,26 +121,60 @@ def hair_thickness(
     links.data[:] = 1.0
     average = sparse.diags(1 / np.maximum(links.sum(1).A1, 1)) @ links
 
-    def spread(values: np.ndarray, known: np.ndarray) -> np.ndarray:
-        """Fill the scalp's unknown vertices from their neighbors; the known ones keep their value."""
-        out = np.where(known, values, 0.0)
-        for _ in range(cfg.smooth_steps):
-            out = np.where(known | ~scalp, out, average @ out)
-        return out
+    on_scalp = links @ sparse.diags(scalp.astype(float))
+    within = sparse.diags(1 / np.maximum(on_scalp.sum(1).A1, 1)) @ on_scalp  # the mean of the scalp neighbors
 
-    thickness = np.maximum(spread(thick, measured), floor)
-    seen = hair_weight > 0
-    covered = spread(hair_sum / np.maximum(hair_weight, 1e-9), seen) if seen.any() else np.ones(n)
-    covered = np.where(seen, hair_sum / np.maximum(hair_weight, 1e-9), covered)
-    covered = np.clip((covered - 0.3) / 0.4, 0, 1)  # under 30 percent hair: skin; over 70: hair
+    def spread(values: np.ndarray, known: np.ndarray, mean=average) -> np.ndarray:
+        """Fill the scalp's unknown vertices so that each is the mean of its neighbors (solved exactly, so
+        it reaches the whole scalp); the known ones keep their value. Off the scalp it is 0, which pulls
+        the values down toward the scalp's edge; with ``mean=within`` the edge pulls nothing."""
+        out = np.where(known, values, 0.0)
+        free = np.flatnonzero(scalp & ~known)
+        if len(free):
+            system = sparse.identity(len(free)) - mean[free][:, free]
+            out[free] = spsolve(system.tocsc(), mean[free] @ out)
+        return out
 
     edge = np.flatnonzero(~scalp & (links @ scalp.astype(float) > 0))  # off the scalp, next to it
     to_edge = dijkstra(graph, indices=edge, min_only=True) if len(edge) else np.full(n, np.inf)
+    # Where no photo measured it, hair is no thinner than the person's median, but only high on the head:
+    # toward the nape and behind the ears it runs out, as cut hair does. A full floor down to the edge
+    # made the back of the head a box.
+    behind = edge[vertices_mm[edge, 2] < np.median(vertices_mm[scalp, 2])]
+    to_nape = dijkstra(graph, indices=behind, min_only=True) if len(behind) else np.full(n, np.inf)
+    taper = np.clip(to_nape / cfg.taper_mm, 0, 1)
+    thickness = np.maximum(spread(thick, measured), floor * taper * taper * (3 - 2 * taper))
+    seen = hair_weight > 0
+    covered = spread(hair_sum / np.maximum(hair_weight, 1e-9), seen, within) if seen.any() else np.ones(n)
+    covered = np.where(seen, hair_sum / np.maximum(hair_weight, 1e-9), covered)
+    covered = np.clip((covered - 0.3) / 0.4, 0, 1)  # under 30 percent hair: skin; over 70: hair
+
     fade = np.clip(to_edge / cfg.fade_mm, 0, 1)
     fade = fade * fade * (3 - 2 * fade)  # smoothstep
     thickness = np.where(scalp, thickness * covered * fade, 0.0)
-    for _ in range(5):  # a light pass so no single vertex sticks out
-        thickness = np.where(scalp, average @ thickness, 0.0)
+
+    # Fit the grown head to the photos' outlines. From where each outline vertex now is, look along its
+    # normal both ways: the hair's edge in the photo is the outermost hair that has hair right inside it (a
+    # lone spike is not the edge). Move the vertex most of the way there, let the vertices between follow,
+    # and round. A few rounds: the first measure stops at any gap and undershoots thick or spiky hair.
+    reach = np.arange(-cfg.reach_mm, cfg.reach_mm + cfg.step_mm / 2, cfg.step_mm)
+    low = floor * taper * taper * (3 - 2 * taper)
+    for _ in range(cfg.fit_rounds):
+        push, votes = np.zeros(n), np.zeros(n)
+        at = vertices_mm[ids] + normals[ids] * thickness[ids, None]
+        for (classes, cam), across in zip(views, outline, strict=True):
+            hair = _hair_at(classes, cam, at[:, None] + normals[ids, None] * reach[None, :, None])
+            solid = hair[:, 1:] & hair[:, :-1]
+            last = solid.shape[1] - 1 - np.argmax(solid[:, ::-1], axis=1)
+            edge_at = np.where(solid.any(1), reach[1:][last], -cfg.reach_mm)
+            push[ids[across]] += edge_at[across]
+            votes[ids[across]] += 1
+        moved = votes > 0
+        fitted = np.clip(thickness + cfg.fit_step * push / np.maximum(votes, 1), 0, cfg.max_mm)
+        between = np.maximum(spread(fitted, moved), low) * covered
+        thickness = np.where(scalp, np.where(moved, fitted, between) * fade, 0.0)
+        for _ in range(cfg.round_steps):  # so no vertex sticks out and no corner stays
+            thickness = np.where(scalp, average @ thickness, 0.0)
     return np.clip(thickness, 0, cfg.max_mm)
 
 
