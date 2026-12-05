@@ -5,7 +5,7 @@ import { createEditor, type Editor } from "./editor";
 import { loadEditor } from "./editor-load";
 import { exportPanel } from "./export";
 import { t } from "./strings";
-import { editorStep, topbar } from "./topbar";
+import { deleteLink, editorStep, topbar } from "./topbar";
 import type { Job } from "./types";
 import { loadHead } from "./viewer";
 
@@ -21,7 +21,10 @@ export function editorScreen(root: HTMLElement, ctx: EditorCtx): () => void {
   const body = h("div", {});
   // The drafts' top bar (#367): Düzenle with "Verilerimi sil" while editing, Karşılaştır without it while comparing.
   let bar = topbar("edit", ctx.wipe);
-  const setBar = (step: "edit" | "compare") => { const next = topbar(step, step === "edit" ? ctx.wipe : null); bar.replaceWith(next); bar = next; };
+  const setBar = (step: "edit" | "compare") => {
+    const next = deleteLink(step) === "shown" ? topbar(step, ctx.wipe) : topbar(step, null, true);
+    bar.replaceWith(next); bar = next;
+  };
   root.replaceChildren(bar, h("h1", { class: "sr-only" }, t.editorTitle), body);
 
   async function open() {
