@@ -43,3 +43,30 @@ def test_fixture_with_a_wrong_version_is_rejected():
     qc["version"] = "2.0"
     with pytest.raises(jsonschema.ValidationError):
         validator_for("qc").validate(qc)
+
+
+def test_an_extra_photo_with_its_measured_angle_and_its_warning_are_valid_qc():
+    qc = load(CONTRACTS / "fixtures" / "qc_example.json")
+    angle = {"yaw_deg": 132.0, "pitch_deg": 18.5, "roll_deg": -3.0}
+    qc["photos"].append({"view": "extra", "extra_index": 0, "face_found": True, **angle})
+    qc["warnings"].append(
+        {"code": "extra_no_face", "severity": "warning", "view": "extra", "extra_index": 1, "message": "x"}
+    )
+    validator_for("qc").validate(qc)
+    qc["photos"][-1]["extra_index"] = -1
+    with pytest.raises(jsonschema.ValidationError):
+        validator_for("qc").validate(qc)
+
+
+def test_report_lists_every_input_with_its_angle_and_why_one_was_left_out():
+    report = load(CONTRACTS / "fixtures" / "report_example.json")
+    angle = {"yaw_deg": -61.0, "pitch_deg": 2.0, "roll_deg": 0.5}
+    report["inputs"]["items"] = [
+        {"source": "front", "used": True, "yaw_deg": 0.4, "pitch_deg": -7.0, "roll_deg": 0.5},
+        {"source": "extra", "extra_index": 2, "used": True, **angle},
+        {"source": "video", "frame": 41, "time_s": 1.37, "used": False, "reason": "blurry", **angle},
+    ]
+    validator_for("report").validate(report)
+    report["inputs"]["items"][0]["slot"] = "front"  # an unknown field
+    with pytest.raises(jsonschema.ValidationError):
+        validator_for("report").validate(report)

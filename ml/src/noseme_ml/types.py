@@ -3,8 +3,9 @@
 The report models mirror ``shared/contracts/qc.schema.json`` field by field, and ``model_dump()`` leaves
 out every ``None``, so the dump validates against the schema as it is.
 
-Views: ``right45`` shows the person's right cheek, ``left45`` the left cheek. ``yaw_deg`` follows the
-azimuth of ``views.json``: negative when the person's right side faces the camera.
+Views: ``right45`` shows the person's right cheek, ``left45`` the left cheek. ``yaw_deg``, ``pitch_deg`` and
+``roll_deg`` say where the camera stands around the head (``docs/ML_INTERFACE.md`` section 2): yaw follows
+the azimuth of ``views.json``, negative when the person's right side faces the camera.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_serializer, model_validator
 
 View = Literal["front", "right45", "left45", "right90", "left90"]
-QCView = Literal["front", "right45", "left45", "right90", "left90", "video"]
+QCView = Literal["front", "right45", "left45", "right90", "left90", "video", "extra"]
 Severity = Literal["error", "warning", "info"]
 WarningCode = Literal[
     "missing_photo",
@@ -35,6 +36,8 @@ WarningCode = Literal[
     "glasses",
     "forehead_covered",
     "video_unusable",
+    "extra_no_face",
+    "extra_duplicate",
 ]
 
 PHOTO_VIEWS: tuple[View, ...] = ("front", "right45", "left45", "right90", "left90")
@@ -55,6 +58,7 @@ class CaptureSet(BaseModel):
     right90: Path | None = None
     left90: Path | None = None
     video: Path | None = None
+    extras: list[Path] = []  # optional photos from any angle; each one's angle is measured, not declared
 
     def photos(self) -> dict[View, Path | None]:
         """The five photo slots in contract order, empty ones as ``None``."""
@@ -73,6 +77,7 @@ class _Report(BaseModel):
 
 class QCPhoto(_Report):
     view: QCView
+    extra_index: int | None = None  # for view "extra": its 0-based place in ``CaptureSet.extras``
     face_found: bool
     yaw_deg: Number | None = None
     pitch_deg: Number | None = None
@@ -89,6 +94,7 @@ class QCWarning(_Report):
     code: WarningCode
     severity: Severity
     view: QCView | None = None
+    extra_index: int | None = None
     message: str
     params: dict[str, str | float | int] | None = None
 

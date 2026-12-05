@@ -63,8 +63,8 @@ def test_nan_is_not_a_json_number_and_is_rejected():
 
 
 def test_capture_set_has_six_empty_slots_by_default_and_reads_strings_as_paths():
-    assert CaptureSet().model_dump().keys() == {"front", "right45", "left45", "right90", "left90", "video"}
-    assert all(v is None for v in CaptureSet().model_dump().values())
+    slots = {"front", "right45", "left45", "right90", "left90", "video"}
+    assert CaptureSet().model_dump() == {**dict.fromkeys(slots), "extras": []}
     capture = CaptureSet(front="a/front.jpg")
     assert capture.front == Path("a/front.jpg")
     assert capture.photos() == {
@@ -76,6 +76,20 @@ def test_capture_set_has_six_empty_slots_by_default_and_reads_strings_as_paths()
     }
     with pytest.raises(ValidationError):
         CaptureSet(back="x.jpg")
+
+
+def test_extras_are_optional_and_a_capture_without_them_loads_as_before():
+    old = CaptureSet.model_validate({"front": "a.jpg", "right45": "b.jpg", "left45": "c.jpg"})
+    assert old.extras == [] and len(old.photos()) == 5
+    assert CaptureSet(front="a.jpg", extras=["x.jpg", "y.png"]).extras == [Path("x.jpg"), Path("y.png")]
+
+
+def test_an_extra_photo_and_its_warning_dump_into_valid_qc_json():
+    photo = QCPhoto(view="extra", extra_index=3, face_found=True, yaw_deg=140.0, pitch_deg=12.0, roll_deg=1.0)
+    warning = QCWarning(code="extra_duplicate", severity="warning", view="extra", extra_index=3, message="x")
+    report = QCReport.build([photo], [warning])
+    assert report.ok  # an extra never blocks the capture
+    validate(report.model_dump())
 
 
 def test_photo_rejected_carries_the_report_and_shows_the_error_messages_only():

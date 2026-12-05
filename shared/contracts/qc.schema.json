@@ -13,7 +13,12 @@
         "type": "object",
         "required": ["view", "face_found"],
         "properties": {
-          "view": {"enum": ["front", "right45", "left45", "right90", "left90", "video"]},
+          "view": {"enum": ["front", "right45", "left45", "right90", "left90", "video", "extra"]},
+          "extra_index": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "for view extra: 0-based place in the capture's extras"
+          },
           "face_found": {"type": "boolean"},
           "yaw_deg": {"type": "number"},
           "pitch_deg": {"type": "number"},
@@ -51,11 +56,14 @@
               "not_neutral",
               "glasses",
               "forehead_covered",
-              "video_unusable"
+              "video_unusable",
+              "extra_no_face",
+              "extra_duplicate"
             ]
           },
           "severity": {"enum": ["error", "warning", "info"]},
-          "view": {"enum": ["front", "right45", "left45", "right90", "left90", "video"]},
+          "view": {"enum": ["front", "right45", "left45", "right90", "left90", "video", "extra"]},
+          "extra_index": {"type": "integer", "minimum": 0},
           "message": {"type": "string"},
           "params": {"type": "object", "additionalProperties": {"type": ["string", "number"]}}
         },
