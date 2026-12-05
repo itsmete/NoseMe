@@ -59,7 +59,7 @@ img.face { display: block; width: 100%; height: 100%; object-fit: contain; }
 .frames { width: min(640px, 100%); display: grid; gap: var(--s-16); }
 .preview { height: 260px; border-radius: var(--r-row); background: radial-gradient(120% 90% at 50% 40%, #2E2E31, #1D1D1F 70%); display: grid; place-items: center; position: relative; }
 .preview svg { width: 150px; }
-.preview .read { position: absolute; left: var(--s-12); bottom: var(--s-12); font: var(--t-small); color: #ECECEA; font-variant-numeric: tabular-nums; }
+.preview .read { position: absolute; left: var(--s-12); bottom: var(--s-12); font: var(--t-small); color: #ECECEA; }
 .strip { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; }
 .strip button { position: relative; aspect-ratio: 3 / 4; border: 0; padding: 0; border-radius: 8px; background: #2A2A2D; cursor: pointer; display: grid; place-items: center; }
 .strip button svg { width: 78%; }
@@ -104,6 +104,7 @@ img.face { display: block; width: 100%; height: 100%; object-fit: contain; }
 .chip.small { transform: scale(.72); opacity: .8; }
 .mini { display: grid; gap: var(--s-8); justify-items: start; }
 .mini .t { font: 600 72px/1 var(--font); letter-spacing: -3px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.sep { font-variant-numeric: normal; }
 .mini .t small { font-size: .5em; letter-spacing: -1px; color: var(--muted); }
 
 /* link cards for the drafts that already exist */
@@ -429,14 +430,14 @@ tabs($('#cam-tabs'), [['aim', 'Okuyor ve çeker'], ['review', 'Çekildi'], ['non
 
 /* ---------- editor hand-off and clock ---------- */
 let edTimer = null;
-const t10 = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}<small>,${Math.floor(ms / 100) % 10}</small>`; };
+const t10 = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}<span class="sep">:</span>${String(s % 60).padStart(2, '0')}<small><span class="sep">,</span>${Math.floor(ms / 100) % 10}</small>`; };
 let edState = 'proc';
 function renderEd(state) {
   clearInterval(edTimer); edState = state;
   const st = $('#ed'), up0 = 46200, job0 = 35100;
   if (state === 'proc') {
     st.innerHTML = `<div class="mini"><span class="kicker">${S.processing.clock.upload}</span><span class="t" id="t">${t10(up0)}</span><span class="small mid" id="p">${fill(S.processing.clock.modelPart, { time: '0:35,1' })}</span><span class="small muted">${S.processing.stages.export}</span></div>`;
-    let t = 0; edTimer = setInterval(() => { t += 100; $('#t').innerHTML = t10(up0 + t); $('#p').textContent = fill(S.processing.clock.modelPart, { time: t10(job0 + t).replace(/<\/?small>/g, '') }); }, 100);
+    let t = 0; edTimer = setInterval(() => { t += 100; $('#t').innerHTML = t10(up0 + t); $('#p').innerHTML = fill(S.processing.clock.modelPart, { time: t10(job0 + t).replace(/<\/?small>/g, '') }); }, 100);
     return;
   }
   const ready = state !== 'open', small = state === 'later';
