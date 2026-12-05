@@ -29,7 +29,14 @@ BASE_VIEWS, PROFILE_VIEWS = ("front", "right45", "left45"), ("right90", "left90"
 DISTANCE_MM, FOCAL_35MM = 400.0, 26.0  # the capture of #68
 ALIGNMENTS: tuple[Align, ...] = ("rigid", "none")
 
-FitFn = Callable[[list[ViewObservation]], np.ndarray]  # photos in, the head (V, 3) in mm, head frame, out
+
+@dataclass(frozen=True)
+class Head:
+    vertices: np.ndarray  # (V, 3) mm in the head frame, the fitted scale applied
+    scale: float = 1.0  # the size factor inside ``vertices`` (the iris reading); a scene head is true at 1.0
+
+
+FitFn = Callable[[list[ViewObservation]], np.ndarray | Head]  # photos in, the head in the head frame out
 
 
 @dataclass(frozen=True)
@@ -101,7 +108,9 @@ def make_scenes(world: World, n: int = 50, seed: int = 0, views: tuple[str, ...]
 class EvalResult:
     n_heads: int  # scenes the fitter handled
     n_failed: int  # scenes it raised ``FitError`` on: left out of the errors
-    errors: dict[str, dict[str, Stat]]  # alignment -> measure -> error in mm (see ``score``)
+    errors: dict[str, dict[str, Stat]]  # alignment -> measure -> error in mm (see ``score``), as delivered
+    errors_true_scale: dict[str, dict[str, Stat]]  # the same with each head's own scale taken out
+    scale: Stat  # the size factors the fitter applied (1.0 for a fitter without one)
     seconds: Stat  # fit time per head
 
 
@@ -127,7 +136,7 @@ def evaluate(fit: FitFn, scenes: list[Scene], world: World, *, warmup: bool = Tr
     if warmup:  # CUDA start-up and caches are not the cost of a head
         with contextlib.suppress(FitError):
             fit(scenes[0].views)
-    preds, truths, seconds = [], [], []
+    heads, truths, seconds = [], [], []
     for scene in scenes:
         start = time.perf_counter()
         try:
@@ -135,9 +144,12 @@ def evaluate(fit: FitFn, scenes: list[Scene], world: World, *, warmup: bool = Tr
         except FitError:
             continue
         seconds.append(time.perf_counter() - start)
-        preds.append(head)
+        heads.append(head if isinstance(head, Head) else Head(head))
         truths.append(world.to_frame(scene.vertices))
-    if not preds:
+    if not heads:
         raise RuntimeError(f"the fitter failed on all {len(scenes)} scenes")
-    errors = score(np.stack(preds), np.stack(truths), world)
-    return EvalResult(len(preds), len(scenes) - len(preds), errors, Stat.of(seconds))
+    truth = np.stack(truths)
+    delivered = score(np.stack([h.vertices for h in heads]), truth, world)
+    true_size = score(np.stack([h.vertices / h.scale for h in heads]), truth, world)
+    scales = Stat.of([h.scale for h in heads])
+    return EvalResult(len(heads), len(scenes) - len(heads), delivered, true_size, scales, Stat.of(seconds))

@@ -1,0 +1,466 @@
+// Shared 3D head for the NoseMe design drafts (editor and compare). PLACEHOLDER, design only:
+// the product loads the job's head.glb and tools.json and must not subdivide or invent regions
+// (docs/ML_INTERFACE.md sections 1 and 4). Tool moves here are hand-made stand-ins for tools.json.
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const TOOLS = [
+  { id: 'dorsal_hump',     tr: 'Burun sırtı kemeri',     unit: 'mm', min: -4, max: 2,    step: .1, view: 'right90', level: 'core' },
+  { id: 'tip_projection',  tr: 'Burun ucu çıkıklığı',    unit: 'mm', min: -4, max: 4,    step: .1, view: 'right90', level: 'core' },
+  { id: 'tip_rotation',    tr: 'Burun ucu kalkıklığı',   unit: 'deg', min: -15, max: 15, step: .5, view: 'right90', level: 'core' },
+  { id: 'tip_width',       tr: 'Burun ucu genişliği',    unit: 'mm', min: -3, max: 1,    step: .1, view: 'front',   level: 'core' },
+  { id: 'alar_base_width', tr: 'Kanat tabanı genişliği', unit: 'mm', min: -4, max: 2,    step: .1, view: 'below',   level: 'core' },
+  { id: 'dorsum_width',    tr: 'Burun sırtı genişliği',  unit: 'mm', min: -2, max: 2,    step: .1, view: 'front',   level: 'core' },
+  { id: 'radix_height',    tr: 'Burun kökü',             unit: 'mm', min: -3, max: 3,    step: .1, view: 'right90', level: 'extra' },
+  { id: 'nose_length',     tr: 'Burun uzunluğu',         unit: 'mm', min: -5, max: 5,    step: .1, view: 'right90', level: 'extra' },
+  { id: 'columella_show',  tr: 'Delikler arası köprü',   unit: 'mm', min: -3, max: 3,    step: .1, view: 'right90', level: 'extra' },
+  { id: 'alar_flare',      tr: 'Kanat açıklığı',         unit: 'mm', min: -2, max: 2,    step: .1, view: 'below',   level: 'extra' },
+  { id: 'deviation_fix',   tr: 'Eğrilik düzeltme',       unit: 'percent', min: 0, max: 100, step: 1, view: 'front', level: 'extra' },
+  { id: 'supratip_break',  tr: 'Uç üstü çukurluğu',      unit: 'mm', min: -2, max: 2,    step: .1, view: 'right45', level: 'extra' },
+];
+const VIEW_DIR = {
+  front: [0, 0, 1], right45: [-.707, 0, .707], right90: [-1, 0, 0],
+  left45: [.707, 0, .707], left90: [1, 0, 0], below: [0, -.72, .69],
+};
+
+// Invented look for the stand-in head. The real app shows the person's own photo texture instead.
+const COL = {
+  skin: '#D8AE95', flush: '#C7826F', shade: '#A98A80', light: '#E4BFA8',
+  lips: '#AD6A61', lipLine: '#5E3330', hair: '#2E2521', brow: '#3E3029',
+  sclera: '#EFEBE6', iris: '#5A4535', pupil: '#141211', accent: '#E8472C',
+};
+const C = Object.fromEntries(Object.entries(COL).map(([k, v]) => [k, new THREE.Color(v)]));
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+function centroid(pos, idx) {
+  const c = V(0, 0, 0); for (const i of idx) c.add(V(pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]));
+  return c.multiplyScalar(1 / idx.length);
+}
+// Vertex neighbours (CSR) and edges used by one face only (open borders such as the mouth slit).
+function topology(n, f) {
+  const deg = new Int32Array(n + 1), edges = new Map();
+  for (let k = 0; k < f.length; k += 3) for (let e = 0; e < 3; e++) {
+    const a = f[k + e], b = f[k + (e + 1) % 3]; deg[a]++; deg[b]++;
+    const key = Math.min(a, b) * n + Math.max(a, b); edges.set(key, (edges.get(key) || 0) + 1);
+  }
+  const start = new Int32Array(n + 1); for (let i = 0; i < n; i++) start[i + 1] = start[i] + deg[i];
+  const fill = start.slice(0, n), list = new Int32Array(start[n]);
+  for (let k = 0; k < f.length; k += 3) for (let e = 0; e < 3; e++) {
+    const a = f[k + e], b = f[k + (e + 1) % 3]; list[fill[a]++] = b; list[fill[b]++] = a;
+  }
+  const border = new Uint8Array(n);
+  for (const [key, c] of edges) if (c === 1) { border[Math.floor(key / n)] = 1; border[key % n] = 1; }
+  return { start, list, border };
+}
+// Blur a per-vertex value over the surface, so mask edges become soft.
+function blur(field, topo, iters) {
+  let a = Float32Array.from(field), b = new Float32Array(a.length);
+  for (let it = 0; it < iters; it++) {
+    for (let i = 0; i < a.length; i++) {
+      let s = a[i], c = 1;
+      for (let k = topo.start[i]; k < topo.start[i + 1]; k++) { s += a[topo.list[k]]; c++; }
+      b[i] = s / c;
+    }
+    [a, b] = [b, a];
+  }
+  return a;
+}
+// Smooth value noise in 3D for skin mottling.
+function noise3(x, y, z) {
+  const h = (i, j, k) => { const s = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return s - Math.floor(s); };
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), u = x - xi, v = y - yi, w = z - zi;
+  const f = t => t * t * (3 - 2 * t), [fu, fv, fw] = [f(u), f(v), f(w)], L = (a, b, t) => a + (b - a) * t;
+  return L(L(L(h(xi, yi, zi), h(xi + 1, yi, zi), fu), L(h(xi, yi + 1, zi), h(xi + 1, yi + 1, zi), fu), fv),
+           L(L(h(xi, yi, zi + 1), h(xi + 1, yi, zi + 1), fu), L(h(xi, yi + 1, zi + 1), h(xi + 1, yi + 1, zi + 1), fu), fv), fw);
+}
+// albedo: optional per-vertex sRGB bytes baked from the FLAME texture space mean (CC BY-NC-SA 4.0).
+function paintBase(pos, masks, f, albedo, opts = {}) {
+  const n = pos.length / 3, col = new Float32Array(pos.length), c = new THREE.Color();
+  const topo = topology(n, f);
+  const field = k => { const s = new Float32Array(n); for (const i of masks[k]) s[i] = 1; return s; };
+  const lips = blur(field('lips'), topo, 10), scalp = blur(field('scalp'), topo, 14);
+  const earMask = field('left_ear'); for (const i of masks.right_ear) earMask[i] = 1;
+  const earW = blur(earMask, topo, 8);
+  // Mouth line: the lips are closed in the template, so take the lip surfaces that turn inward.
+  const nz = new Float32Array(n), nl = new Float32Array(n);
+  for (let k = 0; k < f.length; k += 3) {
+    const [a, b2, c2] = [f[k], f[k + 1], f[k + 2]].map(i => 3 * i);
+    const ux = pos[b2] - pos[a], uy = pos[b2 + 1] - pos[a + 1], uz = pos[b2 + 2] - pos[a + 2];
+    const vx = pos[c2] - pos[a], vy = pos[c2 + 1] - pos[a + 1], vz = pos[c2 + 2] - pos[a + 2];
+    const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx, l = Math.hypot(cx, cy, cz);
+    for (const i of [f[k], f[k + 1], f[k + 2]]) { nz[i] += cz; nl[i] += l; }
+  }
+  const lipsHard = field('lips'), line = new Float32Array(n);
+  const facingZ = i => nz[i] / (nl[i] || 1);
+  for (let i = 0; i < n; i++) if ((lipsHard[i] || lips[i] > .15) && facingZ(i) < .35) line[i] = 1;
+  const mouthLine = blur(line, topo, 6);
+  let mouthY = 0, mc = 0; for (let i = 0; i < n; i++) if (line[i]) { mouthY += pos[3 * i + 1]; mc++; } mouthY /= mc || 1;
+  let tip = null; for (const i of masks.nose) if (!tip || pos[3 * i + 2] > tip.z) tip = V(pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]);
+  const eyes = ['left', 'right'].map(side => ({ s: field(`${side}_eyeball`), c: centroid(pos, masks[`${side}_eyeball`]) }));
+  // Hero extras: short hair over the scalp (ragged hairline) and the oily T-zone for the shine map.
+  const hairW = new Float32Array(n), oil = new Float32Array(n);
+  const earY = opts.hair ? centroid(pos, masks.left_ear).y : 0;
+  if (opts.hair) for (let i = 0; i < n; i++) {
+    const x = pos[3 * i], y = pos[3 * i + 1], z = pos[3 * i + 2];
+    const j = .16 * noise3(x / 4, y / 4, z / 4) + .12 * noise3(x / 1.1, y / 1.1, z / 1.1);   // ragged hairline
+    hairW[i] = smooth(.12 + j, .58 + j, scalp[i]) * smooth(earY - 34, earY - 14, y + 8 * j);   // the nape stops below the ears
+  }
+  // Ambient occlusion from how far the surface sits below its smoothed self, at two sizes (folds, sockets).
+  const ao = new Float32Array(n).fill(1), cav = new Float32Array(n);
+  if (opts.detail) {
+    const vn = new Float32Array(3 * n);
+    for (let k = 0; k < f.length; k += 3) {
+      const [a, b2, c2] = [f[k], f[k + 1], f[k + 2]].map(i => 3 * i);
+      const ux = pos[b2] - pos[a], uy = pos[b2 + 1] - pos[a + 1], uz = pos[b2 + 2] - pos[a + 2];
+      const vx = pos[c2] - pos[a], vy = pos[c2 + 1] - pos[a + 1], vz = pos[c2 + 2] - pos[a + 2];
+      const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
+      for (const i of [a, b2, c2]) { vn[i] += cx; vn[i + 1] += cy; vn[i + 2] += cz; }
+    }
+    const px = new Float32Array(n), py = new Float32Array(n), pz = new Float32Array(n);
+    for (let i = 0; i < n; i++) { px[i] = pos[3 * i]; py[i] = pos[3 * i + 1]; pz[i] = pos[3 * i + 2]; }
+    const depth = it => { const bx = blur(px, topo, it), by = blur(py, topo, it), bz = blur(pz, topo, it), d = new Float32Array(n);
+      for (let i = 0; i < n; i++) { const l = Math.hypot(vn[3 * i], vn[3 * i + 1], vn[3 * i + 2]) || 1;
+        d[i] = ((bx[i] - px[i]) * vn[3 * i] + (by[i] - py[i]) * vn[3 * i + 1] + (bz[i] - pz[i]) * vn[3 * i + 2]) / l; }
+      return d; };
+    const near = depth(6), far = depth(30);
+    for (let i = 0; i < n; i++) {
+      ao[i] = Math.max(.25, 1 - .32 * smooth(.08, 1.1, near[i]) - .38 * smooth(.6, 6, far[i]) - .35 * smooth(1, 3, near[i]));
+      cav[i] = smooth(.15, .9, near[i]);
+    }
+  }
+  if (opts.detail) { const t = field('nose'); for (const i of masks.forehead) t[i] = 1; oil.set(blur(t, topo, 12)); }
+  const g = (x, y, z, p, sx, sy, sz) => Math.exp(-(((x - p.x) / sx) ** 2 + ((y - p.y) / sy) ** 2 + ((z - p.z) / sz) ** 2));
+  for (let i = 0; i < n; i++) {
+    const x = pos[3 * i], y = pos[3 * i + 1], z = pos[3 * i + 2];
+    const eye = eyes.find(e => e.s[i]);
+    if (eye) {
+      const d = V(x, y, z).sub(eye.c).normalize(), th = Math.acos(Math.min(1, d.z));
+      c.copy(C.sclera).lerp(C.shade, smooth(.9, 1.6, th) * .5);
+      if (th < .5) c.copy(C.iris).lerp(C.pupil, smooth(.32, .5, th) * .6).lerp(C.light, noise3(th * 40, Math.atan2(d.y, d.x) * 6, 0) * .12);
+      if (th < .19) c.copy(C.pupil);
+      if (opts.detail) c.lerp(C.flush, smooth(.7, 1.5, th) * .45).multiplyScalar(.8);        // sclera: not paper white, pinker at the lids
+    } else if (albedo) {
+      c.setRGB(albedo[3 * i] / 255, albedo[3 * i + 1] / 255, albedo[3 * i + 2] / 255, THREE.SRGBColorSpace);
+      c.multiplyScalar(.97 + .05 * noise3(x / 2.5, y / 2.5, z / 2.5));                     // fine skin grain
+      c.lerp(C.lips, smooth(.62, .9, lips[i]) * .16);                                     // a little lip color, on the lips only
+      c.lerp(C.lipLine, smooth(.04, .45, mouthLine[i]) * .8);                              // closed mouth line
+      if (opts.hair) c.lerp(C.hair, hairW[i] * (.78 + .16 * noise3(x / 1.2, y / 1.2, z / 1.2)));   // short cropped hair
+      if (opts.detail) { c.multiplyScalar(ao[i]); cav[i] = Math.max(cav[i], smooth(.04, .45, mouthLine[i])); }
+    } else {
+      c.copy(C.skin);
+      c.lerp(C.light, smooth(tip.y + 30, tip.y + 70, y) * .35);                                   // forehead a bit lighter
+      let flush = g(x, y, z, tip, 11, 10, 10) * .3 + earW[i] * .3;                                // nose tip, ears
+      for (const e of eyes) {
+        flush += g(Math.abs(x), y, z, V(Math.abs(e.c.x) + 4, e.c.y - 30, e.c.z), 22, 18, 30) * .14; // cheeks
+        c.lerp(C.shade, g(x, y, z, V(e.c.x, e.c.y - 11, e.c.z + 8), 13, 5, 10) * .35);           // under the eyes
+      }
+      c.lerp(C.flush, Math.min(.6, flush));
+      const m = noise3(x / 9, y / 9, z / 9) * .7 + noise3(x / 2.5, y / 2.5, z / 2.5) * .3;        // mottling
+      c.multiplyScalar(.95 + m * .09);
+      c.lerp(C.light, smooth(.2, .38, lips[i]) * (1 - smooth(.38, .5, lips[i])) * smooth(.4, .7, facingZ(i)) * .35);   // white roll along the border
+      c.lerp(C.lips, smooth(.42, .68, lips[i]) * .85);
+      if (y > mouthY) c.multiplyScalar(1 - smooth(.42, .68, lips[i]) * .12);              // upper lip sits in shade
+      c.lerp(C.lipLine, smooth(.04, .45, mouthLine[i]) * .85);
+      for (const e of eyes) {
+        const dx = (x - e.c.x) * Math.sign(e.c.x) + 3, arch = 1 - (dx / 24) ** 2;                 // brows
+        const w = Math.exp(-(((y - (e.c.y + 15 + 3 * arch - dx * .05)) / 3) ** 2)) * smooth(0, .3, arch) * smooth(e.c.z, e.c.z + 8, z);
+        c.lerp(C.brow, w * (.65 + .3 * noise3(x * .9, y * 1.8, z)));
+      }
+      c.lerp(C.hair, smooth(.25, .7, scalp[i]) * (.85 + .1 * noise3(x / 3, y / 3, z / 3)));
+    }
+    col[3 * i] = c.r; col[3 * i + 1] = c.g; col[3 * i + 2] = c.b;
+  }
+  col.hair = hairW; col.oil = oil; col.cav = cav;
+  return col;
+}
+
+function nearestIndex(pos, idx, p) {
+  let best = -1, bd = Infinity;
+  for (const i of idx) { const d = (pos[3 * i] - p.x) ** 2 + (pos[3 * i + 1] - p.y) ** 2 + (pos[3 * i + 2] - p.z) ** 2; if (d < bd) { bd = d; best = i; } }
+  return best;
+}
+function buildRig(pos, masks, faces) {
+  const weights = {}; let rig;
+  const n = pos.length / 3, at = i => V(pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]);
+  let P = null; for (const i of masks.nose) if (!P || pos[3 * i + 2] > P.z) P = at(i);       // pronasale
+  const pick = (ok, score) => { let b = null, bs = Infinity; for (let i = 0; i < n; i++) { const v = at(i); if (ok(v) && score(v) < bs) { bs = score(v); b = v; } } return b; };
+  const N = pick(v => Math.abs(v.x) < 1.5 && v.y > P.y + 15 && v.y < P.y + 45 && v.z > P.z - 40, v => v.z);   // nasion
+  const Sn = pick(v => Math.abs(v.x) < 1.5 && v.y > P.y - 28 && v.y < P.y - 6 && v.z > P.z - 45, v => v.z);  // subnasale
+  const dir = P.clone().sub(N).normalize();                         // along the dorsum, root to tip
+  const out = V(0, dir.z, -dir.y); if (out.z < 0) out.negate();     // dorsum normal, away from the face
+  const D = N.clone().lerp(P, .42), ST = N.clone().lerp(P, .8), Cm = V(0, (P.y + Sn.y) / 2 - 1, (P.z + Sn.z) / 2);
+  const pivot = V(0, Sn.y + 4, Sn.z - 6);
+  const alar = s => V(s * 16, P.y - 6, P.z - 25), alarBase = s => V(s * 16, P.y - 9, P.z - 27);
+  rig = { P, N, Sn, target: V(0, P.y - 8, P.z - 40) };
+  // Each tool: weight centers (sigmas in mm), how it moves, and its arrows (anchor, direction).
+  rig.tools = {
+    dorsal_hump:     { c: [[D, [7, 9, 8]]], move: { vec: out }, arrows: [{ at: D.clone().addScaledVector(out, 15), u: out }] },
+    tip_projection:  { c: [[P, [10, 9, 9]]], move: { vec: V(0, 0, 1) }, arrows: [{ at: P.clone().add(V(0, 0, 16)), u: V(0, 0, 1) }] },
+    tip_rotation:    { c: [[P, [12, 11, 10]]], move: { rotate: pivot }, arrows: [{ arc: pivot }] },
+    tip_width:       { c: [[P.clone().add(V(0, 0, -3)), [9, 7, 8]]], move: { width: 3 }, arrows: [-1, 1].map(s => ({ at: P.clone().add(V(s * 17, 0, -6)), u: V(s, 0, 0) })) },
+    alar_base_width: { c: [-1, 1].map(s => [alarBase(s), [7, 6, 7]]), move: { width: 4 }, arrows: [-1, 1].map(s => ({ at: alarBase(s).add(V(s * 12, 0, 0)), u: V(s, 0, 0) })) },
+    dorsum_width:    { c: [[D, [10, 12, 8]]], move: { width: 3 }, arrows: [-1, 1].map(s => ({ at: D.clone().add(V(s * 14, 0, -4)), u: V(s, 0, 0) })) },
+    radix_height:    { c: [[N, [8, 7, 8]]], move: { vec: V(0, 0, 1) }, arrows: [{ at: N.clone().add(V(0, 0, 15)), u: V(0, 0, 1) }] },
+    nose_length:     { c: [[P, [14, 12, 12]]], move: { vec: dir }, arrows: [{ at: P.clone().addScaledVector(dir, 16), u: dir }] },
+    columella_show:  { c: [[Cm, [5, 6, 7]]], move: { vec: V(0, -1, 0) }, arrows: [{ at: Cm.clone().add(V(0, -13, 6)), u: V(0, -1, 0) }] },
+    alar_flare:      { c: [-1, 1].map(s => [alar(s), [6, 7, 6]]), move: { width: 4 }, arrows: [-1, 1].map(s => ({ at: alar(s).add(V(s * 11, 0, 0)), u: V(s, 0, 0) })) },
+    deviation_fix:   { c: [[N.clone().lerp(P, .5), [10, 30, 12]]], move: null, arrows: [{ at: N.clone().lerp(P, .5).add(V(14, 0, 6)), u: V(-1, 0, 0) }], guide: [N.clone().add(V(0, 10, 2)), Sn.clone().add(V(0, -10, 4))] },
+    supratip_break:  { c: [[ST, [7, 5, 6]]], move: { vec: out.clone().negate() }, arrows: [{ at: ST.clone().addScaledVector(out, 13), u: out.clone().negate() }] },
+  };
+  const skip = new Uint8Array(n); for (const i of [...masks.left_eyeball, ...masks.right_eyeball]) skip[i] = 1;
+  for (const [id, spec] of Object.entries(rig.tools)) {
+    const idx = [], w = [], full = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      if (skip[i]) continue;
+      let best = 0;
+      for (const [c, [sx, sy, sz]] of spec.c) {
+        const e = ((pos[3 * i] - c.x) / sx) ** 2 + ((pos[3 * i + 1] - c.y) / sy) ** 2 + ((pos[3 * i + 2] - c.z) / sz) ** 2;
+        if (e < 5) best = Math.max(best, Math.exp(-e));
+      }
+      if (best > .01) { idx.push(i); w.push(best); full[i] = best; }
+    }
+    // Faces that cross the boundary level: the only ones the outline needs.
+    const T = .2, cross = [];
+    for (let f = 0; f < faces.length; f += 3) {
+      const a = full[faces[f]] > T, b = full[faces[f + 1]] > T, c = full[faces[f + 2]] > T;
+      if (a !== b || b !== c) cross.push(f);
+    }
+    for (const a of spec.arrows) a.surf = nearestIndex(pos, idx, a.arc ? P : a.at);
+    weights[id] = { idx, w, full, cross };
+  }
+  return { rig, weights };
+}
+
+// Ids, labels, units, ranges and reference views: docs/ML_INTERFACE.md section 5.
+export { TOOLS, VIEW_DIR, C as COLORS };
+
+/* ---------- tool moves (stand-in for noseme_ml.tools.apply_tools) ---------- */
+export function applyTools(head, values, out) {
+  const { base, rig, weights } = head;
+  out.set(base);
+  const tmp = V(0, 0, 0), q = new THREE.Quaternion(), axis = V(-1, 0, 0);
+  for (const t of TOOLS) {
+    const v = values[t.id], spec = rig.tools[t.id];
+    if (!v || !spec.move) continue;
+    const { idx, w } = weights[t.id], m = spec.move;
+    for (let k = 0; k < idx.length; k++) {
+      const a = 3 * idx[k];
+      if (m.vec) { out[a] += v * w[k] * m.vec.x; out[a + 1] += v * w[k] * m.vec.y; out[a + 2] += v * w[k] * m.vec.z; }
+      else if (m.width) { out[a] += Math.tanh(base[a] / m.width) * v / 2 * w[k]; }
+      else if (m.rotate) {
+        q.setFromAxisAngle(axis, THREE.MathUtils.degToRad(v * w[k]));   // + lifts the tip (axis -X, PR #26)
+        tmp.set(base[a], base[a + 1], base[a + 2]).sub(m.rotate).applyQuaternion(q).add(m.rotate);
+        out[a] = tmp.x; out[a + 1] = tmp.y; out[a + 2] = tmp.z;
+      }
+    }
+  }
+  return out;
+}
+
+/* ---------- landmarks (names as in landmarks.json) and measures (docs/AESTHETICS.md section 3) ---------- */
+function findLandmarks(pos, masks, rig) {
+  const n = pos.length / 3, at = i => V(pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]);
+  const noseSet = new Set(masks.nose);
+  const best = (ok, score) => { let b = -1, bs = Infinity; for (let i = 0; i < n; i++) { const v = at(i); if (ok(v, i)) { const s = score(v); if (s < bs) { bs = s; b = i; } } } return b; };
+  const near = p => best(() => true, v => v.distanceToSquared(p));
+  const eye = new Set([...masks.left_eyeball, ...masks.right_eyeball]);
+  const { P, N, Sn } = rig, mid = v => Math.abs(v.x) < 1.5;
+  let my = 0; for (const i of masks.lips) my += pos[3 * i + 1]; my /= masks.lips.length;   // mouth line height
+  const ec = side => { const ids = masks[`${side}_eyeball`]; const c = V(0, 0, 0); for (const i of ids) c.add(at(i)); return c.multiplyScalar(1 / ids.length); };
+  const L = {
+    nasion: near(N), pronasale: near(P), subnasale: near(Sn),
+    glabella: best(v => mid(v) && v.y > N.y + 8 && v.y < N.y + 30, v => -v.z),
+    // columella: two points on its underside give the columella tangent (the corner at subnasale is rounded)
+    columella: best(v => mid(v) && Math.abs(v.z - (Sn.z + 3)) < .6 && v.y > Sn.y && v.y < P.y, v => v.y),
+    columella_tip: best(v => mid(v) && Math.abs(v.z - (P.z - 4)) < .6 && v.y > Sn.y && v.y < P.y, v => v.y),
+    labrale_superius: best(v => mid(v) && v.y > my && v.y < Sn.y - 3, v => -v.z),
+    pogonion: best(v => mid(v) && v.y < my - 25 && v.y > my - 60, v => -v.z),
+    alar_crease_left: near(V(16, P.y - 9, P.z - 27)), alar_crease_right: near(V(-16, P.y - 9, P.z - 27)),
+    alar_left: best((v, i) => noseSet.has(i) && v.x > 8 && v.y > P.y - 14 && v.y < P.y + 2, v => -v.x),
+    alar_right: best((v, i) => noseSet.has(i) && v.x < -8 && v.y > P.y - 14 && v.y < P.y + 2, v => v.x),
+  };
+  for (const side of ['left', 'right']) {
+    const c = ec(side), p = c.clone().add(V(-Math.sign(c.x) * 13, 0, 3));
+    L[`endocanthion_${side}`] = best((v) => v.distanceToSquared(p) < 400, v => v.distanceToSquared(p));
+  }
+  for (const i of Object.values(L)) if (eye.has(i)) console.warn('landmark on an eyeball');
+  return L;
+}
+export function landmarkPoints(head, positions) {
+  const out = {};
+  for (const [k, i] of Object.entries(head.landmarks)) out[k] = V(positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]);
+  return out;
+}
+const deg = r => r * 180 / Math.PI;
+const yz = v => new THREE.Vector2(v.z, v.y);   // profile plane: z forward, y up
+const angleAt = (b, a, c) => deg(yz(a).sub(yz(b)).angle() - yz(c).sub(yz(b)).angle() + 4 * Math.PI) % 360;
+const angle2 = (b, a, c) => { const x = angleAt(b, a, c); return x > 180 ? 360 - x : x; };
+export const MEASURES = [
+  { id: 'nasofrontal', unit: 'deg', bands: { general: [115, 130] }, wide: { min: 105, note: 'lowRadix' } },
+  { id: 'nasolabial', unit: 'deg', bands: { general: [90, 105], female: [100, 105], male: [90, 95] }, wide: { max: 120, note: 'overRotated' } },
+  { id: 'nasofacial', unit: 'deg', bands: { general: [30, 40] } },
+  { id: 'nasomental', unit: 'deg', bands: { general: [120, 132] } },
+  { id: 'goode', unit: 'ratio', bands: { general: [.55, .60] }, wide: { max: .67, note: 'overProjected' } },
+  { id: 'eline', unit: 'mm', bands: { general: [-6, -2] } },
+  { id: 'chin', unit: 'mm', bands: { general: [-4, 2], female: [-4, 0], male: [-2, 2] } },
+  { id: 'alarIntercanthal', unit: 'ratio', bands: { general: [.9, 1.1] } },
+];
+export function measure(p) {
+  const crease = p.alar_crease_left.clone().add(p.alar_crease_right).multiplyScalar(.5);
+  const eDir = yz(p.pogonion).sub(yz(p.pronasale)).normalize(), eN = new THREE.Vector2(eDir.y, -eDir.x);   // forward normal
+  if (eN.x < 0) eN.negate();
+  const gp = yz(p.pogonion).sub(yz(p.glabella)).normalize(), np = yz(p.pronasale).sub(yz(p.nasion)).normalize();
+  return {
+    nasofrontal: angle2(p.nasion, p.glabella, p.pronasale),
+    nasolabial: (() => { const c = yz(p.columella_tip).sub(yz(p.columella)), l = yz(p.labrale_superius).sub(yz(p.subnasale)); return deg(Math.acos(c.normalize().dot(l.normalize()))); })(),
+    nasofacial: deg(Math.acos(Math.min(1, Math.abs(gp.dot(np))))),
+    nasomental: angle2(p.pronasale, p.nasion, p.pogonion),
+    goode: (p.pronasale.z - crease.z) / p.nasion.distanceTo(p.pronasale),
+    eline: yz(p.labrale_superius).sub(yz(p.pronasale)).dot(eN),
+    chin: p.pogonion.z - p.nasion.z,
+    alarIntercanthal: p.alar_left.distanceTo(p.alar_right) / p.endocanthion_left.distanceTo(p.endocanthion_right),
+  };
+}
+
+/* ---------- loading, mesh and look ---------- */
+export async function loadHead(url, opts = {}) {
+  const d = await (await fetch(url)).json();
+  const base = new Float32Array(d.positions_mm);
+  // Eyeball faces go last, so they can take a glossy material (geometry group 1).
+  const eye = new Uint8Array(base.length / 3); for (const i of [...d.masks.left_eyeball, ...d.masks.right_eyeball]) eye[i] = 1;
+  const skinF = [], eyeF = [];
+  for (let k = 0; k < d.faces.length; k += 3) (eye[d.faces[k]] ? eyeF : skinF).push(d.faces[k], d.faces[k + 1], d.faces[k + 2]);
+  const faces = skinF.concat(eyeF);
+  const color = paintBase(base, d.masks, faces, d.albedo, opts);
+  const { rig, weights } = buildRig(base, d.masks, faces);
+  const landmarks = findLandmarks(base, d.masks, rig);
+  const nose = new Uint8Array(base.length / 3); for (const i of d.masks.nose) nose[i] = 1;
+  return { base, faces, skinCount: skinF.length, eyeCount: eyeF.length, color, rig, weights, masks: d.masks, landmarks, nose };
+}
+// The template's mouth is a slit: an open border. Drawn one-sided, the page showed through it as a pale line.
+// Both sides are drawn and the inside is dark, like a closed mouth.
+const INSIDE = 'vec3(.12, .065, .06)';
+function darkInside(mat) {
+  mat.side = THREE.DoubleSide;
+  mat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>
+    if (!gl_FrontFacing) gl_FragColor.rgb = ${INSIDE};`); };
+  return mat;
+}
+export function makeMesh(head, index) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(head.base.slice(), 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(head.color.slice(), 3));
+  geo.setIndex(index || head.faces);
+  geo.addGroup(0, head.skinCount, 0); geo.addGroup(head.skinCount, head.eyeCount, 1);
+  geo.computeVertexNormals();
+  const skin = darkInside(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: .5, metalness: 0, clearcoat: .04, clearcoatRoughness: .5, envMapIntensity: .3 }));
+  const gloss = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: .12, clearcoat: 1, clearcoatRoughness: .04, envMapIntensity: .6 });
+  return { geo, mesh: new THREE.Mesh(geo, [skin, gloss]) };
+}
+// Neutral tone mapping keeps skin colors; portrait lights turn with the camera.
+export function setupLook(renderer, scene, camera) {
+  renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = .9;
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture;
+  scene.add(new THREE.HemisphereLight(0xfff6ee, 0x8d8079, .3));
+  for (const [color, power, x, y, z] of [[0xfff0e4, 1.9, .95, .55, .75], [0xdde6ff, .35, -1, .15, .6], [0xffffff, .6, -.2, .7, -1]]) {
+    const l = new THREE.DirectionalLight(color, power); l.position.set(x, y, z); camera.add(l);
+  }
+}
+
+/* ---------- hero look (home page): studio lights, skin micro-detail, scan-in reveal ---------- */
+// Skin detail is procedural (pores, fine undulation) in object space, so it needs no UVs; it fades out when a
+// pore gets smaller than a pixel. Roughness drops on the T-zone and rises on hair. Edges warm up a little,
+// a cheap stand-in for light passing through skin (ears, nostrils).
+const GLSL_NOISE = `
+varying vec3 vObj; varying float vOil, vHair, vCav;
+uniform float uCut, uBand; uniform vec3 uScan;
+float h3(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float vnoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
+  return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+vec3 bumpN(vec3 sp, vec3 sn, float h, float fd) {
+  vec3 sx = dFdx(sp), sy = dFdy(sp), r1 = cross(sy, sn), r2 = cross(sn, sx);
+  float det = dot(sx, r1) * fd; vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
+  return normalize(abs(det) * sn - g); }
+`;
+function heroPatch(mat, skin) {
+  mat.userData.u = { uCut: { value: -1e4 }, uBand: { value: 16 }, uScan: { value: new THREE.Color('#7686A8') } };
+  mat.customProgramCacheKey = () => 'hero' + (skin ? 1 : 0);
+  mat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, mat.userData.u);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float oil, hair, cav; varying vec3 vObj; varying float vOil, vHair, vCav;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj = position; vOil = oil; vHair = hair; vCav = cav;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + GLSL_NOISE)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        float cutD = vObj.y - uCut, scanLn = 0.;
+        if (cutD < -uBand) discard;
+        if (cutD < 0.) { float fy = abs(fract(vObj.y / 1.5) - .5), w = fwidth(vObj.y / 1.5);
+          scanLn = 1. - smoothstep(w * .4, w * 1.1, fy); if (scanLn < .05) discard; }`)
+      .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+        if (cutD < 0.) gl_FragColor = vec4(uScan, 1.) * (.45 + .55 * (1. + cutD / uBand));
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.), (1. - smoothstep(0., 1.4, abs(cutD))) * .85);
+        if (!gl_FrontFacing && cutD >= 0.) gl_FragColor.rgb = ${INSIDE};`);
+    if (!skin) return;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        float px = length(fwidth(vObj));                                   // mm per pixel
+        float pores = smoothstep(.55, .92, vnoise(vObj * 1.7)) * (1. - smoothstep(.18, .5, px)) * (1. - vHair);
+        float hgt = -.045 * pores + .07 * vnoise(vObj * .45) + .03 * vnoise(vObj * 1.1 + 7.)
+                  + .05 * vHair * vnoise(vObj * vec3(3.2, .9, 3.2)) * (1. - smoothstep(.2, .6, px));
+        normal = bumpN(-vViewPosition, normal, hgt, faceDirection);`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(.58, .42, smoothstep(.1, .7, vOil)) + .08 * vnoise(vObj * .6) - .04;
+        roughnessFactor = mix(roughnessFactor, .82, vHair);`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11))), diffuseColor.rgb, .86);   // studio skin, less orange`)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        material.specularColor *= 1. - vCav; material.specularF90 *= 1. - vCav;                // no shine inside folds and the mouth line`)
+      .replace('#include <opaque_fragment>', `float rimS = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 3.);
+        outgoingLight += diffuseColor.rgb * vec3(.62, .16, .08) * rimS * .3 * (1. - vHair) * (1. - vCav);
+        #include <opaque_fragment>`);
+  };
+  return mat;
+}
+export function makeHeroMesh(head) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(head.base.slice(), 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(head.color.slice(), 3));
+  geo.setAttribute('oil', new THREE.BufferAttribute(head.color.oil, 1));
+  geo.setAttribute('hair', new THREE.BufferAttribute(head.color.hair, 1));
+  geo.setAttribute('cav', new THREE.BufferAttribute(head.color.cav, 1));
+  geo.setIndex(head.faces);
+  geo.addGroup(0, head.skinCount, 0); geo.addGroup(head.skinCount, head.eyeCount, 1);
+  geo.computeVertexNormals();
+  const skin = heroPatch(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: .5, specularIntensity: .55, envMapIntensity: .16, side: THREE.DoubleSide }), true);
+  const gloss = heroPatch(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: .1, clearcoat: 1, clearcoatRoughness: .03, envMapIntensity: .7 }), false);
+  const mesh = new THREE.Mesh(geo, [skin, gloss]);
+  mesh.castShadow = mesh.receiveShadow = true;
+  const setCut = (y, band) => { for (const m of mesh.material) { m.userData.u.uCut.value = y; if (band) m.userData.u.uBand.value = band; } };
+  return { geo, mesh, setCut };
+}
+// Studio portrait: lights stay in the world while the head turns, so light and shadow move across the face.
+export function setupStudio(renderer, scene, center) {
+  renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = .94;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture;
+  scene.add(new THREE.HemisphereLight(0xfff4ec, 0xa8968a, .14));
+  const lights = [
+    [0xfff0e2, 2.7, -1, .75, .4, true],       // key, warm, high and to the side: it models the face
+    [0xdfe7ff, .18, 1, .05, .5],              // fill, cool and weak, keeps a soft shadow side
+    [0xffffff, 1.9, -.95, .35, -.85],         // rim left
+    [0xfff6ee, 1.4, .95, .45, -.75],          // rim right
+  ];
+  for (const [color, power, x, y, z, shadow] of lights) {
+    const l = new THREE.DirectionalLight(color, power);
+    l.position.copy(center).add(V(x, y, z).multiplyScalar(600)); l.target.position.copy(center);
+    scene.add(l, l.target);
+    if (shadow) {
+      l.castShadow = true; l.shadow.mapSize.set(2048, 2048);
+      Object.assign(l.shadow.camera, { left: -170, right: 170, top: 170, bottom: -170, near: 200, far: 1100 });
+      l.shadow.bias = -.0004; l.shadow.normalBias = .8; l.shadow.radius = 4;
+    }
+  }
+}

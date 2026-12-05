@@ -6,6 +6,7 @@ import { diffColors, largest, legend, signedMove } from "./diffmap";
 import { h } from "./dom";
 import { canUndo, changes, commit, type Change, type EditorState, initial, preview, reset, undo } from "./editor-state";
 import { formatValue, splitLevels, toolsCheck } from "./panel";
+import { drawSheet, sheetNotes, sheetPanel } from "./sheet";
 import { t } from "./strings";
 import { applyTools, computeNormals, weldGroups } from "./tools";
 import type { Tool, ToolsFile, ViewId, ViewsFile } from "./types";
@@ -111,6 +112,15 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile)
       extra.length ? h("details", { class: "tools" }, h("summary", {}, t.moreTools), ...extra.map(slider)) : null,
       h("div", { class: "row" }, undoBtn, resetBtn),
       h("div", { class: "tools" }, diffBtn, diffLegend.el),
+      sheetPanel(() => { // F17, always with the texture: the diff map is taken off for the sheet and put back
+        if (diff) viewer.setColors(null);
+        try {
+          return drawSheet(viewer, views.views, head.base, applyTools(head.base, tools, state.values, out),
+            sheetNotes(changes(state, tools), tools), new Date());
+        } finally {
+          if (diff) paintDiff(); // also when drawing failed
+        }
+      }),
     ]
     : [h("p", { class: "status warning", role: "status" }, check === "empty" ? t.toolsEmpty : t.toolsMismatch)];
   undoBtn.disabled = true;

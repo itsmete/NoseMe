@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fotoğraf yükleme taslağı</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<style>
+.page { max-width: 1240px; margin: 0 auto; padding: var(--s-8) var(--s-24) 140px; display: grid; grid-template-columns: 1fr 300px; gap: var(--s-40); }
+.intro { grid-column: 1 / -1; display: grid; gap: var(--s-12); max-width: 720px; padding-top: var(--s-24); }
+.group { display: grid; gap: var(--s-12); }
+.group + .group { margin-top: var(--s-32); }
+.slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-16); }
+
+/* Slot: a tone tile. The pose sign shows the angle to shoot. */
+.slot { position: relative; display: grid; grid-template-rows: 1fr auto; min-height: 340px; padding: var(--s-20); border-radius: var(--r-panel); background: var(--panel); transition: background var(--t-fast); }
+.slot.small { min-height: 250px; }
+.slot.drag { background: var(--row-hover); }
+.slot .pose { display: grid; place-items: center; }
+.slot .pose svg { width: min(150px, 70%); height: auto; overflow: visible; }
+.slot.small .pose svg { width: min(110px, 60%); }
+.slot.filled .pose { margin: calc(-1 * var(--s-8)) calc(-1 * var(--s-8)) 0; border-radius: var(--r-row); background: var(--row); }
+.slot .meta { display: grid; gap: var(--s-4); }
+.slot .name { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-8); }
+.slot .actions { display: flex; align-items: center; gap: var(--s-4); margin-top: var(--s-8); flex-wrap: wrap; }
+.slot .msg { margin: var(--s-4) 0 0; font: var(--t-small); color: var(--body); }
+.slot.error .msg { color: var(--accent-dark); }
+.slot .bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; margin-top: var(--s-8); }
+.slot .bar i { display: block; height: 100%; background: var(--ink); }
+
+.pose-line { fill: none; stroke: var(--mid); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pose-soft { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; }
+.pose-turn { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.filled .pose-line { stroke: var(--body); }
+
+.tips { align-self: start; position: sticky; top: var(--s-24); display: grid; gap: var(--s-12); padding-top: var(--s-8); }
+.tips ul { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s-8); }
+.tips li { display: flex; gap: var(--s-12); font: var(--t-small); color: var(--body); }
+.tips li::before { content: ""; flex: none; width: 6px; height: 6px; margin-top: 7px; border-radius: 50%; background: var(--mid); }
+
+/* Action bar: what is missing, then the one dark button */
+.actionbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; background: var(--bg); }
+.actionbar .in { max-width: 1240px; margin: 0 auto; display: flex; align-items: center; gap: var(--s-16); padding: var(--s-16) var(--s-24) var(--s-20); }
+.actionbar .state { display: grid; gap: 2px; }
+.actionbar .btn-primary { margin-left: auto; height: 56px; padding: 0 var(--s-32); }
+
+@media (max-width: 1100px) {
+  .page { grid-template-columns: 1fr; }
+  .tips { position: static; order: 3; }
+}
+/* Phone: tiles become rows */
+@media (max-width: 760px) {
+  .page { padding: 0 var(--s-16) 150px; gap: var(--s-24); }
+  .intro { padding-top: var(--s-8); }
+  .intro .h1 { font-size: 24px; line-height: 30px; }
+  .slots { grid-template-columns: 1fr; gap: var(--s-8); }
+  .slot, .slot.small { min-height: 0; grid-template-rows: none; grid-template-columns: 76px 1fr; gap: var(--s-16); padding: var(--s-12); border-radius: var(--r-row); align-items: center; }
+  .slot .pose { width: 76px; height: 92px; border-radius: var(--r-chip); background: var(--row); }
+  .slot.filled .pose { margin: 0; }
+  .slot .pose svg, .slot.small .pose svg { width: 56px; }
+  .slot .actions { margin-top: var(--s-4); }
+  .actionbar .in { flex-wrap: wrap; padding: var(--s-12) var(--s-16) var(--s-16); gap: var(--s-8); }
+  .actionbar .btn-primary { width: 100%; margin: 0; }
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html">NoseMe</a>
+  <ol class="steps" id="steps"></ol>
+  <button class="link" id="delete"></button>
+</header>
+
+<main class="page">
+  <section class="intro">
+    <h1 class="h1" id="title"></h1>
+    <p class="lead" id="lead"></p>
+  </section>
+  <div>
+    <section class="group">
+      <p class="kicker" id="k-required"></p>
+      <div class="slots" id="required"></div>
+    </section>
+    <section class="group">
+      <p class="kicker" id="k-optional"></p>
+      <div class="slots" id="optional"></div>
+    </section>
+  </div>
+  <aside class="tips">
+    <h2 class="h3" id="tips-title"></h2>
+    <ul id="tips"></ul>
+    <p class="small muted" id="types"></p>
+  </aside>
+</main>
+
+<footer class="actionbar">
+  <div class="in">
+    <div class="state">
+      <span class="h3" id="state-main"></span>
+      <span class="small muted" id="privacy"></span>
+    </div>
+    <button class="btn btn-primary" id="start"></button>
+  </div>
+</footer>
+
+<script type="module">
+const S = await (await fetch('../strings.tr.json')).json();
+const $ = s => document.querySelector(s);
+const fill = (t, p) => t.replace(/\{(\w+)\}/g, (_, k) => p[k]);
+
+// Mock of GET /api/v1/limits and GET /api/v1/captures/{id} (docs/API.md 3.1, 3.2) plus UI-only slot states.
+const LIMITS = { photo: { max_bytes: 20971520 }, video: { max_bytes: 104857600, max_seconds: 15 } };
+const SCENES = {
+  mixed: {
+    front:   { state: 'ok', type: 'JPEG', bytes: 2483021 },
+    right45: { state: 'warning', type: 'JPEG', bytes: 3102450, message: 'Fotoğraf bulanık. Daha net bir fotoğraf sonucu iyileştirir.' },
+    left45:  { state: 'error', type: 'HEIC', bytes: 1840112, message: 'Bu fotoğraftaki baş açısı 8°. Bu alan için yaklaşık 45° gerekli.' },
+    right90: { state: 'tooLarge', type: 'JPEG', bytes: 27262976 },
+    left90:  { state: 'uploading', type: 'JPEG', bytes: 2900000, progress: .62 },
+    video:   { state: 'empty' },
+  },
+  empty: Object.fromEntries(['front', 'right45', 'left45', 'right90', 'left90', 'video'].map(k => [k, { state: 'empty' }])),
+  ready: {
+    front: { state: 'ok', type: 'JPEG', bytes: 2483021 }, right45: { state: 'ok', type: 'JPEG', bytes: 3102450 },
+    left45: { state: 'ok', type: 'HEIC', bytes: 1840112 }, right90: { state: 'checking', type: 'JPEG', bytes: 2500000 },
+    left90: { state: 'empty' }, video: { state: 'ok', type: 'MP4', bytes: 31457280 },
+  },
+};
+const scene = SCENES[new URLSearchParams(location.search).get('state')] || SCENES.mixed;
+const YAW = { front: 0, right45: 45, left45: -45, right90: 90, left90: -90, video: null };
+const REQUIRED = ['front', 'right45', 'left45'], OPTIONAL = ['right90', 'left90', 'video'];
+
+// Pose sign: a head seen from the camera, turned by yaw (+ shows the person's right cheek, nose to the right).
+function pose(yaw) {
+  const R = 60, rx = 49, P = d => d * Math.PI / 180;
+  const lon = d => Math.sin(P(d)), vis = d => Math.cos(P(d));
+  let s = `<svg viewBox="-80 -80 160 160" aria-hidden="true"><ellipse class="pose-line" cx="0" cy="0" rx="${rx}" ry="${R}"/>`;
+  if (yaw === null) {   // video: the head turns from right to left
+    s += `<path class="pose-soft" d="M0 ${-R} A${rx * .5} ${R} 0 0 1 0 ${R}"/>`;
+    s += `<path class="pose-turn" d="M${-rx - 6} -${R + 8} A${rx + 10} 22 0 0 0 ${rx + 6} -${R + 8}"/><path class="pose-turn" d="M${rx - 2} -${R + 15} L${rx + 6} -${R + 8} L${rx - 4} -${R + 2}"/></svg>`;
+    return s;
+  }
+  const m = rx * Math.sin(P(yaw));
+  if (Math.abs(yaw) < 89) s += `<path class="pose-soft" d="M0 ${-R} A${Math.abs(m) || .01} ${R} 0 0 ${yaw >= 0 ? 1 : 0} 0 ${R}"/>`;
+  s += `<path class="pose-soft" d="M${-rx} -6 L${rx} -6"/>`;
+  for (const e of [-32, 32]) {                       // eyes
+    const l = yaw + e; if (vis(l) < .15) continue;
+    const x = rx * lon(l), w = 8 * vis(l);
+    s += `<path class="pose-line" d="M${x - w} -10 Q${x} -15 ${x + w} -10"/>`;
+  }
+  const nx = rx * lon(yaw), out = 16 * Math.sin(P(yaw));   // nose: from the root to a tip that points where the face points
+  s += `<path class="pose-line" d="M${nx * .92} -2 L${nx + out} 22 L${nx * .9 + out * .2} 26"/>`;
+  const mw = 13 * vis(yaw); if (vis(yaw) > .1) s += `<path class="pose-line" d="M${nx * .95 - mw} 38 Q${nx * .95} 41 ${nx * .95 + mw} 38"/>`;
+  for (const e of [-90, 90]) {                       // ears
+    const l = yaw + e; if (vis(l) < .05) continue;
+    const x = rx * lon(l) * .98;
+    s += `<path class="pose-line" d="M${x} -12 q${-8 * Math.sign(x) * vis(l)} 12 0 24"/>`;
+  }
+  return s + '</svg>';
+}
+
+const ICON = {
+  ok: '<svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  running: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg>',
+  warning: '<svg viewBox="0 0 16 16"><path d="M8 2.5l6 11H2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+  failed: '<svg viewBox="0 0 16 16"><path d="M8 1.8l6.2 6.2L8 14.2 1.8 8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+};
+const mb = b => (b / 1048576).toLocaleString('tr-TR', { maximumFractionDigits: 1 });
+
+function slot(id, small) {
+  const d = scene[id], t = S.upload.slots[id], isVideo = id === 'video';
+  const filled = !['empty', 'tooLarge'].includes(d.state);
+  const cls = ['slot', small && 'small', filled && 'filled', d.state === 'error' && 'error'].filter(Boolean).join(' ');
+  let status = '', extra = '', actions = '';
+  if (d.state === 'empty') actions = `<button class="btn btn-small">${isVideo ? S.upload.chooseVideo : S.upload.choose}</button>`;
+  if (d.state === 'tooLarge') {
+    extra = `<p class="msg">${fill(S.upload.tooLarge, { size_mb: mb(d.bytes) })}</p>`;
+    actions = `<button class="btn btn-small">${S.upload.shrink}</button><button class="link">${S.app.cancel}</button>`;
+  }
+  if (d.state === 'uploading') { status = `<span class="status">${ICON.running}${S.upload.uploading} %${Math.round(d.progress * 100)}</span>`; extra = `<div class="bar"><i style="width:${d.progress * 100}%"></i></div>`; }
+  if (d.state === 'checking') status = `<span class="status">${ICON.running}${S.upload.checking}</span>`;
+  if (d.state === 'ok') status = `<span class="status">${ICON.ok}${S.upload.ok}</span>`;
+  if (d.state === 'warning') { status = `<span class="status">${ICON.warning}${S.upload.usable}</span>`; extra = `<p class="msg">${d.message}</p>`; }
+  if (d.state === 'error') { status = `<span class="status failed">${ICON.failed}${S.upload.notOk}</span>`; extra = `<p class="msg">${d.message}</p>`; }
+  if (['ok', 'warning', 'error'].includes(d.state))
+    actions = `<span class="tiny muted">${d.type} · ${mb(d.bytes)} MB</span><span style="flex:1"></span><button class="link">${S.upload.replace}</button><button class="link">${S.upload.remove}</button>`;
+  return `<article class="${cls}" data-slot="${id}">
+    <div class="pose">${pose(YAW[id])}</div>
+    <div class="meta">
+      <div class="name"><h3 class="h3">${t.name}</h3>${status}</div>
+      <p class="small muted" style="margin:0">${filled ? '' : t.hint}</p>
+      ${extra}
+      <div class="actions">${actions}</div>
+    </div>
+  </article>`;
+}
+
+function render() {
+  $('#steps').innerHTML = Object.entries(S.app.steps).map(([k, v], i) =>
+    `<li ${k === 'photos' ? 'aria-current="step"' : ''}><span class="num">${i + 1}</span><span class="step-name">${v}</span></li>`).join('');
+  $('#delete').textContent = S.app.deleteData;
+  $('#delete').onclick = () => { location.href = 'states.html?s=confirm'; };   // the app opens the confirm sheet in place
+  $('#title').textContent = S.upload.title;
+  $('#lead').textContent = S.upload.lead;
+  $('#k-required').textContent = S.upload.required;
+  $('#k-optional').textContent = S.upload.optional;
+  $('#required').innerHTML = REQUIRED.map(id => slot(id)).join('');
+  $('#optional').innerHTML = OPTIONAL.map(id => slot(id, true)).join('');
+  $('#tips-title').textContent = S.upload.tipsTitle;
+  $('#tips').innerHTML = S.upload.tips.map(t => `<li>${t}</li>`).join('');
+  $('#types').innerHTML = fill(S.upload.photoTypes, { max_mb: LIMITS.photo.max_bytes / 1048576 }) + '<br>' +
+    fill(S.upload.videoTypes, { max_mb: LIMITS.video.max_bytes / 1048576, max_s: LIMITS.video.max_seconds });
+  const missing = REQUIRED.filter(id => ['empty', 'tooLarge'].includes(scene[id].state)).length;
+  const errors = REQUIRED.filter(id => scene[id].state === 'error').length;
+  const busy = REQUIRED.some(id => ['uploading', 'checking'].includes(scene[id].state));
+  $('#state-main').textContent = missing ? fill(S.upload.missing, { n: missing }) : errors ? S.upload.fix : S.upload.ready;
+  $('#privacy').textContent = S.app.privacy;
+  $('#start').textContent = S.upload.start;
+  $('#start').disabled = !!(missing || errors || busy);
+}
+render();
+
+// Drag over a slot: the tile darkens one tone.
+document.addEventListener('dragover', e => { const s = e.target.closest('.slot'); document.querySelectorAll('.slot.drag').forEach(x => x !== s && x.classList.remove('drag')); if (s) { e.preventDefault(); s.classList.add('drag'); } });
+document.addEventListener('drop', e => { e.preventDefault(); document.querySelectorAll('.slot.drag').forEach(x => x.classList.remove('drag')); });
+</script>
+</body>
+</html>

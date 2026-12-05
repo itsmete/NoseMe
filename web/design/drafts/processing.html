@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model hazırlanıyor taslağı</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<style>
+.wrap { max-width: 560px; margin: 0 auto; padding: var(--s-40) var(--s-24) var(--s-80); display: grid; gap: var(--s-32); }
+.head { display: grid; gap: var(--s-8); }
+.clock { display: grid; gap: var(--s-4); }
+.clock .time { font: 600 96px/1 var(--font); letter-spacing: -4px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.clock .time small { font-size: .5em; letter-spacing: -1px; color: var(--muted); }
+.clock .part { font: var(--t-small); color: var(--mid); font-variant-numeric: tabular-nums; }
+.bar { height: 6px; border-radius: 3px; background: var(--row); overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: var(--ink); border-radius: 3px; transition: width .5s var(--ease); }
+.bar-row { display: grid; gap: var(--s-8); }
+.bar-row .small { display: flex; justify-content: space-between; }
+.stages { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+.stages li { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: var(--s-12); min-height: 44px; padding: 0 var(--s-16); border-radius: var(--r-row); color: var(--muted); font: var(--t-body); }
+.stages li svg { width: 16px; height: 16px; }
+.stages li.done { color: var(--mid); }
+.stages li.running { color: var(--ink); background: var(--panel); font-weight: 500; }
+.stages li .t { font: var(--t-small); font-variant-numeric: tabular-nums; }
+.result { display: grid; gap: var(--s-16); }
+.result .msg { display: flex; gap: var(--s-12); align-items: flex-start; font: var(--t-lead); color: var(--ink); }
+.result.failed .msg { color: var(--accent-dark); }
+.result .msg svg { flex: none; width: 20px; height: 20px; margin-top: 4px; }
+.result .acts { display: flex; gap: var(--s-8); flex-wrap: wrap; }
+@media (max-width: 760px) {
+  .wrap { padding: var(--s-16) var(--s-16) var(--s-56); gap: var(--s-24); }
+  .clock .time { font-size: 72px; letter-spacing: -3px; }
+  .result .acts .btn { flex: 1; }
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html">NoseMe</a>
+  <ol class="steps" id="steps"></ol>
+  <button class="link" id="delete"></button>
+</header>
+<main class="wrap">
+  <section class="head">
+    <h1 class="h1" id="title"></h1>
+    <p class="lead" id="message" aria-live="polite"></p>
+  </section>
+  <section class="clock">
+    <span class="kicker" id="elapsed-label"></span>
+    <span class="time" id="time">0:00</span>
+    <span class="part" id="part" hidden></span>
+  </section>
+  <section class="bar-row">
+    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="bar"><i></i></div>
+    <div class="small muted"><span id="pct">%0</span><span id="keep"></span></div>
+  </section>
+  <ol class="stages" id="stages"></ol>
+  <section class="result" id="result" hidden></section>
+</main>
+
+<script type="module">
+const S = await (await fetch('../strings.tr.json')).json();
+const $ = s => document.querySelector(s);
+const fill = (t, p) => t.replace(/\{(\w+)\}/g, (_, k) => p[k]);
+
+// Stage ids and weights from docs/API.md 3.3. The job's own `message` is shown as it comes.
+const STAGES = [['qc', .05], ['landmarks', .05], ['fit', .35], ['nose', .20], ['texture', .20], ['tools', .10], ['export', .05]];
+const ICON = {
+  done: '<svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  running: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg>',
+  waiting: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+  failed: '<svg viewBox="0 0 16 16"><path d="M8 1.8l6.2 6.2L8 14.2 1.8 8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+};
+const clock = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const tenth = ms => `${clock(ms)}<small>,${Math.floor(ms / 100) % 10}</small>`;
+// F18 clock, two candidates for MC (?clock=job|upload|both):
+//   job:    API elapsed_ms, from the job's created_at (contract today)
+//   upload: from the capture's first uploaded_at, as the jury times it (no contract change; the web adds the gap)
+//   both:   since upload, big; the model's own share small under it
+const CLOCK = new URLSearchParams(location.search).get('clock') || 'both';   // MC's pick, 5 Dec
+const UPLOAD_LEAD = 11000;   // mock: first photo 12:31:09, job created 12:31:20 (docs/API.md examples)
+const sec = ms => (ms / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 1 }) + ' sn';
+
+$('#steps').innerHTML = Object.entries(S.app.steps).map(([k, v], i) =>
+  `<li class="${k === 'photos' ? 'done' : ''}" ${k === 'model' ? 'aria-current="step"' : ''}><span class="num">${i + 1}</span><span class="step-name">${v}</span></li>`).join('');
+$('#delete').textContent = S.app.deleteData;
+$('#delete').onclick = () => { location.href = 'states.html?s=confirm'; };   // the app opens the confirm sheet in place
+$('#title').textContent = S.processing.title;
+$('#elapsed-label').textContent = CLOCK === 'job' ? S.processing.clock.job : S.processing.clock.upload;
+$('#part').hidden = CLOCK !== 'both';
+$('#keep').textContent = S.processing.keepOpen;
+
+// Mock job: what GET /api/v1/jobs/{id} returns every poll_ms. Durations are a plausible 38 s run.
+const DUR = { qc: 900, landmarks: 1100, fit: 14000, nose: 8000, texture: 9000, tools: 3000, export: 1200 };
+const mode = new URLSearchParams(location.search).get('state') || 'running';
+const t0 = performance.now(), queueMs = mode === 'queued' ? 1e9 : 0;
+const stageDone = {};
+
+function job(now) {
+  let t = now - t0;
+  if (t < queueMs) return { status: 'queued', queue_position: 2, elapsed_ms: t, progress: 0 };
+  t -= queueMs;
+  let acc = 0, progress = 0;
+  for (const [id, w] of STAGES) {
+    if (mode === 'failed' && id === 'nose' && t >= acc) return { status: 'failed', stage: id, elapsed_ms: t, progress,
+      error: { code: 'reconstruction_failed', message: 'Burun bölgesi fotoğraflarda yeterince net görünmüyor. Ön fotoğrafı daha yakından çekin.' } };
+    if (t < acc + DUR[id]) { const f = (t - acc) / DUR[id]; return { status: 'running', stage: id, stage_progress: f, progress: progress + w * f, elapsed_ms: t, message: S.processing.stages[id] }; }
+    acc += DUR[id]; progress += w; stageDone[id] = DUR[id];
+  }
+  return { status: 'done', progress: 1, elapsed_ms: acc, message: S.processing.done };
+}
+
+function render(j) {
+  const shown = CLOCK === 'job' ? j.elapsed_ms : j.elapsed_ms + UPLOAD_LEAD;
+  $('#time').innerHTML = tenth(shown);
+  if (CLOCK === 'both') $('#part').textContent = fill(S.processing.clock.modelPart, { time: clock(j.elapsed_ms) + ',' + Math.floor(j.elapsed_ms / 100) % 10 });
+  $('#bar i').style.width = (j.progress * 100) + '%';
+  $('#bar').setAttribute('aria-valuenow', Math.round(j.progress * 100));
+  $('#pct').textContent = '%' + Math.round(j.progress * 100);
+  $('#message').textContent = j.status === 'queued' ? fill('Sırada bekliyor. Sıranız: {n}.', { n: j.queue_position }) : j.status === 'failed' ? '' : j.message;
+  let seen = false;
+  $('#stages').innerHTML = STAGES.map(([id]) => {
+    let st = 'waiting';
+    if (j.status === 'done' || stageDone[id]) st = 'done';
+    if (j.stage === id) st = j.status === 'failed' ? 'failed' : 'running';
+    const time = st === 'done' && stageDone[id] ? sec(stageDone[id]) : '';
+    return `<li class="${st}">${ICON[st]}<span>${S.processing.stages[id]}</span><span class="t">${time}</span></li>`;
+  }).join('');
+  const r = $('#result');
+  if (j.status === 'done') {
+    r.hidden = false; r.className = 'result';
+    r.innerHTML = `<p class="msg">${ICON.done}${(CLOCK === 'job' ? fill(S.processing.doneIn, { seconds: Math.round(j.elapsed_ms / 1000) }) : fill(S.processing.doneSinceUpload, { seconds: Math.round((j.elapsed_ms + UPLOAD_LEAD) / 1000) }))}</p>
+      <div class="acts"><a class="btn btn-primary" href="tool-panel.html">${S.processing.open}</a></div>`;
+  } else if (j.status === 'failed') {
+    r.hidden = false; r.className = 'result failed';
+    r.innerHTML = `<p class="msg">${ICON.failed}${j.error.message}</p>
+      <div class="acts"><a class="btn" href="upload.html">${S.processing.backToPhotos}</a><button class="btn btn-primary">${S.processing.retry}</button></div>`;
+  } else r.hidden = true;
+  return j.status === 'queued' || j.status === 'running';
+}
+function tick(now) { if (render(job(now))) setTimeout(() => requestAnimationFrame(tick), 100); }   // tenths need 10 Hz
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
