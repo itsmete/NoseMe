@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stepFrom, trackFill } from "./tool-row";
+import { rowState, stepFrom, trackFill } from "./tool-row";
 import type { Tool } from "./types";
 
 const tool = (over: Partial<Tool>) =>
@@ -30,5 +30,23 @@ describe("trackFill", () => {
 
   it("puts the mark at the tool's default, not at 0", () => {
     expect(trackFill(tool({ unit: "percent", min: 0, max: 100, default: 20 }), 20)).toEqual({ zero: 20, left: 20, width: 0 });
+  });
+});
+
+// toolRow(...).sync writes these fields to the DOM one to one (the test environment has no DOM).
+describe("rowState", () => {
+  const t4 = tool({ min: -4, max: 2, default: 0 });
+  it("disables the end buttons at min and at max", () => {
+    expect(rowState(t4, -4, true)).toMatchObject({ minDisabled: true, maxDisabled: false });
+    expect(rowState(t4, 2, true)).toMatchObject({ minDisabled: false, maxDisabled: true });
+    expect(rowState(t4, 0.5, true)).toMatchObject({ minDisabled: false, maxDisabled: false });
+  });
+  it("hides Sıfırla at the default and shows it after a change", () => {
+    expect(rowState(t4, 0, true)).toMatchObject({ changed: false, resetHidden: true });
+    expect(rowState(t4, -1.5, true)).toMatchObject({ changed: true, resetHidden: false });
+  });
+  it("sets aria-expanded from open", () => {
+    expect(rowState(t4, 0, true).expanded).toBe("true");
+    expect(rowState(t4, 0, false).expanded).toBe("false");
   });
 });
