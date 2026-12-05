@@ -4,7 +4,8 @@
 import { h } from "./dom";
 import { type Extra, extraStatus } from "./extras";
 import { t } from "./strings";
-import { busyIcon, statusIcon } from "./upload-view";
+import { pictureState } from "./heic";
+import { busyIcon, poseSilhouette, statusIcon } from "./upload-view";
 
 const PICT = '<rect x="3" y="4" width="16" height="14" rx="2.5"/><circle cx="8" cy="9" r="1.6"/><path d="M3.5 16l5-4.5 3.5 3 2.5-2 4 3.5"/>';
 const PLUS = '<path d="M8 2.5v11M2.5 8h11"/>';
@@ -31,11 +32,18 @@ export function extraLook(x: Pick<Extra, "state" | "progress" | "yaw_deg" | "pit
   return { tone: st.tone, status: st.tone === "ok" ? (angle ? t.ok : "") : st.text, chip: angle, unused: st.unused };
 }
 
-function tile(x: Extra, i: number, preview: string | undefined, on: ExtrasOn): HTMLElement {
+/** The extra's picture: the photo, the front silhouette while a HEIC decodes (breathing) or after it failed (still). */
+function picture(p: ReturnType<typeof pictureState>): Node {
+  if (p.kind === "img") return h("img", { class: "face", src: p.url, alt: "" });
+  if (p.kind !== "none") return poseSilhouette(0, p.kind === "failed");
+  return h("span", { class: "pict" }, glyph(PICT, "0 0 22 22", "1.6"));
+}
+
+function tile(x: Extra, i: number, preview: string | undefined, heic: "decoding" | "failed" | undefined, on: ExtrasOn): HTMLElement {
   const look = extraLook(x), name = `${t.extras.asExtra} ${i + 1}`;
   const icon = look.tone === "busy" ? statusIcon(busyIcon(x.state === "uploading" ? t.uploading : "")) : statusIcon(look.tone);
   return h("article", { class: `slot compact filled extra${look.tone === "notOk" ? " error" : ""}` },
-    h("div", { class: "pose" }, preview ? h("img", { class: "face", src: preview, alt: "" }) : h("span", { class: "pict" }, glyph(PICT, "0 0 22 22", "1.6")),
+    h("div", { class: "pose" }, picture(pictureState(preview, heic)),
       look.chip ? h("span", { class: "chip ang" }, look.chip) : null),
     h("div", { class: "meta" },
       h("div", { class: "name" }, h("h3", { class: "h3" }, name),
@@ -65,9 +73,9 @@ function addTile(accept: string, on: ExtrasOn, choose: (open: () => void) => HTM
 }
 
 /** The extra tiles and the add tile, to follow the optional slots in the same grid. */
-export function extraTiles(list: readonly Extra[], previews: ReadonlyMap<string, string>, accept: string, on: ExtrasOn,
+export function extraTiles(list: readonly Extra[], previews: ReadonlyMap<string, string>, heic: ReadonlyMap<string, "decoding" | "failed">, accept: string, on: ExtrasOn,
   choose: (open: () => void) => HTMLElement, take: HTMLElement | null): HTMLElement[] {
-  return [...list.map((x, i) => tile(x, i, previews.get(x.key), on)), addTile(accept, on, choose, take)];
+  return [...list.map((x, i) => tile(x, i, previews.get(x.key), heic.get(x.key), on)), addTile(accept, on, choose, take)];
 }
 
 /** The lines above the grid: the kicker with the count of extras, then the lead. */

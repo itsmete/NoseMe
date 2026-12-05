@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isHeic } from "./heic";
+import { isHeic, pictureState } from "./heic";
 
 const f = (name: string, type = "") => ({ name, type });
 
@@ -22,4 +22,11 @@ describe("isHeic", () => {
     expect(isHeic(f("a.heic.jpg"))).toBe(false);
     expect(isHeic(f("", ""))).toBe(false);
   });
+});
+
+describe("pictureState (#811)", () => {
+  it("shows the picture once there is a URL", () => expect(pictureState("blob:x", undefined)).toEqual({ kind: "img", url: "blob:x" }));
+  it("shows the breathing silhouette while a HEIC decodes, never an <img>", () => expect(pictureState(undefined, "decoding")).toEqual({ kind: "decoding" }));
+  it("shows the still silhouette when it could not be decoded", () => expect(pictureState(undefined, "failed")).toEqual({ kind: "failed" }));
+  it("shows the plain placeholder with no photo", () => expect(pictureState(undefined, undefined)).toEqual({ kind: "none" }));
 });
