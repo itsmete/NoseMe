@@ -1,6 +1,7 @@
 """The eyelid offsets on a toy (no faces): a plate floating in front of two balls, a lid ring over each."""
 
 import numpy as np
+import pytest
 import trimesh
 from test_nose_refine import FRONT
 
@@ -95,9 +96,12 @@ def test_the_front_photo_is_the_front_slot_even_when_an_extra_stands_nearer_to_a
     layer = Box(corners=np.zeros((1, 3), int), bary=np.ones((1, 3)) / 3)
     fitter = Box(model=Box(layer=layer), landmark_ids=np.zeros(1, int))
     monkeypatch.setattr(fit_package.Fitter, "load", classmethod(lambda cls: fitter))
-    monkeypatch.setattr(stage, "eyelid_offsets", lambda *args: args[5].azimuth_deg)  # the camera it was given
+    monkeypatch.setattr(
+        stage, "eyelid_offsets", lambda *args, template: args[5].azimuth_deg
+    )  # the camera it was given
     names = ("eye_region", "left_eyeball", "right_eyeball")
-    models = Box(masks={name: np.zeros(3, bool) for name in names}, flame=Box(faces=np.zeros((1, 3), int)))
+    flame = Box(faces=np.zeros((1, 3), int), template=np.zeros((3, 3)))
+    models = Box(masks={name: np.zeros(3, bool) for name in names}, flame=flame)
     cameras = [Box(azimuth_deg=1.0), Box(azimuth_deg=-4.0)]  # an extra from below, then the front photo
     head = Box(vertices_mm=np.zeros((3, 3)), cameras=cameras)
     seen = [Box(landmarks_px=np.zeros((478, 2)))] * 2
@@ -129,3 +133,45 @@ def test_the_lower_lid_slides_down_around_the_ball_and_nothing_else_moves():
     assert not drop[np.abs(x[:, 0]) >= 9].any()  # beside the eye's corners
     assert not drop[:, y[0] <= -14].any()  # the cheek
     assert np.diff(moved.reshape(*x.shape, 3)[:, :, 1], axis=1).min() > 0.5  # no row passes the next one
+
+
+def folded(vertices: np.ndarray, reference: np.ndarray, faces: np.ndarray) -> int:
+    """Faces that show their back: turned more than 90 degrees against the same face of ``reference``."""
+
+    def normals(v):
+        return np.cross(v[faces[:, 1]] - v[faces[:, 0]], v[faces[:, 2]] - v[faces[:, 0]])
+
+    return int(((normals(vertices) * normals(reference)).sum(1) < 0).sum())
+
+
+@pytest.mark.parametrize("photo_half_height", [5.0, 3.5, 1.9])
+def test_no_face_of_the_toy_is_folded_over_however_far_the_photo_lids_are(photo_half_height):
+    vertices, faces, mask, balls, embedding, pixels = scene(photo_half_height)
+    offsets = eyelid_offsets(vertices, faces, mask, balls, embedding, FRONT, pixels, template=vertices)
+    assert offsets.any() and folded(vertices + offsets, vertices, faces) == 0
+
+
+@pytest.mark.assets
+@pytest.mark.parametrize("opening", [1.4, 1.0, 0.6])
+def test_no_eye_region_face_of_the_real_mean_head_is_folded_over(opening):
+    from noseme_ml.doctor import assets_dir
+    from noseme_ml.embedding import Embedding
+    from noseme_ml.flame import load_default
+
+    flame, masks = load_default()
+    template, faces = flame.template.numpy().astype(np.float64), flame.faces.numpy()
+    masks = {name: mask.numpy().astype(bool) for name, mask in masks.items()}
+    found = Embedding.load(assets_dir() / "flame" / "mediapipe_dense_embedding.npz")
+    embedding = (faces[found.face_idx], found.bary.astype(np.float64), found.landmark_indices)
+    pixels = np.zeros((478, 2))
+    points = project(FRONT, found.points(template, faces))[0]
+    pixels[found.landmark_indices] = points
+    for lid in LID_RINGS:  # the photo's lids: the mean head's, closed toward the line between the corners
+        middle = (pixels[lid[0]] + pixels[lid[8]]) / 2
+        pixels[list(lid), 1] = middle[1] + opening * (pixels[list(lid), 1] - middle[1])
+    balls = [np.flatnonzero(masks[name]) for name in ("left_eyeball", "right_eyeball")]
+    offsets = eyelid_offsets(
+        template, faces, masks["eye_region"], balls, embedding, FRONT, pixels, template=template
+    )
+    skin = masks["eye_region"] & ~masks["left_eyeball"] & ~masks["right_eyeball"]
+    assert offsets.any() and folded(template + offsets, template, faces[skin[faces].all(1)]) == 0

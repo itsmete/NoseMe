@@ -10,8 +10,9 @@ An eye that is closed in the photo (a blink) is left as the fit made it.
 from __future__ import annotations
 
 import numpy as np
+from scipy import sparse
 
-from noseme_ml.nose.refine import OffsetConfig, region_of, region_offsets
+from noseme_ml.nose.refine import OffsetConfig, _neighbors, region_of, region_offsets
 
 # MediaPipe's lid ring of each eye, as in texture.bake.EYE_CONTOURS: corner, upper lid, corner, lower lid.
 LID_RINGS = (
@@ -30,6 +31,9 @@ FRONT = 0.75  # nor one whose direction from the ball's center has a smaller for
 # down around the eyeball: its edge comes to the inner rim, the lashes 1 to 1.5 mm under it, as on a lid.
 LOWER_RIM_MM = 1.5
 LOWER_FADE_MM = 9.0  # the slide fades out over this distance below the lid line
+SKIN_FACING = 0.3  # lid skin: its normal has at least this much of the direction away from the eyeball
+UNFOLD_ROUNDS = 120
+UNFOLD_COS = 0.5  # a face turned more than 60 degrees against the template's is folded: it is relaxed
 NEAR_MM = 32.0  # and it reaches no point farther than this from the eyeball's center
 
 
@@ -42,10 +46,12 @@ def eyelid_offsets(
     camera,
     landmarks_px: np.ndarray,
     config: OffsetConfig = EYELIDS,
+    template: np.ndarray | None = None,
 ) -> np.ndarray:
     """Offsets ``(V, 3)`` mm for the lids. ``balls`` are the two eyeballs' vertex numbers, ``embedding``
     the landmarks' corners ``(N, 3)``, weights ``(N, 3)`` and MediaPipe numbers ``(N,)``, ``camera`` and
-    ``landmarks_px`` (MediaPipe's own numbering) the front photo's."""
+    ``landmarks_px`` (MediaPipe's own numbering) the front photo's. With FLAME's ``template`` ``(V, 3)``
+    no face of the region is left folded over, also none that the fit folded."""
     corners, weights, numbers = embedding
     row = {int(number): i for i, number in enumerate(numbers)}
     rows = []
@@ -57,8 +63,13 @@ def eyelid_offsets(
     inside = np.zeros(len(vertices), bool)
     inside[region_of(eye_region, faces, config)[0]] = True
     rows = [r for r in rows if inside[corners[r]].all()]
+    inside[np.concatenate(balls)] = False
     if not rows:
-        return np.zeros_like(vertices)
+        return (
+            np.zeros_like(vertices)
+            if template is None
+            else _unfold(vertices, vertices, faces, template, inside)
+        )
     centers = np.stack([vertices[ball].mean(0) for ball in balls])
     radii = np.array(
         [np.linalg.norm(vertices[b] - c, axis=1).mean() for b, c in zip(balls, centers, strict=True)]
@@ -82,10 +93,14 @@ def eyelid_offsets(
     )
     # The lid skin between the points must not sink into the eyeball either. What was inside the ball
     # before (the socket's lining behind the lids) stays where it is.
-    moved = np.flatnonzero((np.abs(offsets).sum(1) > 0) & (gaps(vertices)[1] > -BALL_GAP_MM))
+    # Nor is the lid's own edge and lining pushed out: it faces along the ball or into it, and pushed onto
+    # the ball it folds over the skin (a face that shows its back is see-through in a viewer).
+    outward, gap = gaps(vertices)
+    skin = (_vertex_normals(vertices, faces) * outward).sum(1) > SKIN_FACING
+    moved = np.flatnonzero((np.abs(offsets).sum(1) > 0) & (gap > -BALL_GAP_MM) & skin)
     direction, gap = gaps((vertices + offsets)[moved])
     offsets[moved] -= direction * gap.clip(max=0)[:, None]
-    skin = np.ones(len(vertices), bool)
+    skin = np.ones(len(vertices), bool)  # everything but the eyeballs
     skin[np.concatenate(balls)] = False
     for ring in LID_RINGS:
         ring_rows = [row.get(number) for number in ring]
@@ -93,7 +108,60 @@ def eyelid_offsets(
             line = ((vertices + offsets)[corners[ring_rows]] * weights[ring_rows][:, :, None]).sum(1)
             center = centers[np.linalg.norm(centers - line.mean(0), axis=1).argmin()]
             offsets[skin] += _slide_down((vertices + offsets)[skin], line, center)
+    if template is not None:
+        offsets += _unfold(vertices + offsets, vertices, faces, template, inside)
     return offsets
+
+
+def _unfold(
+    points: np.ndarray, fit: np.ndarray, faces: np.ndarray, template: np.ndarray, free: np.ndarray
+) -> np.ndarray:
+    """Offsets that open every folded face among the ``free`` vertices: one turned more than 60 degrees
+    against the same face of the template. A face that shows its back is see-through in a viewer.
+
+    The corners of a folded face go, step by step, to where the fitted head ``fit`` has them among their
+    neighbours, which evens out what the lid step did to them. Where the fit itself is folded, the
+    template's own shape stands in.
+    """
+    near = _neighbors(faces, len(points))
+    near = sparse.diags(1 / np.asarray(near.sum(1)).ravel().clip(1)) @ near
+    mine = faces[free[faces].all(1)]
+
+    def normals(v):
+        n = np.cross(v[mine[:, 1]] - v[mine[:, 0]], v[mine[:, 2]] - v[mine[:, 0]])
+        return n / np.linalg.norm(n, axis=1, keepdims=True).clip(1e-12)
+
+    reference, moved = normals(template), points.copy()
+    shape = fit - near @ fit  # each vertex against the middle of its neighbours
+    bent = np.unique(mine[(normals(fit) * reference).sum(1) < UNFOLD_COS])
+    shape[bent] = (template - near @ template)[bent]
+    loose = np.zeros(len(points), bool)
+    for turn in range(UNFOLD_ROUNDS):
+        folded = mine[(normals(moved) * reference).sum(1) < UNFOLD_COS]
+        if not len(folded):
+            break
+        loose[folded] = True  # a corner stays loose, and a fold that holds loosens its neighbours, once
+        if turn == 10:
+            loose |= free & (near @ loose > 0)
+        moved[loose] += 0.5 * ((near @ moved)[loose] + shape[loose] - moved[loose])
+        # A fold that the neighbours hold: its face takes the template's own triangle, around its middle.
+        still = mine[(normals(moved) * reference).sum(1) < 0]
+        want = moved[still].mean(1, keepdims=True) + template[still] - template[still].mean(1, keepdims=True)
+        step, count = np.zeros_like(moved), np.zeros(len(moved))
+        np.add.at(step, still, want - moved[still])
+        np.add.at(count, still, 1)
+        moved += 0.5 * step / count.clip(1)[:, None]
+    return moved - points
+
+
+def _vertex_normals(vertices: np.ndarray, faces: np.ndarray) -> np.ndarray:
+    normal = np.cross(
+        vertices[faces[:, 1]] - vertices[faces[:, 0]], vertices[faces[:, 2]] - vertices[faces[:, 0]]
+    )
+    total = np.zeros_like(vertices)
+    for corner in range(3):
+        np.add.at(total, faces[:, corner], normal)
+    return total / np.linalg.norm(total, axis=1, keepdims=True).clip(1e-12)
 
 
 def _step(t: np.ndarray) -> np.ndarray:

@@ -49,4 +49,5 @@ def refine_head(fit, observations: list, models, views: list):
         embedding,
         fit.cameras[front],
         observations[front].landmarks_px,
+        template=_numpy(models.flame.template).astype(np.float64),
     )
