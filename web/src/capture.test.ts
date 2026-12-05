@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Analysis } from "./analysis/analyze";
-import { aimState, allPass, captureChecks, checkRows, nextShot, ringSvg, shotCount, shotList, SHOTS, turnCue } from "./capture";
+import { aimState, allPass, captureChecks, checkRows, guideEnd, nextShot, ringSvg, shotCount, shotList, SHOTS, slotUsesGuide, turnCue } from "./capture";
 import { slotText, t } from "./strings";
 
 type Extra = Partial<{ faceCount: number; brightness: number; faceFraction: number; facePx: number; centerX: number }>;
@@ -22,6 +22,13 @@ describe("one slot from upload's Çek on a phone (design #336)", () => {
   it("ends after its one shot", () => expect(nextShot(0, shotList("left45").length)).toBeNull());
   it("names the slot at the top instead of counting", () => expect(shotCount("right90", 0)).toBe(slotText.right90.label));
   it("counts the three shots without a slot", () => expect(shotCount(undefined, 1)).toBe("2 / 3"));
+  it("opens from a slot's Çek on a coarse pointer only", () => expect([slotUsesGuide(true), slotUsesGuide(false)]).toEqual([true, false]));
+  it("uploads the kept shot into its slot on Kullan", () => {
+    const file = new File(["x"], "right90-camera.jpg");
+    expect(guideEnd({ right90: file }, "right90")).toEqual({ kind: "keep", file });
+  });
+  it("shows the refusal when the camera is refused", () => expect(guideEnd({}, "front", t.camDenied)).toEqual({ kind: "notice", text: t.camDenied }));
+  it("goes back to the slot's Çek on Vazgeç", () => expect(guideEnd({}, "front")).toEqual({ kind: "back" }));
   it("has a guide line for every photo slot", () =>
     expect(["front", "right45", "left45", "right90", "left90"].every((s) => t.capGuides[s])).toBe(true));
 });
@@ -35,9 +42,11 @@ describe("an extra from any angle (design #342)", () => {
 });
 
 describe("a full profile (design #342)", () => {
-  it("says Tam profil as info and drops one-face", () =>
-    expect(checkRows(captureChecks(null, "right90"), "right90")).toEqual([{ state: "warning", text: t.capLight },
-      { state: "warning", text: t.capCenter }, { state: "info", text: t.capFullProfile }]));
+  it("says only Tam profil, as info, while no face is found", () =>
+    expect(checkRows(captureChecks(null, "right90"), "right90")).toEqual([{ state: "info", text: t.capFullProfile }]));
+  it("adds light and centre once a face is found, and never one-face", () =>
+    expect(checkRows(captureChecks(face(-70), "right90"), "right90")).toEqual([{ state: "ok", text: t.capLight },
+      { state: "ok", text: t.capCenter }, { state: "info", text: t.capFullProfile }]));
   it("never starts the automatic hold, even when every check passes", () => expect(aimState(captureChecks(face(-70), "right90"), true, "right90").ready).toBe(false));
   it("has no turn cue", () => expect(turnCue(face(0), "left90").half).toBe(0));
 });
