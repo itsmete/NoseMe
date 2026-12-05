@@ -62,10 +62,14 @@ export const t = {
   keepOpen: "Bu sayfayı kapatmayın. Hazır olunca model açılır.",
   // Home (web/design/strings.tr.json "home")
   home: {
-    "kicker": "Burun estetiği simülasyonu",
     "title": "Ameliyattan önce, kendi yüzünüzde görün.",
     "lead": "Telefonla çekilmiş üç fotoğraftan yaklaşık bir dakikada size ait 3B bir kafa oluşur. Burnu milimetreyle düzenleyin, öncesini ve sonrasını aynı açılardan karşılaştırın.",
     "start": "Başla",
+    "facts": [
+      { "value": "3", "label": "fotoğraf yeter" },
+      { "value": "1 dk", "label": "içinde 3B model" },
+      { "value": "0,1 mm", "label": "hassas düzenleme" },
+    ],
     "how": "Nasıl çalışır",
     "steps": [
       {
