@@ -235,6 +235,31 @@ def test_the_eyeball_is_shaded_under_its_upper_lid_and_the_lid_along_its_edge():
     assert at(20, 2.3, on_lid=True) < 0.85 < 0.95 < at(20, 8, on_lid=True)  # the lash line on the lid's edge
 
 
+def test_the_iris_goes_where_the_photo_shows_it_between_the_corners_and_lids():
+    import torch
+
+    # The head's eye opening: corners at x = -10 and 10 mm, lids at y = 10 and -10. In the photo the iris
+    # sits three quarters of the way from the first corner to the second, halfway between the lids.
+    mesh, points, normals = scene(square(10, 0, 0, 1))
+    corners = np.array([[0, 2, 3], [0, 1, 2], [0, 2, 3], [0, 1, 2]])
+    weights = np.array([[0.5, 0, 0.5], [0, 0.5, 0.5], [0, 0.5, 0.5], [0.5, 0.5, 0]])
+    anchors = (np.array([33, 133, 159, 145]), corners, weights)
+    baker = TextureBaker(build_texel_map(mesh, 64), mesh, points, normals, "cpu", anchors=anchors)
+    marks = torch.zeros(478, 2)
+    marks[[33, 133, 159, 145, 468]] = torch.tensor([[40.0, 50], [60, 50], [50, 45], [50, 55], [55, 50]])
+    baker.eye_view = {
+        "rotation": torch.tensor(FLIP, dtype=torch.float32),
+        "translation": torch.tensor([0.0, 0.0, DISTANCE]),
+        "focal": FOCAL,
+        "center": (PHOTO / 2, PHOTO / 2),
+        "landmarks": marks,
+    }
+    middle, camera = torch.tensor([0.0, 0.0, -12.0]), torch.tensor([0.0, 0.0, DISTANCE])
+    gaze = baker._gaze(0, middle, torch.tensor(12.0), camera)
+    spot = middle + 12 * gaze  # on the ball, seen by the camera at x = 5 mm of the opening
+    assert abs(float(spot[0] / (DISTANCE - spot[2]) * DISTANCE) - 5.0) < 0.1 and abs(float(spot[1])) < 0.1
+
+
 def test_padding_gives_the_gap_next_to_each_island_that_island_s_own_border_color():
     # Two squares side by side in space (so no outline between them), apart in the UV map.
     left, right = square(45, 0, 0, 0.45), square(45, 0, 0.55, 1)

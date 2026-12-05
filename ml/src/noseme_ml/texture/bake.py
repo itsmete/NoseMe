@@ -44,6 +44,8 @@ EYE_CONTOURS = (
     (33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7),
     (263, 466, 388, 387, 386, 385, 384, 398, 362, 382, 381, 380, 374, 373, 390, 249),
 )
+# Per eye, the landmarks that frame its opening: the two corners, the upper lid, the lower lid.
+EYE_FRAMES = ((33, 133, 159, 145), (362, 263, 386, 374))
 PUPIL = (0.04, 0.035, 0.03)  # the color of a pupil
 IRIS, WHITE = (0.22, 0.15, 0.11), (0.74, 0.7, 0.66)  # an eye the front photo shows shut
 EYE_GRID, EYE_REACH = 256, 4.5  # the polar grid of an eye: cells per side, out to 4.5 iris radii
@@ -476,6 +478,7 @@ class TextureBaker:
         mirrors = (n - 1 - cells, (n // 2 - 1 - cells) % n, (cells + n // 2) % n)  # up-down, left-right, both
         out = out.clone()
 
+        found = []
         for sign in (1.0, -1.0):
             ball = torch.as_tensor(self.vertex_regions["eyeballs"] > 0.5, device=dev) & (
                 sign * vertices[:, 0] > 0
@@ -489,11 +492,17 @@ class TextureBaker:
             projected = torch.stack(
                 [seen_at[0] / seen_at[2] * focal + cx, seen_at[1] / seen_at[2] * focal + cy]
             )
-            center, iris_px = min(irises, key=lambda iris: float((iris[0] - projected).norm()))
-            # A front photo looks into the camera: the iris faces it from the ball's center. The photo is read
-            # as that ball seen straight on around the photo's iris center: the fitted ball seldom sits just
-            # where the real eye is, and its own projection would squeeze the iris to one side.
-            gaze = F.normalize(camera - middle, dim=0)
+            which = min(range(2), key=lambda k: float((irises[k][0] - projected).norm()))
+            toward = self._gaze(which, middle, radius, camera)
+            toward = F.normalize(camera - middle, dim=0) if toward is None else toward
+            found.append((sign, texels, middle, radius, *irises[which], toward))
+        # Both eyes look the same way (the mean of the two): each eye on its own would turn toward the
+        # camera, 40 cm away, and the head would squint.
+        gaze = F.normalize(sum(eye[-1] for eye in found), dim=0) if found else None
+        for sign, texels, middle, radius, center, iris_px, _ in found:
+            # The photo is read as the ball seen straight on around the photo's iris center: the fitted
+            # ball seldom sits just where the real eye is, and its own projection would squeeze the iris to
+            # one side.
             depth = (rot @ (middle + radius * gaze) + trans)[2]
             angle = torch.asin(
                 (iris_px * depth / focal / radius).clamp(0.05, 0.95)
@@ -569,6 +578,53 @@ class TextureBaker:
             if self.cfg.lid_shade and lids.sum() > 50:
                 self._shade_under_lids(out, texels, lids, middle, gaze, e1, e2)
         return out
+
+    def _gaze(self, which: int, middle: torch.Tensor, radius: torch.Tensor, camera: torch.Tensor):
+        """(3,) where one eye looks, or None without the landmarks on the head. The photo shows where the iris
+        sits in the eye's opening: how far along the line between the two corners, and how far between the
+        lower and the upper lid. The iris goes to the same place in the fitted head's own opening (the same
+        four landmarks on the head, seen by the front camera), so it never ends up in a corner of it. The
+        ray from the camera through that place meets the eyeball where the iris sits. ``which``: 0 is the
+        eye of iris landmark 468, 1 that of 473."""
+        if self.anchors is None:
+            return None
+        view = self.eye_view
+        rot, trans, focal, (cx, cy), marks = (
+            view[k] for k in ("rotation", "translation", "focal", "center", "landmarks")
+        )
+        ids, corners, bary = self.anchors
+        wanted = EYE_FRAMES[which]
+        rows = [torch.nonzero(ids == i)[:, 0] for i in wanted]
+        if any(len(r) == 0 for r in rows):
+            return None
+        rows = torch.cat([r[:1] for r in rows])
+        vertices = torch.as_tensor(self.vertices, dtype=torch.float32, device=self.dev)
+        cam = (bary[rows, :, None] * vertices[corners[rows]]).sum(1) @ rot.T + trans
+        on_head = torch.stack([cam[:, 0] / cam[:, 2] * focal + cx, cam[:, 1] / cam[:, 2] * focal + cy], 1)
+        in_photo = marks[list(wanted)]
+
+        def frame(points: torch.Tensor):  # the first corner, the line to the other, and across it
+            along = points[1] - points[0]
+            across = torch.stack([-along[1], along[0]]) / along.norm()
+            return points[0], along, across
+
+        start, along, across = frame(in_photo)
+        iris = marks[468 + 5 * which] - start
+        share = iris @ along / (along @ along)
+        low, high = (in_photo[3] - start) @ across, (in_photo[2] - start) @ across
+        height = ((iris @ across - low) / (high - low + 1e-6)).clamp(0.2, 0.8)
+        start, along, across = frame(on_head)
+        low, high = (on_head[3] - start) @ across, (on_head[2] - start) @ across
+        pixel = start + share.clamp(0.2, 0.8) * along + (low + height * (high - low)) * across
+        ray = F.normalize(
+            rot.T @ torch.stack([(pixel[0] - cx) / focal, (pixel[1] - cy) / focal, pixel.new_ones(())]), dim=0
+        )
+        back = camera - middle  # the ray meets the ball where |camera + t ray - middle| = radius
+        b = ray @ back
+        inside = b * b - (back @ back - radius * radius)
+        if inside <= 0:
+            return None
+        return F.normalize(back + (-b - inside.sqrt()) * ray, dim=0)
 
     def _shade_under_lids(self, out, ball, lids, middle, gaze, e1, e2) -> None:
         """Shade one eye (in place) by where the fitted lids are, so the built eyeball sits in them and is not
