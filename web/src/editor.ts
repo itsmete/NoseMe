@@ -137,6 +137,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
       h("footer", { class: "panel-foot" }, undoBtn, resetBtn, compareBtn),
       sheetPanel(() => { // F17, always with the texture: the diff map is taken off for the sheet and put back
         if (diff) viewer.setDiff(null);
+        region.show(null); // the hatch lives in the skin material: never on the sheet
         try {
           const after = applyTools(head.base, tools, state.values, out), band = analysis?.band() ?? "general";
           return drawSheet(viewer, views.views, head.base, after, { caseId, date: new Date(), band,
@@ -144,6 +145,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
             rows: landmarks ? analyse(pointsAt(landmarks, head.base), pointsAt(landmarks, after), band) : [] });
         } finally {
           if (diff) paintDiff(); // also when drawing failed
+          sync(); // the shown tool's region comes back
         }
       }),
     ]
