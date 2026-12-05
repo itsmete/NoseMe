@@ -121,3 +121,72 @@ def test_importing_the_package_and_the_warning_table_loads_no_heavy_library(impo
     subprocess.run([sys.executable, "-c", code], check=True)
     code = "import noseme_ml; assert noseme_ml.check_photos.__module__ == 'noseme_ml.qc.check'"
     subprocess.run([sys.executable, "-c", code], check=True)  # and check_photos loads on first use
+
+
+EXTRA_W = (410, 412, 414)  # the detector's key for three extra photos
+
+
+def with_extras(tmp_path, faces: dict, sharp=True):
+    """A good capture plus one extra photo per entry of ``faces``: width -> its detection or None."""
+    slots = {}
+    for slot in GOOD:
+        Image.fromarray(textured(WIDTH[slot], H)).save(tmp_path / f"{slot}.png")
+        slots[slot] = tmp_path / f"{slot}.png"
+    found = {WIDTH[slot]: face(WIDTH[slot], H, yaw) for slot, yaw in GOOD.items()}
+    extras = []
+    for width, detection in faces.items():
+        Image.fromarray(textured(width, H, contrast=60 if sharp else 0)).save(tmp_path / f"x{width}.png")
+        extras.append(tmp_path / f"x{width}.png")
+        if detection is not None:
+            found[width] = detection
+    return analyze_capture(CaptureSet(extras=extras, **slots), detector=FakeDetector(found))
+
+
+def test_extras_are_measured_and_listed_after_the_slots_by_their_place_in_the_list(tmp_path):
+    analysis = with_extras(tmp_path, {410: face(410, H, 20.0), 412: face(412, H, -70.0)})
+    report = analysis.report
+    assert report.ok and report.warnings == []
+    assert [(p.view, p.extra_index, p.yaw_deg) for p in report.photos[3:]] == [
+        ("extra", 0, 20.0),
+        ("extra", 1, -70.0),
+    ]
+    assert [e.reason for e in analysis.extras] == [None, None]
+    assert analysis.capture.extras == [tmp_path / "x410.png", tmp_path / "x412.png"]
+    jsonschema.Draft202012Validator(SCHEMA).validate(report.model_dump())
+
+
+def test_an_extra_without_a_face_or_that_cannot_be_read_is_a_warning_and_never_blocks(tmp_path):
+    analysis = with_extras(tmp_path, {410: None, 412: None})
+    assert analysis.report.ok
+    (tmp_path / "x412.png").write_bytes(b"not an image")
+    analysis = analyze_capture(analysis.capture, detector=FakeDetector({}))  # now no slot has a face either
+    extra = [(w.code, w.severity, w.extra_index) for w in analysis.report.warnings if w.view == "extra"]
+    assert extra == [("extra_no_face", "warning", 0), ("extra_no_face", "warning", 1)]
+    assert [e.reason for e in analysis.extras] == ["no_face", "no_face"]
+    assert [p.face_found for p in analysis.report.photos[3:]] == [False, False]
+
+
+def test_an_extra_that_shows_the_view_of_an_earlier_photo_is_a_duplicate(tmp_path):
+    faces = {410: face(410, H, 3.0), 412: face(412, H, 20.0), 414: face(414, H, 22.0)}  # front is at 2
+    analysis = with_extras(tmp_path, faces)
+    assert [e.reason for e in analysis.extras] == ["duplicate", None, "duplicate"]
+    assert [(w.code, w.extra_index) for w in analysis.report.warnings] == [
+        ("extra_duplicate", 0),
+        ("extra_duplicate", 2),
+    ]
+    text = "Bu ek fotoğraf başka bir fotoğrafla neredeyse aynı. Kullanılmadı."
+    assert analysis.report.warnings[0].message == text and analysis.report.ok
+
+
+def test_an_extra_that_is_blurred_closed_eyed_or_crowded_is_left_out_without_a_warning(tmp_path):
+    blink = {"eyeBlinkLeft": 0.8, "eyeBlinkRight": 0.7}
+    faces = {410: face(410, H, 20.0, blendshapes=blink), 412: face(412, H, -20.0, num_faces=2)}
+    analysis = with_extras(tmp_path, faces)
+    assert [e.reason for e in analysis.extras] == ["blink", "multiple_faces"]
+    assert analysis.report.warnings == []
+    assert with_extras(tmp_path, {414: face(414, H, 30.0)}, sharp=False).extras[0].reason == "blurry"
+
+
+def test_an_extra_whose_face_leaves_the_picture_is_out_of_frame(tmp_path):
+    analysis = with_extras(tmp_path, {410: face(410, H, 20.0, size=1.2)})
+    assert analysis.extras[0].reason == "out_of_frame"
