@@ -3,8 +3,9 @@ import { api } from "./api";
 import { clock as fmt, h } from "./dom";
 import { createEditor, type Editor } from "./editor";
 import { loadEditor } from "./editor-load";
-import { t } from "./strings";
+import { exportPanel } from "./export";
 import type { stopwatch } from "./prefetch";
+import { t } from "./strings";
 import type { Job } from "./types";
 import { loadHead } from "./viewer";
 
@@ -40,8 +41,12 @@ export function editorScreen(root: HTMLElement, ctx: EditorCtx): () => void {
     }
     editor = createEditor(r.head, r.tools, r.views);
     body.replaceChildren(editor.el);
-    // The first frame is drawn now; the clock stops once the browser has shown it.
-    requestAnimationFrame(() => { ctx.clock?.stop(); tick(); clearInterval(timer); });
+    editor.el.querySelector(".panel")?.append(exportPanel(ctx.job.id, editor.changes)); // F12
+    // The first frame is drawn now; the clock stops once the browser has shown it. The timeout is a fallback for
+    // a page that gets no animation frames (a hidden or throttled tab): the frame is already drawn by then.
+    const stopClock = () => { ctx.clock?.stop(); tick(); clearInterval(timer); };
+    requestAnimationFrame(stopClock);
+    setTimeout(stopClock, 100);
   }
 
   open();
