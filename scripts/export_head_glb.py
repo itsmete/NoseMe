@@ -1,5 +1,5 @@
-# Build the CC0 synthetic demo head as one GLB for the web design drafts
-# (DECISIONS row 27; docs/LICENSES.md).
+# Build the CC0 synthetic demo head as one GLB, and optionally its still (hero.png), for the web design drafts
+# and the API's demo folder (DECISIONS row 27; docs/LICENSES.md).
 #
 # An invented adult (MakeHuman's CC0 base mesh and targets, through MPFB) with its own CC0 skin texture,
 # eyes, brows, lashes and short hair. Only the head and neck are kept. The nose changes are morph targets
@@ -22,6 +22,9 @@
 # Run (low priority; about a minute on the CPU, no GPU needed):
 #   BLENDER_USER_RESOURCES=/path/to/blender-user nice -n 19 blender -b --factory-startup \
 #     --python scripts/export_head_glb.py -- <assets dir> outputs/design/cc0_head.glb
+# With a folder instead of a .glb path it writes head.glb and hero.png there, the two files the API serves
+# from its demo folder (GET /api/v1/demo/{name}, docs/API.md 3.7). The still adds a few minutes on the CPU:
+#     --python scripts/export_head_glb.py -- <assets dir> "$NOSEME_DATA_DIR/demo"
 # It prints how far each morph moves the nose at 1.0 (mm); web/design/drafts/head3d.js (loadHeroGLB)
 # maps the tool values onto the morphs with those numbers.
 import os
@@ -33,6 +36,10 @@ import bpy
 import numpy as np
 
 ASSETS, OUT = sys.argv[sys.argv.index("--") + 1 :][:2]
+DEMO_DIR = None if OUT.lower().endswith(".glb") else OUT  # a folder: head.glb and hero.png
+if DEMO_DIR:
+    os.makedirs(DEMO_DIR, exist_ok=True)
+    OUT = os.path.join(DEMO_DIR, "head.glb")
 addon_utils.enable("bl_ext.user_default.mpfb", default_set=True)
 # The add-on must be enabled before its modules can be imported.
 from bl_ext.user_default.mpfb.services.humanservice import HumanService  # noqa: E402
@@ -134,3 +141,73 @@ bpy.ops.export_scene.gltf(
     export_extras=False,
 )
 print("EXPORTED", OUT, os.path.getsize(OUT))
+
+
+def render_hero(path):
+    """The still for a browser without WebGL: the same head from the home page's three-quarter view, on a
+    transparent background, 800 x 1000. Framed from the hair to the neck, which fades out softly below the
+    chin like the web stills, so the cut never shows."""
+    import math
+
+    HumanService.set_character_skin(
+        A("skins/young_caucasian_male/young_caucasian_male.mhmat"), h, skin_type="ENHANCED_SSS"
+    )
+    sc = bpy.context.scene
+    sc.render.engine = "CYCLES"
+    sc.cycles.device = "CPU"
+    sc.cycles.samples = 64
+    sc.cycles.use_denoising = True
+    sc.cycles.transparent_max_bounces = 16  # hair cards stack
+    sc.render.threads_mode = "FIXED"
+    sc.render.threads = 8  # leave the rest of the CPU free
+    sc.render.resolution_x, sc.render.resolution_y = 800, 1000
+    sc.render.film_transparent = True
+    sc.render.image_settings.file_format = "PNG"
+    sc.render.image_settings.color_mode = "RGBA"
+    sc.view_settings.view_transform = "AgX"
+    target = bpy.data.objects.new("target", None)
+    target.location = (-0.012, -0.03, eye_z - 0.02)  # a little toward the face, so the nose has room
+    sc.collection.objects.link(target)
+
+    def aim(o):
+        c = o.constraints.new("TRACK_TO")
+        c.target = target
+        c.track_axis = "TRACK_NEGATIVE_Z"
+        c.up_axis = "UP_Y"
+
+    cam = bpy.data.objects.new("camera", bpy.data.cameras.new("camera"))
+    sc.collection.objects.link(cam)
+    sc.camera = cam
+    cam.data.lens = 85
+    yaw = math.radians(32)  # the face turned to the viewer's left, as on the home page (it looks along -y)
+    cam.location = (math.sin(yaw) * 1.05, -math.cos(yaw) * 1.05, eye_z - 0.01)
+    aim(cam)
+    for name, (x, y, z), power, size in [
+        ("key", (0.6, -0.75, 0.55), 32, 0.9),  # high and frontal: cheekbone, brow, the shade under the nose
+        ("fill", (-0.8, -0.7, 0.05), 6, 1.4),
+        ("rim", (-0.55, 0.8, 0.35), 20, 0.6),
+    ]:
+        light = bpy.data.objects.new(name, bpy.data.lights.new(name, "AREA"))
+        light.data.energy, light.data.size = power, size
+        light.location = (x, y, eye_z + z)
+        sc.collection.objects.link(light)
+        aim(light)
+    sc.world = bpy.data.worlds.new("world")
+    sc.world.use_nodes = True
+    sc.world.node_tree.nodes["Background"].inputs[1].default_value = 0.12
+    sc.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+    # The neck runs out softly: alpha falls from 64 % to 86 % of the height (the rows run bottom to top).
+    img = bpy.data.images.load(path)
+    w, hh = img.size
+    px = np.array(img.pixels[:], dtype=np.float32).reshape(hh, w, 4)
+    rows = 1 - (np.arange(hh) + 0.5) / hh  # 0 at the top
+    px[:, :, 3] *= np.clip((0.86 - rows) / (0.86 - 0.64), 0, 1)[:, None]
+    img.pixels[:] = px.ravel()
+    img.filepath_raw, img.file_format = path, "PNG"
+    img.save()
+    print("RENDERED", path, os.path.getsize(path))
+
+
+if DEMO_DIR:
+    render_hero(os.path.join(DEMO_DIR, "hero.png"))
