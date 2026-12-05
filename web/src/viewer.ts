@@ -32,12 +32,20 @@ export interface Viewer {
   el: HTMLElement;
   /** Show these positions (mm) on the head and light them with fresh normals. */
   setPositions(mm: Float64Array): void;
+  /** Paint the head with one RGB triple (0 to 1) per vertex instead of its texture, or back to the texture with null. */
+  setColors(rgb: Float32Array | null): void;
+  /** Draw positions (mm) from a view into a new canvas of this size. The screen and its positions do not change. */
+  renderTo(view: View, mm: Float64Array, width: number, height: number): HTMLCanvasElement;
+  /** Called after every frame on screen, with the camera, for overlays. Returns a function that stops it. */
+  onFrame(cb: (camera: THREE.PerspectiveCamera) => void): () => void;
   /** Jump to a view of views.json (mm). */
   setView(view: View): void;
   /** Swing the camera to a view in `ms` (none with reduced motion). A drag by the user stops the swing. */
   flyTo(view: View, ms?: number): void;
   camera: THREE.PerspectiveCamera;
   controls: OrbitControls;
+  renderer: THREE.WebGLRenderer;
+  scene: THREE.Scene;
   render(): void;
   dispose(): void;
 }
@@ -47,6 +55,20 @@ const meters = (v: View): Pose => ({
   target: v.target.map((c) => c / 1000) as Pose["target"],
   up: v.up,
 });
+/** A camera that sees a view (mm) at this aspect, for drawing off screen. */
+export function viewCamera(view: View, fovDeg: number, aspect: number): THREE.PerspectiveCamera {
+  const p = meters(view);
+  const cam = new THREE.PerspectiveCamera(fovDeg, aspect, 0.01, 10);
+  cam.up.set(...p.up).normalize();
+  cam.position.set(...p.position);
+  cam.lookAt(...p.target);
+  cam.updateMatrixWorld();
+  return cam;
+}
+
+/** True when rgb holds exactly one color per vertex. */
+export const colorsFit = (rgb: ArrayLike<number>, vertexCount: number) => rgb.length === 3 * vertexCount;
+
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function createViewer(head: Head, fovDeg: number): Viewer {
@@ -69,7 +91,11 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.minDistance = 0.15;
   controls.maxDistance = 2.5;
-  const render = () => renderer.render(scene, camera);
+  const frameListeners = new Set<(camera: THREE.PerspectiveCamera) => void>();
+  const render = () => {
+    renderer.render(scene, camera);
+    for (const cb of frameListeners) cb(camera);
+  };
   controls.addEventListener("change", render);
   let swing = 0;
   controls.addEventListener("start", () => { cancelAnimationFrame(swing); swing = 0; });
@@ -99,18 +125,66 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
   });
   resize.observe(el);
 
-  function setPositions(mm: Float64Array) {
+  let shown: Float64Array = head.base; // the positions on screen, restored after renderTo
+  function write(mm: Float64Array) {
     writeMeters(mm, pos.array as Float32Array);
     computeNormals(mm, index, group, normal.array as Float32Array);
     pos.needsUpdate = true;
     normal.needsUpdate = true;
+  }
+  function setPositions(mm: Float64Array) {
+    shown = mm;
+    write(mm);
     render();
+  }
+
+  const textured = head.mesh.material;
+  let painted: THREE.MeshStandardMaterial | null = null;
+  function setColors(rgb: Float32Array | null) {
+    if (!rgb) {
+      head.mesh.material = textured;
+      return render();
+    }
+    if (!colorsFit(rgb, pos.count)) throw new Error(`setColors needs ${3 * pos.count} numbers, got ${rgb.length}`);
+    const attr = geo.getAttribute("color") as THREE.BufferAttribute | undefined;
+    if (attr && attr.array.length === rgb.length) {
+      (attr.array as Float32Array).set(rgb);
+      attr.needsUpdate = true;
+    } else geo.setAttribute("color", new THREE.BufferAttribute(Float32Array.from(rgb), 3));
+    painted ??= new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, roughness: 0.8 });
+    head.mesh.material = painted;
+    render();
+  }
+
+  function renderTo(view: View, mm: Float64Array, width: number, height: number) {
+    const before = new THREE.Vector2();
+    renderer.getSize(before);
+    const cam = viewCamera(view, fovDeg, width / height);
+    cam.add(light.clone()); // the same camera light as on screen
+    scene.add(cam);
+    write(mm);
+    renderer.setSize(width, height, false);
+    renderer.render(scene, cam);
+    const out = document.createElement("canvas");
+    out.width = width;
+    out.height = height;
+    // Copy in the same task as the draw: the WebGL buffer is only safe to read before the browser shows it.
+    out.getContext("2d")!.drawImage(renderer.domElement, 0, 0, width, height);
+    scene.remove(cam);
+    renderer.setSize(before.x, before.y, false);
+    write(shown);
+    render();
+    return out;
   }
   // Our own normals from the start, so the first slider move does not change the shading.
   setPositions(head.base);
 
   return {
-    el, camera, controls, render, setPositions,
+    el, camera, controls, renderer, scene, render, setPositions, setColors, renderTo,
+    onFrame(cb) {
+      frameListeners.add(cb);
+      return () => frameListeners.delete(cb);
+    },
     setView(view) {
       cancelAnimationFrame(swing);
       place(meters(view));
@@ -133,8 +207,21 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
     dispose() {
       cancelAnimationFrame(swing);
       resize.disconnect();
+      frameListeners.clear();
       controls.dispose();
+      // Free the GPU copies of the head too, or every reopened editor keeps one more.
+      head.mesh.material = textured;
+      head.scene.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        o.geometry.dispose();
+        for (const m of [o.material].flat()) {
+          for (const v of Object.values(m)) if (v instanceof THREE.Texture) v.dispose();
+          m.dispose();
+        }
+      });
+      painted?.dispose();
       renderer.dispose();
+      renderer.forceContextLoss();
       el.remove();
     },
   };
