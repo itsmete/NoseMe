@@ -77,7 +77,8 @@ def region_offsets(
 
     ``mask`` is the region's vertex mask ``(V,)``, ``midline`` the midline vertex numbers, ``profiles`` pairs
     of (camera, profile line in pixels). ``landmarks`` is (corners ``(N, 3)``, weights ``(N, 3)``, views): a
-    landmark is a weighted mix of three vertices, and ``views`` pairs a camera with the landmarks' pixels.
+    landmark is a weighted mix of three vertices, and ``views`` pairs a camera with the landmarks' pixels. A
+    third item in a view, ``(N, 2)``, weighs each landmark's x and y pixel on its own (0 leaves that one out).
     ``contact(points)`` may give, for the landmarks' points, a unit direction, how far each is from a surface
     it should touch along it, and which ones to hold there (the lid margins on the eyeballs).
     """
@@ -116,7 +117,7 @@ def region_offsets(
             scale = (mm / cfg.sigma_mm)[keep]
             grad = _gradient(camera, cam[rows], normal)[keep] * scale[:, None]
             equations.append((slot[rows[keep], None], grad[:, None], distance[keep] * scale))
-        for camera, pixels in views:
+        for camera, pixels, *each in views:
             triangle = moved[corners]
             point = (triangle * weights[:, :, None]).sum(1)
             seen, cam = project(camera, point)
@@ -129,12 +130,13 @@ def region_offsets(
             keep = (facing > cfg.facing) & (np.linalg.norm(error, axis=1) * mm < cfg.outlier_mm)
             scale = (mm * trust / cfg.landmark_sigma_mm)[keep]
             for axis in (0, 1):
-                grad = _gradient(camera, cam[keep], np.eye(2)[[axis] * int(keep.sum())]) * scale[:, None]
+                along = scale * each[0][inside][keep, axis] if each else scale
+                grad = _gradient(camera, cam[keep], np.eye(2)[[axis] * int(keep.sum())]) * along[:, None]
                 equations.append(
                     (
                         slot[corners[keep]],
                         grad[:, None] * weights[keep][:, :, None],
-                        error[keep, axis] * scale,
+                        error[keep, axis] * along,
                     )
                 )
         if contact is not None and len(corners):
