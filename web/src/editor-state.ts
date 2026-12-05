@@ -87,6 +87,10 @@ const NOT_TEXT = new Set(["range", "button", "checkbox", "radio", "submit", "res
  */
 export function isUndoKey(e: UndoKey, field: string): boolean {
   if (e.key.toLowerCase() !== "z" || e.ctrlKey === e.metaKey || e.altKey || e.shiftKey) return false;
-  const text = field === "textarea" || field === "select" || field === "editable" || (field.startsWith("input:") && !NOT_TEXT.has(field.slice(6)));
-  return !text;
+  return !isTextField(field);
+}
+
+/** A field that takes typing (fieldOf in editor.ts names it): a text input, a text area, a select, an editable element. */
+export function isTextField(field: string): boolean {
+  return field === "textarea" || field === "select" || field === "editable" || (field.startsWith("input:") && !NOT_TEXT.has(field.slice(6)));
 }

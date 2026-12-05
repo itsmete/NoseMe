@@ -31,7 +31,7 @@ function tile(x: Extra, i: number, preview: string | undefined, on: ExtrasOn): H
     h("div", { class: "pic" }, preview ? h("img", { src: preview, alt: "" }) : glyph(PICT, "0 0 22 22", "1.6")),
     h("button", { class: "x", "aria-label": t.extras.removeOne(`${t.extras.asExtra} ${i + 1}`), onclick: () => on.remove(x.key) }, statusIcon("notOk")),
     x.state === "uploading" ? h("div", { class: "bar" }, h("i", { style: `width:${Math.round((x.progress ?? 0) * 100)}%` })) : null,
-    h("span", { class: "st", role: "status" }, icon, st.text),
+    st.text ? h("span", { class: "st", role: "status" }, icon, st.text) : null, // no QC entry yet: no chip
     st.unused ? h("p", { class: "why" }, t.extras.unused) : null);
 }
 

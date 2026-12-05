@@ -137,7 +137,7 @@ Extra photos (DECISIONS row 25): any number, from any angle, on top of the six s
 |---|---|
 | Add | `POST .../extras` with one `file`. One photo per request: send one request for each photo. The answer is 201 with the capture and the header `Location: /api/v1/captures/{id}/extras/{extra_id}`, which names the new extra even when uploads overlap. The new extra goes to the end of `extras`. |
 | File | As for a photo slot: `limits.photo`, the type comes from the first bytes, the file name is never stored. A video is `unsupported_file` with the photo text. |
-| Count | No limit. A technical cap needs MC's OK and a measurement; it would come as a new `limits` field. |
+| Count | No limit on uploads. The ML uses at most 12 extras and video frames together in one job (DECISIONS row 29); the rest show in `report.json` `inputs.items` as not used, with `reason` `duplicate`. A cap on uploads would need MC's OK and come as a new `limits` field. |
 | Remove | `DELETE .../extras/{extra_id}` deletes the file and answers 200 with the capture. The extras after it move up one place. To replace an extra, remove it and add the new one. |
 | Id and place | An extra's `id` never changes and is never used again. QC's `extra_index` is the extra's 0-based place in `extras` of the same answer, so a removal can change it. Keep the `id` between answers, never the index. |
 | QC | Each extra has one entry in `qc.photos` with `view` `"extra"`, its `extra_index`, `face_found` and, when measured, `yaw_deg`, `pitch_deg`, `roll_deg`: QC's quick estimate, with the signs of `docs/ML_INTERFACE.md` section 2, row "Angle in `qc.json`": yaw and roll as in `report.json`, but pitch is positive when the nose points up, which is a camera below the face (the opposite of `report.json`). |
