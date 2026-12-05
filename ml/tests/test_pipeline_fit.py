@@ -1,7 +1,9 @@
 """reconstruct with the real fit stage on an invented head: photo slots and the numbers in the report."""
 
 import json
+from pathlib import Path
 
+import jsonschema
 import numpy as np
 import pytest
 from PIL import Image
@@ -18,6 +20,7 @@ from noseme_ml.pipeline import run
 from noseme_ml.pipeline.fit import HeadFit
 from noseme_ml.pipeline.models import Models
 
+CONTRACTS = Path(__file__).resolve().parents[2] / "shared" / "contracts"
 WIDTH = {"front": 1000, "right45": 1001, "left45": 1002}  # the stand-in detector tells photos apart by width
 HEIGHT = 1333
 YAW = {"front": 0.0, "right45": -43.0, "left45": 43.0}  # what QC measures: MediaPipe reads turns small
@@ -86,3 +89,6 @@ def test_the_real_fit_finds_every_camera_also_when_the_left_and_right_photos_are
     report = json.loads((tmp_path / "out" / "report.json").read_text(encoding="utf-8"))
     assert list(report["metrics"]["landmark_rmse_px"]) == ["front", "right45", "left45"]
     assert ("swapped_sides" in {w["code"] for w in report["warnings"]}) is swapped
+    schema = json.loads((CONTRACTS / "report.schema.json").read_text(encoding="utf-8"))
+    jsonschema.Draft202012Validator(schema).validate(report)
+    assert report["metrics"]["iris"]["n_eyes"] >= 2  # the real iris scale reached report.json
