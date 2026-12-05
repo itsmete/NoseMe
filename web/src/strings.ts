@@ -25,8 +25,11 @@ export const t = {
   tipsTitle: "İyi bir çekim için",
   tips: ["Gün ışığı ya da eşit, yumuşak ışık", "Nötr ifade, ağız kapalı", "Alın açık, gözlük yok",
     "Yüz kadrajın büyük kısmını kaplasın", "Telefon göz hizasında"],
-  photoTypes: (mb: number) => `JPEG, PNG ya da HEIC, en çok ${mb} MB`,
-  videoTypes: (mb: number, s: number) => `MP4 ya da MOV, en çok ${mb} MB ve ${s} sn`,
+  // The limits as chips (web/design/strings.tr.json upload.limits, #183).
+  limitPhoto: "Fotoğraf",
+  limitVideo: "Video",
+  maxSize: (mb: number) => `Maks ${mb} MB`,
+  maxLen: (s: number) => `Maks ${s} sn`,
   missing: (n: number) => `${n} zorunlu fotoğraf eksik`,
   fix: "Kırmızı işaretli fotoğrafı değiştirin",
   ready: "Hazır. Model yaklaşık 1 dakikada oluşur.",
@@ -47,6 +50,19 @@ export const t = {
   tooBigPhoto: (mb: string) => `Bu fotoğraf ${mb} MB. Yüklemeden önce küçültelim mi?`,
   tooBigVideo: (sec: number, size: string, maxSec: number, maxMb: number) =>
     `Video ${sec > 0 ? `${sec} sn, ` : ""}${size}. En fazla ${maxSec} sn ve ${maxMb} MB olabilir. İlk ${maxSec} saniyesini kesip yükleyelim mi?`,
+  // Too large or too long: a line on the tile and the "Yönet" menu (upload.* in strings.tr.json, #183).
+  tooLargeLabel: "Çok büyük",
+  tooLongLabel: "Çok uzun",
+  tooLargeShort: (mb: string, max: number) => `${mb} MB. Sınır ${max} MB.`,
+  tooLongShort: (sec: number, max: number) => `${sec} sn. Sınır ${max} sn.`,
+  tooLongVideo: (sec: number, max: number) => `Bu video ${sec} sn. İlk ${max} saniyesini kullanalım mı?`,
+  manage: "Yönet",
+  shrinkNote: (mb: number) => `${mb} MB altına iner. Yüz ayrıntısı korunur.`, // main's review on #190: true for any result
+  clipNote: (max: number) => `Videonun ilk ${max} saniyesi kullanılır.`,
+  chooseOther: "Başka fotoğraf seç",
+  chooseOtherVideo: "Başka video seç",
+  chooseOtherNote: "Bu dosya yüklenmez.",
+  removeNote: "Bu alan boş kalır.",
   compress: "Küçült ve yükle",
   compressVideo: "Sıkıştır ve yükle",
   bigVideo: (mb: number, maxMb: number) => `Video ${mb} MB, en fazla ${maxMb} MB olabilir. Süresini koruyarak sıkıştıralım mı?`,

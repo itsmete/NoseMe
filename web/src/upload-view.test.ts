@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Capture, QcWarning, Slot } from "./types";
-import { barText, fileMeta, fileSize, searchSpent, slotActionKinds, slotLook, slotStatus } from "./upload-view";
+import type { Capture, Limits, QcWarning, Slot } from "./types";
+import { barText, busyIcon, fileMeta, fileSize, limitChips, menuStep, searchSpent, slotActionKinds, slotLook, slotStatus, tooBigView } from "./upload-view";
 
 const input = { type: "image/jpeg", bytes: 2_483_021, uploaded_at: "" };
 function capture(filled: Slot[], warnings: QcWarning[] = [], ready = true): Capture {
@@ -24,6 +24,7 @@ describe("slotStatus", () => {
   it("puts a lost connection first", () => expect(slotStatus({ lost: true, search: {} }, "busy")).toBe("lost"));
   it("shows a frame search next", () => expect(slotStatus({ search: {}, noFrame: "none" }, "ok")).toBe("search"));
   it("shows a search that found no frame", () => expect(slotStatus({ noFrame: "unreadable" }, "busy")).toBe("noFrame"));
+  it("names a file over the limits until a choice is made from Yönet", () => expect(slotStatus({ ask: {} }, "empty")).toBe("ask"));
   it("shows the work under way", () => expect(slotStatus({}, "busy")).toBe("busy"));
   it("shows QC's judgement when filled", () => expect(slotStatus({}, "notOk")).toBe("notOk"));
   it("shows nothing when empty", () => expect(slotStatus({}, "empty")).toBeNull());
@@ -59,6 +60,41 @@ describe("fileSize", () => {
   it("never shows 0 KB", () => expect(fileSize(100)).toBe("1 KB"));
   it("switches to MB at 1 MB", () => expect(fileSize(1_048_576)).toBe("1 MB"));
   it("keeps one decimal in MB", () => expect(fileSize(1_258_291)).toBe("1,2 MB"));
+});
+
+describe("busyIcon", () => {
+  it("shows the up arrow while the file goes up", () => expect(busyIcon("Yükleniyor")).toBe("up"));
+  it("shows the half disc for other work", () => expect(busyIcon("Küçültülüyor…")).toBe("running"));
+});
+
+describe("tooBigView", () => {
+  const MB = 1024 * 1024;
+  it("offers to shrink a photo over the limit", () => expect(tooBigView({ kind: "photo", bytes: 26 * MB, maxBytes: 20 * MB })).toMatchObject({
+    label: "Çok büyük", short: "26 MB. Sınır 20 MB.", head: "Bu fotoğraf 26 MB. Yüklemeden önce küçültelim mi?",
+    action: "Küçült ve yükle", note: "20 MB altına iner. Yüz ayrıntısı korunur.", other: "Başka fotoğraf seç" }));
+  it("offers to clip a video that is too long", () =>
+    expect(tooBigView({ kind: "video", compress: false, bytes: 59 * MB, maxBytes: 100 * MB, seconds: 24.4, maxSec: 15 })).toMatchObject({
+      label: "Çok uzun", short: "24 sn. Sınır 15 sn.", head: "Bu video 24 sn. İlk 15 saniyesini kullanalım mı?",
+      action: "Kırp ve yükle", note: "Videonun ilk 15 saniyesi kullanılır.", other: "Başka video seç" }));
+  it("calls a long video of unknown length too large", () =>
+    expect(tooBigView({ kind: "video", compress: false, bytes: 150 * MB, maxBytes: 100 * MB, seconds: 0, maxSec: 15 }).label).toBe("Çok büyük"));
+  it("offers to compress a short video that is too large, with no note", () =>
+    expect(tooBigView({ kind: "video", compress: true, bytes: 150 * MB, maxBytes: 100 * MB, seconds: 10, maxSec: 15 })).toMatchObject({
+      label: "Çok büyük", short: "150 MB. Sınır 100 MB.", action: "Sıkıştır ve yükle", note: "" }));
+});
+
+describe("limitChips", () => {
+  const limits = { photo: { types: ["image/jpeg", "image/png", "image/heic"], max_bytes: 20 * 1024 * 1024 },
+    video: { types: ["video/mp4", "video/quicktime"], max_bytes: 100 * 1024 * 1024, max_seconds: 15 } } as unknown as Limits;
+  it("lists the photo types, then the size cap as a soft chip", () => expect(limitChips(limits)[0]).toEqual({ title: "Fotoğraf",
+    chips: [{ text: "JPEG", soft: false }, { text: "PNG", soft: false }, { text: "HEIC", soft: false }, { text: "Maks 20 MB", soft: true }] }));
+  it("names QuickTime MOV and adds the length cap for video", () => expect(limitChips(limits)[1]!.chips.map((c) => c.text))
+    .toEqual(["MP4", "MOV", "Maks 100 MB", "Maks 15 sn"]));
+});
+describe("menuStep", () => {
+  it("moves down and wraps to the first item", () => expect([menuStep(0, 3, "ArrowDown"), menuStep(2, 3, "ArrowDown")]).toEqual([1, 0]));
+  it("moves up and wraps to the last item", () => expect(menuStep(0, 3, "ArrowUp")).toBe(2));
+  it("stays on other keys", () => expect(menuStep(1, 3, "Tab")).toBe(1));
 });
 
 describe("searchSpent", () => {
