@@ -12,13 +12,14 @@ import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, video
 import { hasError, warningsFor } from "./qc";
 import { startOutcome } from "./start";
 import { topbar } from "./topbar";
-import { barText, busyIcon, fileMeta, limitChips, menuStep, poseGlyph, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon, stripText, tipIcon, tooBigView, type Work, workView } from "./upload-view";
+import { barText, busyIcon, fileMeta, finalPlacement, limitChips, menuStep, poseGlyph, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon, stripText, tipIcon, tooBigView, type Work, workView } from "./upload-view";
 import { slotText, t } from "./strings";
 import type { Capture, Job, Limits, QcWarning, Slot } from "./types";
 import { REQUIRED_SLOTS, SLOTS } from "./types";
 
 // The pose sign's angle per slot; positive shows the person's right cheek (the draft's sign).
 const YAW: Record<Slot, number | null> = { front: 0, right45: 45, left45: -45, right90: 90, left90: -90, video: null };
+const PHOTO_SLOTS: PhotoSlot[] = ["front", "right45", "left45", "right90", "left90"]; // the placement row's slot menu
 // The "Yönet" menu's 18 px line icons (#183 draft).
 const MENU = {
   shrink: '<path d="M2.5 7V2.5H7M15.5 11v4.5H11"/><path d="M10.5 3.5h4v4M3.5 10.5v4h4" opacity=".45"/><path d="M14.5 3.5L10 8M3.5 14.5L8 10"/>',
@@ -73,7 +74,8 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   let camera: { slot: PhotoSlot; box: HTMLElement } | null = null; // one at a time, kept across renders
   let video: File | undefined; // kept to offer frames from it; it is uploaded unchanged
   const tried = new Map<Slot, File>(); // the video each slot searched in vain: not offered again (MC, #150)
-  let drop: { files: File[]; plan: DropPlan } | "busy" | null = null;
+  // A reading drop, or its plan: per placed row the slot the person keeps (null: "Yüklenmesin") and the measured yaw.
+  let drop: { files: File[]; plan: DropPlan; choice: (PhotoSlot | null)[]; yaws: (number | null)[] } | "busy" | null = null;
   let dragging = false; // files are being dragged over the page: the strip turns dark
   let dragEnd = 0;
   const thumbs = new Map<File, string>(); // the placement rows' thumbnails, freed when the rows go
@@ -158,8 +160,11 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       items.push({ key, photo, analysis: photo ? await analyze(file) : null });
     }
     if (closed || !screen?.isConnected) return; // the job started meanwhile
-    drop = { files: list, plan: placeDrops(items, (slot) => !ctx.capture?.inputs[slot] && !state[slot].busy) };
+    const plan = placeDrops(items, (slot) => !ctx.capture?.inputs[slot] && !state[slot].busy);
+    const yaws = items.map((i) => (i.analysis && "angles" in i.analysis ? i.analysis.angles.yaw : null));
+    drop = { files: list, plan, choice: plan.placed.map((p) => p.slot), yaws };
     render();
+    screen?.querySelector<HTMLElement>(".place h2")?.focus(); // the box takes the strip's place; focus on its title
   }
 
   function dropBox() {
@@ -168,28 +173,35 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     // #196: a quiet strip above the tiles; it turns dark while files are dragged over the page.
     const zone = h("section", { class: `many${dragging ? " over" : ""}`,
       ondragover: (e) => e.preventDefault(),
-      ondrop: (e) => { e.preventDefault(); dragging = false; dropped([...((e as DragEvent).dataTransfer?.files ?? [])]); } },
+      ondrop: (e) => { e.preventDefault(); clearTimeout(dragEnd); dragging = false; dropped([...((e as DragEvent).dataTransfer?.files ?? [])]); } },
       h("span", { class: "ic" }, svgIcon(STACK, "0 0 22 22")), h("p", {}, stripText(drop === "busy", dragging)), input,
       h("button", { class: "btn btn-small", disabled: !!drop, onclick: () => input.click() }, t.pickMany));
     if (!drop || drop === "busy") return zone;
-    const { files: list, plan } = drop;
+    const { files: list, plan, choice, yaws } = drop;
+    const final = finalPlacement(plan.placed, choice);
+    const cancel = () => { drop = null; freeThumbs(); render(); };
     const confirm = () => {
       // Nothing was uploaded before this click. A slot filled meanwhile keeps its photo.
-      for (const { slot, index } of plan.placed) if (!ctx.capture?.inputs[slot] && !state[slot].busy) picked(slot, list[index]!);
-      drop = null;
-      freeThumbs();
-      render();
+      for (const { slot, index } of final) if (!ctx.capture?.inputs[slot] && !state[slot].busy) picked(slot, list[index]!);
+      cancel();
     };
+    const menu = (k: number) => h("select", { "aria-label": list[plan.placed[k]!.index]!.name,
+      onchange: (e) => { choice[k] = ((e.target as HTMLSelectElement).value || null) as PhotoSlot | null; render(); } },
+      ...PHOTO_SLOTS.map((s) => h("option", { value: s, selected: choice[k] === s }, slotText[s].label)),
+      h("option", { value: "", selected: choice[k] === null }, t.dropSkip));
     // One row per photo with its thumbnail, slot and file name; the ones it could not place under "Yerleştirilemedi".
-    const row = (index: number, title: string, note: string, skip = false) => h("div", { class: `item${skip ? " skip" : ""}` },
-      h("span", { class: "th", style: `background-image:url(${thumb(index)})` }), h("span", { class: "txt" }, h("b", {}, title), h("span", {}, note)));
-    return h("div", { class: "place-box" }, zone, h("div", { class: "place" },
+    const row = (index: number, title: string, note: string, pick: HTMLElement | null, skip = false) => h("div", { class: `item${skip ? " skip" : ""}` },
+      h("span", { class: "th", style: `background-image:url(${thumb(index)})` }), h("span", { class: "txt" }, h("b", {}, title), h("span", {}, note)), pick);
+    const yaw = (index: number) => Math.round(Math.abs(yaws[index] ?? 0));
+    // #196 in the page (design agent via main, bus #383): the strip's place, the same content, focus on the title, Escape.
+    return h("div", { class: "place", role: "group", "aria-labelledby": "place-title" },
+      h("h2", { class: "h3", id: "place-title", tabindex: "-1" }, t.dropTitleN(list.length)),
       h("p", { class: "small mid" }, plan.placed.length ? t.dropLead : t.dropNone),
-      ...plan.placed.map(({ slot, index }) => row(index, slotText[slot].label, list[index]!.name)),
-      plan.unplaced.length ? h("h3", { class: "h3" }, t.dropSkippedTitle) : null,
-      ...plan.unplaced.map(({ index, reason }) => row(index, list[index]!.name, t.dropReason[reason], true)),
-      h("div", { class: "foot" }, h("button", { class: "link", onclick: () => { drop = null; freeThumbs(); render(); } }, t.cancel),
-        plan.placed.length ? h("button", { class: "btn btn-small btn-primary", onclick: confirm }, t.dropConfirm) : null)));
+      ...plan.placed.map(({ slot, index }, k) => row(index, t.dropAngle(slotText[slot].label, yaw(index)), list[index]!.name, menu(k), choice[k] === null)),
+      plan.unplaced.length ? h("h3", { class: "kicker" }, t.dropSkippedTitle) : null,
+      ...plan.unplaced.map(({ index, reason }) => row(index, t.dropReason[reason], list[index]!.name, null, true)),
+      h("div", { class: "foot" }, h("button", { class: "btn btn-small", onclick: cancel }, t.cancel),
+        h("button", { class: "btn btn-small btn-primary", disabled: !final.length, onclick: confirm }, t.dropConfirm(final.length))));
   }
 
   async function takeFrame(slot: PhotoSlot, from: File) {
@@ -320,7 +332,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       set(slot, canClip()
         ? { ask: { file, mode: onlyBig ? "compress" : "clip", total,
             view: tooBigView({ kind: "video", compress: onlyBig, bytes: file.size, maxBytes, seconds: check.seconds, maxSec }),
-            run: () => clipVideo(file, sec, maxBytes, progress).catch(() => Promise.reject(new ApiError("clip", t.clipFailed))) } }
+            run: () => clipVideo(file, sec, maxBytes, progress).catch(() => Promise.reject(new ApiError("clip", onlyBig ? t.compressVideoFailed : t.clipFailed))) } }
         : { failed: t.clipUnsupported });
     } else return upload(slot, new File([file], file.name, { type: fileType(file) }));
     render();
@@ -460,6 +472,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   };
   const onKey = (e: KeyboardEvent) => {
     if (!screen?.isConnected) return document.removeEventListener("keydown", onKey);
+    if (e.key === "Escape" && drop && drop !== "busy") { drop = null; freeThumbs(); return render(); } // Escape cancels a placement
     if (e.key === "Escape") return closeMenu(true);
     const items = [...(screen.querySelectorAll<HTMLElement>(".menu:not([hidden]) [role=menuitem]"))];
     const i = items.indexOf(e.target as HTMLElement);
@@ -474,11 +487,16 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   };
   const onDrag = (e: DragEvent) => {
     if (!screen?.isConnected || !e.dataTransfer?.types.includes("Files")) return;
+    e.preventDefault(); // a drop beside the strip must not open the photo in the tab (main-rev2 on #222)
     clearTimeout(dragEnd);
-    dragEnd = window.setTimeout(() => { dragging = false; if (screen?.isConnected) render(); }, 200); // the drag left or ended
+    dragEnd = window.setTimeout(endDrag, 200); // the drag left or ended
     if (!dragging) { dragging = true; render(); }
   };
+  // Ends the dark strip once, so a later render cannot take the focus off the placement box.
+  function endDrag() { clearTimeout(dragEnd); if (dragging && screen?.isConnected) { dragging = false; render(); } }
+  const onDrop = (e: DragEvent) => { if (screen?.isConnected && e.dataTransfer?.types.includes("Files")) { e.preventDefault(); endDrag(); } };
   document.addEventListener("dragover", onDrag);
+  document.addEventListener("drop", onDrop);
   document.addEventListener("keydown", onKey);
   document.addEventListener("click", onClick);
 
@@ -540,6 +558,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     document.removeEventListener("keydown", onKey);
     document.removeEventListener("click", onClick);
     document.removeEventListener("dragover", onDrag);
+    document.removeEventListener("drop", onDrop);
     clearTimeout(dragEnd);
     freeThumbs();
     for (const slot of SLOTS) set(slot, {}); // frees the frame strips

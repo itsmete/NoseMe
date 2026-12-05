@@ -177,3 +177,14 @@ export const stripText = (reading: boolean, dragging: boolean) => (reading ? t.d
 
 /** What "Kaldır" deletes: the photo on the server when the slot has one, else only the tile's state. */
 export const removeKind = (hasInput: boolean): "server" | "local" => (hasInput ? "server" : "local");
+
+/** The photos a placement uploads: each placed row's kept slot; "Yüklenmesin" (null) drops the row, a slot chosen twice goes to the first row. */
+export function finalPlacement<S extends string>(placed: { slot: S; index: number }[], choice: (S | null)[]): { slot: S; index: number }[] {
+  const taken = new Set<S>();
+  return placed.flatMap((p, k) => {
+    const slot = choice[k] === undefined ? p.slot : choice[k];
+    if (!slot || taken.has(slot)) return [];
+    taken.add(slot);
+    return [{ slot, index: p.index }];
+  });
+}
