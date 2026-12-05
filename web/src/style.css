@@ -335,6 +335,13 @@ main:has(.upload) > :not(.topbar) { max-width: 1240px; }
 .tips .h3 { margin: var(--s-4) var(--s-8) 0; }
 .tips .example { position: relative; height: 188px; border-radius: var(--r-row); background: var(--sage); display: grid; place-items: center; overflow: hidden; }
 .tips .example > svg { width: 110px; height: auto; overflow: visible; }
+/* Stills of the demo head (#183): faint grey guides in empty tiles, the video head turning, the tips example. */
+.slot .pose img.face.guide { object-fit: contain; filter: grayscale(1) contrast(.9); opacity: .4; }
+.slot .pose .turning { position: absolute; inset: 0; }
+.slot .pose .turn { position: absolute; left: 50%; top: 50%; width: 148px; height: 48px; transform: translate(-50%, -50%); overflow: visible; }
+.slot .pose .turn path { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.tips .example img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 32%; opacity: 0; transition: opacity .6s var(--ease); }
+.tips .example img.on { opacity: 1; }
 .tips .example .frame { position: absolute; inset: 18px 52px 10px; animation: frame 4.8s var(--ease) infinite; }
 .tips .example .frame i { position: absolute; width: 18px; height: 18px; border: 2px solid var(--mid); }
 .tips .example .frame i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; border-radius: 6px 0 0 0; }
