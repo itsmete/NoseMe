@@ -6,6 +6,8 @@ import { placeDrops, type DropPlan } from "./analysis/drop";
 import type { PhotoSlot } from "./analysis/pose";
 import { applyMove, suggestMove, type Suggestion } from "./analysis/relocate";
 import { api, ApiError } from "./api";
+import { applyCapture, type Extra, extrasApi, newExtraId } from "./extras";
+import { extrasSection } from "./extras-view";
 import { cameraAvailable, cameraBox } from "./webcam";
 import { h } from "./dom";
 import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, videoSeconds } from "./media";
@@ -79,6 +81,9 @@ export interface UploadCtx {
 export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   const state = Object.fromEntries(SLOTS.map((s) => [s, {}])) as Record<Slot, SlotState>;
   const previews = new Map<Slot, string>();
+  let extras: Extra[] = [];
+  const extraPics = new Map<string, string>(); // row 25: any number, from any angle (#249)
+  let extraKeys = 0;
   // Files and measured slots live only in this tab's memory: after a reload there is nothing to suggest.
   const files = new Map<Slot, File>();
   const measured = new Map<Slot, PhotoSlot | null>();
@@ -546,6 +551,52 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     render();
   }
 
+  // Extras go one request each, in the same queue as the slots, so each answer is the newest capture and the new
+  // extra is the last one no tile holds. QC is matched by the server id (docs/API.md, #265), never the local order.
+  function extraCall(key: string, call: (x: Extra) => Promise<Capture | null>) {
+    queue = queue.then(async () => {
+      const x = extras.find((e) => e.key === key);
+      if (closed || !x) return;
+      try {
+        const c = await call(x);
+        if (closed || !c) return;
+        ctx.setCapture(c);
+        extras = applyCapture(extras, c);
+      } catch (e) {
+        if (closed) return;
+        topError = e instanceof ApiError ? e.message : t.netLostText;
+        if (!x.id) dropExtra(key); // an add that failed leaves nothing on the server
+      }
+      render();
+    });
+  }
+  function dropExtra(key: string) {
+    extras = extras.filter((x) => x.key !== key);
+    URL.revokeObjectURL(extraPics.get(key)!);
+    extraPics.delete(key);
+  }
+  function addExtras(files: File[]) {
+    for (const file of files) {
+      const key = `x${extraKeys++}`;
+      extraPics.set(key, URL.createObjectURL(file));
+      extras.push({ key, file, state: "checking" }); // the answer carries QC, so the tile says "Açı ölçülüyor"
+      extraCall(key, async (x) => {
+        await capture();
+        const c = await extrasApi()!.add(file);
+        x.id = newExtraId(c, extras.map((e) => e.id)) ?? undefined;
+        if (!extras.includes(x) && x.id) return extrasApi()!.remove(x.id); // removed while it went up
+        return c;
+      });
+    }
+    render();
+  }
+  function removeExtra(key: string) {
+    const x = extras.find((e) => e.key === key);
+    if (!x) return;
+    if (x.id) { const id = x.id; extraCall(key, () => extrasApi()!.remove(id)); } // the answer drops the tile
+    else { dropExtra(key); render(); } // not on the server yet: its add finds no tile and sends nothing
+  }
+
   function render() {
     if (closed) return;
     const c = ctx.capture;
@@ -562,7 +613,9 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
           h("div", { class: "slots" }, ...REQUIRED_SLOTS.map(slotCard), ...pickers(REQUIRED_SLOTS))),
         h("section", { class: "group" }, h("p", { class: "kicker" }, t.optional),
           h("div", { class: "slots" }, ...SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s)).map(slotCard),
-            ...pickers(SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s)))))),
+            ...pickers(SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s))))),
+        extrasApi() ? extrasSection(extras, extraPics, [...ctx.limits.photo.types, ".heic", ".heif"].join(","),
+          { add: addExtras, remove: removeExtra }) : null),
       h("aside", { class: tipsIn ? "tips intro" : "tips" },
         h("div", { class: "example", "aria-hidden": "true" },
           ...(stills ? EXAMPLE.map((y, i) => h("img", { class: i === shot ? "on" : "", src: stills![y]!, alt: "" })) : [poseGlyph(0)]),
@@ -619,5 +672,6 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     freeThumbs();
     for (const slot of SLOTS) set(slot, {}); // frees the frame strips
     previews.forEach((url) => URL.revokeObjectURL(url));
+    extraPics.forEach((url) => URL.revokeObjectURL(url));
   };
 }
