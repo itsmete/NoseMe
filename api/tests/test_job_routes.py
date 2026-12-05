@@ -27,6 +27,10 @@ def put(client, capture_id, slot="front"):
     return client.put(f"/api/v1/captures/{capture_id}/inputs/{slot}", files=files)
 
 
+def post_extra(client, capture_id):
+    return client.post(f"/api/v1/captures/{capture_id}/extras", files={"file": ("x.jpg", JPEG, "image/jpeg")})
+
+
 def post_job(client, capture_id):
     return client.post(f"/api/v1/captures/{capture_id}/jobs")
 
@@ -140,7 +144,8 @@ def test_inputs_are_locked_while_the_job_is_active_and_free_again_after_it_ends(
     capture_id = ready_capture()
     job_id = post_job(client, capture_id).json()["id"]
     delete = client.delete(f"/api/v1/captures/{capture_id}/inputs/front")
-    for answer in (put(client, capture_id, "right90"), delete):
+    drop = client.delete(f"/api/v1/captures/{capture_id}/extras/{'A' * 22}")  # job_active before not_found
+    for answer in (put(client, capture_id, "right90"), delete, post_extra(client, capture_id), drop):
         assert (error(answer), answer.json()["error"]["params"]) == ((409, "job_active"), {"job_id": job_id})
     stub.gate.set()
     assert client.app.state.worker.wait_idle(5)
@@ -148,6 +153,21 @@ def test_inputs_are_locked_while_the_job_is_active_and_free_again_after_it_ends(
     newest = post_job(client, capture_id)  # and a new job can start
     assert newest.status_code == 202
     assert client.get(f"/api/v1/captures/{capture_id}").json()["job_id"] == newest.json()["id"]
+
+
+def test_a_job_gets_every_extra_in_the_order_of_the_capture(client, ready_capture, stub, monkeypatch):
+    worker, capture_id, given = client.app.state.worker, ready_capture(), []
+    ids = [post_extra(client, capture_id).headers["Location"].rsplit("/", 1)[1] for _ in range(3)]
+    assert client.delete(f"/api/v1/captures/{capture_id}/extras/{ids[1]}").status_code == 200
+    submit = worker.submit
+
+    def keep(job_id, inputs):
+        given.append(inputs)
+        submit(job_id, inputs)
+
+    monkeypatch.setattr(worker, "submit", keep)
+    assert post_job(client, capture_id).status_code == 202
+    assert [path.name for path in given[0]["extras"]] == [f"{ids[0]}.jpg", f"{ids[2]}.jpg"]
 
 
 def test_an_input_cannot_change_while_a_job_is_starting(client, ready_capture, stub, monkeypatch):

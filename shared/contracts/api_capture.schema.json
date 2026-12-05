@@ -3,7 +3,7 @@
   "$id": "https://github.com/itsmete/NoseMe/shared/contracts/api_capture.schema.json",
   "title": "NoseMe API capture v1.0",
   "type": "object",
-  "required": ["id", "created_at", "inputs", "qc", "ready", "job_id"],
+  "required": ["id", "created_at", "inputs", "extras", "qc", "ready", "job_id"],
   "properties": {
     "id": {"$ref": "#/$defs/id"},
     "created_at": {"type": "string", "format": "date-time"},

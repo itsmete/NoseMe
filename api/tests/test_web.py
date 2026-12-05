@@ -67,13 +67,13 @@ def test_a_preflight_from_another_origin_gets_no_allow_origin(cors):
     assert "access-control-allow-origin" not in preflight(cors, OTHER).headers
 
 
-def test_a_json_error_carries_the_cors_header_and_exposes_the_two_headers(cors, check_schema):
+def test_a_json_error_carries_the_cors_header_and_exposes_the_three_headers(cors, check_schema):
     answer = cors.get("/api/v1/nope", headers={"Origin": ALLOWED})
     assert (answer.status_code, answer.json()) == (404, NOT_FOUND)
     check_schema("api_error", answer.json())
     assert answer.headers["access-control-allow-origin"] == ALLOWED
     exposed = {name.strip() for name in answer.headers["access-control-expose-headers"].split(",")}
-    assert exposed == {"Content-Disposition", "Retry-After"}
+    assert exposed == {"Content-Disposition", "Retry-After", "Location"}
 
 
 def test_the_page_its_script_and_the_json_routes_answer_from_one_address(tmp_path, web, check_schema):

@@ -54,6 +54,15 @@ def test_check_photos_gives_one_entry_per_filled_slot_and_an_error_per_empty_req
     ]
 
 
+def test_check_photos_gives_each_extra_an_entry_with_its_place_and_extras_never_block(tmp_path, check_schema):
+    qc = fake(tmp_path).check_photos({**ALL, "extras": [Path("b.jpg"), Path("a.png")]})
+    check_schema("qc", qc)
+    assert [(p["view"], p.get("extra_index")) for p in qc["photos"][-3:]] == [
+        ("video", None), ("extra", 0), ("extra", 1)
+    ]  # fmt: skip
+    assert qc["ok"] is True
+
+
 @pytest.mark.parametrize("gaps", [("front",), ("front", "right45", "left45")])
 def test_reconstruct_refuses_an_empty_required_slot_and_writes_nothing(tmp_path, gaps):
     with pytest.raises(PhotoRejectedError) as raised:
