@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { curtainSpan, demoChange, fillSpan, frameDue, HUMP, mmLabel, onGrid, pressed, prints, SCAN_MS, scanCut, shownValue, STEP_YAWS, sweep } from "./home-head";
+import { curtainSpan, fillSpan, frameDue, HUMP, mmLabel, onGrid, pressed, prints, SCAN_MS, scanCut, shownValue, STEP_YAWS, sweep } from "./home-head";
 import { stepCount, titleTones } from "./home";
 
 describe("home head", () => {
@@ -22,24 +22,6 @@ describe("curtain sweep", () => {
 describe("curtainSpan", () => {
   it("runs from 30 px past a nose on the left to halfway to the middle", () => expect(curtainSpan(200, 400)).toEqual([170, 300]));
   it("runs from halfway to 30 px past a nose on the right", () => expect(curtainSpan(600, 400)).toEqual([500, 630]));
-});
-
-describe("demoChange", () => {
-  // A profile in mm: the nose tip, nasion, subnasale, a dorsum point 42 % from nasion to tip, the back of the head.
-  const mm = [0, 0, 100, 0, 30, 80, 0, -15, 85, 0, 17.4, 88.4, 0, 0, -100];
-  const out = demoChange(mm);
-  const moved = (i: number) => Math.hypot(out[3 * i]! - mm[3 * i]!, out[3 * i + 1]! - mm[3 * i + 1]!, out[3 * i + 2]! - mm[3 * i + 2]!);
-  it("moves the dorsum into the face by about the 3,4 mm hump", () => {
-    expect(moved(3)).toBeCloseTo(3.4, 0);
-    expect(out[11]).toBeLessThan(88.4);
-  });
-  it("turns the tip up 8 degrees about a point behind the subnasale and brings it 1 mm forward", () => {
-    const a = (8 * Math.PI) / 180, y = 0 - -11, z = 100 - 79; // the pivot sits at (0, -15 + 4, 85 - 6)
-    expect(out[1]).toBeCloseTo(y * Math.cos(a) + z * Math.sin(a) - y, 6);
-    expect(out[2]).toBeCloseTo(79 - y * Math.sin(a) + z * Math.cos(a) + 1, 6);
-  });
-  it("leaves the back of the head where it is", () => [0, 0, -100].forEach((v, i) => expect(out[12 + i]).toBeCloseTo(v, 9)));
-  it("does not change its input", () => expect(mm[11]).toBe(88.4));
 });
 
 describe("scanCut", () => {

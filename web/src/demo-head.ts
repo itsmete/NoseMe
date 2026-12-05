@@ -3,6 +3,7 @@
 // picture uses it (home hero and steps, upload and capture stills, the forming head); the editor and compare keep
 // FLAME. Its nose change is the GLB's own morphs, never applyTools. Loaded once per page; never a user's head.
 import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
 export const DEMO_GLB = "/api/v1/demo/head.glb";
@@ -65,12 +66,19 @@ export function noseMorphs(v: { dorsal_hump?: number; tip_rotation?: number; tip
   return { humpDown: pos(-hump / 3.33), humpUp: pos(hump / 4.47), tipUp: pos(rot * 0.095), tipForward: pos(proj / 5.9) };
 }
 
+// The warm rim (design answer, bus #719): light under the skin glows at the silhouette edge; without it the skin reads flat.
+const OPAQUE = "#include <opaque_fragment>";
+export const WARM_RIM = "outgoingLight += diffuseColor.rgb * vec3(.62, .16, .08) * pow(1. - saturate(dot(normal, normalize(vViewPosition))), 3.) * .3;\n";
+
 /** The design's materials. Cards come as two passes: a solid core that writes depth and a blended fringe. */
 export function partMaterials(kind: PartKind, map: THREE.Texture | null): THREE.Material[] {
   if (map) map.anisotropy = 8; // strands and pores stay crisp where the surface turns away
   if (kind === "skin") {
-    return [new THREE.MeshPhysicalMaterial({ map, roughness: 0.48, specularIntensity: 0.62, envMapIntensity: 0.2,
-      sheen: 0.35, sheenColor: new THREE.Color("#e8957f"), sheenRoughness: 0.5, side: THREE.FrontSide, shadowSide: THREE.BackSide })];
+    const skin = new THREE.MeshPhysicalMaterial({ map, roughness: 0.48, specularIntensity: 0.62, envMapIntensity: 0.2,
+      sheen: 0.35, sheenColor: new THREE.Color("#e8957f"), sheenRoughness: 0.5, side: THREE.FrontSide, shadowSide: THREE.BackSide });
+    skin.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace(OPAQUE, WARM_RIM + OPAQUE); };
+    skin.customProgramCacheKey = () => "cc0skin";
+    return [skin];
   }
   if (kind === "eye") return [new THREE.MeshPhysicalMaterial({ map, alphaTest: 0.5, roughness: 0.15, clearcoat: 0.7, clearcoatRoughness: 0.05, envMapIntensity: 0.5 })];
   const card = { map, roughness: 0.85, side: THREE.DoubleSide, envMapIntensity: 0.2 };
@@ -85,6 +93,11 @@ export interface DemoCopy {
   head: THREE.Mesh;
   materials: THREE.Material[];
   setNose(v: Parameters<typeof noseMorphs>[0]): void;
+  /** Shadows on or off; the cards never cast one. */
+  castShadows(on: boolean): void;
+  /** Clipping planes for every material (the home scan-in). */
+  clip(planes: THREE.Plane[]): void;
+  /** Frees this copy's materials; the shared geometry and textures stay for the next copy. */
   dispose(): void;
 }
 export interface DemoHead { tip: THREE.Vector3; range: [number, number]; make(): DemoCopy }
@@ -100,11 +113,12 @@ export function demoHead(parts: Part[]): DemoHead {
       const kind = partKind(p, head), [core, fringe] = partMaterials(kind, p.map);
       const mesh = new THREE.Mesh(p.geo, core);
       mesh.castShadow = kind !== "card"; // the depth pass ignores the cards' alpha: they would throw solid blocks
+      mesh.userData.noShadow = kind === "card";
       mesh.receiveShadow = true;
       mesh.frustumCulled = false; // the nose may grow past the loaded bounds
       group.add(mesh);
       materials.push(core!);
-      if (fringe) { const f = new THREE.Mesh(p.geo, fringe); f.renderOrder = 1; f.receiveShadow = true; f.frustumCulled = false; group.add(f); materials.push(fringe); }
+      if (fringe) { const f = new THREE.Mesh(p.geo, fringe); f.renderOrder = 1; f.receiveShadow = true; f.frustumCulled = false; f.userData.noShadow = true; group.add(f); materials.push(fringe); }
       if (kind === "skin") { skin = mesh; mesh.updateMorphTargets(); }
     }
     const D = head.morphs ?? {};
@@ -114,6 +128,8 @@ export function demoHead(parts: Part[]): DemoHead {
         if (!inf) return;
         for (const [k, x] of Object.entries(noseMorphs(v))) if (D[k] !== undefined) inf[D[k]] = x;
       },
+      castShadows(on) { for (const o of group.children) o.castShadow = on && !o.userData.noShadow; },
+      clip(planes) { for (const m of materials) m.clippingPlanes = planes; },
       dispose() { for (const m of materials) m.dispose(); } };
   } };
 }
@@ -124,4 +140,56 @@ export function loadDemoHead(url = DEMO_GLB): Promise<DemoHead> {
   shared ??= new GLTFLoader().loadAsync(url).then((g) => demoHead(bakeParts(g.scene)));
   shared.catch(() => { shared = null; });
   return shared;
+}
+
+/** The design's studio (#323) around `center`, in mm: neutral tone mapping at .88, the room light, a warm key from the
+ *  upper left with soft shadows, a cool fill and two rims. The lights stay in the world while the head turns.
+ *  Returns the key (home lets it drift) and a function that frees the room light. */
+export function studio(renderer: THREE.WebGLRenderer, scene: THREE.Scene, center: THREE.Vector3) {
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 0.88;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const pmrem = new THREE.PMREMGenerator(renderer), room = new RoomEnvironment();
+  const env = pmrem.fromScene(room, 0.04).texture;
+  room.dispose(); pmrem.dispose();
+  scene.environment = env;
+  scene.add(new THREE.HemisphereLight(0xfff4ec, 0xa8968a, 0.14));
+  let key: THREE.DirectionalLight | null = null;
+  for (const [color, power, x, y, z] of STUDIO) {
+    const l = new THREE.DirectionalLight(color, power);
+    l.position.copy(center).add(new THREE.Vector3(x, y, z).multiplyScalar(600));
+    l.target.position.copy(center);
+    scene.add(l, l.target);
+    if (!key) {
+      key = l;
+      l.castShadow = true;
+      l.shadow.mapSize.set(2048, 2048);
+      Object.assign(l.shadow.camera, { left: -170, right: 170, top: 170, bottom: -170, near: 200, far: 1100 });
+      l.shadow.bias = -0.0004; l.shadow.normalBias = 0.8; l.shadow.radius = 4;
+    }
+  }
+  return { key: key!, free: () => env.dispose() };
+}
+/** Colour, power and direction of the key, fill, left rim and right rim (#323). */
+export const STUDIO: [number, number, number, number, number][] = [
+  [0xfff0e2, 2.9, -0.85, 0.95, 0.6], [0xdfe7ff, 0.22, 1, 0.05, 0.5], [0xffffff, 1.9, -0.95, 0.35, -0.85], [0xfff6ee, 0.8, 0.95, 0.45, -0.75],
+];
+
+/** The point the demo pictures turn about and frame on: 8 mm above the tip, 10 cm behind it. */
+export const pictureCenter = (tip: THREE.Vector3) => new THREE.Vector3(0, tip.y + 8, tip.z - 100);
+
+/** The draft's picture studio: a copy of the head turned about a point 10 cm behind the nose tip, seen from 90 cm. */
+export function pictureStudio(head: DemoHead, renderer: THREE.WebGLRenderer, w: number, h: number) {
+  renderer.setSize(w, h, false);
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(20, w / h, 50, 5000), copy = head.make();
+  const c = pictureCenter(head.tip), pivot = new THREE.Group();
+  pivot.position.copy(c);
+  copy.group.position.copy(c).negate();
+  pivot.add(copy.group);
+  scene.add(pivot);
+  const s = studio(renderer, scene, c);
+  camera.position.set(c.x, c.y + 20, c.z + 900);
+  camera.lookAt(c.x, c.y - 14, c.z);
+  return { scene, camera, pivot, copy, free: () => { copy.dispose(); s.free(); } };
 }
