@@ -11,14 +11,17 @@
 <link rel="stylesheet" href="../tokens.css">
 <link rel="stylesheet" href="../components.css">
 <style>
-.page { max-width: 1240px; margin: 0 auto; padding: var(--s-8) var(--s-24) 140px; display: grid; grid-template-columns: 1fr 300px; gap: var(--s-40); }
+/* 1320: three 300 px tiles beside the tips. Before, the tiles spilled 80 px past a 1240 page; this is that width, honest. */
+.page { max-width: 1320px; margin: 0 auto; padding: var(--s-8) var(--s-24) 140px; display: grid; grid-template-columns: 1fr 300px; gap: var(--s-40); }
 .intro { grid-column: 1 / -1; display: grid; gap: var(--s-12); max-width: 720px; padding-top: var(--s-24); }
 .group { display: grid; gap: var(--s-12); }
 .group + .group { margin-top: var(--s-32); }
-.slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-16); }
+/* Three equal tiles, whatever they hold: minmax(0, 1fr) keeps a filled tile as wide as an empty one (MC, 6 Dec). */
+.slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-16); }
 
 /* Slot: a tone tile. The picture sits in a fixed box, so the name, status and actions line up across tiles. */
-.slot { position: relative; display: flex; flex-direction: column; gap: var(--s-16); min-height: 340px; padding: var(--s-12) var(--s-12) var(--s-16); border-radius: var(--r-panel); background: var(--panel); transition: background var(--t-fast); }
+.slot { position: relative; display: flex; flex-direction: column; gap: var(--s-16); min-height: 340px; padding: var(--s-12) var(--s-12) var(--s-16); border-radius: var(--r-panel); background: var(--panel); transition: background var(--t-fast);
+  container-type: inline-size; }
 .slot.small { min-height: 0; }
 .slot.drag { background: var(--row-hover); }
 .slot .pose { position: relative; overflow: hidden; height: 216px; display: grid; place-items: center; border-radius: var(--r-row); background: var(--sage); }
@@ -42,7 +45,14 @@
 .btn-cam svg, .btn-frame svg { width: 16px; height: 16px; flex: none; }
 /* Choose and take side by side (MC, 5 Dec): two equal buttons in one row, the label shrinks before it wraps. */
 .slot .pair { display: flex; gap: var(--s-8); width: 100%; min-width: 0; }
-.slot .pair .btn { flex: 1 1 0; min-width: 0; justify-content: center; gap: 6px; padding: 0 var(--s-8); }
+.slot .pair .btn { flex: 1 1 0; min-width: 0; justify-content: center; gap: 5px; padding: 0 6px; }
+@container (max-width: 265px) { .slot .pair .btn svg { display: none; } }   /* a narrow tile keeps both words, drops the icons */
+/* A tile whose content changed eases in: the picture fades, the text rises 4 px. Untouched tiles stay still. */
+.slot.enter-pic .pose > * { animation: tile-fade .32s var(--ease) both; }
+.slot.enter-meta .meta { animation: tile-rise .26s var(--ease) both; }
+@keyframes tile-fade { from { opacity: 0; } }
+@keyframes tile-rise { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .slot.enter-pic .pose > *, .slot.enter-meta .meta { animation: none; } }
 
 /* Extra photos (DECISIONS row 25): any angle, any number. Each tile shows the angle the server's QC measured, or why
    it could not; nothing here asks for an angle. */
@@ -62,7 +72,7 @@
 .xt .bar { height: 4px; margin: 0 var(--s-4); border-radius: 2px; background: var(--line); overflow: hidden; }
 .xt .bar i { display: block; height: 100%; background: var(--ink); }
 .xt .x { position: absolute; top: 14px; right: 14px; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 50%; cursor: pointer;
-  background: color-mix(in srgb, var(--panel) 78%, transparent); backdrop-filter: blur(8px); color: var(--ink); }
+  background: color-mix(in srgb, var(--panel) 78%, transparent); backdrop-filter: blur(8px); color: var(--ink);  transition: background var(--t-fast);}
 .xt .x svg { width: 12px; height: 12px; }
 .xt .x:hover { background: var(--panel); }
 .xadd { display: grid; align-content: center; justify-items: center; gap: var(--s-4); min-height: 260px; padding: var(--s-12) var(--s-8); border-radius: var(--r-row);
@@ -102,7 +112,7 @@
 .pick .foot { display: flex; flex-wrap: wrap; gap: var(--s-8); justify-content: flex-end; align-items: center; }
 .pick .foot .note { flex: 1; font: var(--t-tiny); color: var(--muted); }
 .place { display: grid; gap: 2px; }
-.place .item { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: var(--s-12); padding: var(--s-8); border-radius: 16px; }
+.place .item { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: var(--s-12); padding: var(--s-8); border-radius: 16px; transition: background var(--t-fast); }
 .place .item:hover { background: var(--sage); }
 .place .th { width: 52px; height: 64px; border-radius: 12px; background: var(--sage) center / cover no-repeat; display: grid; place-items: center; color: var(--muted); overflow: hidden; }
 .place .th.wait { background-image: linear-gradient(100deg, var(--sage) 30%, var(--row) 50%, var(--sage) 70%) !important; background-size: 300% 100%; animation: shimmer 1.2s linear infinite; }
@@ -201,7 +211,7 @@
 
 /* Action bar: what is missing, then the one dark button */
 .actionbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; background: var(--panel); box-shadow: 0 -1px 0 var(--row), 0 -10px 28px rgba(18, 18, 18, .05); }   /* lighter than the page (MC, 5 Dec) */
-.actionbar .in { max-width: 1240px; margin: 0 auto; display: flex; align-items: center; gap: var(--s-16); padding: var(--s-16) var(--s-24) var(--s-20); }
+.actionbar .in { max-width: 1320px; margin: 0 auto; display: flex; align-items: center; gap: var(--s-16); padding: var(--s-16) var(--s-24) var(--s-20); }
 .actionbar .state { display: grid; gap: 2px; }
 .actionbar .btn-primary { margin-left: auto; height: 56px; padding: 0 var(--s-32); }
 
@@ -292,6 +302,7 @@
 </script>
 <script type="module">
 import { renderYaws } from './head3d.js';
+import { openDelete, closeSheet, keepOpen } from './sheets.js';
 const S = await (await fetch('../strings.tr.json')).json();
 const $ = s => document.querySelector(s);
 const fill = (t, p) => t.replace(/\{(\w+)\}/g, (_, k) => p[k]);
@@ -562,11 +573,20 @@ const TIP = [
   '<svg viewBox="0 0 18 18"><path d="M2 6V2.5h3.5M12.5 2.5H16V6M16 12v3.5h-3.5M5.5 15.5H2V12"/><ellipse cx="9" cy="9" rx="3.6" ry="4.6"/></svg>',
   '<svg viewBox="0 0 18 18"><rect x="5.5" y="2" width="7" height="14" rx="1.8"/><path d="M1.5 7h2.5M14 7h2.5" stroke-dasharray="1.4 1.6"/></svg>',
 ];
+// Each tile's last picture and text: a tile that changed eases in, the rest stay still (redraws come often while uploading).
+const seen = {};
+function settle() {
+  for (const el of document.querySelectorAll('.slot[data-slot]')) {
+    const id = el.dataset.slot, d = scene[id], pic = (d.preview || '') + '|' + (d.yaw ?? ''), meta = d.state + '|' + (d.message || '');
+    if (seen[id]) { if (seen[id].pic !== pic) el.classList.add('enter-pic'); if (seen[id].meta !== meta) el.classList.add('enter-meta'); }
+    seen[id] = { pic, meta };
+  }
+}
 function render() {
   $('#steps').innerHTML = Object.entries(S.app.steps).map(([k, v], i) =>
     `<li ${k === 'photos' ? 'aria-current="step"' : ''}><span class="num">${i + 1}</span><span class="step-name">${v}</span></li>`).join('');
   $('#delete').textContent = S.app.deleteData;
-  $('#delete').onclick = () => { location.href = 'states.html?s=confirm'; };   // the app opens the confirm sheet in place
+  $('#delete').onclick = () => openDelete(S);   // in place, as in the app (sheets.js)
   $('#title').textContent = S.upload.title;
   $('#lead').textContent = S.upload.lead;
   $('#k-required').textContent = S.upload.required;
@@ -574,6 +594,7 @@ function render() {
   $('#many').innerHTML = `<span class="ic">${STACK}</span><p>${S.upload.many.strip}</p><button class="btn btn-small" data-act="many">${S.upload.many.pick}</button>`;
   $('#required').innerHTML = REQUIRED.map(id => slot(id)).join('');
   $('#optional').innerHTML = OPTIONAL.map(id => slot(id, true)).join('');
+  settle();
   renderExtras();
   $('#tips-title').textContent = S.upload.tipsTitle;
   $('#tips').innerHTML = S.upload.tips.map((t, i) => `<li style="--i:${i}"><span class="ic">${TIP[i] || TIP[0]}</span>${t}</li>`).join('');
@@ -651,7 +672,7 @@ cam.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelle
 document.body.append(cam);
 let camStream = null, camSlot = null, camTimer = null, camShot = null;
 const camOff = () => { clearTimeout(camTimer); camStream?.getTracks().forEach(t => t.stop()); camStream = null; };
-function closeCam() { camOff(); cam.hidden = true; }
+function closeCam() { camOff(); closeSheet(cam); }
 const guideLine = (icon, text) => { $('#cam-guide').innerHTML = `${icon || ''}<span>${text}</span>`; };
 const TICK = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5l3.2 3.2L14 5.8"/></svg>';
 // The ring: off, or a hold (the 1.5 s fill round a tick).
@@ -668,7 +689,7 @@ function camFoot(review, manual) {
 // Extras (row 25): after the last required shot the camera stays open for more, from any angle. No guide to a target
 // angle; the person turns a little and takes the shot ("Şimdi çek" is the dark button), each with its review.
 async function openCam(id, afterRequired) {
-  camSlot = id; cam.hidden = false; camShot = null; camFoot(false, id === 'extra');
+  camSlot = id; keepOpen(cam); camShot = null; camFoot(false, id === 'extra');
   const xm = id === 'extra', name = xm ? '' : S.upload.slots[id].name;
   $('#cam-title').textContent = xm ? X.camTitle : fill(S.assist.webcamTitle, { slot: name });
   $('#cam-lead').textContent = xm ? (afterRequired ? X.camDone : X.lead) : fill(S.assist.webcamLead, { slot: name.toLocaleLowerCase('tr') });
@@ -747,7 +768,7 @@ const DROP = [
 ];
 const PHOTO_SLOTS = ['front', 'right45', 'left45', 'right90', 'left90'];
 const sheet = (cls, html) => { const el = document.createElement('div'); el.className = 'scrim pick ' + cls; el.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`; document.body.append(el);
-  const close = () => el.remove(); el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-close]')) close(); });
+  const close = () => closeSheet(el, { remove: true }); el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-close]')) close(); });
   addEventListener('keydown', function k(e) { if (e.key === 'Escape') { close(); removeEventListener('keydown', k); } }); return el; };
 const thumb = (yaw, wait) => `<span class="th${wait ? ' wait' : ''}" style="${yaw !== null && IMG && !wait ? `background-image:url(${IMG[yaw]})` : ''}">${yaw === null && !wait ? PICT : ''}</span>`;
 function openPlacement(reading) {
@@ -762,7 +783,7 @@ function openPlacement(reading) {
     <div class="foot"><button class="btn" data-close>${S.app.cancel}</button><button class="btn btn-primary" id="place-go" ${reading ? 'disabled' : ''}>${M.confirm} (${placed.length})</button></div>`);
   el.querySelector('#place-go').onclick = () => {   // the draft: the tiles fill; the app uploads each file to its slot
     el.querySelectorAll('select').forEach((sel, i) => { if (sel.value === 'extra') extras.push({ state: 'checking', pic: placed[i].yaw }); else if (sel.value) scene[sel.value] = { state: 'checking', type: 'JPEG', bytes: 2600000, yaw: placed[i].yaw }; });
-    el.remove(); render(); setTimeout(() => { for (const s2 of PHOTO_SLOTS) if (scene[s2].state === 'checking') scene[s2].state = 'ok';
+    closeSheet(el, { remove: true }); render(); setTimeout(() => { for (const s2 of PHOTO_SLOTS) if (scene[s2].state === 'checking') scene[s2].state = 'ok';
       for (const x of extras) if (x.state === 'checking') Object.assign(x, { state: 'ok', yaw_deg: 2 - x.pic }); render(); }, 1200);
   };
   return el;
@@ -782,7 +803,7 @@ function openFrame(id) {
   const show = () => { el.querySelector('#fr-img').src = IMG?.[pick] || ''; el.querySelector('#fr-angle').textContent = fill(A.frameAngle, { deg: Math.abs(pick), target: Math.abs(target) });
     el.querySelectorAll('.strip button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.y === pick)); };
   el.querySelector('.strip').onclick = e => { const b = e.target.closest('button'); if (b) { pick = +b.dataset.y; show(); } };
-  el.querySelector('#fr-go').onclick = () => { scene[id] = { state: 'checking', type: 'JPEG', bytes: 412000, yaw: pick }; el.remove(); render();
+  el.querySelector('#fr-go').onclick = () => { scene[id] = { state: 'checking', type: 'JPEG', bytes: 412000, yaw: pick }; closeSheet(el, { remove: true }); render();
     setTimeout(() => { scene[id].state = 'ok'; render(); }, 1000); };
   show();
 }

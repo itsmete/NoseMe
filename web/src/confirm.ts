@@ -12,6 +12,9 @@ export const confirmed = (how: SheetClose) => how === "do";
 /** A click on the scrim, not on the sheet inside it, cancels. */
 export const onScrim = (target: EventTarget | null, scrim: EventTarget) => target === scrim;
 
+/** The exit motion (design #319, style.css `.scrim.out`): 180 ms, none under reduced motion. */
+export const closeMs = (reduced: boolean) => (reduced ? 0 : 180);
+
 /** Opens the sheet; resolves true for "Sil". Focus returns to the element that opened it. */
 export function confirmDelete(): Promise<boolean> {
   const opener = document.activeElement as HTMLElement | null;
@@ -25,10 +28,14 @@ export function confirmDelete(): Promise<boolean> {
       h("div", { class: "sheet-foot" }, cancel, del))) as HTMLDialogElement;
   return new Promise((resolve) => {
     const close = (how: SheetClose) => {
-      dialog.close();
-      dialog.remove();
-      opener?.focus();
-      resolve(confirmed(how));
+      if (dialog.classList.contains("out")) return; // already closing
+      dialog.classList.add("out"); // sinks and fades, then goes
+      setTimeout(() => {
+        dialog.close();
+        dialog.remove();
+        opener?.focus();
+        resolve(confirmed(how));
+      }, closeMs(matchMedia("(prefers-reduced-motion: reduce)").matches));
     };
     cancel.addEventListener("click", () => close("cancel"));
     del.addEventListener("click", () => close("do"));
