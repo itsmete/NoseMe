@@ -25,6 +25,8 @@
 # With a folder instead of a .glb path it writes head.glb and hero.png there, the two files the API serves
 # from its demo folder (GET /api/v1/demo/{name}, docs/API.md 3.7). The still adds a few minutes on the CPU:
 #     --python scripts/export_head_glb.py -- <assets dir> "$NOSEME_DATA_DIR/demo"
+# docs/API.md 3.7: each file is written under a temp name and renamed when complete, so the API never serves
+# half a file; fill the demo folder only once the web reads the head by its morph targets (row 27).
 # It prints how far each morph moves the nose at 1.0 (mm); web/design/drafts/head3d.js (loadHeroGLB)
 # maps the tool values onto the morphs with those numbers.
 import os
@@ -40,6 +42,15 @@ DEMO_DIR = None if OUT.lower().endswith(".glb") else OUT  # a folder: head.glb a
 if DEMO_DIR:
     os.makedirs(DEMO_DIR, exist_ok=True)
     OUT = os.path.join(DEMO_DIR, "head.glb")
+
+
+def temp_name(path, ext):
+    """.head.tmp.glb next to head.glb: the file is written there, then renamed in one step."""
+    folder, name = os.path.split(path)
+    return os.path.join(folder, "." + os.path.splitext(name)[0] + ".tmp" + ext)
+
+
+TMP = temp_name(OUT, ".glb")
 addon_utils.enable("bl_ext.user_default.mpfb", default_set=True)
 # The add-on must be enabled before its modules can be imported.
 from bl_ext.user_default.mpfb.services.humanservice import HumanService  # noqa: E402
@@ -128,7 +139,7 @@ for o in bpy.data.objects:
 for o in [h] + parts:
     o.select_set(True)
 bpy.ops.export_scene.gltf(
-    filepath=OUT,
+    filepath=TMP,
     use_selection=True,
     export_format="GLB",
     export_morph=True,
@@ -140,6 +151,7 @@ bpy.ops.export_scene.gltf(
     export_yup=True,
     export_extras=False,
 )
+os.replace(TMP, OUT)  # whole, or not there
 print("EXPORTED", OUT, os.path.getsize(OUT))
 
 
@@ -195,17 +207,19 @@ def render_hero(path):
     sc.world = bpy.data.worlds.new("world")
     sc.world.use_nodes = True
     sc.world.node_tree.nodes["Background"].inputs[1].default_value = 0.12
-    sc.render.filepath = path
+    tmp = temp_name(path, ".png")
+    sc.render.filepath = tmp
     bpy.ops.render.render(write_still=True)
     # The neck runs out softly: alpha falls from 64 % to 86 % of the height (the rows run bottom to top).
-    img = bpy.data.images.load(path)
+    img = bpy.data.images.load(tmp)
     w, hh = img.size
     px = np.array(img.pixels[:], dtype=np.float32).reshape(hh, w, 4)
     rows = 1 - (np.arange(hh) + 0.5) / hh  # 0 at the top
     px[:, :, 3] *= np.clip((0.86 - rows) / (0.86 - 0.64), 0, 1)[:, None]
     img.pixels[:] = px.ravel()
-    img.filepath_raw, img.file_format = path, "PNG"
+    img.filepath_raw, img.file_format = tmp, "PNG"
     img.save()
+    os.replace(tmp, path)  # the faded still only, never the first save
     print("RENDERED", path, os.path.getsize(path))
 
 
