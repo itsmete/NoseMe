@@ -1,6 +1,7 @@
 // Upload screen (F1, F2): three required photo slots with pose drawings, optional profiles and video,
 // QC warnings per slot, compress or clip before upload, start the job. docs/API.md 3.1 to 3.3.
 import { analyzePhoto, type Analysis } from "./analysis/analyze";
+import { captureScreen, guideEnd, slotUsesGuide } from "./capture";
 import { frameAngle, frameTimes, frameWanted, nearestFrame, readableFrames, retryable, retryPending, videoFrames } from "./analysis/assist";
 import { placeDrops, type DropPlan } from "./analysis/drop";
 import type { PhotoSlot } from "./analysis/pose";
@@ -100,6 +101,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   const analyze = ctx.analyze ?? analyzePhoto;
   let screen: HTMLElement | undefined;
   let camera: { slot: PhotoSlot; box: HTMLElement } | null = null; // one at a time, kept across renders
+  let guide: { host: HTMLElement; stop: () => void } | null = null; // the phone's full-screen guide, kept across renders
   let video: File | undefined; // kept to offer frames from it; it is uploaded unchanged
   const tried = new Map<Slot, File>(); // the video each slot searched in vain: not offered again (MC, #150)
   // A reading drop, or its plan: per placed row the slot the person keeps (null: "Yüklenmesin") and the measured yaw.
@@ -326,10 +328,40 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   }
 
   function openCamera(slot: PhotoSlot) {
+    // Design #336: a phone captures one way only, the full-screen guide for this one slot, over this screen so its
+    // previews stay. Kullan uploads the shot here; Vazgeç or a refused camera comes back with nothing.
+    // The guide lives on the body, outside this screen's re-renders, and the screen behind it is inert until it closes.
+    if (slotUsesGuide(matchMedia("(pointer: coarse)").matches)) {
+      if (guide) return;
+      const host = h("div", { class: "guide-over" });
+      const g = { host, stop: () => {} };
+      g.stop = captureScreen(host, (shots, notice) => {
+        closeGuide(g);
+        const end = guideEnd(shots, slot, notice);
+        if (end.kind === "notice") topError = end.text;
+        render();
+        if (end.kind === "keep") void picked(slot, end.file);
+        else if (end.kind === "notice") scrollTo({ top: 0 }); // the refusal sits at the top of the page
+        else screen?.querySelector<HTMLElement>(`[data-cam="${slot}"]`)?.focus(); // back where the person was
+      }, analyze, slot);
+      guide = g;
+      root.inert = true;
+      document.body.append(host);
+      host.querySelector<HTMLElement>(".shutter")?.focus();
+      return;
+    }
     const done = () => { camera = null; render(); };
     camera = { slot, box: cameraBox(slot, slotText[slot].label, analyze, (file) => { camera = null; upload(slot, file); }, done,
       (file) => { camera = null; picked(slot, file); }) };
     render();
+  }
+
+  function closeGuide(g: { host: HTMLElement; stop: () => void }) {
+    g.stop();
+    g.host.remove();
+    if (guide !== g) return;
+    guide = null;
+    root.inert = false;
   }
 
   async function capture(): Promise<Capture> {
@@ -489,7 +521,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       filled && hasError(ctx.capture!.qc, slot), tried.get(slot) === video)
       ? h("button", { class: "btn btn-small btn-frame", onclick: () => takeFrame(slot as PhotoSlot, video!) }, svgIcon(FILM, "0 0 16 16"), t.fromVideo) : null;
     const cam = !camera && !isVideo && cameraAvailable()
-      ? h("button", { class: "btn btn-small btn-cam", onclick: () => openCamera(slot as PhotoSlot) }, svgIcon(CAM, "0 0 16 16"), t.takePhoto) : null;
+      ? h("button", { class: "btn btn-small btn-cam", "data-cam": slot, onclick: () => openCamera(slot as PhotoSlot) }, svgIcon(CAM, "0 0 16 16"), t.takePhoto) : null;
     // Choose and take side by side (design #269): two equal buttons in one row.
     if (kind === "empty") return [h("span", { class: "pair" }, h("button", { class: "btn btn-small btn-cam", onclick: choose },
       svgIcon(FILE, "0 0 16 16"), isVideo ? t.pickVideo : t.pick), cam), frame];
@@ -538,6 +570,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   };
   const onKey = (e: KeyboardEvent) => {
     if (!screen?.isConnected) return document.removeEventListener("keydown", onKey);
+    if (guide) return; // the guide over this screen has the keys (Esc is its Vazgeç)
     if (e.key === "Escape" && drop && drop !== "busy") { drop = null; freeThumbs(); return render(); } // Escape cancels a placement
     if (e.key === "Escape") return closeMenu(true);
     const items = [...(screen.querySelectorAll<HTMLElement>(".menu:not([hidden]) [role=menuitem]"))];
@@ -699,6 +732,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   }, () => {});
   return () => {
     closed = true;
+    if (guide) closeGuide(guide);
     clearInterval(turnTimer);
     clearInterval(shotTimer);
     window.removeEventListener("online", online);
