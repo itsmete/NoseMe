@@ -1,6 +1,7 @@
 // Speed (#115): the jury times "photos uploaded" to "editable model on screen" from the screen recording.
 // So the editor code (three.js) loads while the job runs, the editor opens by itself when the job is done,
 // and the clock keeps running on the editor screen until the head's first frame is drawn.
+import { t } from "./strings";
 import type { Capture, Job } from "./types";
 
 type EditorModule = typeof import("./editor-screen");
@@ -38,6 +39,10 @@ export function sinceUpload(first: number | null, nowMs: number, modelMs: number
  */
 export const clockStart = (capture: Capture | null, job: Pick<Job, "elapsed_ms">, nowMs: number) =>
   sinceUpload(firstUpload(capture), nowMs, job.elapsed_ms);
+
+/** "İlk fotoğraftan bu yana 13,1 saniyede hazır." Tenths cut, like the clock. */
+export const doneSentence = (ms: number) =>
+  t.doneSinceUpload((Math.floor(Math.max(0, ms) / 100) / 10).toFixed(1).replace(".", ","));
 
 /** A clock from `baseMs` that runs until stop(), then keeps that value. `now` in ms (performance.now). */
 export function stopwatch(baseMs: number, now: () => number) {

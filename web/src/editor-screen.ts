@@ -4,7 +4,7 @@ import { clock as fmt, h } from "./dom";
 import { createEditor, type Editor } from "./editor";
 import { loadEditor } from "./editor-load";
 import { exportPanel } from "./export";
-import type { stopwatch } from "./prefetch";
+import { doneSentence, type stopwatch } from "./prefetch";
 import { t } from "./strings";
 import type { Job } from "./types";
 import { loadHead } from "./viewer";
@@ -54,8 +54,10 @@ export function editorScreen(root: HTMLElement, ctx: EditorCtx): () => void {
     const stopClock = () => {
       clearInterval(timer);
       if (!ctx.clock?.running) return;
-      ctx.clock.stop();
+      const sentence = doneSentence(ctx.clock.stop());
       tick();
+      chip.setAttribute("aria-label", sentence); // the done sentence: read out and shown on hover, not drawn
+      chip.title = sentence;
       icon.textContent = "✓";
       label.textContent = t.handoffReady;
       chip.classList.add("ready");

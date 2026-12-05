@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { clockStart, editorClock, firstUpload, loadEditorModule, resetEditorModule, sinceUpload, stopwatch } from "./prefetch";
+import { clockStart, doneSentence, editorClock, firstUpload, loadEditorModule, resetEditorModule, sinceUpload, stopwatch } from "./prefetch";
 import type { Capture, Job } from "./types";
 
 type Mod = Awaited<ReturnType<typeof loadEditorModule>>;
@@ -62,6 +62,12 @@ describe("clockStart", () => {
     const capture = { inputs: { front: input("1970-01-01T00:00:01Z") } } as unknown as Capture;
     expect(clockStart(capture, { elapsed_ms: 5_100 }, 17_100)).toBe(16_100);
     expect(clockStart(null, { elapsed_ms: 5_100 }, 17_100)).toBe(5_100);
+  });
+});
+
+describe("doneSentence", () => {
+  it("gives the seconds with a decimal comma, tenths cut", () => {
+    expect(doneSentence(13_190)).toBe("İlk fotoğraftan bu yana 13,1 saniyede hazır.");
   });
 });
 
