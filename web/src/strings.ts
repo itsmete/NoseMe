@@ -133,6 +133,14 @@ export const t = {
   undo: "Geri al",
   // Tool panel (#139, web/design/drafts/tool-panel.html), from strings.tr.json "editor" and "tools".
   toolsTitle: "Burun araçları",
+  // İyileştir (DECISIONS row 30, strings.tr.json editor.improve*).
+  improve: "İyileştir",
+  improveLead: "Araçları en az değişiklikle seçtiğiniz aralığa getirir, burun sırtını düzleştirir.",
+  improveBand: (lo: number, hi: number) => `Nazolabial açı ${lo}–${hi}°`,
+  improveGeneral: "Cinsiyetten bağımsız aralıklar",
+  improveDone: (band: string, before: number, n: number, total: number) => `${band} aralığı: aralıktaki ölçümler ${before} → ${n} / ${total}. Geri al ile dönebilirsiniz.`,
+  improveNone: (band: string) => `${band} aralığı: ölçümler zaten aralıkta.`,
+  improveStuck: (band: string, n: number, total: number) => `${band} aralığı: araçlarla daha yakına getirilemedi (${n} / ${total} ölçüm aralıkta).`,
   coreTools: "Temel araçlar",
   extraTools: "Ek araçlar",
   resetAll: "Tümünü sıfırla",

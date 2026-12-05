@@ -796,3 +796,20 @@ dialog.scrim::backdrop { background: transparent; }
 .viewer.peeking svg.region, .viewer.peeking svg.lines { opacity: 0; } /* every overlay belongs to the edit */
 .peek-wrap[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .peek, .peek-tip, .viewer svg.region, .viewer svg.lines { transition: none; } }
+
+/* İyileştir (design #332): the AI sparkle in a dark pill beside the panel title; its menu of bands drops below it. */
+.panel-head .title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.improve-wrap { position: relative; }
+button.improve { display: inline-flex; align-items: center; gap: 8px; height: 40px; min-height: 0; padding: 0 16px 0 12px; border-radius: var(--r-pill); background: var(--deep); color: var(--panel);
+  font: 500 14px/20px var(--font); transition: background var(--t-fast), transform .12s var(--ease); }
+button.improve:not(:disabled):hover { background: var(--deep-hover); }
+button.improve:active { transform: translateY(1px); }
+button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.improve svg, .improve-menu svg { width: 18px; height: 18px; flex: none; }
+.improve.busy svg { animation: twinkle .9s var(--ease) infinite; }
+@keyframes twinkle { 50% { transform: scale(.78) rotate(18deg); opacity: .7; } }
+.improve-wrap .menu { left: auto; right: 0; bottom: auto; top: 48px; min-width: 280px; }
+.improve-note { margin: var(--s-8) 0 0; font: var(--t-small); color: var(--body); animation: note-in .26s var(--ease) both; }
+.improve-note[hidden] { display: none; }
+@keyframes note-in { from { opacity: 0; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .improve.busy svg, .improve-note { animation: none; } }
