@@ -143,6 +143,9 @@ def _texture(job: Job):
     job.texture = baker.finish()
 
 
+_EMBEDDINGS: dict = {}  # the landmark embedding file, read once
+
+
 def _anchors(mesh) -> tuple | None:
     """Where the MediaPipe landmarks sit on the head, for the bake: (numbers, FLAME corners, weights).
     ``None`` without the embedding file (tests with stand-in models)."""
@@ -150,9 +153,11 @@ def _anchors(mesh) -> tuple | None:
     from noseme_ml.embedding import Embedding
 
     path = assets_dir() / "flame" / "mediapipe_dense_embedding.npz"
-    if not path.is_file():
+    if path not in _EMBEDDINGS:
+        _EMBEDDINGS[path] = Embedding.load(path) if path.is_file() else None
+    embedding = _EMBEDDINGS[path]
+    if embedding is None:
         return None
-    embedding = Embedding.load(path)
     return embedding.landmark_indices, mesh.flame_faces[embedding.face_idx], embedding.bary
 
 

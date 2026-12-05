@@ -65,7 +65,7 @@ class BakeSettings:
     )  # weight 0 this close to the head's outline in the photo, full beyond
     edge_jump_mm: float = 12.0  # a surface this much nearer, close by in the photo, is an occluding edge
     edge_cells: int = 10  # the weight rises from 0 at such an edge to full this many cells away
-    mask_cells: tuple[int, int] = (1, 6)  # the same ramp away from background, clothes and accessories
+    mask_cells: tuple[int, int] = (2, 8)  # the same ramp away from background, clothes and accessories
     ear_margin_mm: float = 8.0  # around the ear, about 2.3x this far, the scalp takes hair pixels only
     # Lining each photo up with the head by its landmarks.
     shift_facing: tuple[float, float] = (-0.05, 0.2)  # a landmark counts from this facing, fully from that
@@ -73,7 +73,7 @@ class BakeSettings:
     shift_hold: float = 1.0  # how hard a landmark's offset holds against its neighbors' (0..1)
     shift_reach_mm: float = 20.0  # the offsets fade to nothing this far beyond the landmarks
     match_views: bool = True  # line each photo up with the ones before it by what both show
-    match_seen: float = 0.08  # the weight both sides need on a texel to compare them
+    match_seen: float = 0.12  # the weight both sides need on a texel to compare them
     match_band: float = 6.0  # the flow reads detail finer than this (texels of half the map)
     match_error: float = 1.0  # flow there and back must agree this well (texels of half the map)
     match_limit: float = 40.0  # a flow longer than this (texels) is not believed
@@ -159,6 +159,9 @@ class TextureBaker:
         self.colors: list[torch.Tensor] = []  # (T, 3) in 0..1, per photo
         self.photos: list[torch.Tensor] = []  # (1, 3, H, W) in 0..1
         self.places: list[torch.Tensor] = []  # (T, 2) where each texel lands in the photo (x, y in pixels)
+        self.shown: dict[
+            int, tuple
+        ] = {}  # per photo with classes: (labels, the ramp off its bad cells, columns)
         self.weights: list[torch.Tensor] = []  # (T,)
         self.hair: list[torch.Tensor] = []  # (T,) 1 where the photo shows hair
         self.ear_weights: list[torch.Tensor] = []  # (T,) skin the photo shows where the fitted ear lands
@@ -229,10 +232,12 @@ class TextureBaker:
             bad = (labels == BACKGROUND) | (labels == CLOTHES) | (labels == OTHER)
             share = F.avg_pool2d(bad[None, None].float(), cs, ceil_mode=True)
             share = F.pad(share, (0, cols - share.shape[-1], 0, rows - share.shape[-2]))
-            weight = weight * _ramp((share < 0.5).float(), *cfg.mask_cells).view(-1)[cell]
+            away = _ramp((share < 0.5).float(), *cfg.mask_cells)
+            weight = weight * _at_cells(away, u, v, cs)
             pixel = v.long().clamp(0, h - 1), u.long().clamp(0, w - 1)
             label = labels[pixel]
             weight = weight * ~bad[pixel]
+            self.shown[len(self.colors)] = (labels, away)
             hair = (label == HAIR).float()
             ear_weight = ear_weight * ((label == FACE_SKIN) | (label == BODY_SKIN))
             if "scalp" in self.regions:  # skin on the scalp right around the ear is the real ear, off the fit
@@ -420,8 +425,24 @@ class TextureBaker:
             0, :, :, 0
         ].T
         offset = self._mesh_fill(target - place, sure, 0.0, cfg.shift_reach_mm)
-        self.places[i] = place = place + offset
+        old, place = place, place + offset
+        self.places[i] = place
         h, w = self.photos[i].shape[-2:]
+        weights[i] *= (place[:, 0] >= 0) & (place[:, 0] < w) & (place[:, 1] >= 0) & (place[:, 1] < h)
+        if i in self.shown:
+            # The move must not carry a texel onto clothes, the background or an accessory, or toward them:
+            # the photo's classes are read again at the new place, and the weight only ever goes down.
+            labels, away = self.shown[i]
+
+            def clear(at: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+                x, y = at[:, 0].clamp(0, w - 1).long(), at[:, 1].clamp(0, h - 1).long()
+                label = labels[y, x]
+                bad = (label == BACKGROUND) | (label == CLOTHES) | (label == OTHER)
+                return _at_cells(away, at[:, 0], at[:, 1], cfg.depth_cell_px) * ~bad, label
+
+            (was, _), (now, label) = clear(old), clear(place)
+            weights[i] *= (now / was.clamp_min(1e-3)).clamp(max=1)
+            self.hair[i] = (label == HAIR).float()
         grid = torch.stack([place[:, 0] / w * 2 - 1, place[:, 1] / h * 2 - 1], 1)[None, :, None]
         return F.grid_sample(self.photos[i], grid, mode="bilinear", align_corners=False)[0, :, :, 0].T
 
@@ -984,6 +1005,14 @@ def _ring_fill(color: torch.Tensor, known: torch.Tensor, fallback: tuple[float, 
 def _min_pool(x: torch.Tensor) -> torch.Tensor:
     """The minimum over the 3 x 3 cells around, for (N, C, H, W)."""
     return -F.max_pool2d(-x, 3, stride=1, padding=1)
+
+
+def _at_cells(cells: torch.Tensor, u: torch.Tensor, v: torch.Tensor, cell_px: int) -> torch.Tensor:
+    """(N,) a (1, 1, rows, cols) map of photo cells read at pixels (u, v), between the cells' centers: a
+    ramp over cells then shows no steps on the texels."""
+    rows, cols = cells.shape[-2:]
+    grid = torch.stack([u / (cols * cell_px) * 2 - 1, v / (rows * cell_px) * 2 - 1], 1)[None, :, None]
+    return F.grid_sample(cells, grid, mode="bilinear", padding_mode="border", align_corners=False)[0, 0, :, 0]
 
 
 def _ramp(good: torch.Tensor, start: int, end: int) -> torch.Tensor:
