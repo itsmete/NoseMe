@@ -42,21 +42,43 @@ export const nextStreak = (streak: number, good: boolean) => (good ? streak + 1 
  * The camera box. `keep` gets the chosen shot; `close` is called after the camera has stopped.
  * `analyze` measures one frame. The box stops the camera by itself once it leaves the page.
  */
-export function cameraBox(slot: PhotoSlot, title: { label: string; hint: string }, analyze: (image: Blob) => Promise<Analysis | null>,
-  keep: (file: File) => void, close: () => void): HTMLElement {
+/** What a key does in the camera layer: Esc closes it, but only while it is open and on the page. */
+export function cameraKey(key: string, open: { stopped: boolean; onPage: boolean }): "close" | null {
+  return key === "Escape" && !open.stopped && open.onPage ? "close" : null;
+}
+
+/** The line under the view: the guidance, or "İyi okuma n / 3" while the readings are good. */
+export const readingText = (reading: { good: boolean; text: string }, streak: number) =>
+  reading.good ? t.reading(Math.min(streak, STREAK)) : reading.text;
+
+export function cameraBox(slot: PhotoSlot, label: string, analyze: (image: Blob) => Promise<Analysis | null>,
+  keep: (file: File) => void, close: () => void, pick: (file: File) => void): HTMLElement {
   const video = h("video", { class: "camera-view", autoplay: true, muted: true, playsinline: true }) as HTMLVideoElement;
   const text = h("p", { class: "camera-guide", role: "status" }, t.camStarting);
   const shotImg = h("img", { class: "camera-shot", alt: "", hidden: true }) as HTMLImageElement;
   const buttons = h("div", { class: "camera-actions" });
-  const box = h("div", { class: "ask camera", role: "dialog", "aria-label": title.label },
-    h("h3", {}, title.label), h("p", { class: "hint" }, title.hint), video, shotImg, text, buttons);
+  const box = h("div", { class: "ask camera", role: "dialog", "aria-label": t.webcamTitle(label) },
+    h("h3", {}, t.webcamTitle(label)), h("p", { class: "hint" }, t.webcamLead(label)), video, shotImg, text, buttons);
+  const file = h("input", { type: "file", accept: "image/*", hidden: true, onchange: (e) => {
+    const f = (e.target as HTMLInputElement).files?.[0];
+    if (f) { stop(); pick(f); }
+  } }) as HTMLInputElement;
+  const onKey = (e: KeyboardEvent) => {
+    if (cameraKey(e.key, { stopped, onPage: box.isConnected }) === "close") { stop(); close(); }
+  };
+  document.addEventListener("keydown", onKey);
   let stream: MediaStream | null = null;
   let shot: Blob | null = null;
   let streak = 0;
   let stopped = false;
 
+  // Checked on its own clock, so leaving the page stops the camera at once, even during a slow first reading,
+  // and also when no stream ever opened (camera refused): then the Esc listener goes too.
+  const guard = setInterval(() => { if (!box.isConnected) stop(); }, 200);
   const stop = () => {
     stopped = true;
+    clearInterval(guard);
+    document.removeEventListener("keydown", onKey);
     stream?.getTracks().forEach((track) => track.stop());
     if (shotImg.src) URL.revokeObjectURL(shotImg.src);
   };
@@ -68,14 +90,18 @@ export function cameraBox(slot: PhotoSlot, title: { label: string; hint: string 
     return new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", 0.92));
   };
   const button = (label: string, onclick: () => void, ghost = false) => h("button", { class: ghost ? "ghost" : "", onclick }, label);
+  const closeButton = () => button(t.closeCamera, () => { stop(); close(); }, true);
+  const fileButton = () => h("span", {}, file, button(t.orFile, () => file.click(), true));
   const live = () => {
     shot = null;
     streak = 0;
     shotImg.hidden = true;
     video.hidden = false;
-    buttons.replaceChildren(button(t.camShoot, () => void take()), button(t.close, () => { stop(); close(); }, true));
+    buttons.replaceChildren(button(t.camShoot, () => void take()), fileButton(), closeButton());
   };
   async function take() {
+    if (video.readyState < 2) return void (text.textContent = t.camStarting); // no frame yet: say so
+    text.textContent = t.shotIn;
     const image = await frame();
     if (!image || stopped) return;
     shot = image;
@@ -87,17 +113,16 @@ export function cameraBox(slot: PhotoSlot, title: { label: string; hint: string 
     buttons.replaceChildren(
       button(t.useShot, () => { stop(); keep(new File([image], `${slot}-camera.jpg`, { type: "image/jpeg" })); }),
       button(t.retake, live, true),
-      button(t.close, () => { stop(); close(); }, true));
+      fileButton(), closeButton());
   }
   async function watch() {
     while (!stopped) {
-      if (!box.isConnected && stream) return stop(); // the screen changed: never leave the camera on
       if (!shot && video.readyState >= 2) {
         const image = await frame();
         const reading = guide(image ? await analyze(image) : null, slot);
         if (stopped || shot) continue;
         streak = nextStreak(streak, reading.good);
-        text.textContent = reading.good ? `${reading.text} (${streak}/${STREAK})` : reading.text;
+        text.textContent = readingText(reading, streak);
         if (streak >= STREAK) await take();
       }
       await new Promise((ok) => setTimeout(ok, 300));
@@ -112,6 +137,6 @@ export function cameraBox(slot: PhotoSlot, title: { label: string; hint: string 
       video.srcObject = s;
       void watch();
     })
-    .catch(() => { text.textContent = t.camDenied; buttons.replaceChildren(button(t.close, close, true)); });
+    .catch(() => { text.textContent = t.camDenied; buttons.replaceChildren(fileButton(), closeButton()); });
   return box;
 }

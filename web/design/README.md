@@ -21,7 +21,7 @@ nothing here calls the API. Design lead: MC.
 | `drafts/compare.html` | Compare (F8, F9, F15 to F17), aesthetics panel, export sheet | Side by side, curtain, overlays, panel |
 | `drafts/sheet.html` | Pafta, A4 landscape (F17) | 6 views × before/after, changes, measures, print CSS |
 | `drafts/states.html` | Empty and error states, delete confirm | One shape, title, text, one action per state |
-| `drafts/head3d.js` | Shared 3D head for the drafts | Look (lights, tone mapping), overlay math. Placeholder mesh and tool moves. |
+| `drafts/head3d.js` | Shared 3D head for the drafts | Look (lights, tone mapping), overlay math, `renderYaws` stills of the demo head for 2D drafts (upload, camera, video frames). Placeholder mesh and tool moves. |
 | `drafts/make_flame_head.py` | Builds the placeholder head into `outputs/design/` | Drafts only |
 
 ## Run the drafts
