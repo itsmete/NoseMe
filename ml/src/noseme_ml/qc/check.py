@@ -1,0 +1,123 @@
+"""``check_photos``: find the face in each photo, measure it, and turn the numbers into warnings.
+
+Yaw sign (same as ``views.json``): ``yaw_deg`` is the view's azimuth. Negative means the person's right
+side faces the camera: ``right45`` is about -45, ``right90`` about -90, ``left45`` about +45,
+``left90`` about +90, ``front`` about 0 (``noseme_ml.landmarks.pose``; the rules are in ``rules.py``).
+
+An empty required slot is ``missing_photo``. Left and right photos of a pair that show the opposite sides
+are fixed: ``swapped_sides`` (info), the report lists the corrected views, and ``analyze_capture`` also
+returns the capture with the files in their right slots.
+"""
+
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+
+from noseme_ml.io import UnsupportedImageError, load_image
+from noseme_ml.landmarks import FaceDetection, LandmarkDetector, get_detector
+from noseme_ml.qc.messages import make_warning
+from noseme_ml.qc.metrics import Metrics, measure
+from noseme_ml.qc.rules import photo_warnings
+from noseme_ml.qc.settings import SETTINGS, QCSettings
+from noseme_ml.types import PHOTO_VIEWS, CaptureSet, QCPhoto, QCReport, QCWarning, View
+
+PAIRS: tuple[tuple[View, View], ...] = (("right45", "left45"), ("right90", "left90"))
+
+
+@dataclass
+class _Photo:
+    slot: View
+    size: tuple[int, int] | None = None  # (width, height); None when the file did not open
+    detection: FaceDetection | None = None
+    metrics: Metrics | None = None
+    view: View = "front"  # the view after swap correction
+
+
+@dataclass(frozen=True)
+class CaptureAnalysis:
+    report: QCReport
+    capture: CaptureSet  # the input with swapped slots exchanged
+    metrics: dict[View, Metrics]  # per corrected view, only for photos with a face
+
+
+def _inspect(slot: View, path: Path, detector: LandmarkDetector, settings: QCSettings) -> _Photo:
+    photo = _Photo(slot=slot, view=slot)
+    try:
+        image = load_image(path)
+    except UnsupportedImageError:
+        return photo
+    photo.size = (image.width, image.height)
+    photo.detection = detector.detect(image.rgb, max_side=settings.max_side)
+    if photo.detection.found:
+        photo.metrics = measure(image.rgb, photo.detection, settings)
+    return photo
+
+
+def _swap_views(photos: dict[View, _Photo], settings: QCSettings) -> bool:
+    """Exchange the views of a right/left pair whose measured sides are the wrong way round."""
+    swapped = False
+    for right, left in PAIRS:
+        a, b = photos.get(right), photos.get(left)
+        if a and b and a.metrics and b.metrics:
+            if a.metrics.yaw_deg > settings.swap_min_yaw and b.metrics.yaw_deg < -settings.swap_min_yaw:
+                a.view, b.view = left, right
+                swapped = True
+    return swapped
+
+
+def _qc_photo(photo: _Photo) -> QCPhoto:
+    width, height = photo.size if photo.size else (None, None)
+    m = photo.metrics
+    if m is None:
+        return QCPhoto(view=photo.view, face_found=False, width=width, height=height)
+    return QCPhoto(
+        view=photo.view,
+        face_found=True,
+        yaw_deg=round(m.yaw_deg, 1) + 0.0,
+        pitch_deg=round(m.pitch_deg, 1) + 0.0,
+        roll_deg=round(m.roll_deg, 1) + 0.0,
+        blur_score=round(m.blur_score, 1) + 0.0,
+        brightness=round(m.brightness, 2) + 0.0,
+        face_fraction=round(m.face_fraction, 2) + 0.0,
+        neutral_score=round(m.neutral_score, 2) + 0.0,
+        width=width,
+        height=height,
+    )
+
+
+def analyze_capture(
+    capture: CaptureSet, *, detector: LandmarkDetector | None = None, settings: QCSettings = SETTINGS
+) -> CaptureAnalysis:
+    """The QC report plus what later stages need: the capture with swapped slots fixed and the metrics."""
+    detector = detector or get_detector()
+    slots = {slot: path for slot, path in capture.photos().items() if path is not None}
+    with ThreadPoolExecutor(max_workers=max(1, len(slots))) as pool:  # decoding photos overlaps
+        jobs = {slot: pool.submit(_inspect, slot, path, detector, settings) for slot, path in slots.items()}
+        photos = {slot: job.result() for slot, job in jobs.items()}
+
+    swapped = _swap_views(photos, settings)
+    by_view = {p.view: p for p in photos.values()}
+    warnings: list[QCWarning] = []
+    if swapped:
+        warnings.append(make_warning("swapped_sides"))
+    report_photos: list[QCPhoto] = []
+    for view in PHOTO_VIEWS:
+        if view in by_view:
+            report_photos.append(_qc_photo(by_view[view]))
+            p = by_view[view]
+            warnings += photo_warnings(view, p.size is not None, p.detection, p.metrics, settings)
+        elif view in settings.required:
+            warnings.append(make_warning("missing_photo", view))
+
+    fixed = CaptureSet(video=capture.video, **{view: slots[p.slot] for view, p in by_view.items()})
+    metrics = {view: p.metrics for view, p in by_view.items() if p.metrics is not None}
+    return CaptureAnalysis(QCReport.build(report_photos, warnings), fixed, metrics)
+
+
+def check_photos(
+    capture: CaptureSet, *, detector: LandmarkDetector | None = None, settings: QCSettings = SETTINGS
+) -> QCReport:
+    """QC report (``qc.schema.json``) for a capture. Loads the face model on first use."""
+    return analyze_capture(capture, detector=detector, settings=settings).report
