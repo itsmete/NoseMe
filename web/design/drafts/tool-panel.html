@@ -4,9 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Burun araçları taslağı</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<!-- Our own copies (web/package-lock.json, pinned and hash-checked): no third-party request on a page that can hold a face. -->
+<link rel="stylesheet" href="../../node_modules/@fontsource/schibsted-grotesk/400.css">
+<link rel="stylesheet" href="../../node_modules/@fontsource/schibsted-grotesk/500.css">
+<link rel="stylesheet" href="../../node_modules/@fontsource/schibsted-grotesk/600.css">
 <link rel="stylesheet" href="../tokens.css">
 <link rel="stylesheet" href="../components.css">
 <style>
@@ -139,8 +140,8 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
 
 <script type="importmap">
 { "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+  "three": "../../node_modules/three/build/three.module.js",
+  "three/addons/": "../../node_modules/three/examples/jsm/"
 } }
 </script>
 <script type="module">

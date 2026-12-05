@@ -27,11 +27,14 @@ nothing here calls the API. Design lead: MC.
 ## Run the drafts
 
 ```bash
+(cd web && npm ci)                                          # three 0.187.0 and the font, pinned and hash-checked
 .venv/bin/python web/design/drafts/make_flame_head.py      # needs assets/flame; writes outputs/design/ (gitignored)
 python3 -m http.server 8773 --bind 127.0.0.1               # from the repo root
 ```
 
-Open `http://localhost:8773/web/design/drafts/`. Three.js 0.187.0 and the font load from CDNs.
+Open `http://localhost:8773/web/design/drafts/`. Three.js 0.187.0 and the Schibsted Grotesk font load from
+`web/node_modules`, from our own server: no draft loads anything from a third party, because the upload and camera
+screens can hold a face (RULES.md 5).
 
 ## Rules for the screens
 
