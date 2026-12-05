@@ -1,4 +1,4 @@
-"""The nose stage of the pipeline: the fitted head in, the head with the person's own nose out.
+"""The nose stage of the pipeline: the fitted head in, the head with the person's own nose and lids out.
 
 ``refine_head`` is a generator: it yields its progress (0 to 1) between the photos and returns the vertices.
 """
@@ -8,6 +8,7 @@ from __future__ import annotations
 import numpy as np
 
 from noseme_ml.nose.contour import face_profile
+from noseme_ml.nose.eyelids import eyelid_offsets
 from noseme_ml.nose.profile import midline, profile_camera
 from noseme_ml.nose.refine import OffsetConfig, region_offsets
 
@@ -22,12 +23,13 @@ def _numpy(array) -> np.ndarray:
 
 
 def refine_head(fit, views: list, observations: list, images: dict, models):
-    """``fit.vertices_mm`` with the nose moved to where the photos show it.
+    """``fit.vertices_mm`` with the nose and the eyelids moved to where the photos show them.
 
     ``views`` and ``observations`` belong to ``fit.cameras``, one each; ``images`` holds every photo by
     view, also those without a face (a head turned 90 degrees). ``models`` is ``pipeline.models.Models``.
     """
     from noseme_ml.export.vertices import LANDMARKS
+    from noseme_ml.fit import Fitter
 
     vertices = fit.vertices_mm
     faces, template = _numpy(models.flame.faces), _numpy(models.flame.template)
@@ -57,4 +59,21 @@ def refine_head(fit, views: list, observations: list, images: dict, models):
     # known, real MediaPipe) the fit shows the same narrow wings on a correct nose: that error is mostly
     # MediaPipe's own, and following it made the nose worse there.
     offsets = region_offsets(vertices, faces, masks["nose"], line_of, profiles, config=SMOOTH)
+    yield (len(candidates) + 1) / (len(candidates) + 2)
+    layer = Fitter.load().model.layer  # where each MediaPipe landmark sits on the mesh
+    embedding = (
+        _numpy(layer.corners),
+        _numpy(layer.bary).astype(np.float64),
+        np.asarray(Fitter.load().landmark_ids),
+    )
+    balls = [np.flatnonzero(masks[name]) for name in ("left_eyeball", "right_eyeball")]
+    offsets += eyelid_offsets(
+        vertices,
+        faces,
+        masks["eye_region"],
+        balls,
+        embedding,
+        fit.cameras[front],
+        observations[front].landmarks_px,
+    )
     return vertices + offsets
