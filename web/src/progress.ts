@@ -1,10 +1,11 @@
 // Progress screen (F18): polls GET /api/v1/jobs/{id} every poll_ms, counts the seconds between polls,
-// shows the stage list and the API's Turkish message. docs/API.md 3.3.
+// shows the stage list and the API's Turkish message. docs/API.md 3.3. Look: web/design/drafts/processing.html.
 import { api } from "./api";
-import { clock, h } from "./dom";
+import { clock, h, narrowSeps } from "./dom";
 import { pollJob } from "./poll";
 import { clockStart } from "./prefetch";
 import { stageText, t } from "./strings";
+import { topbar } from "./topbar";
 import type { Capture, Job } from "./types";
 import { STAGES } from "./types";
 
@@ -13,7 +14,8 @@ export interface ProgressCtx {
   job: Job;
   /** The capture, for the big clock from its first upload; null if unknown. */
   capture: Capture | null;
-  done(job: Job): void;
+  /** `shownMs`: the big clock's value when done was seen, so the editor's clock goes on from there. */
+  done(job: Job, shownMs: number): void;
   back(message: string): void;
   wipe(): void;
 }
@@ -23,28 +25,31 @@ export function progressScreen(root: HTMLElement, ctx: ProgressCtx): () => void 
   let seenAt = performance.now();
   let netError = "";
   let shownMs = 0;
+  let shownBig = 0;
 
-  const bar = h("div", { class: "bar-fill" });
-  const big = h("span", {});
-  const model = h("p", { class: "hint" });
-  const message = h("p", { class: "message", role: "status" });
+  const fill = h("i", {});
+  const bar = h("div", { class: "meter", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100" }, fill);
+  const pct = h("span", {});
+  const big = h("span", { class: "time" });
+  const model = h("span", { class: "part" });
+  const message = h("p", { class: "lead", "aria-live": "polite" });
   const stages = h("ol", { class: "stages" });
-  root.replaceChildren(
-    h("header", {}, h("h1", {}, t.progressTitle)),
-    h("div", { class: "progress", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100" }, bar),
-    message, h("p", { class: "elapsed" }, `${t.clockUpload} `, big), model, stages,
-    h("footer", { class: "bar" }, h("button", { class: "ghost danger", onclick: ctx.wipe }, t.deleteAll)),
-  );
+  root.replaceChildren(topbar("model", ctx.wipe), h("div", { class: "processing" },
+    h("section", { class: "head" }, h("h1", { class: "h1" }, t.progressTitle), message),
+    h("section", { class: "clock" }, h("span", { class: "kicker" }, t.clockUpload), big, model),
+    h("section", { class: "bar-row" }, bar, h("div", { class: "small" }, pct, h("span", {}, t.keepOpen))),
+    stages));
 
   function draw() {
-    const pct = Math.round(job.progress * 100);
-    bar.style.width = `${pct}%`;
-    bar.parentElement!.setAttribute("aria-valuenow", String(pct));
+    const p = Math.round(job.progress * 100);
+    fill.style.width = `${p}%`;
+    bar.setAttribute("aria-valuenow", String(p));
+    pct.textContent = `%${p}`;
     message.textContent = netError || job.message;
     const here = STAGES.indexOf(job.stage!);
     stages.replaceChildren(...STAGES.map((s, i) => {
-      const state = job.status === "done" || (here >= 0 && i < here) ? "done" : i === here ? "now" : "";
-      return h("li", { class: state }, stageText[s]);
+      const state = job.status === "done" || (here >= 0 && i < here) ? "done" : i === here ? "running" : "waiting";
+      return h("li", { class: state }, stageIcon(state), h("span", {}, stageText[s]));
     }));
   }
 
@@ -55,16 +60,33 @@ export function progressScreen(root: HTMLElement, ctx: ProgressCtx): () => void 
     const live = job.status === "queued" || job.status === "running";
     // Never back: a poll can answer a little less than the local count ran ahead between polls.
     const ms = shownMs = Math.max(shownMs, job.elapsed_ms + (live ? performance.now() - seenAt : 0));
-    big.textContent = clock(clockStart(ctx.capture, { created_at: job.created_at, elapsed_ms: ms }));
-    model.textContent = t.clockModel(clock(ms));
+    shownBig = clockStart(ctx.capture, { created_at: job.created_at, elapsed_ms: ms });
+    const [whole, tenth] = clock(shownBig).split(",");
+    big.replaceChildren(...narrowSeps(whole!), h("small", {}, ...narrowSeps(`,${tenth}`))); // the tenths smaller, as in the draft
+    model.replaceChildren(...narrowSeps(t.clockModel(clock(ms))));
   };
 
   draw();
   tick();
   const clockTimer = setInterval(tick, 100);
   const stopPolling = pollJob({
-    job, pollMs: ctx.pollMs, getJob: api.getJob, done: ctx.done, back: ctx.back,
+    // At done, `job` is still the last running one, so tick() counts the time since that poll in.
+    job, pollMs: ctx.pollMs, getJob: api.getJob, done: (j) => { tick(); ctx.done(j, shownBig); }, back: ctx.back,
     update(next, error) { job = next; netError = error; seenAt = performance.now(); draw(); },
   });
   return () => { stopPolling(); clearInterval(clockTimer); };
+}
+
+// The stage icons of the draft: a tick, a half disc, a ring.
+const ICONS = {
+  done: '<path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  running: '<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/>',
+  waiting: '<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"/>',
+};
+function stageIcon(state: keyof typeof ICONS): SVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = ICONS[state]; // fixed markup from this file, never data
+  return svg;
 }
