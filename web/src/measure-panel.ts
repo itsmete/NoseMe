@@ -1,9 +1,13 @@
 // The aesthetic analysis panel next to compare (F15, #110, web/design/compare-measures.md "Layout").
 // One row per measure both heads can compute: before → after, a track with the ideal band, before as a ring,
 // after as a dot. No single score. The band set is the user's pick; the app never guesses sex from a face.
-import { h } from "./dom";
+import { h, narrowSeps } from "./dom";
 import { analyse, type BandSet, MEASURES, pointsAt, RAW, type LandmarksFile, type Row, summary, type Unit } from "./measure";
 import { t } from "./strings";
+
+/** "116,4° → 112,0°" with tabular digits, the comma at its normal width as in the clocks (dom.ts narrowSeps). */
+const values = (before: string, after: string) =>
+  h("span", { class: "values" }, ...narrowSeps(`${before} → `), h("strong", {}, ...narrowSeps(after)));
 
 /** A value for the panel: decimal comma, degrees and mm with one decimal, ratios with two. */
 export function formatMeasure(v: number, unit: Unit, digits = unit === "ratio" ? 2 : 1): string {
@@ -38,7 +42,7 @@ function rowEl(r: Row, focused: boolean, focus: (id: Row["id"] | null) => void, 
     onpointerup: (e) => { if ((e as PointerEvent).pointerType !== "mouse") focus(current() === r.id ? null : r.id); } },
     h("span", { class: "check", "aria-hidden": "true" }, r.inBand ? "✓" : ""),
     h("span", { class: "name" }, t.measures[r.id]),
-    h("span", { class: "values" }, `${formatMeasure(r.before, unit)} → `, h("strong", {}, formatMeasure(r.after, unit))),
+    values(formatMeasure(r.before, unit), formatMeasure(r.after, unit)),
     h("div", { class: "track", "aria-hidden": "true" },
       h("span", { class: "band", style: `left: ${p.band[0]}%; width: ${p.band[1] - p.band[0]}%` }),
       pin("ring", p.before), pin("dot", p.after)),
@@ -84,7 +88,7 @@ export function measurePanel(landmarks: LandmarksFile, backToEdit: () => void, o
       const b = m.value(before), a = m.value(after);
       return b === null || a === null || !Number.isFinite(b) || !Number.isFinite(a) ? [] : [
         h("li", { class: "measure raw" }, h("span", { class: "name" }, t.rawMeasures[m.id]),
-          h("span", { class: "values" }, `${formatMeasure(b, m.unit)} → `, h("strong", {}, formatMeasure(a, m.unit))))];
+          values(formatMeasure(b, m.unit), formatMeasure(a, m.unit)))];
     });
     body.replaceChildren(
       h("p", { class: "summary" }, h("strong", { class: "big" }, `${s.after} / ${s.total}`),
