@@ -15,22 +15,27 @@ html { scroll-behavior: smooth; }
 .copy { display: grid; gap: var(--s-24); max-width: 560px; }
 .copy .display { font-size: 64px; line-height: 66px; letter-spacing: -2.5px; }
 .copy .acts { display: flex; align-items: center; gap: var(--s-24); margin-top: var(--s-8); flex-wrap: wrap; }
-.copy .note { display: flex; align-items: center; gap: var(--s-8); }
-.copy .note svg { width: 16px; height: 16px; flex: none; color: var(--mid); }
 
-/* The stage: a soft light behind the head, the neck fades into the page. */
-.stage3d { position: relative; height: min(84vh, 820px); }
-.stage3d::before { content: ""; position: absolute; inset: 4% 6% 10%; border-radius: 50%; background: radial-gradient(closest-side, #FAFAF8 0%, #F3F3F1 45%, transparent 100%); }
-.stage3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block;
-  -webkit-mask-image: linear-gradient(to bottom, #000 68%, transparent 94%); mask-image: linear-gradient(to bottom, #000 68%, transparent 94%); }
-.readout { position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%); display: flex; align-items: center; gap: var(--s-12);
-  padding: var(--s-8) var(--s-16) var(--s-8) var(--s-12); border-radius: var(--r-chip); background: color-mix(in srgb, var(--panel) 86%, transparent);
-  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font: var(--t-small); color: var(--mid); white-space: nowrap;
-  opacity: 0; transition: opacity .6s var(--ease); }
-.readout.on { opacity: 1; }
-.readout b { font-weight: 600; color: var(--ink); display: inline-flex; align-items: center; gap: var(--s-8); min-width: 76px; }
-.readout b svg { width: 12px; height: 12px; }
-.readout .sep { width: 1px; height: 14px; background: var(--line); }
+/* The stage: a shop-window tile. Light falls from the upper left, the floor of the tile is a shade darker. */
+.stage3d { position: relative; height: min(82vh, 800px); border-radius: 36px; overflow: hidden;
+  background: radial-gradient(80% 70% at 42% 30%, #FBFBFA 0%, #F2F2F0 48%, #E6E6E3 100%); }
+.stage3d::after { content: ""; position: absolute; left: 22%; right: 22%; bottom: 7%; height: 26px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(18, 18, 18, .10), transparent); }     /* contact shadow under the bust */
+.stage3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 1;
+  -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent 92%); mask-image: linear-gradient(to bottom, #000 70%, transparent 92%); }
+/* Curtain: a fine light line that moves over the nose by itself; left of it the face as it is, right of it changed. */
+.curtain { position: absolute; z-index: 2; top: 6%; bottom: 14%; left: 0; width: 0; transform: translateX(var(--x, 50%)); opacity: 0; transition: opacity .8s var(--ease); pointer-events: none; }
+.curtain.on { opacity: 1; }
+.curtain::before { content: ""; position: absolute; top: 0; bottom: 0; left: -.75px; width: 1.5px;
+  background: linear-gradient(to bottom, transparent, #fff 18%, #fff 82%, transparent); box-shadow: 0 0 0 .5px rgba(18, 18, 18, .08), 0 0 18px rgba(255, 255, 255, .9); }
+.curtain::after { content: ""; position: absolute; top: 50%; left: -4px; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: #fff;
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, .35), 0 2px 8px rgba(18, 18, 18, .18); }
+/* Facts under the call: three numbers, no boxes. */
+.facts { display: flex; gap: var(--s-32); margin: var(--s-16) 0 0; padding: var(--s-24) 0 0; list-style: none; border-top: 1px solid var(--line); }
+.facts li { display: grid; gap: 2px; }
+.facts b { font: 600 28px/32px var(--font); letter-spacing: -.8px; color: var(--ink); }
+.facts span { font: var(--t-small); color: var(--mid); }
+.display .soft { color: var(--muted); }
 
 /* Entrance: words come up from under a line, the rest fades up after them. */
 .w { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: .08em; margin-bottom: -.08em; }
@@ -54,11 +59,12 @@ html { scroll-behavior: smooth; }
 }
 @media (max-width: 960px) {
   .hero { grid-template-columns: 1fr; min-height: 0; gap: 0; padding: 0 var(--s-16); }
-  .stage3d { order: -1; height: 52vh; margin: 0 calc(-1 * var(--s-16)) var(--s-16); }
-  .readout { bottom: 4%; }
+  .stage3d { order: -1; height: 50vh; margin: 0 0 var(--s-16); border-radius: 28px; }
+  .facts { gap: var(--s-20); margin-top: var(--s-8); padding-top: var(--s-16); }
+  .facts b { font-size: 22px; line-height: 26px; }
   .copy { gap: var(--s-16); }
   .copy .display { font-size: 40px; line-height: 44px; letter-spacing: -1.4px; }
-  .copy .acts .btn-cta { flex: 1; justify-content: space-between; }
+  .copy .acts .btn-cta { flex: 1; justify-content: flex-start; }
   .how { grid-template-columns: 1fr; padding: var(--s-40) var(--s-16) var(--s-24); gap: var(--s-8); }
   .how .n { font-size: 40px; margin-bottom: var(--s-8); }
   .trust { grid-template-columns: 1fr; gap: var(--s-24); padding: 0 var(--s-16) var(--s-56); }
@@ -75,20 +81,17 @@ html { scroll-behavior: smooth; }
 <main>
   <section class="hero">
     <div class="copy">
-      <p class="kicker rise" style="--i:-3" id="kicker"></p>
       <h1 class="display" id="title"></h1>
       <p class="lead rise" style="--i:0" id="lead"></p>
       <div class="acts rise" style="--i:1">
-        <a class="btn btn-cta" href="upload.html?state=empty"><span id="start"></span>
-          <span class="go" aria-hidden="true">
-            <svg viewBox="0 0 18 18"><path d="M3 9h11M10 4.5L14.5 9 10 13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <svg viewBox="0 0 18 18"><path d="M3 9h11M10 4.5L14.5 9 10 13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </span></a>
+        <a class="btn btn-cta" href="upload.html?state=empty">
+          <span class="go" aria-hidden="true"><svg viewBox="0 0 18 18"><path d="M3 9h11M10 4.5L14.5 9 10 13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <span class="label" id="start"></span></a>
       </div>
-      <p class="small mid note rise" style="--i:2"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span id="privacy-short"></span></p>
+      <ul class="facts rise" style="--i:2" id="facts"></ul>
     </div>
     <div class="stage3d" id="stage" aria-hidden="true">
-      <div class="readout" id="readout"><b id="phase"></b><span class="sep"></span><span id="vals"></span></div>
+      <div class="curtain" id="curtain"></div>
     </div>
   </section>
 
@@ -112,10 +115,12 @@ const S = await (await fetch('../strings.tr.json')).json();
 const $ = s => document.querySelector(s), H = S.home;
 
 /* ---------- copy ---------- */
-$('#kicker').textContent = H.kicker; $('#lead').textContent = H.lead;
-$('#title').innerHTML = H.title.split(' ').map((w, i) => `<span class="w"><span style="--i:${i}">${w}</span></span>`).join(' ');
+$('#lead').textContent = H.lead;
+// Two tones: the first clause in ink, the rest a step lighter.
+const cut = H.title.indexOf(',') + 1;
+$('#title').innerHTML = H.title.split(' ').map((w, i, a) => `<span class="w${a.slice(0, i + 1).join(' ').length > cut ? ' soft' : ''}"><span style="--i:${i}">${w}</span></span>`).join(' ');
+$('#facts').innerHTML = H.facts.map(f => `<li><b>${f.value}</b><span>${f.label}</span></li>`).join('');
 $('#start').textContent = H.start; $('#l-how').textContent = H.how;
-$('#privacy-short').textContent = S.app.privacy;
 $('#how').innerHTML = `<h2 class="h1">${H.how}</h2>` + H.steps.map((s, i) => `<li style="--i:${i}"><span class="n">0${i + 1}</span><h3 class="h2">${s.title}</h3><p class="body mid" style="margin:0">${s.text}</p></li>`).join('');
 $('#p-title').textContent = H.privacyTitle; $('#p-text').textContent = H.privacy; $('#disclaimer').textContent = H.disclaimer;
 const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .25 });
@@ -136,64 +141,71 @@ host.prepend(renderer.domElement);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(17, 1, 50, 5000);
 const url = new URLSearchParams(location.search).get('head') || '../../../outputs/design/flame_head.json';
 const head = await loadHead(url, { hair: true, detail: true });
-const { geo, mesh, setCut } = makeHeroMesh(head);
 
-// The head turns on a pivot in the middle of the skull; camera and lights stay put.
+// Two heads in the same place: the face as it is, and with the demo change. The curtain shows one on each side.
+const DEMO = { dorsal_hump: -3.4, tip_rotation: 8, tip_projection: 1 };
+const before = makeHeroMesh(head), after = makeHeroMesh(head);
+applyTools(head, Object.fromEntries(TOOLS.map(t => [t.id, DEMO[t.id] || 0])), after.geo.attributes.position.array);
+after.geo.attributes.position.needsUpdate = true; after.geo.computeVertexNormals();
+const setCut = (y, band) => { before.setCut(y, band); after.setCut(y, band); };
+
+// Shop-window pose: three quarters, the nose line against the light background. No turning.
 const center = new THREE.Vector3(0, head.rig.P.y + 8, head.rig.P.z - 100);
-const pivot = new THREE.Group(); pivot.position.copy(center); mesh.position.copy(center).negate(); pivot.add(mesh); scene.add(pivot);
+const pivot = new THREE.Group(); pivot.position.copy(center); scene.add(pivot);
+for (const m of [before.mesh, after.mesh]) { m.position.copy(center).negate(); pivot.add(m); }
+pivot.rotation.set(.02, -1.12, 0);
 setupStudio(renderer, scene, center);
-camera.position.set(center.x, center.y + 40, center.z + 1180); camera.lookAt(center.x, center.y - 4, center.z);
+const key = scene.children.find(o => o.isDirectionalLight && o.castShadow), keyHome = key.position.clone();
+camera.position.set(center.x, center.y + 40, center.z + 1340); camera.lookAt(center.x, center.y - 4, center.z);
 let minY = Infinity, maxY = -Infinity; for (let i = 1; i < head.base.length; i += 3) { minY = Math.min(minY, head.base[i]); maxY = Math.max(maxY, head.base[i]); }
 
-function resize() { const r = host.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); }
+// Screen x of the nose tip and of the back of the head: the curtain sweeps between them.
+const tipW = new THREE.Vector3(...[0, 1, 2].map(a => head.base[3 * head.landmarks.pronasale + a])), span = [0, 1];
+let W = 1, H = 1;
+function resize() {
+  const r = host.getBoundingClientRect(); W = r.width; H = r.height;
+  renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix();
+  pivot.updateMatrixWorld(true);
+  const tip = before.mesh.localToWorld(tipW.clone()).project(camera).x, mid = center.clone().project(camera).x;
+  const tx = (tip + 1) / 2 * W, mx = (mid + 1) / 2 * W, dir = Math.sign(tx - mx) || -1;
+  [span[0], span[1]] = [tx + dir * 30, tx + (mx - tx) * .5].sort((p, q) => p - q);   // a little past the nose tip, to the cheek
+}
 new ResizeObserver(resize).observe(host); resize();
 
-// The demo change, eased in and out: before (hold) → after (hold) → back.
-const DEMO = { dorsal_hump: -2.5, tip_rotation: 6, tip_projection: .8 };
-const values = Object.fromEntries(TOOLS.map(t => [t.id, 0]));
+// The curtain: an eased sweep with holds (after, then before). It runs by itself; nothing to drag.
 const ease = t => t * t * (3 - 2 * t);
-function morphK(t) {
-  const p = (t % 8) / 8;
-  if (p < .3) return 0; if (p < .44) return ease((p - .3) / .14);
-  if (p < .8) return 1; if (p < .94) return 1 - ease((p - .8) / .14); return 0;
+function sweep(t) {
+  const p = (t % 9) / 9;
+  if (p < .18) return 1; if (p < .42) return 1 - ease((p - .18) / .24);
+  if (p < .62) return 0; if (p < .86) return ease((p - .62) / .24); return 1;
 }
-const ICON_BEFORE = '<svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
-const ICON_AFTER = '<svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="5.5" fill="currentColor"/></svg>';
-const nf = v => v.toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-let lastK = -1, phase = '';
-function setMorph(k) {
-  if (Math.abs(k - lastK) < .002) return; lastK = k;
-  for (const [id, v] of Object.entries(DEMO)) values[id] = v * k;
-  applyTools(head, values, geo.attributes.position.array);
-  geo.attributes.position.needsUpdate = true; geo.computeVertexNormals();
-  const p = k < .5 ? 'before' : 'after';
-  if (p !== phase) { phase = p; $('#phase').innerHTML = (p === 'before' ? ICON_BEFORE : ICON_AFTER) + S.compare[p]; }
-  const mm = 2.5 * k < .05 ? '0' : '−' + nf(2.5 * k);
-  $('#vals').textContent = `Kemer ${mm} mm · Uç +${Math.round(6 * k)}°`;
-}
-
-// Pointer: the head leans a little toward the cursor (fine pointers only).
-let px = 0, py = 0, sx = 0, sy = 0;
-if (matchMedia('(pointer: fine)').matches && !still) addEventListener('pointermove', e => { px = e.clientX / innerWidth * 2 - 1; py = e.clientY / innerHeight * 2 - 1; });
 
 // Scan-in: the surface builds from the top down behind a band of contour lines, then shadows switch on.
 const REVEAL = still ? 0 : 2200;
-let t0 = null, visible = true, last = 0;
+let t0 = null, visible = true, last = 0, x = null;
 new IntersectionObserver(([e]) => { visible = e.isIntersecting; }).observe(host);
-mesh.castShadow = false;
+before.mesh.castShadow = after.mesh.castShadow = false;
+renderer.autoClear = false;
+function draw(mesh, x0, x1) {
+  before.mesh.visible = mesh === before.mesh; after.mesh.visible = mesh === after.mesh;
+  renderer.setScissor(x0, 0, Math.max(0, x1 - x0), H); renderer.clear(); renderer.render(scene, camera);
+}
 function frame(now) {
   requestAnimationFrame(frame);
   if (!visible || document.hidden || now - last < 33) return; last = now;
   t0 ??= now;
   const e = now - t0, r = REVEAL ? Math.min(1, e / REVEAL) : 1;
   if (r < 1) setCut(maxY + 4 - (maxY - minY + 24) * (1 - Math.pow(1 - r, 2.2)), 18);
-  else if (mesh.castShadow === false) { setCut(-1e4); mesh.castShadow = true; $('#readout').classList.add('on'); }
+  else if (!before.mesh.castShadow) { setCut(-1e4); before.mesh.castShadow = after.mesh.castShadow = true; $('#curtain').classList.add('on'); }
   const t = still ? 0 : Math.max(0, e - REVEAL) / 1000;
-  setMorph(still ? 1 : morphK(t));
-  sx += (px - sx) * .06; sy += (py - sy) * .06;
-  pivot.rotation.y = (still ? -.55 : -.5 + Math.sin(t * .28 - .2) * .55) + sx * .3;
-  pivot.rotation.x = sy * .08;
-  renderer.render(scene, camera);
+  // Light, not the head, moves: the key drifts a little, so the skin and the nose line catch it slowly.
+  key.position.copy(keyHome).applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.sin(t * .35) * .16);
+  // Before the scan ends the whole head is the "before" face; then the curtain takes over.
+  x = r < 1 ? W : still ? (span[0] + span[1]) / 2 : span[0] + (span[1] - span[0]) * sweep(t);
+  $('#curtain').style.setProperty('--x', x + 'px');
+  renderer.setScissorTest(true);
+  draw(before.mesh, 0, x); draw(after.mesh, x, W);
+  renderer.setScissorTest(false);
 }
 requestAnimationFrame(frame);
 </script>

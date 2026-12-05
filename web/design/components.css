@@ -42,18 +42,18 @@ button { border: 0; background: none; cursor: pointer; padding: 0; }
 .btn-primary { background: var(--deep); color: var(--panel); --fill: var(--deep-hover); }
 .btn-small { height: 40px; padding: 0 var(--s-16); border-radius: var(--r-chip); }
 .btn-quiet { background: none; color: var(--mid); --fill: var(--sage); }
-.btn-cta { height: 64px; padding: 0 var(--s-8) 0 var(--s-32); gap: var(--s-24); border-radius: 32px; font: 600 17px/1 var(--font);
+.btn-cta { position: relative; height: 64px; padding: 0 var(--s-40) 0 80px; border-radius: 32px; font: 600 17px/1 var(--font);
   background: var(--deep); color: var(--panel); --fill: var(--deep-hover); }
-/* Start call: the arrow in its light disc leaves to the right and a new one comes in from the left. One per site. */
-.btn-cta .go { position: relative; overflow: hidden; width: 48px; height: 48px; border-radius: 50%; background: var(--panel); color: var(--ink);
-  display: grid; place-items: center; transition: transform var(--t-med) var(--ease); }
-.btn-cta .go svg { grid-area: 1 / 1; width: 18px; height: 18px; transition: transform .34s var(--ease); }
-.btn-cta .go svg + svg { transform: translateX(-36px); }
-.btn-cta:hover .go { transform: scale(1.06); }
-.btn-cta:hover .go svg { transform: translateX(36px); }
-.btn-cta:hover .go svg + svg { transform: translateX(0); }
+/* Start call: the arrow disc waits on the left; on hover it slides to the right end and the word moves over. One per site. */
+.btn-cta .go { position: absolute; z-index: 1; top: 8px; left: 8px; width: 48px; height: 48px; border-radius: 50%; background: var(--panel); color: var(--ink);
+  display: grid; place-items: center; transition: left .46s var(--ease), transform var(--t-med) var(--ease); }
+.btn-cta .go svg { width: 18px; height: 18px; }
+.btn-cta .label { position: relative; z-index: 1; transition: transform .46s var(--ease); }
+.btn-cta:hover .go, .btn-cta:focus-visible .go { left: calc(100% - 56px); }
+.btn-cta:hover .label, .btn-cta:focus-visible .label { transform: translateX(-40px); }
+.btn-cta:active .go { transform: scale(.94); }
 .btn-cta:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-@media (prefers-reduced-motion: reduce) { .btn-cta .go, .btn-cta .go svg { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .btn-cta .go, .btn-cta .label { transition: none; } }
 .link { font: var(--t-label); color: var(--mid); text-decoration: none; padding: var(--s-8) var(--s-4); }
 .link:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
 
