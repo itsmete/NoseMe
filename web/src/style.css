@@ -76,6 +76,7 @@ button:disabled { opacity: .4; cursor: default; }
 .controls .back:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .controls .back svg { width: 18px; height: 18px; flex: none; }
 .controls .back[hidden] { display: none; }
+.controls .tabs[hidden], .controls .toggles[hidden], .panel > [hidden] { display: none; } /* per mode (#367) */
 .toggles { display: flex; gap: var(--s-20); margin-left: auto; padding: 0 var(--s-20) 0 var(--s-16); border-radius: var(--r-pill); min-height: 52px; align-items: center; }
 .tabs button svg { width: 18px; height: 18px; flex: none; }
 .tabs button:has(svg) { display: inline-flex; align-items: center; gap: var(--s-8); }

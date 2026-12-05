@@ -26,6 +26,8 @@ export interface Editor {
   changes(): Change[];
   /** Called on every switch between editing and the compare modes (the top bar follows it). */
   onMode(cb: (mode: CompareMode) => void): void;
+  /** Adds a block to the panel that shows only while comparing (the export card). */
+  addCompareBlock(block: HTMLElement): void;
   dispose(): void;
 }
 
@@ -245,6 +247,8 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   }
 
   const { core, extra } = splitLevels(tools);
+  // The panel per mode (#367): editing shows the tools, comparing shows the analysis and its blocks (Pafta, export).
+  const editOnly: HTMLElement[] = [], compareBlocks: HTMLElement[] = [];
   const body = check === "ok"
     ? [
       h("header", { class: "panel-head" },
@@ -269,6 +273,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
       }),
     ]
     : [h("p", { class: "status warning", role: "status" }, check === "empty" ? t.toolsEmpty : t.toolsMismatch)];
+  if (check === "ok") { editOnly.push(...body.slice(0, 3)); compareBlocks.push(body[3]!); }
   if (check === "ok") sync();
 
   // Aesthetic analysis (F15): only while comparing, and only with landmarks.json.
@@ -347,6 +352,13 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     if (analysis) analysis.el.hidden = mode === "single";
     for (const el of compareOnly) el.hidden = mode === "single";
     backBtn.hidden = mode === "single";
+    // The editor stage has only Orijinal and the views (#367): no compare tabs or diff map while editing.
+    compareBar.hidden = editing;
+    toggles.hidden = editing;
+    const diffInput = diffToggle.querySelector("input");
+    if (editing && diffInput?.checked) diffInput.click();
+    for (const b of editOnly) b.hidden = !editing;
+    for (const b of compareBlocks) b.hidden = editing;
     measure();
   }
   viewer.el.append(...tags, handle);
@@ -397,6 +409,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     state: () => state,
     changes: () => changes(state, tools),
     onMode: (cb) => { modeCb = cb; },
+    addCompareBlock: (block) => { compareBlocks.push(block); block.hidden = editing; el.querySelector(".panel")!.append(block); },
     dispose() {
       glide++; document.removeEventListener("click", closeOutside);
       document.removeEventListener("keydown", onKey); document.removeEventListener("keyup", onKeyUp); window.removeEventListener("blur", onBlur);
