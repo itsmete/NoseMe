@@ -298,6 +298,14 @@ const SCENES = {
     left90:  { state: 'empty' },
     video:   { state: 'working', mode: 'clip', type: 'MOV', bytes: 61865984, seconds: 24, done: 6, total: 15 },
   },
+  nocompress: {
+    front:   { state: 'ok', type: 'JPEG', bytes: 2483021 },
+    right45: { state: 'ok', type: 'JPEG', bytes: 3102450 },
+    left45:  { state: 'ok', type: 'JPEG', bytes: 2840112 },
+    right90: { state: 'empty' },
+    left90:  { state: 'empty' },
+    video:   { state: 'failed', why: 'compress', type: 'MOV', bytes: 146800640, seconds: 9 },
+  },
   noclip: {
     front:   { state: 'ok', type: 'JPEG', bytes: 2483021 },
     right45: { state: 'ok', type: 'JPEG', bytes: 3102450 },
