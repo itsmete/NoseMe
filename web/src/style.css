@@ -191,7 +191,7 @@ button:disabled { opacity: .4; cursor: default; }
 .camera-view { transform: scaleX(-1); } /* a mirror, as people expect; the shot itself is not mirrored */
 .camera-guide { font-size: 1.15rem; font-weight: 600; margin: 0; text-align: center; }
 .camera-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
-.camera button.ghost { color: #fff; border-color: #fff; }
+.camera button.ghost { color: var(--ink); } /* dark text on the light sage button, over the dark layer */
 
 /* Shared pieces from web/design/components.css (#139) */
 .h1 { font: var(--t-h1); letter-spacing: -.5px; color: var(--ink); margin: 0; }
