@@ -37,6 +37,10 @@ def _answer(error: ApiError) -> JSONResponse:
     return JSONResponse(body, error.status, error.headers)
 
 
+# Public: a middleware (guard.py) builds its own answer; the handlers below do not see its errors.
+answer = _answer
+
+
 def _invalid_request(request, exc: RequestValidationError) -> JSONResponse:
     loc = exc.errors()[0]["loc"]  # for example ("path", "slot"), or ("body",)
     return _answer(ApiError("invalid_request", {"field": ".".join(str(part) for part in loc[1:] or loc)}))
