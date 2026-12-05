@@ -838,3 +838,6 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .home .hero.alone { grid-template-columns: minmax(0, 760px); justify-content: center; text-align: center; }
 .home .hero.alone .acts, .home .hero.alone .facts { justify-content: center; }
 .home .hero.alone .copy { margin-inline: auto; } /* the 560 px copy centred in its track (#346 review) */
+
+/* A photo stays hidden until it has loaded, so a file the browser cannot draw never shows the broken icon (#361). */
+.slot .pose img.face.loading { visibility: hidden; }

@@ -11,7 +11,7 @@ import { applyCapture, type Extra, extrasApi, newExtraId, setExtrasApi, slotAngl
 import { extraTiles, optionalFoot, optionalHead } from "./extras-view";
 import { cameraAvailable, cameraBox } from "./webcam";
 import { h } from "./dom";
-import { heicPreview, isHeic } from "./heic";
+import { heicPreview, isHeic, markUnreadable } from "./heic";
 import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, videoSeconds } from "./media";
 import { hasError, warningsFor } from "./qc";
 import { startOutcome } from "./start";
@@ -105,7 +105,8 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     remove: async (id) => api.removeExtra((await capture()).id, id),
   });
   const previewFiles = new Map<Slot, File>(); // the file behind each preview, so a HEIC one can be decoded (#139)
-  const jpegs = new Set<string>(); // previews already decoded from HEIC: if one fails too, the still silhouette stays
+  const heicSlots = new Map<Slot, "decoding" | "failed">(); // a HEIC preview being decoded, or one that could not be (#811)
+  const heicExtras = new Map<string, "decoding" | "failed">();
   // Files and measured slots live only in this tab's memory: after a reload there is nothing to suggest.
   const files = new Map<Slot, File>();
   const measured = new Map<Slot, PhotoSlot | null>();
@@ -144,31 +145,38 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     state[slot] = next;
   };
 
+  // A HEIC photo never goes into <img> undecoded (#811): the breathing silhouette shows while heic2any decodes it,
+  // then the JPEG fades in (tileEnter); if decoding fails, the still silhouette stays.
   const setPreview = (slot: Slot, file: File | null) => {
     const old = previews.get(slot);
     if (old) URL.revokeObjectURL(old);
-    if (file && slot !== "video") previews.set(slot, URL.createObjectURL(file));
-    else previews.delete(slot);
+    previews.delete(slot);
+    heicSlots.delete(slot);
     if (file && slot !== "video") previewFiles.set(slot, file);
-    else previewFiles.delete(slot);
-  };
-
-  // The browser could not show a slot's preview. A HEIC photo is decoded to a JPEG for it (#139); otherwise, or when
-  // that fails too, the still silhouette (#260) stands in: nothing is loading any more.
-  const unreadable = (slot: Slot, img: HTMLImageElement, url: string) => {
-    const still = () => poseSilhouette(YAW[slot], true);
-    const file = previewFiles.get(slot);
-    if (!file || !isHeic(file) || img.src !== url || jpegs.has(url)) return void img.replaceWith(still());
+    else return void previewFiles.delete(slot);
+    if (!isHeic(file)) return void previews.set(slot, URL.createObjectURL(file));
+    heicSlots.set(slot, "decoding");
     heicPreview(file).then((jpeg) => {
       if (closed || previewFiles.get(slot) !== file) return;
-      if (previews.get(slot) === url) {
-        URL.revokeObjectURL(url);
-        previews.set(slot, URL.createObjectURL(jpeg));
-        jpegs.add(previews.get(slot)!);
-      }
-      if (img.isConnected) img.src = previews.get(slot)!;
-    }, () => { if (img.isConnected) img.replaceWith(still()); });
+      previews.set(slot, URL.createObjectURL(jpeg));
+      heicSlots.delete(slot);
+      render();
+    }, () => {
+      if (closed || previewFiles.get(slot) !== file) return;
+      heicSlots.set(slot, "failed");
+      render();
+    });
   };
+
+  // The browser could not show a slot's preview (HEIC is decoded before it ever gets here): the still silhouette
+  // (#260) stands in, nothing is loading any more.
+  // Remembered as failed, so the next render shows the still silhouette and never the broken <img> again (#361 review).
+  const unreadable = (slot: Slot, img: HTMLImageElement) => {
+    markUnreadable(previews, heicSlots, slot);
+    img.replaceWith(poseSilhouette(YAW[slot], true));
+  };
+  // The same for an extra the browser cannot draw.
+  const extraUnreadable = (key: string) => markUnreadable(extraPics, heicExtras, key);
 
   function remember(slot: Slot, file: File | null) {
     setPreview(slot, file);
@@ -488,7 +496,8 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         const f = (e as DragEvent).dataTransfer?.files?.[0];
         if (f && !st.busy && !st.ask && !st.frames && !st.search) picked(slot, f);
       } },
-      h("div", { class: "pose" }, preview ? h("img", { class: "face", src: preview, alt: "", onerror: (e) => unreadable(slot, e.target as HTMLImageElement, preview) }) // e.g. HEIC outside Apple: decoded, else the still silhouette
+      h("div", { class: "pose" }, preview ? h("img", { class: "face loading", src: preview, alt: "", onload: (e) => (e.target as HTMLElement).classList.remove("loading"), onerror: (e) => unreadable(slot, e.target as HTMLImageElement) })
+        : heicSlots.has(slot) ? poseSilhouette(YAW[slot], heicSlots.get(slot) === "failed") // a HEIC decoding, or one that could not be
         : !stills ? glyph()
         : slot === "video" ? h("span", { class: "turning" }, h("img", { class: "face guide", "data-turn": "", src: stills[TURN[turn[0]]!]!, alt: "" }), turnArrow())
         : h("img", { class: "face guide", src: stills[YAW[slot]!]!, alt: "" }),
@@ -652,13 +661,23 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   }
   function dropExtra(key: string) {
     extras = extras.filter((x) => x.key !== key);
-    URL.revokeObjectURL(extraPics.get(key)!);
+    if (extraPics.has(key)) URL.revokeObjectURL(extraPics.get(key)!);
     extraPics.delete(key);
+    heicExtras.delete(key);
   }
   function addExtras(files: File[]) {
     for (const file of files) {
       const key = `x${extraKeys++}`;
-      extraPics.set(key, URL.createObjectURL(file));
+      if (!isHeic(file)) extraPics.set(key, URL.createObjectURL(file));
+      else { // decoded first, like the slots (#811)
+        heicExtras.set(key, "decoding");
+        heicPreview(file).then((jpeg) => {
+          if (closed || !extras.some((e) => e.key === key)) return;
+          extraPics.set(key, URL.createObjectURL(jpeg));
+          heicExtras.delete(key);
+          render();
+        }, () => { if (!closed && heicExtras.has(key)) { heicExtras.set(key, "failed"); render(); } });
+      }
       extras.push({ key, file, state: "checking" }); // the answer carries QC, so the tile says "Açı ölçülüyor"
       extraCall(key, async (x) => {
         const c = await extrasApi()!.add(file);
@@ -695,7 +714,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         h("section", { class: "group" }, ...optionalHead(extras.length),
           h("div", { class: "slots" }, ...SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s)).map(slotCard),
             ...pickers(SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s))),
-            ...(extrasApi() ? extraTiles(extras, extraPics, photoAccept(), { add: addExtras, remove: removeExtra },
+            ...(extrasApi() ? extraTiles(extras, extraPics, heicExtras, photoAccept(), { add: addExtras, remove: removeExtra, unreadable: extraUnreadable },
               (open) => h("button", { class: "btn btn-small btn-cam", onclick: open }, svgIcon(FILE, "0 0 16 16"), t.pick), null) : [])), // "Fotoğraf çek" here comes with the guide's extra mode (#731 b)
           ...optionalFoot())),
       h("aside", { class: tipsIn ? "tips intro" : "tips" },
