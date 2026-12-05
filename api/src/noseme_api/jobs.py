@@ -194,6 +194,15 @@ class JobStore:
     def fail(self, job_id: str, error: dict) -> Job:
         return self._change(job_id, status="failed", error=error, finished_at=_stamp(now()))
 
+    def owners(self) -> dict[str, str]:
+        """Job id to capture id, for every job."""
+        with self.lock:
+            return {job.id: job.capture_id for job in self._jobs.values()}
+
+    def of_capture(self, capture_id: str) -> list[str]:
+        """The ids of every job of a capture: it can have had more than one."""
+        return [job_id for job_id, owner in self.owners().items() if owner == capture_id]
+
     def delete(self, job_id: str) -> None:
         """Forget the job and remove its folder, output included."""
         with self.lock:
