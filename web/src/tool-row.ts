@@ -49,7 +49,10 @@ export interface RowEvents {
   change(): void;
   /** A button set a value: preview and one undo step at once. */
   set(value: number): void;
+  /** The pointer is over a step button ("neg" or "pos"), or left it (null): only that end's arrow stays ink. */
+  end?(end: End | null): void;
 }
+export type End = "neg" | "pos";
 
 export function toolRow(tool: Tool, on: RowEvents) {
   const id = `tool-${tool.id}`;
@@ -70,6 +73,10 @@ export function toolRow(tool: Tool, on: RowEvents) {
   const pos = h("button", { type: "button", class: "step", "aria-label": `${ends.max}, ${stepLabel(tool, 1)}`, title: ends.max,
     onclick: () => on.set(stepFrom(tool, current, 1)) }, stepLabel(tool, 1)) as HTMLButtonElement;
   const resetOne = h("button", { type: "button", class: "reset-one", onclick: () => on.set(tool.default) }, t.resetOne);
+  for (const [b, e] of [[neg, "neg"], [pos, "pos"]] as const) {
+    b.addEventListener("pointerenter", () => on.end?.(e));
+    b.addEventListener("pointerleave", () => on.end?.(null));
+  }
   const el = h("div", { class: "tool", "data-id": tool.id }, head,
     h("div", { class: "tool-body", id: `${id}-body` }, h("div", { class: "in" },
       h("div", { class: "slider" }, h("div", { class: "track" }, fill, zero), input),
