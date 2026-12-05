@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rowState, stepFrom, trackFill } from "./tool-row";
+import { hoverDelay, rowState, shownRow, stepFrom, trackFill } from "./tool-row";
 import type { Tool } from "./types";
 
 const tool = (over: Partial<Tool>) =>
@@ -49,4 +49,15 @@ describe("rowState", () => {
     expect(rowState(t4, 0, true).expanded).toBe("true");
     expect(rowState(t4, 0, false).expanded).toBe("false");
   });
+});
+
+describe("shownRow", () => {
+  it("shows the row under the pointer over the chosen one", () => expect(shownRow("tip_rotation", "dorsal_hump")).toBe("tip_rotation"));
+  it("falls back to the chosen row when the pointer is off the list", () => expect(shownRow(null, "dorsal_hump")).toBe("dorsal_hump"));
+  it("shows no row before one is chosen or hovered", () => expect(shownRow(null, null)).toBeNull());
+});
+
+describe("hoverDelay", () => {
+  it("follows the pointer onto a row after 40 ms", () => expect(hoverDelay("dorsal_hump")).toBe(40));
+  it("falls back after 160 ms off the list, so crossing a gap does not flicker", () => expect(hoverDelay(null)).toBe(160));
 });

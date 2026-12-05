@@ -64,6 +64,8 @@ button:disabled { opacity: .4; cursor: default; }
 .tabs button:not(:disabled):hover { background: var(--row-hover); }
 .tabs button[aria-pressed="true"], .tabs button[aria-pressed="true"]:not(:disabled):hover { background: var(--deep); color: var(--panel); }
 .tabs-small button { height: 36px; padding: 0 14px; }
+/* The bars over the head sit on glass (#186): the view switch and the mode tabs. */
+.stage .tabs { background: color-mix(in srgb, var(--panel) 62%, transparent); backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1); }
 .controls { display: flex; align-items: center; gap: var(--s-16); flex-wrap: wrap; }
 .toggles { display: flex; gap: var(--s-16); margin-left: auto; }
 .toggle { white-space: nowrap; display: inline-flex; align-items: center; gap: var(--s-12); min-height: var(--hit); font: var(--t-label); color: var(--body); cursor: pointer; }
@@ -136,22 +138,28 @@ button:disabled { opacity: .4; cursor: default; }
 .tools summary { cursor: pointer; color: var(--muted); font-weight: 600; }
 /* Tool panel, web/design/drafts/tool-panel.html (#139) */
 .panel-head h2 { margin: 0; font: var(--t-h2); color: var(--ink); }
-.panel-head p { margin: 4px 0 0; font: var(--t-small); color: var(--muted); }
 .panel-head { padding: var(--s-8) var(--s-16) 0; }
 .tool-list { display: grid; align-content: start; gap: 2px; background: var(--panel); border-radius: var(--r-panel); padding: var(--s-4) var(--s-12) var(--s-12); }
 .tool-list .kicker { margin: var(--s-16) var(--s-16) 6px; }
 .tool { border-radius: var(--r-row); transition: background .15s; }
 .tool:hover { background: var(--sage); }
-.tool.open { background: var(--row); }
+.tool.shown { background: var(--row); }
 .tool-head { width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-12); min-height: 52px;
   padding: 14px var(--s-16); text-align: left; border-radius: var(--r-row); background: none; color: inherit; }
 .tool-head:not(:disabled):hover { background: none; }
 .tool-name { font: var(--t-label); color: var(--ink); }
 .tool-value { font: 600 16px/22px var(--font); color: var(--muted); white-space: nowrap; } /* no tabular-nums: wide comma */
 .tool.changed .tool-value { color: var(--ink); }
-.tool.open .tool-value { font-size: 20px; line-height: 26px; }
-.tool-body { display: none; padding: 0 var(--s-16) 14px; }
-.tool.open .tool-body { display: block; }
+.tool-value { transition: font-size .2s var(--ease); }
+.tool.shown .tool-value { font-size: 20px; line-height: 26px; }
+/* One slider shows at a time (#186): the row under the pointer, else the chosen one. It slides open, no jump. */
+.tool-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .18s var(--ease); }
+.tool-body > .in { min-height: 0; overflow: hidden; padding: 0 var(--s-16); visibility: hidden; transition: visibility 0s .18s, padding .18s var(--ease); }
+.tool.shown .tool-body { grid-template-rows: 1fr; }
+.tool.shown .tool-body > .in { visibility: visible; padding-bottom: 14px; transition: visibility 0s, padding .18s var(--ease); }
+@media (prefers-reduced-motion: reduce) { .tool-value, .tool-body, .tool-body > .in { transition: none; } }
+.compare-btn { display: inline-flex; align-items: center; gap: 10px; }
+.compare-btn svg { width: 18px; height: 18px; flex: none; }
 .slider { position: relative; height: var(--hit); }
 .slider input { position: absolute; inset: 0; width: 100%; height: var(--hit); margin: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; }
 .slider .track { position: absolute; left: 14px; right: 14px; top: 20px; height: 4px; border-radius: 2px; background: var(--line); pointer-events: none; }
