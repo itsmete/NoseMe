@@ -81,7 +81,7 @@
 .frames .big { position: relative; aspect-ratio: 4 / 3; border-radius: var(--r-row); background: var(--sage); overflow: hidden; }
 .frames .big img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .frames .big .chip { position: absolute; left: var(--s-12); bottom: var(--s-12); background: color-mix(in srgb, var(--panel) 80%, transparent); backdrop-filter: blur(8px); }
-.frames .strip { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: var(--s-4); }
+.frames .strip { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--s-4); }
 .frames .strip button { position: relative; padding: 0; border: 0; aspect-ratio: 3 / 4; border-radius: 10px; background: var(--sage) center / cover no-repeat; outline-offset: 2px; }
 .frames .strip button[aria-pressed="true"] { outline: 2px solid var(--ink); }
 .frames .strip button.near::after { content: ""; position: absolute; left: 50%; bottom: -8px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--ink); }
@@ -249,6 +249,15 @@ const SCENES = {
     left90:  { state: 'empty' },
     video:   { state: 'ok', type: 'MP4', bytes: 31457280, seconds: 9 },
   },
+  // The frame search in the tile, and the two ways it can end without a frame.
+  frames: {
+    front:   { state: 'searching', read: 7 },
+    right45: { state: 'noFrame' },
+    left45:  { state: 'videoUnreadable' },
+    right90: { state: 'empty' },
+    left90:  { state: 'empty' },
+    video:   { state: 'ok', type: 'MP4', bytes: 31457280, seconds: 9 },
+  },
   empty: Object.fromEntries(['front', 'right45', 'left45', 'right90', 'left90', 'video'].map(k => [k, { state: 'empty' }])),
   ready: {
     front: { state: 'ok', type: 'JPEG', bytes: 2483021 }, right45: { state: 'ok', type: 'JPEG', bytes: 3102450 },
@@ -312,13 +321,14 @@ const MI = {
 };
 const mb = b => (b / 1048576).toLocaleString('tr-TR', { maximumFractionDigits: 1 });
 const TURN = [60, 45, 30, 15, 0, -15, -30, -45, -60];   // video tile frames, right to left
+const FRAMES = [66, 54, 42, 30, 18, 6, -6, -18, -30, -42, -54, -66];   // the 12 frames read from the video for a slot
 const FILM = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M5 3v10M11 3v10M2 6.5h3M2 9.5h3M11 6.5h3M11 9.5h3"/></svg>';
 const ARROW = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8h10M9 4.5L12.5 8 9 11.5"/></svg>';
 const STACK = '<svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="5" width="11" height="14" rx="2"/><path d="M4 16V5a2 2 0 0 1 2-2h8"/><circle cx="11.5" cy="10.5" r="2"/><path d="M8.5 16.5c.6-1.6 1.6-2.4 3-2.4s2.4.8 3 2.4"/></svg>';
 
 function slot(id, small) {
   const d = scene[id], t = S.upload.slots[id], isVideo = id === 'video';
-  const filled = !['empty', 'tooLarge', 'tooLong'].includes(d.state);
+  const filled = !['empty', 'tooLarge', 'tooLong', 'searching', 'noFrame', 'videoUnreadable'].includes(d.state);
   const cls = ['slot', small && 'small', filled && 'filled', d.state === 'error' && 'error', d.state === 'moving' && 'moving'].filter(Boolean).join(' ');
   let status = '', extra = '', actions = '', menu = '';
   if (d.state === 'empty') actions = `<button class="btn btn-small" data-act="choose">${isVideo ? S.upload.chooseVideo : S.upload.choose}</button>`
@@ -356,6 +366,15 @@ function slot(id, small) {
     extra += `<div class="suggest"><p>${ARROW}${fill(d.suggest.swap ? R.swapAsk : R.moveAsk, { to })}</p>
       <div class="row"><button class="btn btn-small" data-act="move">${d.suggest.swap ? R.swap : R.move}</button><button class="link" data-act="keep">${R.keep}</button></div></div>`;
   }
+  // Frame search, in the tile: the count of frames read, then the sheet; or why there is no frame.
+  if (d.state === 'searching') { status = `<span class="status">${ICON.checking}${S.assist.searching}</span>`;
+    extra = `<div class="bar"><i style="width:${d.read / FRAMES.length * 100}%"></i></div><p class="tiny muted" style="margin:0">${fill(S.assist.searchCount, { n: d.read, total: FRAMES.length })}</p>`; actions = ''; }
+  if (d.state === 'noFrame' || d.state === 'videoUnreadable') {
+    const none = d.state === 'noFrame';
+    status = `<span class="status failed">${ICON.notOk}${none ? S.assist.noFrameTitle : S.assist.videoUnreadableTitle}</span>`;
+    extra = `<p class="msg">${none ? fill(S.assist.noFrame, { slot: t.name.toLocaleLowerCase('tr') }) : S.assist.videoUnreadable}</p>`;
+    actions = `<button class="btn btn-small" data-act="choose">${S.upload.choose}</button>` + (HAS_CAM ? `<button class="btn btn-small btn-cam" data-act="camera">${CAM_ICON}${S.upload.takePhoto}</button>` : '');
+  }
   if (d.state === 'moving') status = `<span class="status">${ICON.uploading}${S.upload.relocate.moving}</span>`;
   let pic = pose(YAW[id]);
   if (d.preview) pic = `<img class="face" src="${d.preview}" alt="">`;
@@ -367,7 +386,7 @@ function slot(id, small) {
     <div class="pose">${pic}</div>
     <div class="meta">
       <div class="name"><h3 class="h3">${t.name}</h3>${status}</div>
-      ${filled || d.state.startsWith('too') ? '' : `<p class="small muted" style="margin:0">${t.hint}</p>`}
+      ${filled || d.state.startsWith('too') || ['noFrame', 'videoUnreadable'].includes(d.state) ? '' : `<p class="small muted" style="margin:0">${t.hint}</p>`}
       ${extra}
       <div class="actions">${actions}</div>
     </div>
@@ -401,7 +420,7 @@ function render() {
   const L = S.upload.limits, chips = a => `<div class="chips">${a.map(([c, soft]) => `<span class="chip${soft ? ' soft' : ''}">${c}</span>`).join('')}</div>`;
   $('#limits').innerHTML = `<div class="row-l"><span>${L.photo}</span>${chips([['JPEG'], ['PNG'], ['HEIC'], [fill(L.maxSize, { max_mb: LIMITS.photo.max_bytes / 1048576 }), 1]])}</div>
     <div class="row-l"><span>${L.video}</span>${chips([['MP4'], ['MOV'], [fill(L.maxSize, { max_mb: LIMITS.video.max_bytes / 1048576 }), 1], [fill(L.maxLen, { max_s: LIMITS.video.max_seconds }), 1]])}</div>`;
-  const missing = REQUIRED.filter(id => ['empty', 'tooLarge'].includes(scene[id].state)).length;
+  const missing = REQUIRED.filter(id => ['empty', 'tooLarge', 'searching', 'noFrame', 'videoUnreadable'].includes(scene[id].state)).length;
   const errors = REQUIRED.filter(id => scene[id].state === 'error').length;
   const busy = REQUIRED.some(id => ['uploading', 'checking'].includes(scene[id].state));
   $('#state-main').textContent = missing ? fill(S.upload.missing, { n: missing }) : errors ? S.upload.fix : S.upload.ready;
@@ -415,7 +434,7 @@ function render() {
 let autoMenu = new URLSearchParams(location.search).get('menu');
 render();
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-renderYaws(new URLSearchParams(location.search).get('head') || '../../../outputs/design/flame_head.json', [...new Set([0, 45, -45, 90, -90, -8, ...TURN])])
+renderYaws(new URLSearchParams(location.search).get('head') || '../../../outputs/design/flame_head.json', [...new Set([0, 45, -45, 90, -90, -8, ...TURN, ...FRAMES])])
   .then(r => { IMG = r; render(); example(); if (SHEET === 'placement') openPlacement(false); if (SHEET === 'reading') openPlacement(true); if (SHEET === 'frame') openFrame('front'); }).catch(e => console.warn('demo head not found, keeping the glyphs', e));
 
 // Video tile: the rendered head turns right to left and back, about eight frames a second.
@@ -527,12 +546,12 @@ function openPlacement(reading) {
 /* ---------- frame from the video ---------- */
 function openFrame(id) {
   const target = YAW[id], A = S.assist, name = S.upload.slots[id].name;
-  let pick = TURN.reduce((b, y) => (Math.abs(y - target) < Math.abs(b - target) ? y : b), TURN[0]);
+  let pick = FRAMES.reduce((b, y) => (Math.abs(y - target) < Math.abs(b - target) ? y : b), FRAMES[0]);
   const near = pick;
   const el = sheet('frame', `<div class="head"><h2 class="h2" style="margin:0">${fill(A.fromVideoTitle, { slot: name })}</h2>
       <p class="small muted" style="margin:0">${fill(A.fromVideoLead, { slot: name.toLocaleLowerCase('tr') })}</p></div>
     <div class="frames"><div class="big"><img id="fr-img" alt=""><span class="chip" id="fr-angle"></span></div>
-      <div class="strip">${TURN.map(y => `<button type="button" data-y="${y}" class="${y === near ? 'near' : ''}" aria-label="${Math.abs(y)}°" style="${IMG ? `background-image:url(${IMG[y]})` : ''}"></button>`).join('')}</div>
+      <div class="strip">${FRAMES.map(y => `<button type="button" data-y="${y}" class="${y === near ? 'near' : ''}" aria-label="${Math.abs(y)}°" style="${IMG ? `background-image:url(${IMG[y]})` : ''}"></button>`).join('')}</div>
       <div class="legend"><span>0:00</span><span>● ${A.nearest}</span><span>0:09</span></div></div>
     <div class="foot"><span class="note">${A.videoStays}</span><button class="btn" data-close>${S.app.cancel}</button><button class="btn btn-primary" id="fr-go">${A.useFrame}</button></div>`);
   const show = () => { el.querySelector('#fr-img').src = IMG?.[pick] || ''; el.querySelector('#fr-angle').textContent = fill(A.frameAngle, { deg: Math.abs(pick), target: Math.abs(target) });
@@ -541,6 +560,14 @@ function openFrame(id) {
   el.querySelector('#fr-go').onclick = () => { scene[id] = { state: 'checking', type: 'JPEG', bytes: 412000, yaw: pick }; el.remove(); render();
     setTimeout(() => { scene[id].state = 'ok'; render(); }, 1000); };
   show();
+}
+
+// The search first: twelve frames are read in the tile, then the sheet opens on the nearest one.
+function search(id) {
+  const before = scene[id]; let read = 0;
+  const step = () => { scene[id] = { state: 'searching', read }; render();
+    if (read++ < FRAMES.length) setTimeout(step, 110); else { scene[id] = before; render(); openFrame(id); } };
+  step();
 }
 
 /* ---------- move a photo to the slot it looks like ---------- */
@@ -554,7 +581,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const id = b.closest('[data-slot]')?.dataset.slot;
   if (b.dataset.act === 'many') openPlacement(false);
-  if (b.dataset.act === 'frame') openFrame(id);
+  if (b.dataset.act === 'frame') search(id);
   if (b.dataset.act === 'move') move(id);
   if (b.dataset.act === 'keep') { scene[id] = { ...scene[id], suggest: null }; render(); }
 });

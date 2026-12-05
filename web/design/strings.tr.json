@@ -124,7 +124,7 @@
       "swapAsk": "Bu fotoğraf {to} gibi görünüyor. İki fotoğrafın yerini değiştirelim mi?",
       "move": "Taşı",
       "swap": "Yer değiştir",
-      "keep": "Böyle kalsın",
+      "keep": "Olduğu gibi kalsın",
       "moving": "Taşınıyor"
     },
     "photoTypes": "JPEG, PNG ya da HEIC, maks {max_mb} MB",
