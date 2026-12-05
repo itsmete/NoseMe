@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { retryJob, screenState } from "./progress";
+import { describe, expect, it, vi } from "vitest";
+import { HANDOFF_MS, handOff, retryJob, screenState } from "./progress";
 import type { Job } from "./types";
 
 const job = (status: Job["status"], extra: Partial<Job> = {}): Job => ({
@@ -17,8 +17,30 @@ describe("screenState", () => {
   it("shows a network message first", () => expect(screenState(job("running"), "Bağlantı yok").line).toBe("Bağlantı yok"));
   it("says the model failed, leaves the line empty and hides the bar when failed (the error sits below)", () =>
     expect(screenState(job("failed"), "")).toEqual({ title: "Model hazırlanamadı", line: "", bar: false }));
-  it("says the model is ready when done", () => expect(screenState(job("done"), "")).toEqual({ title: "Model hazır", line: "", bar: false }));
+  it("says the model is ready and opening when done", () =>
+    expect(screenState(job("done"), "")).toEqual({ title: "Model hazır", line: "Model açılıyor", bar: false }));
   it("shows the bar while working", () => expect(screenState(job("running"), "").bar).toBe(true));
+});
+
+describe("handOff", () => {
+  it("opens the editor once, after the head has settled", () => {
+    vi.useFakeTimers();
+    const open = vi.fn();
+    handOff(job("done"), HANDOFF_MS, open);
+    vi.advanceTimersByTime(HANDOFF_MS - 1);
+    expect(open).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(open).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+  it("does not open the editor when the person left before", () => {
+    vi.useFakeTimers();
+    const open = vi.fn();
+    handOff(job("done"), HANDOFF_MS, open)();
+    vi.advanceTimersByTime(HANDOFF_MS);
+    expect(open).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
 });
 
 describe("retryJob", () => {

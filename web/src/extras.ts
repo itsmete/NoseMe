@@ -1,7 +1,7 @@
 // Extra photos from any angle (DECISIONS row 25, #249 E): the decisions behind each extra's tile, kept pure so they
-// can be tested alone. The API endpoints and the capture's `extras` come later; `sendExtras` is the one seam for them.
+// can be tested alone. The endpoints are in docs/API.md (#265); `setExtrasApi` is the one seam for them.
 import { t } from "./strings";
-import type { QcReport } from "./types";
+import type { Capture, QcReport } from "./types";
 
 /** Within this many degrees of yaw an extra is "Önden" (main on the bus, #249). */
 export const FRONT_DEG = 7;
@@ -21,6 +21,7 @@ export function angleChip(yaw: number | null | undefined): string {
 export type ExtraState = "uploading" | "checking" | "done";
 export interface Extra {
   key: string; // stable on the page, not sent anywhere
+  id?: string; // the server's id, set when the add answers; QC is matched through it, never the local order
   file: File | null;
   state: ExtraState;
   progress?: number; // 0 to 1 while uploading
@@ -53,13 +54,33 @@ export function extraFromQc(qc: QcReport | null, i: number): { code: string | nu
   return { code, yaw_deg: yaw };
 }
 
-/**
- * The seam for the API (#249, endpoints in a later docs PR): takes the whole extras list each time it changes.
- * Until it is wired nothing is sent; the screen keeps the list and shows it.
- */
-export type SendExtras = (extras: readonly Extra[]) => void;
-let send: SendExtras | null = null;
-export const setSendExtras = (fn: SendExtras) => { send = fn; };
-export const sendExtras: SendExtras = (extras) => send?.(extras);
-/** The "Ek fotoğraflar" area shows only once the API is wired, so no one adds photos that go nowhere. */
-export const extrasWired = () => send !== null;
+/** QC for the extra with this server id: its place in the answer's `extras`, then qc.json. Null when it is not there. */
+export function extraQc(capture: Capture, id: string): { code: string | null; yaw_deg: number | null } | null {
+  const i = (capture.extras ?? []).findIndex((e) => e.id === id);
+  return i < 0 ? null : extraFromQc(capture.qc, i);
+}
+
+/** The id of the extra an add created: the last one in the answer that no tile holds yet (uploads run one at a time). */
+export function newExtraId(capture: Capture, held: readonly (string | undefined)[]): string | null {
+  const mine = new Set(held);
+  return [...(capture.extras ?? [])].reverse().find((e) => !mine.has(e.id))?.id ?? null;
+}
+
+/** The tiles after a server answer: those with an id take QC by id, those the server no longer has go; the rest wait. */
+export function applyCapture(list: readonly Extra[], capture: Capture): Extra[] {
+  return list.flatMap((x) => {
+    if (!x.id) return [x];
+    const qc = extraQc(capture, x.id);
+    return qc ? [{ ...x, state: "done" as const, progress: undefined, ...qc }] : [];
+  });
+}
+
+/** The seam for the API (docs/API.md, #265): one photo per call, each answering with the whole capture. */
+export interface ExtrasApi {
+  add: (file: File) => Promise<Capture>; // POST /api/v1/captures/{id}/extras
+  remove: (id: string) => Promise<Capture>; // DELETE /api/v1/captures/{id}/extras/{extra_id}
+}
+let wired: ExtrasApi | null = null;
+export const setExtrasApi = (fn: ExtrasApi) => { wired = fn; };
+/** The API once wired, else null: the "Ek fotoğraflar" area shows only then, so no one adds photos that go nowhere. */
+export const extrasApi = () => wired;

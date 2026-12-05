@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import os
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 
@@ -33,16 +34,28 @@ class Fitter:
     eyeballs: dict[str, np.ndarray]  # FLAME eyeball vertex numbers, "left" and "right"
     anchors: Anchors = DEFAULT_ANCHORS
     config: FitConfig = FitConfig()
+    landmark_weights: np.ndarray | None = None  # trust per landmark row; None trusts all alike
 
     @classmethod
-    def load(cls, device: str | None = None, assets: str | Path | None = None) -> Fitter:
+    def load(
+        cls, device: str | None = None, assets: str | Path | None = None, learned: bool | None = None
+    ) -> Fitter:
+        """``learned`` (default: env ``NOSEME_FIT_LEARNED=1``) swaps in the settings learned by #74."""
         device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        return _load(device, str(assets) if assets else None)
+        fitter = _load(device, str(assets) if assets else None)
+        if learned or (learned is None and os.environ.get("NOSEME_FIT_LEARNED") == "1"):
+            from noseme_ml.learn import learned_settings
+
+            config, weights = learned_settings(fitter.landmark_ids)
+            return replace(fitter, config=config, landmark_weights=weights)
+        return fitter
 
     def fit(self, views: list[ViewObservation], config: FitConfig | None = None) -> FitResult:
         """Fit the views. Raises ``FitError`` for a view that is no face. Any error frees the GPU cache."""
         try:
-            raw = fit_views(views, self.model, self.landmark_ids, config or self.config)
+            raw = fit_views(
+                views, self.model, self.landmark_ids, config or self.config, self.landmark_weights
+            )
             return finish(raw, views, self.model, self.landmark_ids, self.eyeballs, self.anchors)
         except BaseException:
             if torch.cuda.is_available():

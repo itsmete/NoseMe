@@ -367,6 +367,14 @@ main:has(.upload) > :not(.topbar) { max-width: 1240px; }
 .tips .h3 { margin: var(--s-4) var(--s-8) 0; }
 .tips .example { position: relative; height: 188px; border-radius: var(--r-row); background: var(--sage); display: grid; place-items: center; overflow: hidden; }
 .tips .example > svg { width: 110px; height: auto; overflow: visible; }
+/* Stills of the demo head (#183): faint grey guides in empty tiles, the video head turning, the tips example. */
+.slot .pose img.face.guide { object-fit: contain; filter: grayscale(1) contrast(.9); opacity: .4; }
+.slot .pose .turning { position: absolute; inset: 0; }
+.slot .pose .turn { position: absolute; left: 50%; top: 50%; width: 148px; height: 48px; transform: translate(-50%, -50%); overflow: visible; }
+.slot .pose .turn path { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.slot .pose .turn .far { stroke: var(--mid); opacity: .5; stroke-dasharray: 2 4; }
+.tips .example img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 32%; opacity: 0; transition: opacity .6s var(--ease); }
+.tips .example img.on { opacity: 1; }
 .tips .example .frame { position: absolute; inset: 18px 52px 10px; animation: frame 4.8s var(--ease) infinite; }
 .tips .example .frame i { position: absolute; width: 18px; height: 18px; border: 2px solid var(--mid); }
 .tips .example .frame i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; border-radius: 6px 0 0 0; }
@@ -469,6 +477,7 @@ main:has(.upload) > :not(.topbar) { max-width: 1240px; }
   .slot .actions { padding-top: var(--s-4); }
   .slot .menu { left: var(--s-8); right: var(--s-8); bottom: calc(100% - 8px); }
   .slot .pose svg, .slot.compact .pose svg { width: 56px; }
+  .slot .pose .turn { width: 72px; height: 24px; }
   .slots > .slot, .slots > .frames { order: var(--o); } /* the picker right after its tile */
   .frames .strip { grid-template-columns: repeat(6, 1fr); }
   .many { flex-wrap: wrap; row-gap: var(--s-8); }
@@ -621,3 +630,20 @@ main > .capture { position: fixed; inset: 0; z-index: 10; max-width: none; overf
 .camera-hold .hold { inset: 0; width: 100%; height: 100%; }
 .camera-flash { position: fixed; inset: 0; background: var(--panel); opacity: 0; pointer-events: none; }
 .camera-flash.go { animation: capture-flash .38s var(--ease); }
+
+/* Confirm sheet (components.css .scrim/.sheet, drafts/states.html?s=confirm): a <dialog> filling the screen is the scrim. */
+dialog.scrim { max-width: none; max-height: none; width: 100%; height: 100%; margin: 0; border: 0; color: inherit; }
+dialog.scrim::backdrop { background: transparent; }
+.scrim { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: var(--s-24); background: #1212122E; }
+.scrim:not([open]) { display: none; }
+.sheet { width: min(560px, 100%); max-height: calc(100vh - 48px); overflow: auto; padding: var(--s-32); background: var(--panel); border-radius: var(--r-panel); }
+.sheet-foot { display: flex; gap: var(--s-8); justify-content: flex-end; margin-top: var(--s-24); }
+.sheet p { margin: var(--s-8) 0 0; }
+.sheet ul { margin: var(--s-16) 0 0; padding: 0; list-style: none; display: grid; gap: var(--s-4); }
+.sheet li { display: flex; align-items: center; gap: var(--s-8); font: var(--t-small); color: var(--body); }
+.sheet li::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--mid); }
+.btn-quiet { --bg: none; color: var(--mid); --fill: var(--sage); }
+@media (max-width: 860px) {
+  .scrim { place-items: end stretch; padding: 0; }
+  .sheet { width: 100%; border-radius: var(--r-panel) var(--r-panel) 0 0; padding: var(--s-24) var(--s-20); }
+}

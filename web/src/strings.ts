@@ -45,7 +45,8 @@ export const t = {
   ok: "Uygun",
   start: "Modeli oluştur",
   deleteAll: "Verilerimi sil",
-  deleteConfirm: "Bütün fotoğraflarınız ve model silinsin mi?",
+  deleteConfirm: "Fotoğraflar, model ve tüm değişiklikler silinecek. Bu geri alınamaz.",
+  deleteDo: "Sil",
   deleted: "Verileriniz silindi.",
   tooBigPhoto: (mb: string) => `Bu fotoğraf ${mb} MB. Yüklemeden önce küçültelim mi?`,
   tooBigVideo: (sec: number, size: string, maxSec: number, maxMb: number) =>
@@ -81,6 +82,7 @@ export const t = {
   progressTitle: "Model hazırlanıyor",
   modelReady: "Model hazır", // processing.done without the period, as the #184 draft shows it
   keepOpen: "Bu sayfayı kapatmayın. Hazır olunca model açılır.",
+  opening: "Model açılıyor", // handoff.opening: the line once done, before the editor opens by itself (#245)
   // Home (web/design/strings.tr.json "home")
   home: {
     "title": "Ameliyattan önce, kendi yüzünüzde görün.",
@@ -116,7 +118,7 @@ export const t = {
   queuedLine: (n: number) => `Sırada bekliyor. Sıranız: ${n}.`,
   tryAgain: "Tekrar dene",
   editorTitle: "Burnunuzu düzenleyin",
-  loadingModel: "Model yükleniyor…",
+  loadingModel: "Model yükleniyor",
   modelLoadFailed: "Model açılamadı. Lütfen tekrar deneyin.",
   undo: "Geri al",
   // Tool panel (#139, web/design/drafts/tool-panel.html), from strings.tr.json "editor" and "tools".
@@ -160,7 +162,7 @@ export const t = {
   diffIn: "İçeri", // DECISIONS row 21: the sign of the change (compare.diffIn / diffOut, #216)
   diffOut: "Dışarı",
   exportTitle: "Dışa aktar",
-  exportHint: "Düzenlenmemiş model dokusuyla ve yaptığınız değişikliklerin listesiyle tek bir zip dosyası olarak iner.",
+  exportHint: "Düzenlenmemiş model dokusuyla birlikte ve yaptığınız değişikliklerin listesi bir zip dosyasında iner.",
   exportGlb: "GLB indir",
   exportObj: "OBJ + doku indir",
   exporting: "Dosya hazırlanıyor…",
@@ -210,7 +212,7 @@ export const t = {
   netLost: "Bağlantı koptu",
   netLostText: "Fotoğraf yüklenemedi. Dosya sizde duruyor, tekrar deneyebilirsiniz.",
   webcamTitle: (slot: string) => `Kamerayla çek: ${slot}`,
-  webcamLead: (slot: string) => `Kameraya ${midSentence(slot)} açısıyla bakın. Doğru açıda kısa bir an durunca kendiliğinden çeker.`,
+  webcamLead: (slot: string) => `Kameraya ${midSentence(slot)} açısıyla bakın. Doğru açıda kısa bir an sabit durunca kendiliğinden çeker.`,
   shotIn: "Çekiliyor",
   closeCamera: "Kamerayı kapat",
   orFile: "Dosyadan seç",
@@ -222,7 +224,7 @@ export const t = {
   videoUnreadableTitle: "Video açılamadı",
   videoUnreadable: "Video bu tarayıcıda açılamadı. Bir fotoğraf seçin.",
   fromCamera: "Kamerayla çek",
-  camStarting: "Kamera açılıyor…",
+  camStarting: "Kamera açılıyor",
   camNoFace: "Yüzünüz görünmüyor. Kameraya dönün ve biraz yaklaşın.",
   camOneFace: "Kadrajda yalnızca siz olun.",
   camCloser: "Biraz yaklaşın.",
@@ -248,7 +250,7 @@ export const t = {
   capLight: "Işık eşit",
   capCenter: "Yüz ortada",
   capAngle: (now: string, target: number) => `Açı ${now}°, hedef ${target}°`,
-  capOne: "Tek kişi", // not in strings.tr.json: the draft's "Gözlük yok" has no detector; this is the one-face check
+  capOne: "Tek kişi", // capture.checks.oneFace
   capShutter: "Çek",
   capGallery: "Galeriden seç",
   capCamera: "Kamera görüntüsü",

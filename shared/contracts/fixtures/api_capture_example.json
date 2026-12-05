@@ -17,6 +17,20 @@
     "left90": null,
     "video": null
   },
+  "extras": [
+    {
+      "id": "Xb7kP2mQ9sLt4VwZ0aRc1d",
+      "type": "image/jpeg",
+      "bytes": 2210554,
+      "uploaded_at": "2026-12-06T12:31:17+03:00"
+    },
+    {
+      "id": "m4Rt8YcN1qWe6UiO3pAs5D",
+      "type": "image/png",
+      "bytes": 3305871,
+      "uploaded_at": "2026-12-06T12:31:18+03:00"
+    }
+  ],
   "qc": {
     "version": "1.0",
     "ok": false,
@@ -59,6 +73,22 @@
         "neutral_score": 0.9,
         "width": 3024,
         "height": 4032
+      },
+      {
+        "view": "extra",
+        "extra_index": 0,
+        "face_found": true,
+        "yaw_deg": -28.0,
+        "pitch_deg": 6.5,
+        "roll_deg": -1.2
+      },
+      {
+        "view": "extra",
+        "extra_index": 1,
+        "face_found": true,
+        "yaw_deg": 2.0,
+        "pitch_deg": -1.5,
+        "roll_deg": 0.3
       }
     ],
     "warnings": [
@@ -77,6 +107,13 @@
         "severity": "warning",
         "view": "front",
         "message": "Fotoğraf bulanık. Daha net bir fotoğraf sonucu iyileştirir."
+      },
+      {
+        "code": "extra_duplicate",
+        "severity": "warning",
+        "view": "extra",
+        "extra_index": 1,
+        "message": "Bu ek fotoğraf başka bir fotoğrafla neredeyse aynı. Kullanılmadı."
       }
     ]
   },

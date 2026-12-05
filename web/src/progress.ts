@@ -21,16 +21,26 @@ export interface ProgressCtx {
 
 /**
  * Title ("Model hazırlanamadı" when failed), the one line under it and whether the bar shows. The line is a network problem first, then the queue
- * position while queued, "Bu sayfayı kapatmayın…" while working, and nothing once done or failed (the error sits
- * below). The API's stage message is not shown (MC: no second by second account).
+ * position while queued, "Bu sayfayı kapatmayın…" while working, "Model açılıyor" once done (#245) and nothing when failed
+ * (the error sits below). The API's stage message is not shown (MC: no second by second account).
  */
 export function screenState(job: Job, netError: string): { title: string; line: string; bar: boolean } {
   const live = job.status === "queued" || job.status === "running";
   const line = netError ? netError
     : job.status === "queued" && job.queue_position > 0 ? t.queuedLine(job.queue_position)
-    : live ? t.keepOpen : "";
+    : live ? t.keepOpen
+    : job.status === "done" ? t.opening : "";
   const title = job.status === "done" ? t.modelReady : job.status === "failed" ? t.failedTitle : t.progressTitle;
   return { title, line, bar: live };
+}
+
+/** How long the done screen stays before the editor opens by itself: the head settles first (MC's #245, no button). */
+export const HANDOFF_MS = 1400;
+
+/** Opens the editor after `ms`. Returns the function that cancels it, for when the person leaves before then. */
+export function handOff(job: Job, ms: number, open: (job: Job) => void): () => void {
+  const id = setTimeout(() => open(job), ms);
+  return () => clearTimeout(id);
 }
 
 export interface RetryDeps {
@@ -54,6 +64,7 @@ export function progressScreen(root: HTMLElement, ctx: ProgressCtx): () => void 
   let netError = "";
   let closed = false;
   let forming: Forming | null = null;
+  let cancelHandOff = () => {};
 
   const fill = h("i", {});
   const bar = h("div", { class: "meter", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-label": t.progressTitle }, fill);
@@ -84,7 +95,8 @@ export function progressScreen(root: HTMLElement, ctx: ProgressCtx): () => void 
 
   draw();
   const stopPolling = pollJob({
-    job, pollMs: ctx.pollMs, getJob: api.getJob, done: ctx.done, back: ctx.back,
+    job, pollMs: ctx.pollMs, getJob: api.getJob, back: ctx.back,
+    done: (j) => { job = j; draw(); cancelHandOff = handOff(j, HANDOFF_MS, ctx.done); },
     failed: (j) => { job = j; draw(); showFailed(j); },
     update(next, error) { job = next; netError = error; draw(); },
   });
@@ -106,7 +118,7 @@ export function progressScreen(root: HTMLElement, ctx: ProgressCtx): () => void 
     result.scrollIntoView({ block: "nearest" });
   }
 
-  return () => { closed = true; stopPolling(); forming?.stop(); };
+  return () => { closed = true; stopPolling(); cancelHandOff(); forming?.stop(); };
 }
 
 // The diamond of a failed state (README: status is a shape, the word sits next to it).

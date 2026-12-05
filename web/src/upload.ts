@@ -6,7 +6,7 @@ import { placeDrops, type DropPlan } from "./analysis/drop";
 import type { PhotoSlot } from "./analysis/pose";
 import { applyMove, suggestMove, type Suggestion } from "./analysis/relocate";
 import { api, ApiError } from "./api";
-import { type Extra, extrasWired, sendExtras } from "./extras";
+import { applyCapture, type Extra, extrasApi, newExtraId } from "./extras";
 import { extrasSection } from "./extras-view";
 import { cameraAvailable, cameraBox } from "./webcam";
 import { h } from "./dom";
@@ -14,7 +14,7 @@ import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, video
 import { hasError, warningsFor } from "./qc";
 import { startOutcome } from "./start";
 import { topbar } from "./topbar";
-import { barText, busyIcon, fileMeta, finalPlacement, limitChips, menuStep, poseGlyph, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon, stripText, tipIcon, tooBigView, type Work, workView } from "./upload-view";
+import { barText, busyIcon, EXAMPLE, fileMeta, finalPlacement, limitChips, menuStep, poseGlyph, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon, stripText, tipIcon, tooBigView, TURN, turnNext, type Work, workView } from "./upload-view";
 import { slotText, t } from "./strings";
 import type { Capture, Job, Limits, QcWarning, Slot } from "./types";
 import { REQUIRED_SLOTS, SLOTS } from "./types";
@@ -22,6 +22,18 @@ import { REQUIRED_SLOTS, SLOTS } from "./types";
 // The pose sign's angle per slot; positive shows the person's right cheek (the draft's sign).
 const YAW: Record<Slot, number | null> = { front: 0, right45: 45, left45: -45, right90: 90, left90: -90, video: null };
 const PHOTO_SLOTS: PhotoSlot[] = ["front", "right45", "left45", "right90", "left90"]; // the placement row's slot menu
+// The video tile's orbit around the turning head, seen from a little above (#183 draft): the faint far half goes
+// behind the head, the near half with the arrow (right to left) in front of it.
+function turnArc(half: "far" | "near"): SVGElement {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  el.setAttribute("class", "turn");
+  el.setAttribute("viewBox", "0 0 120 40");
+  el.setAttribute("aria-hidden", "true");
+  el.innerHTML = half === "far" // fixed markup
+    ? '<path class="far" d="M11.1 15.9A52 12 0 0 1 108.9 15.9"/>'
+    : '<path d="M108.9 24.1A52 12 0 0 1 11.1 24.1"/><path d="M13.8 30.6L11.1 24.1 18.1 23.8"/>';
+  return el;
+}
 // The "Yönet" menu's 18 px line icons (#183 draft).
 const MENU = {
   shrink: '<path d="M2.5 7V2.5H7M15.5 11v4.5H11"/><path d="M10.5 3.5h4v4M3.5 10.5v4h4" opacity=".45"/><path d="M14.5 3.5L10 8M3.5 14.5L8 10"/>',
@@ -69,7 +81,8 @@ export interface UploadCtx {
 export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   const state = Object.fromEntries(SLOTS.map((s) => [s, {}])) as Record<Slot, SlotState>;
   const previews = new Map<Slot, string>();
-  const extras: Extra[] = [], extraPics = new Map<string, string>(); // row 25: any number, from any angle (#249)
+  let extras: Extra[] = [];
+  const extraPics = new Map<string, string>(); // row 25: any number, from any angle (#249)
   let extraKeys = 0;
   // Files and measured slots live only in this tab's memory: after a reload there is nothing to suggest.
   const files = new Map<Slot, File>();
@@ -94,6 +107,10 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   let starting = false;
   let closed = false; // set by the cleanup: since the screen uploads shots by itself, nothing may land after it
   let menuOpen: Slot | null = null; // the slot whose "Yönet" menu is open
+  // Stills of the demo head (#183), made once after the first render; null keeps the glyphs.
+  let stills: Record<number, string> | null = null;
+  let turn: [number, 1 | -1] = [4, 1], shot = 0;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   let tipsIn = true; // the tips rise in on the first render only; later renders leave them still
   const shownAt = performance.now(); // the example frame keeps its phase across renders
   let topError = ctx.notice ?? "";
@@ -397,7 +414,10 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         const f = (e as DragEvent).dataTransfer?.files?.[0];
         if (f && !st.busy && !st.ask && !st.frames && !st.search) picked(slot, f);
       } },
-      h("div", { class: "pose" }, preview ? h("img", { class: "face", src: preview, alt: "", onerror: (e) => (e.target as HTMLElement).replaceWith(glyph()) }) : glyph()),
+      h("div", { class: "pose" }, preview ? h("img", { class: "face", src: preview, alt: "", onerror: (e) => (e.target as HTMLElement).replaceWith(glyph()) })
+        : !stills ? glyph()
+        : slot === "video" ? h("span", { class: "turning" }, turnArc("far"), h("img", { class: "face guide", "data-turn": "", src: stills[TURN[turn[0]]!]!, alt: "" }), turnArc("near"))
+        : h("img", { class: "face guide", src: stills[YAW[slot]!]!, alt: "" })),
       h("div", { class: "meta" },
         h("div", { class: "name" }, h("h3", { class: "h3" }, slotText[slot].label), status),
         filled || st.search || st.noFrame || st.ask || st.failed ? null : h("p", { class: "small muted" }, slotText[slot].hint),
@@ -531,23 +551,50 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     render();
   }
 
+  // Extras go one request each, in the same queue as the slots, so each answer is the newest capture and the new
+  // extra is the last one no tile holds. QC is matched by the server id (docs/API.md, #265), never the local order.
+  function extraCall(key: string, call: (x: Extra) => Promise<Capture | null>) {
+    queue = queue.then(async () => {
+      const x = extras.find((e) => e.key === key);
+      if (closed || !x) return;
+      try {
+        const c = await call(x);
+        if (closed || !c) return;
+        ctx.setCapture(c);
+        extras = applyCapture(extras, c);
+      } catch (e) {
+        if (closed) return;
+        topError = e instanceof ApiError ? e.message : t.netLostText;
+        if (!x.id) dropExtra(key); // an add that failed leaves nothing on the server
+      }
+      render();
+    });
+  }
+  function dropExtra(key: string) {
+    extras = extras.filter((x) => x.key !== key);
+    URL.revokeObjectURL(extraPics.get(key)!);
+    extraPics.delete(key);
+  }
   function addExtras(files: File[]) {
     for (const file of files) {
       const key = `x${extraKeys++}`;
       extraPics.set(key, URL.createObjectURL(file));
-      extras.push({ key, file, state: "checking" });
+      extras.push({ key, file, state: "checking" }); // the answer carries QC, so the tile says "Açı ölçülüyor"
+      extraCall(key, async (x) => {
+        await capture();
+        const c = await extrasApi()!.add(file);
+        x.id = newExtraId(c, extras.map((e) => e.id)) ?? undefined;
+        if (!extras.includes(x) && x.id) return extrasApi()!.remove(x.id); // removed while it went up
+        return c;
+      });
     }
-    sendExtras(extras);
     render();
   }
   function removeExtra(key: string) {
-    const i = extras.findIndex((x) => x.key === key);
-    if (i < 0) return;
-    extras.splice(i, 1);
-    URL.revokeObjectURL(extraPics.get(key)!);
-    extraPics.delete(key);
-    sendExtras(extras);
-    render();
+    const x = extras.find((e) => e.key === key);
+    if (!x) return;
+    if (x.id) { const id = x.id; extraCall(key, () => extrasApi()!.remove(id)); } // the answer drops the tile
+    else { dropExtra(key); render(); } // not on the server yet: its add finds no tile and sends nothing
   }
 
   function render() {
@@ -567,10 +614,12 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         h("section", { class: "group" }, h("p", { class: "kicker" }, t.optional),
           h("div", { class: "slots" }, ...SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s)).map(slotCard),
             ...pickers(SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s))))),
-        extrasWired() ? extrasSection(extras, extraPics, [...ctx.limits.photo.types, ".heic", ".heif"].join(","),
+        extrasApi() ? extrasSection(extras, extraPics, [...ctx.limits.photo.types, ".heic", ".heif"].join(","),
           { add: addExtras, remove: removeExtra }) : null),
       h("aside", { class: tipsIn ? "tips intro" : "tips" },
-        h("div", { class: "example", "aria-hidden": "true" }, poseGlyph(0), h("span", { class: "level" }),
+        h("div", { class: "example", "aria-hidden": "true" },
+          ...(stills ? EXAMPLE.map((y, i) => h("img", { class: i === shot ? "on" : "", src: stills![y]!, alt: "" })) : [poseGlyph(0)]),
+          h("span", { class: "level" }),
           h("span", { class: "frame", style: `animation-delay: -${Math.round(performance.now() - shownAt)}ms` }, h("i"), h("i"), h("i"), h("i"))),
         h("h2", { class: "h3" }, t.tipsTitle),
         h("ul", {}, ...t.tips.map((tip, i) => h("li", { style: `--i:${i}` }, h("span", { class: "ic" }, tipIcon(i)), tip))),
@@ -593,8 +642,27 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   window.addEventListener("online", online);
   render();
   for (const [slot, file] of Object.entries(ctx.shots ?? {})) void picked(slot as Slot, file);
+  // The video tile's head turns about eight frames a second; the tips example changes every 3.2 s. Still with reduced motion.
+  let turnTimer = 0, shotTimer = 0;
+  void import("./demo-stills").then((m) => m.demoStills([...new Set([0, 45, -45, 90, -90, ...TURN])])).then((r) => {
+    if (!r || closed || !screen?.isConnected) return;
+    stills = r;
+    render();
+    if (calm) return;
+    turnTimer = window.setInterval(() => {
+      turn = turnNext(...turn);
+      const img = screen?.querySelector<HTMLImageElement>("img[data-turn]");
+      if (img) img.src = stills![TURN[turn[0]]!]!;
+    }, 125);
+    shotTimer = window.setInterval(() => {
+      shot = (shot + 1) % EXAMPLE.length;
+      screen?.querySelectorAll(".example img").forEach((img, i) => img.classList.toggle("on", i === shot));
+    }, 3200);
+  }, () => {});
   return () => {
     closed = true;
+    clearInterval(turnTimer);
+    clearInterval(shotTimer);
     window.removeEventListener("online", online);
     document.removeEventListener("keydown", onKey);
     document.removeEventListener("click", onClick);
