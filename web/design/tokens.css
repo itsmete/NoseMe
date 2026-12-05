@@ -1,0 +1,64 @@
+/* NoseMe design tokens. Source: Grafit v2 design language (Figma ruYGFWDtGT4vCcvsOya6pZ, node 11:26),
+   with MC's project decisions: no hard-shadow hover, Turkish UI, the 3D head is the hero.
+   Use the variables, never the raw values, in web/ code. */
+:root {
+  /* Surfaces: depth comes from tone, not from boxes or shadows */
+  --bg: #ECECEA;          /* page */
+  --panel: #F6F6F4;       /* side panels, sheets */
+  --row: #E0E0DD;         /* rows and controls on a panel, tab track */
+  --row-hover: #D4D4D0;
+  --sage: #E7E7E4;        /* secondary buttons */
+  --sage-hover: #DCDCD8;
+
+  /* Ink */
+  --ink: #121212;         /* titles, values */
+  --deep: #1D1D1F;        /* the one dark button, selected tab, slider thumb */
+  --deep-hover: #38383C;
+  --body: #363636;        /* body text */
+  --mid: #56565B;         /* secondary text, icons */
+  --muted: #707070;       /* hints, zero values */
+  --line: #1212121F;      /* hairlines, tracks */
+
+  /* Cool tones: data, the diff map below the maximum */
+  --lav: #C8D0DE;
+  --lav-dark: #7686A8;
+  --mint: #BEC9D6;
+
+  /* One accent, used rarely: focus ring, the highlighted nose region, the single highest value */
+  --accent: #E8472C;
+  --accent-dark: #A32913; /* failed text, always with a diamond */
+
+  /* Type: Schibsted Grotesk only, 400 500 600 */
+  --font: "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --t-display: 600 56px/60px var(--font);   /* letter-spacing -2px */
+  --t-h1: 600 28px/34px var(--font);        /* letter-spacing -0.5px */
+  --t-h2: 600 20px/26px var(--font);
+  --t-h3: 600 16px/22px var(--font);
+  --t-lead: 400 18px/28px var(--font);
+  --t-body: 400 16px/24px var(--font);
+  --t-small: 400 14px/20px var(--font);
+  --t-tiny: 400 13px/18px var(--font);
+  --t-label: 500 15px/20px var(--font);     /* buttons, tabs */
+  --t-kicker: 500 12px/16px var(--font);    /* caps, letter-spacing 0.14em */
+
+  /* Shape */
+  --r-panel: 30px;
+  --r-row: 22px;          /* rows and buttons */
+  --r-pill: 26px;         /* fields, large pills, tab tracks */
+  --r-chip: 19px;
+  --r-tile: 3px;
+
+  /* Space */
+  --s-4: 4px; --s-8: 8px; --s-12: 12px; --s-16: 16px; --s-20: 20px;
+  --s-24: 24px; --s-32: 32px; --s-40: 40px; --s-56: 56px; --s-80: 80px;
+
+  /* Motion: calm, no spring */
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --t-fast: .16s;
+  --t-med: .26s;
+  --t-camera: .52s;       /* camera fly to a standard view */
+
+  /* Sizes: a doctor and a patient look together, so targets are large */
+  --hit: 44px;            /* smallest touch target */
+  --panel-w: 420px;       /* desktop side panel */
+}
