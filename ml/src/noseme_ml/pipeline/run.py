@@ -118,7 +118,7 @@ def _texture(job: Job):
         if models.segmenter is not None:
             seen = [(classes[view], camera) for view, camera in zip(job.views, cameras, strict=True)]
             thickness = hair_thickness(vertices, mesh.flame_faces, scalp, seen)
-            vertices = grow_hair(vertices, mesh.flame_faces, thickness)
+            vertices = grow_hair(vertices, mesh.flame_faces, thickness, seen)
     job.vertices_mm = vertices
     device = "cuda" if torch.cuda.is_available() else "cpu"
     points, normals = mesh.split(vertices), vertex_normals(vertices, mesh)

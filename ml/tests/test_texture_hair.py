@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import trimesh
 
-from noseme_ml.texture.hair import hair_thickness
+from noseme_ml.texture.hair import grow_hair, hair_thickness
 from noseme_ml.texture.segment import BACKGROUND, FACE_SKIN, HAIR
 
 RADIUS, HAIR_MM, SIDE, DISTANCE = 90.0, 25.0, 300, 600.0
@@ -58,3 +58,16 @@ def test_a_piece_of_scalp_no_photo_faces_still_gets_a_number():
     high = vertices[:, 1] > 45
     rim = high & (np.abs(vertices[:, 2]) < 8)
     assert abs(np.median(thickness[rim]) - HAIR_MM) < 5  # the seen piece is measured as before
+
+
+def test_hair_hangs_at_its_lower_edge_and_stands_up_at_the_front_hairline():
+    vertices, faces, scalp, views = ball_with_hair()
+    thickness = hair_thickness(vertices, faces, scalp, views)
+    plain, fallen = grow_hair(vertices, faces, thickness), grow_hair(vertices, faces, thickness, views)
+    assert np.allclose(fallen[thickness == 0], vertices[thickness == 0])  # skin never moves
+    low = (thickness > 3) & (vertices[:, 1] < 35)
+    side, brow = low & (np.abs(vertices[:, 0]) > 70), low & (vertices[:, 2] > 80)
+    assert (plain[side, 1] - fallen[side, 1]).mean() > 1.5  # the sides fall
+    assert (fallen[brow, 1] - plain[brow, 1]).mean() > 1.5  # the fringe stands up
+    high = vertices[:, 1] > 75
+    assert np.abs(fallen[high] - plain[high]).max() < 0.5  # the top is left alone
