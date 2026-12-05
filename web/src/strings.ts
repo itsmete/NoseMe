@@ -294,7 +294,7 @@ export const t = {
   // Extra photos from any angle (DECISIONS row 25, upload.extras in strings.tr.json, #249).
   extras: {
     title: "Ek fotoğraflar",
-    lead: "Her açıdan, istediğiniz kadar. Her fotoğrafın açısını ölçer, modelde kullanırız.",
+    lead: "Her açıdan, istediğiniz kadar. Açılarını ölçer, en farklı açıları modelde kullanırız.", // at most 12 views (DECISIONS row 29)
     count: (n: number) => `${n} ek fotoğraf`,
     add: "Fotoğraf ekle",
     measuring: "Açı ölçülüyor",
@@ -309,7 +309,7 @@ export const t = {
     unused: "Bu fotoğraf modelde kullanılmaz.",
     removeOne: (name: string) => `Kaldır: ${name}`,
     asExtra: "Ek fotoğraf",
-    video: "Videonun her net karesi de kullanılır; açılarını biz ölçeriz.",
+    video: "Videonun net karelerinden açısı farklı olanları da kullanırız.",
     camTitle: "Ek fotoğraflar",
     camLead: "Başınızı biraz çevirin, sonra çekin. Her açı işe yarar.",
     camDone: "Gerekli fotoğraflar tamam. İsterseniz başka açılardan da çekin.",
