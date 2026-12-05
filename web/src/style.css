@@ -334,7 +334,8 @@ main:has(.upload) > :not(.topbar) { max-width: 1240px; }
 .tips .example .level { position: absolute; left: 22px; right: 22px; top: 44%; border-top: 1.5px dashed var(--muted); }
 @keyframes frame { 0%, 100% { transform: scale(1.04); opacity: .7; } 50% { transform: scale(1); opacity: 1; } }
 .tips ul { margin: 0; padding: 0 var(--s-4); list-style: none; display: grid; gap: 2px; }
-.tips li { display: grid; grid-template-columns: 32px 1fr; align-items: center; gap: var(--s-12); min-height: 40px; font: var(--t-small); color: var(--body); animation: rise .6s var(--ease) both; animation-delay: calc(200ms + var(--i) * 70ms); }
+.tips li { display: grid; grid-template-columns: 32px 1fr; align-items: center; gap: var(--s-12); min-height: 40px; font: var(--t-small); color: var(--body); }
+.tips.intro li { animation: rise .6s var(--ease) both; animation-delay: calc(200ms + var(--i) * 70ms); } /* once per visit */
 .tips li .ic { width: 32px; height: 32px; border-radius: 50%; background: var(--sage); display: grid; place-items: center; color: var(--ink); }
 .tips li .ic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .tips .limits { display: grid; gap: var(--s-8); padding: var(--s-12) var(--s-8) 0; border-top: 1px solid var(--line); }

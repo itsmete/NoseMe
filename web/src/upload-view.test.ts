@@ -63,7 +63,7 @@ describe("tooBigView", () => {
   const MB = 1024 * 1024;
   it("offers to shrink a photo over the limit", () => expect(tooBigView({ kind: "photo", bytes: 26 * MB, maxBytes: 20 * MB })).toMatchObject({
     label: "Çok büyük", short: "26 MB. Sınır 20 MB.", head: "Bu fotoğraf 26 MB. Yüklemeden önce küçültelim mi?",
-    action: "Küçült ve yükle", note: "Yaklaşık 20 MB olur. Yüz ayrıntısı korunur.", other: "Başka fotoğraf seç" }));
+    action: "Küçült ve yükle", note: "20 MB altına iner. Yüz ayrıntısı korunur.", other: "Başka fotoğraf seç" }));
   it("offers to clip a video that is too long", () =>
     expect(tooBigView({ kind: "video", compress: false, bytes: 59 * MB, maxBytes: 100 * MB, seconds: 24.4, maxSec: 15 })).toMatchObject({
       label: "Çok uzun", short: "24 sn. Sınır 15 sn.", head: "Bu video 24 sn. İlk 15 saniyesini kullanalım mı?",

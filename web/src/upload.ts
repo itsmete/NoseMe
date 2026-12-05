@@ -74,6 +74,8 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   let starting = false;
   let closed = false; // set by the cleanup: since the screen uploads shots by itself, nothing may land after it
   let menuOpen: Slot | null = null; // the slot whose "Yönet" menu is open
+  let tipsIn = true; // the tips rise in on the first render only; later renders leave them still
+  const shownAt = performance.now(); // the example frame keeps its phase across renders
   let topError = ctx.notice ?? "";
 
   // Every change of a slot's state goes through here, so a frame strip that is replaced frees its images.
@@ -418,7 +420,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     const v = ask.view;
     const menu = h("div", { class: "menu", role: "menu", hidden: menuOpen !== slot },
       h("span", { class: "menu-head" }, v.head),
-      item(v.action === t.compress ? MENU.shrink : MENU.clip, v.action, v.note, () => accept(ask, slot)),
+      item(v.action === t.clip ? MENU.clip : MENU.shrink, v.action, v.note, () => accept(ask, slot)), // only clipping cuts
       item(MENU.other, v.other, t.chooseOtherNote, choose),
       item(MENU.remove, t.remove, t.removeNote, () => { set(slot, {}); render(); }));
     return menu;
@@ -475,9 +477,9 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
           h("div", { class: "slots" }, ...REQUIRED_SLOTS.map(slotCard))),
         h("section", { class: "group" }, h("p", { class: "kicker" }, t.optional),
           h("div", { class: "slots" }, ...SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s)).map(slotCard)))),
-      h("aside", { class: "tips" },
+      h("aside", { class: tipsIn ? "tips intro" : "tips" },
         h("div", { class: "example", "aria-hidden": "true" }, poseGlyph(0), h("span", { class: "level" }),
-          h("span", { class: "frame" }, h("i"), h("i"), h("i"), h("i"))),
+          h("span", { class: "frame", style: `animation-delay: -${Math.round(performance.now() - shownAt)}ms` }, h("i"), h("i"), h("i"), h("i"))),
         h("h2", { class: "h3" }, t.tipsTitle),
         h("ul", {}, ...t.tips.map((tip, i) => h("li", { style: `--i:${i}` }, h("span", { class: "ic" }, tipIcon(i)), tip))),
         h("div", { class: "limits" }, ...limitChips(ctx.limits).map((r) =>
@@ -488,6 +490,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         h("button", { class: "btn btn-primary", disabled: !c?.ready || busy || starting || retryPending(SLOTS.map((s) => state[s])), onclick: start },
           starting ? t.checking : t.start))),
     ));
+    tipsIn = false;
   }
 
   // When the connection comes back, each slot that lost its upload tries once by itself.
@@ -501,6 +504,8 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   return () => {
     closed = true;
     window.removeEventListener("online", online);
+    document.removeEventListener("keydown", onKey);
+    document.removeEventListener("click", onClick);
     for (const slot of SLOTS) set(slot, {}); // frees the frame strips
     previews.forEach((url) => URL.revokeObjectURL(url));
   };
