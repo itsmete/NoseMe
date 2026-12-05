@@ -58,9 +58,15 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
 .legend { position: absolute; z-index: 2; left: var(--s-16); bottom: 88px; display: grid; gap: var(--s-8); padding: var(--s-12) var(--s-16) var(--s-16); border-radius: var(--r-row);
   background: color-mix(in srgb, var(--panel) 70%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 .legend[hidden] { display: none; }
+/* Signed (DECISIONS row 21): inward on the cool scale, outward on the warm one, both stepped by size, mirrored round 0. */
+.legend .scale { display: flex; gap: var(--s-8); }
+.legend .side { display: grid; gap: 4px; }
+.legend .side-name { display: flex; align-items: center; gap: 4px; font: var(--t-tiny); color: var(--ink); }
+.legend .side.out .side-name { justify-content: flex-end; }
+.legend .side-name svg { width: 12px; height: 12px; }
 .legend .steps-row { display: flex; gap: 2px; }
-.legend .sw { width: 36px; height: 10px; border-radius: 2px; }
-.legend .ticks { display: flex; justify-content: space-between; width: calc(5 * 38px); font: var(--t-tiny); color: var(--mid); font-variant-numeric: tabular-nums; }
+.legend .sw { width: 26px; height: 10px; border-radius: 2px; }
+.legend .ticks { display: flex; justify-content: space-between; font: var(--t-tiny); color: var(--mid); font-variant-numeric: tabular-nums; }
 
 /* Analysis panel */
 .panel { display: flex; flex-direction: column; min-height: 0; }
@@ -241,38 +247,58 @@ let dirty = true, head, before, after, pts = {}, vals = {}, raw = {}, fly = null
 controls.addEventListener('change', () => { dirty = true; });
 controls.addEventListener('start', () => { fly = null; preview = null; view = null; renderViews(); });
 
-// Diff map: stepped bands in mm; the top band is the one place the accent shows. The bands are cut in the fragment
-// shader from the interpolated distance, so the edges are smooth curves with a thin line, not vertex steps.
-const DIFF = [[.1, '#C8D0DE'], [.5, '#A9B5CC'], [1, '#7686A8'], [1.5, '#56658A'], [2, '#E8472C']];
+// Diff map (DECISIONS row 21): stepped and signed. The distance is signed by the original surface normal: inward
+// (taken down) on the cool scale, outward (built up) on the warm one, the same steps in mm on both sides. The bands
+// are cut in the fragment shader from the interpolated value, so the edges are smooth curves with a thin line.
+const STEPS = [.1, .5, 1, 1.5, 2];
+const DIFF_IN = ['#C8D0DE', '#A9B5CC', '#7686A8', '#56658A', '#36405A'];
+const DIFF_OUT = ['#F3DCCF', '#ECB89F', '#E58A68', '#E8472C', '#A32913'];
 const uDiff = { value: 0 };
 function diffShader(m) {
   const skin = m.mesh.material[0], prev = skin.onBeforeCompile;
-  const cols = DIFF.map(([, c]) => { const k = new THREE.Color(c); return `vec3(${k.r.toFixed(3)}, ${k.g.toFixed(3)}, ${k.b.toFixed(3)})`; });
+  const vec = c => { const k = new THREE.Color(c); return `vec3(${k.r.toFixed(3)}, ${k.g.toFixed(3)}, ${k.b.toFixed(3)})`; };
   skin.onBeforeCompile = (sh, r) => {
     prev?.(sh, r); sh.uniforms.uDiff = uDiff;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float dmm; varying float vD;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvD = dmm;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vD; uniform float uDiff;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vD; uniform float uDiff; vec3 dBand; float dOn, dEdge;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         if (uDiff > .5) {
-          float w = fwidth(vD) * .8; vec3 band = diffuseColor.rgb; float on = 0., edge = 0.;
-          ${DIFF.map(([t], i) => `{ float k = smoothstep(${t.toFixed(2)} - w, ${t.toFixed(2)} + w, vD); band = mix(band, ${cols[i]}, k); on = max(on, k);
-            edge = max(edge, 1. - smoothstep(0., w * 1.6, abs(vD - ${t.toFixed(2)}))); }`).join('\n          ')}
-          diffuseColor.rgb = mix(diffuseColor.rgb, band, .85 * on);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.11, .11, .12), edge * .35);
-        }`);
+          float a = abs(vD), w = fwidth(a) * .8, out_ = step(0., vD); vec3 band = diffuseColor.rgb; float on = 0., edge = 0.;
+          ${STEPS.map((t, i) => `{ float k = smoothstep(${t.toFixed(2)} - w, ${t.toFixed(2)} + w, a); band = mix(band, mix(${vec(DIFF_IN[i])}, ${vec(DIFF_OUT[i])}, out_), k); on = max(on, k);
+            edge = max(edge, 1. - smoothstep(0., w * 1.6, abs(a - ${t.toFixed(2)}))); }`).join('\n          ')}
+          dBand = band; dOn = on; dEdge = edge;
+        }`)
+      // The colour goes on after the light, keeping only its shading, so the steps read as in the legend.
+      .replace('#include <opaque_fragment>', `if (uDiff > .5) {
+          float l = dot(outgoingLight, vec3(.2126, .7152, .0722));
+          outgoingLight = mix(outgoingLight, dBand * clamp(.55 + 1.1 * l, .55, 1.15), .92 * dOn);
+          outgoingLight = mix(outgoingLight, vec3(.02), dEdge * .35);
+        }
+        #include <opaque_fragment>`);
   };
   skin.customProgramCacheKey = () => 'diff'; skin.needsUpdate = true;
 }
 function paintDiff(on) {
   const a = after.geo.attributes.position.array, b = head.base, n = a.length / 3;
+  if (!before.geo.attributes.normal) before.geo.computeVertexNormals();
+  const nb = before.geo.attributes.normal.array;   // the original surface: + along it is outward
   let dm = after.geo.attributes.dmm?.array;
   if (!dm) { dm = new Float32Array(n); after.geo.setAttribute('dmm', new THREE.BufferAttribute(dm, 1)); diffShader(after); }
-  for (let i = 0; i < n; i++) dm[i] = Math.hypot(a[3 * i] - b[3 * i], a[3 * i + 1] - b[3 * i + 1], a[3 * i + 2] - b[3 * i + 2]);
+  for (let i = 0; i < n; i++) {
+    const dx = a[3 * i] - b[3 * i], dy = a[3 * i + 1] - b[3 * i + 1], dz = a[3 * i + 2] - b[3 * i + 2];
+    dm[i] = Math.sign(dx * nb[3 * i] + dy * nb[3 * i + 1] + dz * nb[3 * i + 2]) * Math.hypot(dx, dy, dz);
+  }
   after.geo.attributes.dmm.needsUpdate = true; uDiff.value = on ? 1 : 0; dirty = true;
   const L = $('#legend'); L.hidden = !on;
-  if (on) L.innerHTML = `<span class="tiny mid">${S.compare.diffLegend}</span><div class="steps-row">${DIFF.map(([, c]) => `<span class="sw" style="background:${c}"></span>`).join('')}</div>
-    <div class="ticks"><span>0,1</span><span>0,5</span><span>1</span><span>1,5</span><span>2+</span></div>`;
+  // Inward reads right to left (2+ at the far end), outward left to right: the scale meets at 0,1 in the middle.
+  const arrow = d => `<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+  const side = (cls, name, icon, cols, ticks) => `<div class="side ${cls}"><span class="side-name">${cls === 'in' ? icon + name : name + icon}</span>
+    <div class="steps-row">${cols.map(c => `<span class="sw" style="background:${c}"></span>`).join('')}</div>
+    <div class="ticks">${ticks.map(t => `<span>${t}</span>`).join('')}</div></div>`;
+  if (on) L.innerHTML = `<span class="tiny mid">${S.compare.diffLegend}</span><div class="scale">
+    ${side('in', S.compare.diffIn, arrow('M8 2.5L4.5 6 8 9.5'), [...DIFF_IN].reverse(), ['2+', '1', '0,1'])}
+    ${side('out', S.compare.diffOut, arrow('M4 2.5L7.5 6 4 9.5'), DIFF_OUT, ['0,1', '1', '2+'])}</div>`;
 }
 
 /* layout: viewport rects for the two heads, in CSS px of the canvas */
