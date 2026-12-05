@@ -3,7 +3,9 @@ import { api } from "./api";
 import { h } from "./dom";
 import { createEditor, type Editor } from "./editor";
 import { loadEditor } from "./editor-load";
-import { exportPanel } from "./export";
+import { IC_EXPORT } from "./export";
+import { openExport } from "./export-sheet";
+import { IC_SHEET } from "./sheet";
 import { t } from "./strings";
 import { deleteLink, editorStep, topbar } from "./topbar";
 import type { Job } from "./types";
@@ -38,7 +40,15 @@ export function editorScreen(root: HTMLElement, ctx: EditorCtx): () => void {
     editor = createEditor(r.head, r.tools, r.views, r.landmarks, ctx.job.id.slice(0, 8));
     editor.onMode((m) => setBar(editorStep(m)));
     body.replaceChildren(editor.el);
-    editor.addCompareBlock(exportPanel(ctx.job.id, editor.changes)); // F12, while comparing (#367)
+    // The compare footer (drafts/compare.html): Pafta indir and Dışa aktar both open the export sheet (#367).
+    const ed = editor, deps = { jobId: ctx.job.id, changes: ed.changes, lines: ed.lines, makeSheet: () => ed.makeSheet() };
+    const btn = (svg: string, text: string, cls: string, toSheet: boolean) => {
+      const b = h("button", { type: "button", class: cls, onclick: () => openExport(deps, toSheet) }, text);
+      b.insertAdjacentHTML("afterbegin", svg); // fixed markup
+      return b;
+    };
+    editor.addCompareBlock(h("footer", { class: "panel-foot compare-foot" },
+      btn(IC_SHEET, t.sheetButton, "ghost", true), btn(IC_EXPORT, t.exportTitle, "primary", false)));
   }
 
   open();

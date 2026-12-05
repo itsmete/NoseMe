@@ -15,9 +15,6 @@ export interface Reading { ok: boolean; yaw: number | null }
 export interface AutoState { holdSince: number | null; yawMin: number; yawMax: number; lockUntil: number }
 export type Act = { kind: "wait" } | { kind: "hold"; since: number } | { kind: "shoot" };
 
-/** The ring that fills while a pose is held (HOLD_MS); the shot follows by itself. Styled by `.hold` in style.css. */
-export const HOLD_RING = `<svg class="hold" viewBox="0 0 100 100" aria-hidden="true" style="--hold:${HOLD_MS}ms"><circle cx="50" cy="50" r="47" pathLength="100"/></svg>`;
-
 export const IDLE: AutoState = { holdSince: null, yawMin: 0, yawMax: 0, lockUntil: 0 };
 
 /** The state for a new aim (a retake, the next view): idle, and locked for LOCK_MS from `now`. */
