@@ -1,6 +1,7 @@
 """The vertex table: the 17 named points as FLAME vertex numbers, and FLAME to GLB index helpers.
 
 One place for every module that names a vertex (``landmarks.json``, the measurements of #6, the tools of #10).
+Light to import (numpy only), so torch-free code can use it.
 The points were picked once on the FLAME mean head in the contract head frame, by the rules in the reasons
 below, and are stored as numbers like the frame anchors in ``fit/frame.py``. All are approximations (a
 smooth mean head has no real nasal break, and FLAME has about 4 mm between vertices): see ``LANDMARK_RULES``.
@@ -12,10 +13,12 @@ asymmetric, so a left/right pair is a vertex and its mirror partner, picked on t
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import numpy as np
 
-from noseme_ml.export.mesh import UVMesh
-from noseme_ml.fit.frame import DEFAULT_ANCHORS
+if TYPE_CHECKING:
+    from noseme_ml.export.mesh import UVMesh
 
 LANDMARK_RULES = "template rules v0, approximate"  # goes into report.json versions
 
@@ -38,11 +41,8 @@ LANDMARKS: dict[str, tuple[int, str]] = {  # name: (FLAME vertex, why this verte
     "pogonion": (3499, "most forward midline vertex of the chin below the lips mask"),
     "endocanthion_left": (1369, "MediaPipe landmark 362: inner corner of the person's left eye"),
     "endocanthion_right": (2518, "mirror partner of endocanthion_left (MediaPipe landmark 133)"),
-    "tragion_left": (DEFAULT_ANCHORS.tragion_left, "fit.frame anchor: front edge of the ear canal (origin)"),
-    "tragion_right": (
-        DEFAULT_ANCHORS.tragion_right,
-        "fit.frame anchor: front edge of the ear canal (origin)",
-    ),
+    "tragion_left": (560, "fit.frame anchor: front edge of the ear canal (origin)"),
+    "tragion_right": (1935, "fit.frame anchor: front edge of the ear canal (origin)"),
 }
 
 
