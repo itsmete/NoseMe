@@ -78,9 +78,10 @@ export function aimState(c: Checks, sharp: boolean, aim: Aim): { ready: boolean;
  * Sharp enough for the automatic shot (row 23): the server's limit, or, on a camera that is soft by itself (a laptop
  * webcam reads about 6 when perfectly still), 80 % of the best this camera gave in the last 2 s. Only recent frames
  * count, because sharpness changes with the pose (a front view reads higher than a 45° turn). Motion blur still drops
- * below that; the camera's own softness no longer blocks the shot. The server's QC stays the judge of the photo.
+ * below that; the camera's own softness no longer blocks the shot. A floor of 5 keeps a steadily blurry camera from
+ * ever shooting by itself (row 23, main #903). The server's QC stays the judge of the photo.
  */
-export const sharpOk = (sharpness: number, best: number) => sharpness >= Math.min(MIN_SHARPNESS, 0.8 * best);
+export const sharpOk = (sharpness: number, best: number) => sharpness >= Math.max(5, Math.min(MIN_SHARPNESS, 0.8 * best));
 
 /** The best sharpness of the readings in the last `ms`, keeping only those in `recent` (oldest first). */
 export function recentBest(recent: { at: number; s: number }[], now: number, s: number, ms = 2000): number {
