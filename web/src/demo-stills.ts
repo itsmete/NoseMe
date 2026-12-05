@@ -1,10 +1,9 @@
-// Stills of the demo head (decision 20, GET /api/v1/demo/head.glb) for the upload screen (#183): the faint guide in
-// an empty slot, the video tile's head turning right to left, and the tips example. Never a user's head. Loaded on
-// demand, so three.js stays out of the first download; without the demo head (404, no WebGL) the glyphs stay.
+// Stills of the CC0 demo head (DECISIONS row 27, demo-head.ts) for the upload screen (#183) and the camera: the faint
+// guide in an empty slot, the video tile's head turning right to left, and the tips example. Never a user's head.
+// Loaded on demand, so three.js stays out of the first download; without the demo head (404, no WebGL) the
+// silhouettes stay and stand still.
 import * as THREE from "three";
-import { DEMO } from "./home-head";
-import { applyLook } from "./look";
-import { loadHead } from "./viewer";
+import { loadDemoHead, pictureStudio } from "./demo-head";
 
 /** Where the still fades out, as shares of its height: opaque above the first, clear below the second (#242). */
 export const FADE = [0.7, 0.94] as const;
@@ -16,22 +15,9 @@ export async function demoStills(yaws: number[], w = 360, h = 440): Promise<Reco
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   } catch { return null; }
   try {
-    const head = await loadHead(DEMO + "head.glb");
+    const head = await loadDemoHead();
     renderer.setPixelRatio(1);
-    renderer.setSize(w, h, false);
-    const scene = new THREE.Scene();
-    const box = new THREE.Box3().setFromObject(head.scene), size = box.getSize(new THREE.Vector3());
-    head.scene.position.sub(box.getCenter(new THREE.Vector3()));
-    const pivot = new THREE.Group();
-    pivot.add(head.scene);
-    scene.add(pivot, new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1));
-    const key = new THREE.DirectionalLight(0xffffff, 1);
-    key.position.set(-1, 1, 1);
-    scene.add(key);
-    const free = applyLook(renderer, scene, head.mesh);
-    const camera = new THREE.PerspectiveCamera(20, w / h, 0.01, 10);
-    camera.position.set(0, size.y * 0.04, (size.y * 0.62) / Math.tan((10 * Math.PI) / 180));
-    camera.lookAt(0, 0, 0);
+    const st = pictureStudio(head, renderer, w, h);
     // The neck ends in a cut that shows on turned heads: each still fades out below the chin (#242).
     const fade = document.createElement("canvas");
     fade.width = w;
@@ -40,8 +26,8 @@ export async function demoStills(yaws: number[], w = 360, h = 440): Promise<Reco
     if (!g) return null;
     const out: Record<number, string> = {};
     for (const y of yaws) {
-      pivot.rotation.y = (y * Math.PI) / 180;
-      renderer.render(scene, camera);
+      st.pivot.rotation.y = (y * Math.PI) / 180;
+      renderer.render(st.scene, st.camera);
       g.globalCompositeOperation = "copy";
       g.drawImage(renderer.domElement, 0, 0);
       const [from, to] = FADE;
@@ -53,8 +39,7 @@ export async function demoStills(yaws: number[], w = 360, h = 440): Promise<Reco
       g.fillRect(0, 0, w, h);
       out[y] = fade.toDataURL("image/png");
     }
-    free();
-    head.scene.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); [o.material].flat().forEach((m) => m.dispose()); } });
+    st.free(); // the shared head stays for the other demo pictures
     return out;
   } catch {
     return null;
