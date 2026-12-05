@@ -5,7 +5,7 @@ import { h } from "./dom";
 import { homeScreen } from "./home";
 import { editorClock, loadEditorModule } from "./prefetch";
 import { progressScreen } from "./progress";
-import { landing, resumeTarget } from "./resume";
+import { landing, resumeTarget, startScreen } from "./resume";
 import { t } from "./strings";
 import { wipeOutcome } from "./wipe";
 import type { Capture, Job, Limits } from "./types";
@@ -48,19 +48,18 @@ function showWipeError(message: string) {
 function showHome() {
   stop();
   // Phones only (design README): a laptop, the demo machine too, goes to upload ("Kamerayla çek" per slot).
-  const phone = matchMedia("(pointer: coarse)").matches;
-  stop = homeScreen(root, () => (phone && cameraAvailable() ? showCapture() : showUpload()));
+  const coarse = matchMedia("(pointer: coarse)").matches;
+  stop = homeScreen(root, () => (startScreen(coarse, cameraAvailable()) === "capture" ? showCapture() : showUpload()));
 }
 
 function showCapture() {
   stop();
-  stop = captureScreen(root, (shots) => showUpload(undefined, shots));
+  stop = captureScreen(root, (shots, notice) => showUpload(notice, shots));
 }
 
 function showUpload(notice?: string, shots?: Shots) {
   stop();
-  stop = () => {};
-  uploadScreen(root, { limits, setCapture, startJob: showProgress, wipe, notice, shots, get capture() { return capture; } });
+  stop = uploadScreen(root, { limits, setCapture, startJob: showProgress, wipe, notice, shots, get capture() { return capture; } });
 }
 
 function showProgress(job: Job) {
