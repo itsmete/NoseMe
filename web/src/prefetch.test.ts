@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { clockAtDone, editorClock, loadEditorModule, resetEditorModule, stopwatch } from "./prefetch";
-import type { Job } from "./types";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { chipState, clockStart, doneSentence, editorClock, firstUpload, loadEditorModule, resetEditorModule, stopwatch } from "./prefetch";
+import type { Capture, Job } from "./types";
 
 type Mod = Awaited<ReturnType<typeof loadEditorModule>>;
 const fakeModule = {} as Mod;
@@ -27,9 +27,62 @@ describe("loadEditorModule", () => {
   });
 });
 
-describe("clockAtDone", () => {
-  it("starts from the API's elapsed time of the job", () => {
-    expect(clockAtDone({ elapsed_ms: 41_300 } as Job)).toBe(41_300);
+const at = (iso: string) => Date.parse(iso);
+const input = (uploaded_at: string) => ({ type: "image/jpeg", bytes: 1, uploaded_at });
+
+describe("firstUpload", () => {
+  it("is the earliest uploaded_at of the capture, whatever the slot order", () => {
+    const capture = { inputs: { front: input("2026-12-06T12:31:09+03:00"), right45: input("2026-12-06T12:30:50+03:00"),
+      left45: null } } as unknown as Capture;
+    expect(firstUpload(capture)).toBe(at("2026-12-06T12:30:50+03:00"));
+  });
+
+  it("is null without a capture or without uploads", () => {
+    expect(firstUpload(null)).toBeNull();
+    expect(firstUpload({ inputs: { front: null } } as unknown as Capture)).toBeNull();
+  });
+});
+
+// Server stamps: first photo at 12:31:09, job created at 12:31:20 (docs/API.md examples).
+const capture = { inputs: { front: input("2026-12-06T12:31:09+03:00") } } as unknown as Capture;
+const created = "2026-12-06T12:31:20+03:00";
+
+describe("clockStart", () => {
+  it("counts from the first upload to the server's now: created_at plus the job's own time", () => {
+    expect(clockStart(capture, { created_at: created, elapsed_ms: 5_100 })).toBe(16_100);
+  });
+
+  it("reads the same when the device clock is 30 s ahead: it never uses the device clock", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(Date.parse(created) + 30_000 + 5_100);
+      expect(clockStart(capture, { created_at: created, elapsed_ms: 5_100 })).toBe(16_100);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("never runs behind the model clock, and falls back to it without an upload", () => {
+    const late = { inputs: { front: input("2026-12-06T12:31:30+03:00") } } as unknown as Capture;
+    expect(clockStart(late, { created_at: created, elapsed_ms: 5_100 })).toBe(5_100);
+    expect(clockStart(null, { created_at: created, elapsed_ms: 5_100 })).toBe(5_100);
+  });
+});
+
+describe("chipState", () => {
+  it("shows no chip without a clock, as after a reload", () => {
+    expect(chipState(undefined)).toBe("none");
+  });
+
+  it("is opening while the clock runs and ready once it stopped", () => {
+    expect(chipState({ running: true })).toBe("opening");
+    expect(chipState({ running: false })).toBe("ready");
+  });
+});
+
+describe("doneSentence", () => {
+  it("gives the seconds with a decimal comma, tenths cut", () => {
+    expect(doneSentence(13_190)).toBe("İlk fotoğraftan bu yana 13,1 saniyede hazır.");
   });
 });
 
@@ -67,13 +120,17 @@ describe("editorClock", () => {
 
   it("runs on from the job's time when the job was just seen finishing", () => {
     let now = 100;
-    const clock = editorClock(job, true, () => now)!;
+    const clock = editorClock(job, true, null, () => now)!;
     now = 1300;
     expect(clock.read()).toBe(9200);
     expect(clock.running).toBe(true);
   });
 
+  it("starts from the first upload when it knows it", () => {
+    expect(editorClock({ ...job, created_at: created, elapsed_ms: 5_100 }, true, capture, () => 0)!.read()).toBe(16_100);
+  });
+
   it("gives no clock for a done job resumed after a reload", () => {
-    expect(editorClock(job, false, () => 0)).toBeUndefined();
+    expect(editorClock(job, false, null, () => 0)).toBeUndefined();
   });
 });

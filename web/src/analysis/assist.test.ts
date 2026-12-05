@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api";
 import type { Analysis } from "./analyze";
-import { frameAngle, frameTimes, frameWanted, nearestFrame, readableFrames, retryable, retryPending } from "./assist";
+import { FRAME_WAIT_MS, frameAngle, frameTimes, frameWanted, nearestFrame, readableFrames, retryable, retryPending, videoFrames } from "./assist";
 import type { PhotoSlot } from "./pose";
 
 const angles = { yaw: 0, pitch: 0, roll: 0 };
@@ -52,4 +52,38 @@ describe("retryable", () => {
   it("retries a lost connection", () => expect(retryable(new ApiError("network", "x"))).toBe(true));
   it("does not retry an answer from the server", () => expect(retryable(new ApiError("file_too_large", "x", 413))).toBe(false));
   it("does not retry other errors", () => expect(retryable(new Error("x"))).toBe(false));
+});
+
+/** A video element that loads (or not) and never answers a seek, like a codec the browser cannot play. */
+function stuckVideo(loads: boolean) {
+  const video = { videoWidth: 4, videoHeight: 4, currentTime: 0, onerror: null, onseeked: null, removeAttribute: vi.fn(),
+    set onloadeddata(ok: () => void) { if (loads) queueMicrotask(ok); } };
+  vi.stubGlobal("document", { createElement: (tag: string) => (tag === "video" ? video : {}) });
+  vi.stubGlobal("URL", { createObjectURL: () => "blob:x", revokeObjectURL: vi.fn() });
+  return video;
+}
+
+async function giveUp(loads: boolean) {
+  vi.useFakeTimers();
+  const video = stuckVideo(loads);
+  const result = expect(videoFrames(new Blob(), [0, 1])).rejects.toThrow("timeout");
+  await vi.advanceTimersByTimeAsync(FRAME_WAIT_MS);
+  await result;
+  return video;
+}
+
+describe("videoFrames", () => {
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  it("gives up on a video that never loads", async () => {
+    const video = await giveUp(false);
+    expect(video.removeAttribute).toHaveBeenCalledWith("src");
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:x");
+  });
+
+  it("gives up on a video that loads but never seeks", async () => {
+    const video = await giveUp(true);
+    expect(video.currentTime).toBe(0);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:x");
+  });
 });
