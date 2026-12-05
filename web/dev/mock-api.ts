@@ -7,6 +7,7 @@
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { crc32 } from "node:zlib";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
 import type { Capture, Job, QcWarning, Slot, Stage } from "../src/types";
@@ -91,6 +92,51 @@ async function resultFile(jobId: string, name: string): Promise<[number, unknown
   }
 }
 
+/** A zip with stored (not compressed) entries: enough for the mock export. */
+function zip(entries: [string, Buffer][]): Buffer {
+  const parts: Buffer[] = [];
+  const dir: Buffer[] = [];
+  let offset = 0;
+  for (const [name, data] of entries) {
+    const n = Buffer.from(name);
+    const head = Buffer.alloc(30);
+    head.writeUInt32LE(0x04034b50, 0); head.writeUInt16LE(20, 4); head.writeUInt32LE(crc32(data), 14);
+    head.writeUInt32LE(data.length, 18); head.writeUInt32LE(data.length, 22); head.writeUInt16LE(n.length, 26);
+    const cd = Buffer.alloc(46);
+    cd.writeUInt32LE(0x02014b50, 0); cd.writeUInt16LE(20, 4); cd.writeUInt16LE(20, 6); cd.writeUInt32LE(crc32(data), 16);
+    cd.writeUInt32LE(data.length, 20); cd.writeUInt32LE(data.length, 24); cd.writeUInt16LE(n.length, 28); cd.writeUInt32LE(offset, 42);
+    parts.push(head, n, data);
+    dir.push(cd, n);
+    offset += 30 + n.length + data.length;
+  }
+  const size = dir.reduce((a, b) => a + b.length, 0);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(size, 12); end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...parts, ...dir, end]);
+}
+
+/** POST /export (API.md 3.5): checks the changes against tools.json like the API, then zips the demo files. */
+async function exportZip(req: IncomingMessage, jobId: string): Promise<[number, unknown, string?]> {
+  const gate = await resultFile(jobId, "tools.json");
+  if (gate[0] !== 200) return gate;
+  const chunks: Buffer[] = [];
+  for await (const ch of req) chunks.push(ch as Buffer);
+  const body = JSON.parse(Buffer.concat(chunks).toString() || "null");
+  const tools: { id: string; unit: string; min: number; max: number }[] = JSON.parse(String(gate[1])).tools;
+  const ok = body && ["glb", "obj"].includes(body.format) && Array.isArray(body.changes?.changes) && body.changes.changes.every(
+    (c: { id: string; value: number; unit: string }) => tools.some((t) => t.id === c.id && t.unit === c.unit && c.value >= t.min && c.value <= t.max));
+  if (!ok) return [422, err("invalid_changes", "Değişiklik listesi geçersiz.")];
+  const names = body.format === "glb" ? ["head.glb"] : ["head.obj", "head.mtl", "texture.png"];
+  const files: [string, Buffer][] = [];
+  for (const n of names) {
+    const f = await resultFile(jobId, n);
+    if (f[0] === 200) files.push([n, f[1] as Buffer]);
+  }
+  files.push(["changes.json", Buffer.from(JSON.stringify(body.changes, null, 2))]);
+  return [200, zip(files), "application/zip"];
+}
+
 async function handle(req: IncomingMessage, url: string): Promise<[number, unknown, string?]> {
   const m = req.method;
   if (url === "/healthz") return [200, { status: "ok", api_version: "1.0", pipeline: "fake", ready: true, queue: { running: 0, waiting: 0 } }];
@@ -137,6 +183,8 @@ async function handle(req: IncomingMessage, url: string): Promise<[number, unkno
   }
   r = url.match(/^\/api\/v1\/jobs\/([\w-]{22}|demo)\/files\/([\w.]+)$/);
   if (r && m === "GET") return resultFile(r[1], r[2]);
+  r = url.match(/^\/api\/v1\/jobs\/([\w-]{22}|demo)\/export$/);
+  if (r && m === "POST") return exportZip(req, r[1]);
   r = url.match(/^\/api\/v1\/jobs\/([\w-]{22})$/);
   if (r && m === "GET") {
     const j = jobs.get(r[1]);
@@ -160,6 +208,7 @@ export function mockApi(): Plugin {
         res.setHeader("Cache-Control", "no-store");
         if (body === null) return void res.end();
         res.setHeader("Content-Type", type ?? "application/json");
+        if (type === "application/zip") res.setHeader("Content-Disposition", 'attachment; filename="noseme-mock.zip"');
         res.end(type ? (body as Buffer) : JSON.stringify(body));
       });
     },

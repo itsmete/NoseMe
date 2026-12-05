@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { ease, type Pose, poseAt } from "./camera";
+import { type CompareMode, layout } from "./compare";
 import { applyLook } from "./look";
 import { mmFromMeters, writeMeters } from "./mesh";
 import { computeNormals, weldGroups } from "./tools";
@@ -37,6 +38,8 @@ export interface Viewer {
   setColors(rgb: Float32Array | null): void;
   /** Draw positions (mm) from a view into a new canvas of this size. The screen and its positions do not change. */
   renderTo(view: View, mm: Float64Array, width: number, height: number): HTMLCanvasElement;
+  /** Before and after (F8, F9): one head, the unedited head left and the edited one right, or a curtain at `split` (0 to 1). */
+  setCompare(mode: CompareMode, split?: number): void;
   /** Called after every frame on screen, with the camera, for overlays. Returns a function that stops it. */
   onFrame(cb: (camera: THREE.PerspectiveCamera) => void): () => void;
   /** Jump to a view of views.json (mm). */
@@ -94,8 +97,27 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
   controls.minDistance = 0.15;
   controls.maxDistance = 2.5;
   const frameListeners = new Set<(camera: THREE.PerspectiveCamera) => void>();
+  let mode: CompareMode = "single";
+  let split = 0.5;
+  let before: THREE.Mesh | null = null; // the unedited head, made on the first compare
+  const size = new THREE.Vector2();
   const render = () => {
-    renderer.render(scene, camera);
+    renderer.getSize(size);
+    const passes = layout(before ? mode : "single", size.x, size.y, split);
+    renderer.setScissorTest(passes.length > 1);
+    for (const p of passes) {
+      head.mesh.visible = p.side === "after";
+      if (before) before.visible = p.side === "before";
+      renderer.setViewport(p.viewport.x, p.viewport.y, p.viewport.w, p.viewport.h);
+      renderer.setScissor(p.scissor.x, p.scissor.y, p.scissor.w, p.scissor.h);
+      camera.aspect = p.aspect; // the same camera for both sides, only the frame differs
+      camera.updateProjectionMatrix();
+      renderer.render(scene, camera);
+    }
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, size.x, size.y);
+    head.mesh.visible = true;
+    if (before) before.visible = false;
     for (const cb of frameListeners) cb(camera);
   };
   controls.addEventListener("change", render);
@@ -158,6 +180,29 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
     render();
   }
 
+  /** A second mesh with the base positions and their normals; it shares the texture and the faces. */
+  function makeBefore() {
+    const g = geo.clone();
+    const bp = g.getAttribute("position") as THREE.BufferAttribute;
+    writeMeters(head.base, bp.array as Float32Array);
+    computeNormals(head.base, index, group, (g.getAttribute("normal") as THREE.BufferAttribute).array as Float32Array);
+    const m = new THREE.Mesh(g, textured);
+    m.position.copy(head.mesh.position);
+    m.quaternion.copy(head.mesh.quaternion);
+    m.scale.copy(head.mesh.scale);
+    m.frustumCulled = false;
+    m.visible = false;
+    (head.mesh.parent ?? head.scene).add(m);
+    return m;
+  }
+
+  function setCompare(next: CompareMode, at = split) {
+    mode = next;
+    split = at;
+    if (mode !== "single") before ??= makeBefore();
+    render();
+  }
+
   function renderTo(view: View, mm: Float64Array, width: number, height: number) {
     const before = new THREE.Vector2();
     renderer.getSize(before);
@@ -182,7 +227,7 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
   setPositions(head.base);
 
   return {
-    el, camera, controls, renderer, scene, render, setPositions, setColors, renderTo,
+    el, camera, controls, renderer, scene, render, setPositions, setColors, renderTo, setCompare,
     onFrame(cb) {
       frameListeners.add(cb);
       return () => frameListeners.delete(cb);

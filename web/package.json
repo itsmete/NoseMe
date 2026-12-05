@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "vision": "node scripts/fetch-vision.mjs",
     "dev:mock": "vite --mode mock",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run"
@@ -17,6 +18,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "0.10.35",
     "three": "0.187.0"
   }
 }
