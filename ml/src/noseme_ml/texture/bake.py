@@ -18,10 +18,10 @@ the eyeballs are painted over from the iris around them, as they belong to the r
 What no photo saw (back and top of the head, under the chin, inside the nostrils) is filled on the closed
 FLAME surface, not in the UV map, so the two sides of a UV seam always match. The seen colors spread a few
 cm into the unseen part and fade to the person's typical skin or hair color beyond. The scalp is hair when
-the photos show hair on it; the neck and the rest stay skin. Hair gets detail quilted from well-seen hair, so
-it is not a blur. Hollows a photo does not see into (nostrils, ear folds) get the shade of how open they
-are. Last, every UV island is padded outward with its own border colors, so filtering never pulls in the
-color of a neighboring island.
+the photos show hair on it; the neck and the rest stay skin. Hair gets strands that run from the crown
+(``strands``), so it is not a blur. Hollows a photo does not see into (nostrils, ear folds) get the shade
+of how open they are. Last, every UV island is padded outward with its own border colors, so filtering
+never pulls in the color of a neighboring island.
 """
 
 from __future__ import annotations
@@ -105,9 +105,11 @@ class BakeSettings:
     fill_reach_mm: float = 25.0  # seen colors carry about this far into the unseen part
     hair_reach_mm: float = 10.0  # seen hair, or skin, carries this far before the scalp decides
     has_hair: float = 0.3  # share of the seen scalp that must be hair to fill the unseen scalp with hair
+    strand_strength: float = 0.8  # the made hair's strands and locks against the seen hair's (1: the same)
+    strand_limit: float = 0.3  # at most this share of the hair's color per strand or lock (shine is not hair)
+    ragged_edge: float = 0.5  # how far strands reach over the soft edge between hair and skin (0: a line)
     swatch_texels: int = 64  # side of the squares whose detail is quilted into filled hair and skin
     skin_detail: float = 0.8  # strength of the skin detail quilted into filled skin (hair and beard get 1)
-    hair_fall: tuple[float, float, float] = (0.0, -1.0, -0.35)  # where unseen hair runs: down, a bit back
     beard_energy: float = 1.8  # in the beard zone, this many times the fine detail of plain skin is beard
     beard_detail: float = 0.02  # and at least this much fine detail (0..1), however smooth the skin is
     has_beard: float = 0.2  # share of the seen beard zone that must be beard to fill the unseen part with it
@@ -822,12 +824,62 @@ class TextureBaker:
         smooth = smooth_sum / weights.sum(0).clamp_min(1e-8)[:, None]
         return smooth + detail_sum / power_sum.clamp_min(1e-30)[:, None]
 
-    def _low(self, values: torch.Tensor, weight: torch.Tensor) -> torch.Tensor:
-        """The weighted Gaussian blur of texel values in the UV map, at a quarter of its size. (T, C)."""
+    def _strands(self, color, sample: torch.Tensor, hairy: torch.Tensor, tone: torch.Tensor) -> tuple:
+        """(T, 3) the detail of the hair no photo saw, as a factor on its color: strands, bundles and locks
+        (``strand_detail``), as strong and in the colors of the well-seen hair (``sample``): its fine detail
+        (below 1.5 mm) for the strands, its lighter and darker patches (1.5 to 12 mm) for the locks. Without
+        seen hair, a tenth and a twelfth of the hair's ``tone``. And (T,) ``hairy`` with its edge made ragged
+        by the strands."""
+        from noseme_ml.texture.strands import strand_detail
+
+        out = torch.ones_like(color)
+        where = hairy > 0.01
+        if where.sum() < 10:
+            return out, hairy
+        fine_tone, lock_tone = 0.1 * tone, 0.08 * tone
+        cfg = self.cfg
+        if sample.sum() > 1000:
+            luma = torch.tensor(LUMA, device=self.dev)
+            low = self._low(color, sample.float())
+            wide = self._low(color, sample.float(), 8 * self.cfg.smooth_texels)
+            tones = []
+            for band in ((color - low)[sample], (low - wide)[sample]):
+                grey = band @ luma
+                tones.append((band * grey[:, None]).mean(0) / grey.std().clamp_min(1e-4))
+            fine_tone, lock_tone = tones
+        scalp = self.vertex_regions.get("scalp")
+        middle = (
+            self.vertices[scalp > 0.5].mean(0) if scalp is not None and scalp.any() else self.vertices.mean(0)
+        )
+        middle = torch.as_tensor(middle, dtype=torch.float32, device=self.dev)
+        ids = torch.nonzero(where)[:, 0]
+        beside = ids[1:][self.index[ids[1:]] - self.index[ids[:-1]] == 1]  # texels with a left neighbor
+        texel_mm = (
+            float((self.points[beside] - self.points[beside - 1]).norm(dim=1).median())
+            if len(beside)
+            else 0.0
+        )
+        fine, locks = strand_detail(self.points[where], middle, texel_mm)
+        # As factors on the hair's color, so dark hair stays dark: its strands never go below black.
+        fine_tone, lock_tone = (
+            (cfg.strand_strength * t / tone.clamp_min(0.03)).clamp(-cfg.strand_limit, cfg.strand_limit)
+            for t in (fine_tone, lock_tone)
+        )
+        even = 0.5 * (fine_tone**2 + lock_tone**2)  # keeps the mean color
+        out[where] = torch.exp(fine[:, None] * fine_tone + locks[:, None] * lock_tone - even)
+        # The hair's edge is not a line: where hair meets skin, strands reach out and skin shows between.
+        edge = 4 * hairy[where] * (1 - hairy[where])
+        ragged = hairy.clone()
+        ragged[where] = (hairy[where] + cfg.ragged_edge * edge * fine).clamp(0, 1)
+        return out, ragged
+
+    def _low(self, values: torch.Tensor, weight: torch.Tensor, sigma: float | None = None) -> torch.Tensor:
+        """The weighted Gaussian blur of texel values in the UV map (``sigma`` in texels, the bands' split
+        if not given), at a quarter of its size. (T, C)."""
         step = 4 if self.texels.size >= 256 else 1
         num = F.avg_pool2d(self._image(values * weight[:, None])[None], step)
         den = F.avg_pool2d(self._image(weight[:, None])[None], step)
-        sigma = self.cfg.smooth_texels / step
+        sigma = (sigma or self.cfg.smooth_texels) / step
         low = _gauss(num, sigma) / _gauss(den, sigma).clamp_min(1e-6)
         low = F.interpolate(low, scale_factor=step, mode="bilinear", align_corners=False)[0]
         return self._at_texels(low)
@@ -898,14 +950,15 @@ class TextureBaker:
         not_ear = (~self.regions["ears"]).float() if "ears" in self.regions else torch.ones_like(seen)
         hair_prior = self._prior("scalp", seen, is_hair, cfg.has_hair)
         hairy = self._material(is_hair, seen * not_ear, hair_prior) * not_ear
+        strands, hairy = self._strands(color, well & (is_hair > 0), hairy, hair_ref)
         # Where it is beard: the beard zone, if the person has a beard there.
         beard_prior = self._prior("beard", seen, is_beard, cfg.has_beard)
         beardy = self._material(is_beard, seen * zone, beard_prior) * (1 - hairy)
 
         image = self._image(color)
 
-        def quilt(where: torch.Tensor, seed: int, angle: torch.Tensor | None = None) -> torch.Tensor:
-            return self._at_texels(self._detail_quilt(image, self._image(where[:, None]), angle, seed))
+        def quilt(where: torch.Tensor, seed: int) -> torch.Tensor:
+            return self._at_texels(self._detail_quilt(image, self._image(where[:, None]), seed))
 
         calm = (well & (is_skin > 0) & ~eyes & ~zone & (energy < level)).float()  # pores, not brows
         skin_quilt = cfg.skin_detail * quilt(calm, 1)
@@ -917,7 +970,7 @@ class TextureBaker:
             skin = self.near_ear[:, None] * ear_skin + (1 - self.near_ear[:, None]) * (skin + skin_quilt)
         else:
             skin = skin + skin_quilt
-        fill = hairy[:, None] * (hair_fill + quilt(seen * is_hair, 0, self._hair_angle()))
+        fill = hairy[:, None] * hair_fill * strands
         fill = fill + beardy[:, None] * (beard_fill + quilt(seen * is_beard, 2))
         fill = fill + (1 - hairy - beardy)[:, None] * skin
         return seen[:, None] * color + (1 - seen[:, None]) * fill * shade[:, None]
@@ -1053,43 +1106,11 @@ class TextureBaker:
             cover = torch.where(grow, 1.0, cover)
         return push_pull(image, cover)
 
-    def _hair_angle(self) -> torch.Tensor:
-        """(m, m) the angle in the texture image (radians from +column toward +row) along which unseen hair
-        runs: ``hair_fall`` laid onto the surface. Down the back and sides, back on the crown. The quilt
-        reads it at its squares' centers only, so it is coarse (m = 128) and taken from every 8th texel."""
-        size, m = self.texels.size, min(128, self.texels.size)
-        some = torch.arange(0, len(self.index), 8, device=self.dev)
-        corners = self.split_corners[some]
-        p, uv = self.split_points[corners], self.split_uv[corners]  # (t, 3, 3), (t, 3, 2)
-        edges = torch.stack([p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]], 2)  # (t, 3, 2)
-        span = torch.stack([uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]], 2)  # (t, 2, 2)
-        fall = F.normalize(torch.tensor(self.cfg.hair_fall, device=self.dev), dim=0)
-        normals = self.normals[some]
-        along = fall - (normals @ fall)[:, None] * normals  # on the surface
-        gram = edges.transpose(1, 2) @ edges  # (t, 2, 2): solve edges @ a = along, least squares
-        a, b, c, d = gram[:, 0, 0], gram[:, 0, 1], gram[:, 1, 0], gram[:, 1, 1]
-        rhs = (edges.transpose(1, 2) @ along[:, :, None])[:, :, 0]
-        det = (a * d - b * c).clamp_min(1e-12)
-        coef = torch.stack([d * rhs[:, 0] - b * rhs[:, 1], a * rhs[:, 1] - c * rhs[:, 0]], 1) / det[:, None]
-        duv = (span @ coef[:, :, None])[:, :, 0]
-        col, row = duv[:, 0], -duv[:, 1]  # texture rows run against v
-        norm = (col**2 + row**2).clamp_min(1e-20)
-        doubled = torch.stack([(col**2 - row**2) / norm, 2 * col * row / norm])  # an axis, not an arrow
-        where = self.index[some]
-        cell = (where // size) * m // size * m + (where % size) * m // size
-        summed = torch.zeros(2, m * m, device=self.dev).index_add_(1, cell, doubled)
-        count = torch.zeros(1, m * m, device=self.dev).index_add_(1, cell, torch.ones_like(col)[None])
-        doubled = push_pull((summed / count.clamp_min(1)).view(2, m, m), (count > 0).float().view(1, m, m))
-        return 0.5 * torch.atan2(doubled[1], doubled[0])
-
-    def _detail_quilt(
-        self, color: torch.Tensor, weight: torch.Tensor, angle: torch.Tensor | None = None, seed: int = 0
-    ) -> torch.Tensor:
+    def _detail_quilt(self, color: torch.Tensor, weight: torch.Tensor, seed: int = 0) -> torch.Tensor:
         """Fine detail for a filled part. The map is covered with overlapping squares, each the detail of a
         random well-seen square of ``color`` (``weight`` near 1), blended with a soft window. Each square is
-        turned so its strands (the main direction of its detail) run along ``angle`` (a coarse map) where
-        given, or at random; half are mirrored. Random sources, turns and soft edges: no pattern repeats
-        and no seam shows. Blending flattens the detail, so its contrast is set back to the sources'. The
+        turned at random; half are mirrored. Random sources, turns and soft edges: no pattern repeats and
+        no seam shows. Blending flattens the detail, so its contrast is set back to the sources'. The
         colors stay those of the fill."""
         size, dev = color.shape[-1], self.dev
         k = min(self.cfg.swatch_texels, size // 4)
@@ -1109,10 +1130,6 @@ class TextureBaker:
         pool = lambda x: F.avg_pool2d(x, 2 * reach, stride=stride)[0, 0][good[:, 0], good[:, 1]]  # noqa: E731
         jxx, jyy, jxy = pool(gx * gx), pool(gy * gy), pool(gx * gy)
         strand = 0.5 * torch.atan2(2 * jxy, jxx - jyy) + torch.pi / 2  # across the strongest change
-        if angle is not None:  # strands to lay along a direction: only squares where they run one way
-            clear = ((jxx - jyy) ** 2 + 4 * jxy**2).sqrt() / (jxx + jyy).clamp_min(1e-12)
-            keep = clear >= clear.median()
-            good, strand = good[keep], strand[keep]
 
         hop = k // 2
         n = (size - k) // hop + 2  # squares per side, so they cover the map
@@ -1122,11 +1139,7 @@ class TextureBaker:
         source_col = (good[pick, 1] * stride + reach).float()
         middle = (torch.arange(n, device=dev) * hop + k // 2).clamp(max=size - 1)
         target_row, target_col = (x.reshape(-1) for x in torch.meshgrid(middle, middle, indexing="ij"))
-        if angle is None:
-            turn = torch.rand(n * n, generator=gen).to(dev) * 2 * torch.pi
-        else:
-            scale = size // angle.shape[-1]
-            turn = strand[pick] - angle[target_row // scale, target_col // scale]
+        turn = torch.rand(n * n, generator=gen).to(dev) * 2 * torch.pi
         turn = turn + torch.pi * torch.randint(2, (n * n,), generator=gen).to(dev)  # strands have no head
         mirror = torch.randint(2, (n * n,), generator=gen).to(dev).bool()[:, None, None]
         o = torch.arange(k, device=dev, dtype=torch.float32) - (k - 1) / 2
