@@ -115,8 +115,7 @@
         "unreadable": "Bu tarayıcı fotoğrafı okuyamadı. Tek tek yükleyin.",
         "noFace": "Yüz bulunamadı. Tam profilse profil alanına tek tek yükleyin.",
         "unsure": "Baş açısı hiçbir alana net uymuyor. Tek tek yükleyin.",
-        "taken": "O alanda zaten fotoğraf var.",
-        "sharper": "Aynı açıdan daha net bir fotoğraf var."
+        "taken": "O alanda zaten fotoğraf var."
       }
     },
     "relocate": {
@@ -179,7 +178,28 @@
     "missing": "{n} zorunlu fotoğraf eksik",
     "fix": "Kırmızı işaretli fotoğrafı değiştirin",
     "ready": "Hazır. Fotoğraflar tamam.",
-    "start": "Modeli oluştur"
+    "start": "Modeli oluştur",
+    "extras": {
+      "title": "Ek fotoğraflar",
+      "lead": "Her açıdan, istediğiniz kadar. Her fotoğrafın açısını ölçer, modelde kullanırız.",
+      "count": "{n} ek fotoğraf",
+      "add": "Fotoğraf ekle",
+      "measuring": "Açı ölçülüyor",
+      "front": "Önden",
+      "right": "Yaklaşık {d}° sağ",
+      "left": "Yaklaşık {d}° sol",
+      "noFace": "Yüz bulunamadı",
+      "noAngle": "Açı ölçülemedi",
+      "unused": "Bu fotoğraf modelde kullanılmaz.",
+      "removeOne": "Kaldır: {name}",
+      "asExtra": "Ek fotoğraf",
+      "video": "Videonun her net karesi de kullanılır; açılarını biz ölçeriz.",
+      "camTitle": "Ek fotoğraflar",
+      "camLead": "Başınızı biraz çevirin, sonra çekin. Her açı işe yarar.",
+      "camDone": "Gerekli fotoğraflar tamam. İsterseniz başka açılardan da çekin.",
+      "camCount": "{n} ek",
+      "finish": "Bitti"
+    }
   },
   "processing": {
     "title": "Model hazırlanıyor",
