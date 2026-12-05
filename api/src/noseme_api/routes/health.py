@@ -11,9 +11,8 @@ MB = 1024 * 1024  # 1 MB is 1,048,576 bytes
 @router.get("/healthz")
 def healthz(request: Request) -> dict:
     state = request.app.state
-    queue = {"running": 0, "waiting": 0}  # until the job queue slice
     return {"status": "ok", "api_version": API_VERSION, "pipeline": state.settings.pipeline,
-            "ready": state.ready, "queue": queue}  # fmt: skip
+            "ready": state.worker.ready, "queue": state.worker.counts()}  # fmt: skip
 
 
 @router.get("/api/v1/limits")
