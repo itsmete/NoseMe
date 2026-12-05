@@ -60,6 +60,31 @@ export const t = {
   progressTitle: "Model hazırlanıyor",
   modelReady: "Model hazır", // processing.done without the period, as the #184 draft shows it
   keepOpen: "Bu sayfayı kapatmayın. Hazır olunca model açılır.",
+  // Home (web/design/strings.tr.json "home")
+  home: {
+    "kicker": "Burun estetiği simülasyonu",
+    "title": "Ameliyattan önce, kendi yüzünüzde görün.",
+    "lead": "Telefonla çekilmiş üç fotoğraftan yaklaşık bir dakikada size ait 3B bir kafa oluşur. Burnu milimetreyle düzenleyin, öncesini ve sonrasını aynı açılardan karşılaştırın.",
+    "start": "Başla",
+    "how": "Nasıl çalışır",
+    "steps": [
+      {
+        "title": "Üç fotoğraf",
+        "text": "Önden ve iki yandan. Profil ve kısa bir video isteğe bağlı."
+      },
+      {
+        "title": "Yaklaşık bir dakika",
+        "text": "Yüzünüz ve ten dokunuz 3B bir modele dönüşür."
+      },
+      {
+        "title": "Düzenle ve karşılaştır",
+        "text": "Kemer, uç, kanatlar. Her değişiklik mm ya da derece olarak."
+      }
+    ],
+    "privacyTitle": "Fotoğraflarınız bu bilgisayarda kalır",
+    "privacy": "Hiçbir fotoğraf ya da model internete gönderilmez. İşiniz bitince tek tıkla silinir, en geç 12 saat sonra kendiliğinden silinir.",
+    "disclaimer": "Bu bir görsel simülasyondur, ameliyat sonucunun tahmini değildir. Şişlik ve iyileşme modelde yoktur."
+  },
   steps: { photos: "Fotoğraflar", model: "Model", edit: "Düzenle", compare: "Karşılaştır" },
   // The clock chip on the editor until the first frame (web/design/drafts/tm-requests.html #115, handoff.*).
   handoffOpening: "Model açılıyor",
@@ -107,11 +132,11 @@ export const t = {
   sheetNoChanges: "Değişiklik yok.",
   sheetFooter: "NoseMe görsel simülasyonudur, ameliyat sonucunun tahmini değildir.", // strings.tr.json sheet.footer, first sentence
   sheetPopupBlocked: "Yazdırma penceresi açılamadı. Tarayıcının açılır pencere iznini verin.",
-  diffMap: "Fark haritası (mm)",
-  diffLegend: "Fark haritası renk ölçeği",
-  diffInward: "← içeri",
-  diffOutward: "dışarı →",
-  diffLargest: (mm: string) => `En büyük değişiklik: ${mm} mm`,
+  diffMap: "Fark haritası", // strings.tr.json compare.diffMap
+  diffLegend: "Değişim, mm",
+  diffOutward: "Dışa", // DECISIONS row 21: the sign of the change
+  diffInward: "İçe",
+  diffOutside: (mm: string) => `Burnun dışında en çok ${mm} mm`, // drafts/compare.html legend caption
   exportTitle: "Dışa aktar",
   exportHint: "Düzenlenmemiş model dokusuyla ve yaptığınız değişikliklerin listesiyle tek bir zip dosyası olarak iner.",
   exportGlb: "GLB indir",
