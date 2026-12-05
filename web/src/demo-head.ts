@@ -155,7 +155,7 @@ export function studio(renderer: THREE.WebGLRenderer, scene: THREE.Scene, center
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 0.88;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap; // PCFSoftShadowMap is gone from our three.js; the radius softens it
   const pmrem = new THREE.PMREMGenerator(renderer), room = new RoomEnvironment();
   const env = pmrem.fromScene(room, 0.04).texture;
   room.dispose(); pmrem.dispose();

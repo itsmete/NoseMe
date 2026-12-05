@@ -796,3 +796,7 @@ dialog.scrim::backdrop { background: transparent; }
 .viewer.peeking svg.region, .viewer.peeking svg.lines { opacity: 0; } /* every overlay belongs to the edit */
 .peek-wrap[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .peek, .peek-tip, .viewer svg.region, .viewer svg.lines { transition: none; } }
+
+/* Home without a head or its still (#755): the studio card goes and the hero text stands alone, centred. */
+.home .hero.alone { grid-template-columns: minmax(0, 760px); justify-content: center; text-align: center; }
+.home .hero.alone .acts, .home .hero.alone .facts { justify-content: center; }
