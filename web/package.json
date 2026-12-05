@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:mock": "NOSEME_WEB_MOCK=1 vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run"
   },
