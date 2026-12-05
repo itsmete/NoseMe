@@ -30,7 +30,7 @@ export function editorScreen(root: HTMLElement, ctx: EditorCtx): () => void {
   root.replaceChildren(bar, h("h1", { class: "sr-only" }, t.editorTitle), body);
 
   async function open() {
-    body.replaceChildren(h("p", { class: "notice", role: "status" }, t.loadingModel));
+    body.replaceChildren(h("p", { class: "notice", role: "status" }, t.opening)); // "Model açılıyor" until the first frame (README, #396)
     const r = await loadEditor(ctx.job, { json: api.jsonFile, head: loadHead });
     if (stopped) return; // the user left (or deleted the data) while it was loading
     if (r.kind === "error") {
