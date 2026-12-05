@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NoseMe mock preview</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: grid; grid-template-columns: 340px 1fr; font: 13px/1.4 system-ui, sans-serif; background: #20242b; color: #dde; }
+  aside { overflow-y: auto; padding: 10px; border-right: 1px solid #444; }
+  h2 { margin: 14px 0 4px; font-size: 13px; text-transform: uppercase; color: #9ab; }
+  main { position: relative; }
+  canvas { width: 100%; height: 100%; display: block; }
+  .tag { position: absolute; top: 8px; padding: 2px 8px; background: #000a; border-radius: 3px; pointer-events: none; }
+  button { margin: 0 4px 4px 0; }
+  .tool label { display: flex; justify-content: space-between; margin-top: 6px; }
+  .tool input { width: 100%; margin: 0; }
+  table { border-collapse: collapse; width: 100%; }
+  td { padding: 1px 4px; border-bottom: 1px solid #333; }
+  td + td { text-align: right; font-variant-numeric: tabular-nums; }
+  .bar { height: 6px; background: #4a8; }
+  .error { color: #f88; } .warning { color: #fc6; } .info { color: #8cf; }
+  #status { color: #fc6; white-space: pre-wrap; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<aside>
+  <p><b>NoseMe mock preview</b> (dev tool, not the product)</p>
+  <label>Output folder: <input id="folder" type="file" webkitdirectory multiple></label>
+  <div id="status">Pick a folder with head.glb, tools.json, landmarks.json, views.json and report.json.</div>
+  <h2>Views</h2><div id="views"></div>
+  <h2>Show</h2>
+  <label>Color by weights of <select id="weights"><option value="">(none, show texture)</option></select></label><br>
+  <label><input id="lm" type="checkbox"> landmarks</label>
+  <h2>Tools</h2><button id="reset">Reset all</button><div id="tools"></div>
+  <h2>Measurements</h2><div id="measures"></div>
+  <h2>Report</h2><div id="report"></div>
+</aside>
+<main>
+  <canvas id="view"></canvas>
+  <span class="tag" style="left: 8px">Before</span><span class="tag" style="right: 8px">After</span>
+</main>
+<script type="module" src="main.js"></script>
+</body>
+</html>
