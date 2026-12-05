@@ -15,6 +15,20 @@ export function slotLook(capture: Capture | null, slot: Slot, busy: boolean): Sl
   return warningsFor(capture.qc, slot).some((w) => w.severity === "warning") ? "usable" : "ok";
 }
 
+/** The chip beside a slot's name: a lost connection first, then the work under way, then QC's judgement. */
+export function slotStatus(lost: boolean, look: SlotLook): Exclude<SlotLook, "empty"> | "lost" | null {
+  if (lost) return "lost";
+  return look === "empty" ? null : look;
+}
+
+/** Which buttons a slot offers: a retry or an ask wins, nothing while busy or picking a frame, else by fill. */
+export function slotActionKinds(st: { retry?: unknown; ask?: unknown; busy?: string; frames?: unknown }, filled: boolean) {
+  if (st.retry) return "retry";
+  if (st.ask) return "ask";
+  if (st.busy || st.frames) return "none";
+  return filled ? "filled" : "empty";
+}
+
 /** The line above "Modeli oluştur": what is missing, what to fix, or that it is ready. */
 export function barText(capture: Capture | null): string {
   const missing = REQUIRED_SLOTS.filter((s) => !capture?.inputs[s]).length;
