@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Capture, Limits, QcWarning, Slot } from "./types";
-import { barText, busyIcon, fileMeta, fileSize, finalPlacement, limitChips, menuStep, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, stripText, tooBigView, workView } from "./upload-view";
+import { barText, busyIcon, fileMeta, fileSize, finalPlacement, limitChips, menuStep, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, stripText, tooBigView, TURN, turnNext, workView } from "./upload-view";
 
 const input = { type: "image/jpeg", bytes: 2_483_021, uploaded_at: "" };
 function capture(filled: Slot[], warnings: QcWarning[] = [], ready = true): Capture {
@@ -138,4 +138,10 @@ describe("finalPlacement", () => {
   it("gives a slot picked twice to the first row only", () => expect(finalPlacement(placed, ["front", "front", "left45"]).map((p) => p.index)).toEqual([0, 3]));
   it("leaves out a row whose slot was filled meanwhile, so the count matches", () =>
     expect(finalPlacement(placed, ["front", "right45", "left45"], (slot) => slot !== "right45").map((p) => p.index)).toEqual([0, 3]));
+});
+
+describe("turnNext", () => {
+  it("steps on in its direction", () => expect(turnNext(4, 1)).toEqual([5, 1]));
+  it("turns at the last frame and runs back", () => expect(turnNext(TURN.length - 1, 1)).toEqual([TURN.length - 2, -1]));
+  it("turns at the first frame too", () => expect(turnNext(0, -1)).toEqual([1, 1]));
 });

@@ -192,3 +192,15 @@ export function finalPlacement<S extends string>(placed: { slot: S; index: numbe
     return [{ slot, index: p.index }];
   });
 }
+
+/** The video tile's frames of the demo head, right to left (#183 draft's TURN). */
+export const TURN = [60, 45, 30, 15, 0, -15, -30, -45, -60];
+
+/** The next video frame and direction: it runs to one end, turns, runs back. */
+export function turnNext(f: number, dir: 1 | -1, n = TURN.length): [number, 1 | -1] {
+  const d: 1 | -1 = f + dir < 0 || f + dir > n - 1 ? (-dir as 1 | -1) : dir;
+  return [f + d, d];
+}
+
+/** The tips example shows front, right, left in turn, as the three photos are taken. */
+export const EXAMPLE = [0, 45, -45];

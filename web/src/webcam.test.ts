@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Analysis } from "./analysis/analyze";
-import { autoText, cameraAvailable, cameraKey, guide } from "./webcam";
+import { aimLine, autoText, cameraAvailable, cameraKey, guide, shutterLeads } from "./webcam";
 import { t } from "./strings";
 
 type Extra = Partial<{ faceCount: number; brightness: number; sharpness: number; faceFraction: number; facePx: number }>;
@@ -38,10 +38,18 @@ describe("guide", () => {
     expect(guide({ faceCount: 0 }, "right90").text).toBe(t.camProfile));
 });
 
+describe("shutterLeads", () => {
+  it("makes Şimdi çek lead on a profile the reader cannot see", () => {
+    expect(shutterLeads(null, "right90")).toBe(true);
+    expect(shutterLeads({ faceCount: 0 }, "left90")).toBe(true);
+  });
+  it("does not lead on a profile that is read", () => expect(shutterLeads(face(-70), "right90")).toBe(false));
+  it("does not lead on the front or 45° views, even without a face", () =>
+    expect([shutterLeads(null, "front"), shutterLeads({ faceCount: 0 }, "left45")]).toEqual([false, false]));
+});
+
 describe("autoText", () => {
   it("says hold still while a pose is held", () => expect(autoText({ good: true, text: t.camHold }, { kind: "hold", since: 0 })).toBe(t.camHold));
-  it("counts down the profile fallback", () =>
-    expect(autoText({ good: false, text: t.camProfile }, { kind: "count", left: 2 })).toBe("Böyle kalın, 2 saniye sonra çekiyor."));
   it("shows the guidance otherwise", () => expect(autoText({ good: false, text: t.camCloser }, { kind: "wait" })).toBe(t.camCloser));
 });
 
@@ -51,4 +59,10 @@ describe("cameraKey", () => {
   it("ignores Esc after the layer left the page, even with no stream", () =>
     expect(cameraKey("Escape", { stopped: false, onPage: false })).toBeNull());
   it("ignores other keys", () => expect(cameraKey("Enter", { stopped: false, onPage: true })).toBeNull());
+});
+
+describe("aimLine", () => {
+  it("says the camera is starting before any reading", () => expect(aimLine(null)).toBe(t.camStarting));
+  it("shows the last guidance again after Yeniden çek", () => expect(aimLine({ good: false, text: t.camNoFace })).toBe(t.camNoFace));
+  it("stays empty after a good reading, as the hold starts over", () => expect(aimLine({ good: true, text: t.camHold })).toBe(""));
 });

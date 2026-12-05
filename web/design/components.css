@@ -114,6 +114,12 @@ button { border: 0; background: none; cursor: pointer; padding: 0; }
 /* Sheet: a dialog that rises from the bottom on phones and sits centered on desktop */
 .scrim { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: var(--s-24); background: #1212122E; }
 .scrim[hidden] { display: none; }
+/* Boxes open with motion (MC, 5 Dec): the scrim fades in and the sheet rises a little. */
+.scrim:not([hidden]) { animation: scrim-in .2s var(--ease) both; }
+.scrim:not([hidden]) > .sheet { animation: sheet-in .3s var(--ease) both; }
+@keyframes scrim-in { from { opacity: 0; } }
+@keyframes sheet-in { from { opacity: 0; transform: translateY(14px) scale(.98); } }
+@media (prefers-reduced-motion: reduce) { .scrim:not([hidden]), .scrim:not([hidden]) > .sheet { animation: none; } }
 .sheet { width: min(560px, 100%); max-height: calc(100vh - 48px); overflow: auto; padding: var(--s-32); background: var(--panel); border-radius: var(--r-panel); }
 .sheet-foot { display: flex; gap: var(--s-8); justify-content: flex-end; margin-top: var(--s-24); }
 @media (max-width: 860px) {

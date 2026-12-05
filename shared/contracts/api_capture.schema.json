@@ -20,6 +20,21 @@
       },
       "additionalProperties": false
     },
+    "extras": {
+      "type": "array",
+      "description": "extra photos from any angle, in the order they were added; qc's extra_index is the place here",
+      "items": {
+        "type": "object",
+        "required": ["id", "type", "bytes", "uploaded_at"],
+        "properties": {
+          "id": {"$ref": "#/$defs/id"},
+          "type": {"enum": ["image/jpeg", "image/png", "image/heic"]},
+          "bytes": {"type": "integer", "minimum": 1},
+          "uploaded_at": {"type": "string", "format": "date-time"}
+        },
+        "additionalProperties": false
+      }
+    },
     "qc": {"oneOf": [{"type": "null"}, {"$ref": "qc.schema.json"}]},
     "ready": {"type": "boolean"},
     "job_id": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/id"}]}

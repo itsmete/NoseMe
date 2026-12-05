@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Analysis } from "./analysis/analyze";
-import { allPass, captureChecks, nextShot, SHOTS } from "./capture";
+import { aimState, allPass, captureChecks, nextShot, SHOTS } from "./capture";
+import { t } from "./strings";
 
 type Extra = Partial<{ faceCount: number; brightness: number; faceFraction: number; facePx: number; centerX: number }>;
 const face = (yaw: number, extra: Extra = {}): Analysis =>
@@ -38,4 +39,17 @@ describe("captureChecks", () => {
   it("fails one face with two people", () => expect(captureChecks(face(0, { faceCount: 2 }), "front").one).toBe(false));
   it("keeps the shutter grey when only one check fails", () =>
     expect(allPass(captureChecks(face(0, { brightness: 0.1 }), "front"))).toBe(false));
+});
+
+describe("aimState", () => {
+  const pass = captureChecks(face(0), "front");
+  it("is ready with the slot's guidance when every row passes on a sharp frame", () =>
+    expect(aimState(pass, true, "front")).toEqual({ ready: true, line: t.capGuides.front }));
+  it("asks to keep still and is not ready when every row passes on a blurred frame", () =>
+    expect(aimState(pass, false, "front")).toEqual({ ready: false, line: t.camSteady }));
+  it("keeps the slot's guidance and is not ready when a row fails", () => {
+    const dark = captureChecks(face(0, { brightness: 0.1 }), "front");
+    expect(aimState(dark, true, "front")).toEqual({ ready: false, line: t.capGuides.front });
+    expect(aimState(dark, false, "front")).toEqual({ ready: false, line: t.capGuides.front });
+  });
 });

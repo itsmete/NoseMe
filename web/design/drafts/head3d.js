@@ -443,6 +443,14 @@ function heroPatch(mat, skin) {
         roughnessFactor = mix(.58, .42, smoothstep(.1, .7, vOil)) + .08 * vnoise(vObj * .6) - .04;
         roughnessFactor = mix(roughnessFactor, .82, vHair);`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+        // Hairline (row 22 polish): the vertex mask is a smooth curve a few mm wide, a helmet edge. Per pixel, short
+        // strands (noise stretched along Y) push hair out past it and let skin through inside it, and the hair gets
+        // darker and lighter patches. Fades out when a strand gets smaller than a pixel.
+        { float hn = vnoise(vObj * vec3(3.4, 1.1, 3.4)), hl = vnoise(vObj * .3), hpx = length(fwidth(vObj));
+          float cov = smoothstep(.05, .95, vHair + (hn - .5) * .45 + (hl - .5) * .4);
+          float edge = smoothstep(.0, .25, vHair) * (1. - smoothstep(.7, .98, vHair)) * (1. - smoothstep(.3, .8, hpx));
+          diffuseColor.rgb = mix(diffuseColor.rgb, cov > vHair ? vec3(.027, .018, .015) : vec3(.58, .31, .21), abs(cov - vHair) * edge * .7);
+          diffuseColor.rgb *= mix(1., .82 + .36 * hl, vHair); }
         diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11))), diffuseColor.rgb, .86);   // studio skin, less orange`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
         material.specularColor *= 1. - vCav; material.specularF90 *= 1. - vCav;                // no shine inside folds and the mouth line`)
