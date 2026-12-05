@@ -27,6 +27,25 @@ export function signedMove(base: ArrayLike<number>, after: ArrayLike<number>, no
   return out;
 }
 
+// Opening motion (design #275): the map fades in over FADE_S, the biggest moves first. The reveal of a vertex is
+// clamp(t * 1.6 - (1 - min(|mm| / 2, 1)) * .6, 0, 1) at fade progress t (0..1), as in drafts/compare.html.
+export const FADE_S = 0.45;
+
+/** Where in the fade (0..1) a vertex of this move starts to show: 2 mm and more at 0, no move last, at 0.375. */
+export const revealStart = (mm: number) => (1 - Math.min(Math.abs(mm) / 2, 1)) * 0.6 / 1.6;
+
+/** How much of a vertex's band shows at fade progress t; with reduced motion it is all there at once. */
+export function reveal(t: number, mm: number, reduced = false): number {
+  if (reduced) return t > 0 ? 1 : 0;
+  return Math.min(1, Math.max(0, t * 1.6 - (1 - Math.min(Math.abs(mm) / 2, 1)) * 0.6));
+}
+
+/** One frame of the fade: progress moves toward goal by dt / FADE_S (dt capped at 0.1 s); reduced motion jumps. */
+export function fadeStep(t: number, goal: number, dtS: number, reduced = false): number {
+  const k = reduced ? 1 : Math.min(0.1, Math.max(0, dtS)) / FADE_S;
+  return goal > t ? Math.min(goal, t + k) : Math.max(goal, t - k);
+}
+
 const vec3 = (hex: string) => `vec3(${new THREE.Color(hex).toArray().map((v) => v.toFixed(4)).join(", ")})`; // linear light
 
 /**
@@ -38,7 +57,8 @@ export function bandGlsl(): string {
   const f = (mm: number) => mm.toFixed(2);
   return `float a = abs(vD), w = max(fwidth(a) * .8, 1e-4), side = step(0., vD); dBand = vec3(0.); dOn = 0.; dEdge = 0.;
 ${STEPS.map((s) => `  { float k = smoothstep(${f(s.mm)} - w, ${f(s.mm)} + w, a); dBand = mix(dBand, mix(${vec3(s.color)}, ${vec3(s.out)}, side), k); dOn = max(dOn, k);
-    dEdge = max(dEdge, 1. - smoothstep(0., w * 1.6, abs(a - ${f(s.mm)}))); }`).join("\n")}`;
+    dEdge = max(dEdge, 1. - smoothstep(0., w * 1.6, abs(a - ${f(s.mm)}))); }`).join("\n")}
+  float rv = clamp(uDiff * 1.6 - (1. - min(a / 2., 1.)) * .6, 0., 1.); dOn *= rv; dEdge *= rv; // biggest moves first`;
 }
 
 /** GLSL after the light: the band color keeps only the light's shading, at 92 %, so the steps read as in the legend. */
@@ -48,16 +68,17 @@ export const LIT_GLSL = `float l = dot(outgoingLight, vec3(.2126, .7152, .0722))
 
 /**
  * The diff map's material: a copy of the skin material (texture, sheen, dark mouth), reading each vertex's signed move
- * from the `dmm` attribute and laying the bands on the lit skin.
+ * from the `dmm` attribute and laying the bands on the lit skin. `fade` is the opening progress, shared with the shader.
  */
-export function diffMaterial(skin: THREE.Material): THREE.Material {
+export function diffMaterial(skin: THREE.Material, fade: { value: number } = { value: 1 }): THREE.Material {
   const mat = darkInside(skin.clone());
   const dark = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, r) => {
     dark.call(mat, sh, r);
+    sh.uniforms.uDiff = fade;
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float dmm; varying float vD;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvD = dmm;");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vD; vec3 dBand; float dOn, dEdge;")
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vD; uniform float uDiff; vec3 dBand; float dOn, dEdge;")
       .replace("#include <color_fragment>", `#include <color_fragment>\n${bandGlsl()}`)
       .replace("#include <opaque_fragment>", `${LIT_GLSL}\n#include <opaque_fragment>`);
   };
@@ -90,7 +111,8 @@ export function legend(): HTMLElement {
   const [inn, out] = legendSides();
   const side = (s: ReturnType<typeof legendSides>[number], name: (Node | string)[]) => h("div", { class: `side ${s.cls}` },
     h("span", { class: "side-name" }, ...name),
-    h("div", { class: "steps-row" }, ...s.colors.map((c) => h("span", { class: "sw", "aria-hidden": "true", style: `background: ${c}` }))),
+    h("div", { class: "steps-row" }, ...s.colors.map((c, i) => h("span", { class: "sw", "aria-hidden": "true",
+      style: `background: ${c}; --i: ${s.cls === "in" ? s.colors.length - 1 - i : i}` }))),
     h("div", { class: "ticks" }, ...s.ticks.map((x) => h("span", {}, x))));
   return h("div", { class: "legend", role: "group", "aria-label": t.diffLegend },
     h("span", { class: "title" }, t.diffLegend),
