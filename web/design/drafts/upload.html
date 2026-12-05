@@ -36,6 +36,10 @@
 .pose-soft { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; }
 .pose-turn { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .filled .pose-line { stroke: var(--body); }
+/* Rendered FLAME demo head (never a real person): grey and faint as the guide in an empty slot, in colour once filled. */
+.slot .pose { position: relative; overflow: hidden; }
+.slot .pose img.face { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: grayscale(1) contrast(.9); opacity: .38; }
+.slot.filled .pose img.face { object-fit: cover; object-position: 50% 30%; filter: none; opacity: 1; }
 
 .tips { align-self: start; position: sticky; top: var(--s-24); display: grid; gap: var(--s-12); padding-top: var(--s-8); }
 .tips ul { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s-8); }
@@ -107,7 +111,14 @@
   </div>
 </footer>
 
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }
+</script>
 <script type="module">
+import { renderYaws } from './head3d.js';
 const S = await (await fetch('../strings.tr.json')).json();
 const $ = s => document.querySelector(s);
 const fill = (t, p) => t.replace(/\{(\w+)\}/g, (_, k) => p[k]);
@@ -118,7 +129,7 @@ const SCENES = {
   mixed: {
     front:   { state: 'ok', type: 'JPEG', bytes: 2483021 },
     right45: { state: 'warning', type: 'JPEG', bytes: 3102450, message: 'Fotoğraf bulanık. Daha net bir fotoğraf sonucu iyileştirir.' },
-    left45:  { state: 'error', type: 'HEIC', bytes: 1840112, message: 'Bu fotoğraftaki baş açısı 8°. Bu alan için yaklaşık 45° gerekli.' },
+    left45:  { state: 'error', type: 'HEIC', bytes: 1840112, yaw: -8, message: 'Bu fotoğraftaki baş açısı 8°. Bu alan için yaklaşık 45° gerekli.' },
     right90: { state: 'tooLarge', type: 'JPEG', bytes: 27262976 },
     left90:  { state: 'uploading', type: 'JPEG', bytes: 2900000, progress: .62 },
     video:   { state: 'empty' },
@@ -135,6 +146,7 @@ const YAW = { front: 0, right45: 45, left45: -45, right90: 90, left90: -90, vide
 const REQUIRED = ['front', 'right45', 'left45'], OPTIONAL = ['right90', 'left90', 'video'];
 
 // Pose sign: a head seen from the camera, turned by yaw (+ shows the person's right cheek, nose to the right).
+let IMG = null;   // rendered demo heads by yaw, once ready
 function pose(yaw) {
   const R = 60, rx = 49, P = d => d * Math.PI / 180;
   const lon = d => Math.sin(P(d)), vis = d => Math.cos(P(d));
@@ -189,7 +201,7 @@ function slot(id, small) {
   if (['ok', 'warning', 'error'].includes(d.state))
     actions = `<span class="tiny muted">${d.type} · ${mb(d.bytes)} MB</span><span style="flex:1"></span><button class="link">${S.upload.replace}</button><button class="link">${S.upload.remove}</button>`;
   return `<article class="${cls}" data-slot="${id}">
-    <div class="pose">${pose(YAW[id])}</div>
+    <div class="pose">${IMG && YAW[id] !== null ? `<img class="face" src="${IMG[filled && d.yaw !== undefined ? d.yaw : YAW[id]]}" alt="">` : pose(YAW[id])}</div>
     <div class="meta">
       <div class="name"><h3 class="h3">${t.name}</h3>${status}</div>
       <p class="small muted" style="margin:0">${filled ? '' : t.hint}</p>
@@ -223,6 +235,7 @@ function render() {
   $('#start').disabled = !!(missing || errors || busy);
 }
 render();
+renderYaws(new URLSearchParams(location.search).get('head') || '../../../outputs/design/flame_head.json', [0, 45, -45, 90, -90, -8]).then(r => { IMG = r; render(); }).catch(e => console.warn('demo head not found, keeping the glyphs', e));
 
 // Drag over a slot: the tile darkens one tone.
 document.addEventListener('dragover', e => { const s = e.target.closest('.slot'); document.querySelectorAll('.slot.drag').forEach(x => x !== s && x.classList.remove('drag')); if (s) { e.preventDefault(); s.classList.add('drag'); } });
