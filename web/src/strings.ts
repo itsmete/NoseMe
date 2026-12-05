@@ -63,8 +63,6 @@ export const t = {
   failedTitle: "Model hazırlanamadı",
   retry: "Fotoğraflara dön",
   tryAgain: "Tekrar dene",
-  doneTitle: "Model hazır.",
-  openEditor: "Düzenleyiciye geç",
   editorTitle: "Burnunuzu düzenleyin",
   loadingModel: "Model yükleniyor…",
   modelLoadFailed: "Model açılamadı. Lütfen tekrar deneyin.",
