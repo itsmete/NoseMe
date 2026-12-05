@@ -24,6 +24,12 @@ MIN_OPEN = 0.18  # lid opening over eye width in the photo; below it the eye is 
 BALL_GAP_MM = 0.2  # the lid margin rests this far above the eyeball
 FAR_MM = 2.5  # a lid point farther than this from the eyeball is not held on it
 FRONT = 0.75  # nor one whose direction from the ball's center has a smaller forward (+Z) part than this
+# MediaPipe's lower lid line is where the eyeball ends: the lid's inner rim. The mesh carries those points on
+# the lid's front, 1 mm under its edge, and a real lid has its lashes about 2 mm under the inner rim. So the
+# lower lid then slides this far down around the eyeball, which puts its edge between the two.
+LOWER_RIM_MM = 2.0
+LOWER_FADE_MM = 9.0  # the slide fades out over this distance below the lid line
+NEAR_MM = 32.0  # and it reaches no point farther than this from the eyeball's center
 
 
 def eyelid_offsets(
@@ -78,4 +84,43 @@ def eyelid_offsets(
     moved = np.flatnonzero((np.abs(offsets).sum(1) > 0) & (gaps(vertices)[1] > -BALL_GAP_MM))
     direction, gap = gaps((vertices + offsets)[moved])
     offsets[moved] -= direction * gap.clip(max=0)[:, None]
+    skin = np.ones(len(vertices), bool)
+    skin[np.concatenate(balls)] = False
+    for ring in LID_RINGS:
+        ring_rows = [row.get(number) for number in ring]
+        if all(r in rows for r in ring_rows):  # an open eye with its whole lid line
+            line = ((vertices + offsets)[corners[ring_rows]] * weights[ring_rows][:, :, None]).sum(1)
+            center = centers[np.linalg.norm(centers - line.mean(0), axis=1).argmin()]
+            offsets[skin] += _slide_down((vertices + offsets)[skin], line, center)
     return offsets
+
+
+def _step(t: np.ndarray) -> np.ndarray:
+    t = np.clip(t, 0.0, 1.0)
+    return t * t * (3 - 2 * t)
+
+
+def _slide_down(points: np.ndarray, line: np.ndarray, center: np.ndarray) -> np.ndarray:
+    """Offsets that turn the lower lid ``LOWER_RIM_MM`` down around the eyeball's left-right axis.
+
+    ``line`` is the lid ring ``(16, 3)`` as in ``LID_RINGS``. A turn about the ball's center keeps every
+    point's distance to the ball, so the lid cannot cut into it. The turn is whole from the lid's edge down,
+    and fades toward the upper lid, toward the eye's corners and down the cheek.
+    """
+    upper, lower = line[:9], line[np.r_[8:16, 0]]
+    upper, lower = upper[upper[:, 0].argsort()], lower[lower[:, 0].argsort()]
+    x, y = points[:, 0], points[:, 1]
+    floor, roof = np.interp(x, lower[:, 0], lower[:, 1]), np.interp(x, upper[:, 0], upper[:, 1])
+    left, right = lower[0, 0], lower[-1, 0]
+    opening = (roof - floor).clip(1e-6)
+    weight = _step(2 - (y - floor) / (0.3 * opening))  # 1 up to 0.3 of the opening, 0 from 0.6
+    weight *= _step(1 - (floor - y) / LOWER_FADE_MM)
+    weight *= _step(np.minimum(x - left, right - x) / (0.35 * (right - left)))
+    weight *= _step(
+        (NEAR_MM - np.linalg.norm(points - center, axis=1)) / 4
+    )  # the lid, not the back of the head
+    away = points[:, 1:] - center[1:]
+    angle = LOWER_RIM_MM * weight / np.linalg.norm(away, axis=1).clip(6.0)
+    turned = np.stack([away[:, 0] * np.cos(angle) - away[:, 1] * np.sin(angle),
+                       away[:, 1] * np.cos(angle) + away[:, 0] * np.sin(angle)], 1)  # fmt: skip
+    return np.concatenate([np.zeros((len(points), 1)), turned - away], 1)
