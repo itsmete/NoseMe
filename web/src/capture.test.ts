@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Analysis } from "./analysis/analyze";
-import { aimState, allPass, captureChecks, checkRows, guideEnd, nextShot, ringSvg, shotCount, shotList, SHOTS, turnCue } from "./capture";
+import { aimState, allPass, captureChecks, checkRows, guideEnd, nextShot, ringSvg, shotCount, shotList, recentBest, sharpOk, SHOTS, turnCue } from "./capture";
 import { slotText, t } from "./strings";
 
 type Extra = Partial<{ faceCount: number; brightness: number; faceFraction: number; facePx: number; centerX: number }>;
@@ -54,6 +54,23 @@ describe("a full profile (design #342)", () => {
   it("lights the turn side while the face is not read: left for right90, right for left90", () =>
     expect([turnCue(null, "right90"), turnCue({ faceCount: 0 }, "left90")]).toEqual([{ at: 270, half: 45 }, { at: 90, half: 45 }]));
   it("narrows the arc as a read profile closes in", () => expect(turnCue(face(-58), "right90")).toEqual({ at: 270, half: 30 }));
+});
+
+describe("sharpOk", () => {
+  it("passes the server's limit of 10 on a sharp camera", () => expect([sharpOk(10, 25), sharpOk(9.9, 25)]).toEqual([true, false]));
+  it("passes a soft webcam held still: 6.3 when its best is 6.4", () => expect(sharpOk(6.3, 6.4)).toBe(true));
+  it("still catches motion blur on a soft webcam: under 80 % of its best", () => expect(sharpOk(5, 6.4)).toBe(false));
+  it("never passes a steadily blurry camera: under the floor of 5", () => expect([sharpOk(4.9, 4.9), sharpOk(3, 3)]).toEqual([false, false]));
+  it("compares with the last 2 s only, so a sharper front view earlier does not block a 45° turn", () => {
+    const recent: { at: number; s: number }[] = [];
+    recentBest(recent, 0, 8.5); // front
+    expect(recentBest(recent, 2500, 6.3)).toBe(6.3); // at 45°, 2.5 s later
+  });
+  it("keeps the best of the last 2 s", () => {
+    const recent: { at: number; s: number }[] = [];
+    recentBest(recent, 0, 6.4);
+    expect(recentBest(recent, 1000, 4)).toBe(6.4);
+  });
 });
 
 describe("turnCue", () => {
