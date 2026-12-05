@@ -539,7 +539,7 @@ $('#t-diff').onchange = e => paintDiff(e.target.checked);
 /* ---------- load ---------- */
 $('#state').textContent = S.editor.loading;
 try {
-  head = await loadHead(HEAD_URL);
+  head = await loadHead(HEAD_URL, { hair: true, detail: true });   // the home page's skin detail
   before = makeMesh(head); after = makeMesh(head, before.geo.index);
   applyTools(head, values, after.geo.attributes.position.array);
   after.geo.attributes.position.needsUpdate = true; after.geo.computeVertexNormals();
