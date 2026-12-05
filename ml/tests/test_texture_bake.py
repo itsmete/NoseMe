@@ -378,3 +378,22 @@ def test_the_texture_stage_reports_progress_at_least_once_a_second(monkeypatch):
     stamps.append(time.perf_counter())
     assert job.texture.shape == (2048, 2048, 3)
     assert max(np.diff(stamps)) < 1.0
+
+
+def test_an_ear_reads_the_photo_s_own_ear_a_few_mm_off_the_fitted_one():
+    # The fitted ear: a 30 mm square at x = 20..50 mm, pixels 120..150. The photo's ear is 6 px further
+    # right, skin on background, green in its left half and blue in its right half.
+    points, uv, faces = square(15, 0, 0, 1)
+    mesh = UVMesh(faces, uv, np.arange(4))
+    points = points + [35.0, 0.0, 0.0]
+    normals = np.tile([0.0, 0.0, 1.0], (4, 1))
+    photo = np.zeros((PHOTO, PHOTO, 3), np.uint8)
+    classes = np.full((PHOTO, PHOTO), BACKGROUND, np.uint8)
+    photo[85:115, 126:141], photo[85:115, 141:156], classes[85:115, 126:156] = GREEN, BLUE, FACE_SKIN
+    regions = {"ears": np.ones(4)}
+    baker = TextureBaker(build_texel_map(mesh, 64), mesh, points, normals, "cpu", regions=regions)
+    baker.add(photo, FLIP, np.array([0.0, 0.0, DISTANCE]), FOCAL, (PHOTO / 2, PHOTO / 2), classes)
+    texture = baker.finish()
+    left, right = texel(texture, 0.35, 0.5), texel(texture, 0.6, 0.5)  # unmoved, 0.6 would still be green
+    assert left[1] > 150 and left[2] < 100, left
+    assert right[2] > 150 and right[1] < 100, right
