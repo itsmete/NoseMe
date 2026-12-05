@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Capture, Limits, QcWarning, Slot } from "./types";
-import { barText, busyIcon, fileMeta, fileSize, finalPlacement, limitChips, menuStep, removeKind, searchSpent, silhouetteMarkup, slotActionKinds, slotLook, slotStatus, stripText, tooBigView, TURN, turnNext, workView } from "./upload-view";
+import { barText, busyIcon, fileMeta, fileSize, finalPlacement, limitChips, menuStep, removeKind, searchSpent, silhouetteClass, silhouetteMarkup, slotActionKinds, slotLook, slotStatus, stripText, tooBigView, TURN, turnNext, workView } from "./upload-view";
 
 const input = { type: "image/jpeg", bytes: 2_483_021, uploaded_at: "" };
 function capture(filled: Slot[], warnings: QcWarning[] = [], ready = true): Capture {
@@ -165,4 +165,9 @@ describe("silhouetteMarkup", () => {
     expect(tip(silhouetteMarkup(45))).toBeGreaterThan(0);
     expect(tip(silhouetteMarkup(-45))).toBe(-tip(silhouetteMarkup(45)));
   });
+});
+
+describe("silhouetteClass", () => {
+  it("breathes while the stills load", () => expect(silhouetteClass(false)).toBe("sil"));
+  it("stays still for a filled slot whose photo cannot be shown", () => expect(silhouetteClass(true)).toBe("sil still"));
 });

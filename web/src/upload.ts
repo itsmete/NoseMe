@@ -12,7 +12,7 @@ import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, video
 import { hasError, warningsFor } from "./qc";
 import { startOutcome } from "./start";
 import { topbar } from "./topbar";
-import { barText, busyIcon, EXAMPLE, fileMeta, finalPlacement, limitChips, menuStep, poseGlyph, poseSilhouette, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon, stripText, tipIcon, tooBigView, TURN, turnNext, type Work, workView } from "./upload-view";
+import { barText, busyIcon, EXAMPLE, fileMeta, finalPlacement, limitChips, menuStep, poseSilhouette, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon, stripText, tipIcon, tooBigView, TURN, turnNext, type Work, workView } from "./upload-view";
 import { slotText, t } from "./strings";
 import type { Capture, Job, Limits, QcWarning, Slot } from "./types";
 import { REQUIRED_SLOTS, SLOTS } from "./types";
@@ -409,7 +409,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         const f = (e as DragEvent).dataTransfer?.files?.[0];
         if (f && !st.busy && !st.ask && !st.frames && !st.search) picked(slot, f);
       } },
-      h("div", { class: "pose" }, preview ? h("img", { class: "face", src: preview, alt: "", onerror: (e) => (e.target as HTMLElement).replaceWith(glyph()) })
+      h("div", { class: "pose" }, preview ? h("img", { class: "face", src: preview, alt: "", onerror: (e) => (e.target as HTMLElement).replaceWith(poseSilhouette(YAW[slot], true)) }) // e.g. HEIC outside Apple: in, but not shown
         : !stills ? glyph()
         : slot === "video" ? h("span", { class: "turning" }, turnArc("far"), h("img", { class: "face guide", "data-turn": "", src: stills[TURN[turn[0]]!]!, alt: "" }), turnArc("near"))
         : h("img", { class: "face guide", src: stills[YAW[slot]!]!, alt: "" })),
@@ -565,7 +565,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
             ...pickers(SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s)))))),
       h("aside", { class: tipsIn ? "tips intro" : "tips" },
         h("div", { class: "example", "aria-hidden": "true" },
-          ...(stills ? EXAMPLE.map((y, i) => h("img", { class: i === shot ? "on" : "", src: stills![y]!, alt: "" })) : [poseGlyph(0)]),
+          ...(stills ? EXAMPLE.map((y, i) => h("img", { class: i === shot ? "on" : "", src: stills![y]!, alt: "" })) : []), // nothing but the frame and level line until the stills arrive (#242)
           h("span", { class: "level" }),
           h("span", { class: "frame", style: `animation-delay: -${Math.round(performance.now() - shownAt)}ms` }, h("i"), h("i"), h("i"), h("i"))),
         h("h2", { class: "h3" }, t.tipsTitle),

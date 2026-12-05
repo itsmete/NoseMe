@@ -133,9 +133,12 @@ export function silhouetteMarkup(yaw: number | null): string {
     + `<ellipse cx="${hx.toFixed(1)}" cy="-12" rx="${(40 + 6 * a).toFixed(1)}" ry="50"/>${ear}${nose}${chin}`;
 }
 
-export function poseSilhouette(yaw: number | null): SVGElement {
+/** The silhouette breathes while something loads; `still` when nothing will (a filled slot's photo that cannot be shown). */
+export const silhouetteClass = (still: boolean) => (still ? "sil still" : "sil");
+
+export function poseSilhouette(yaw: number | null, still = false): SVGElement {
   const el = svg("-80 -80 160 160", silhouetteMarkup(yaw));
-  el.setAttribute("class", "sil");
+  el.setAttribute("class", silhouetteClass(still));
   return el;
 }
 
