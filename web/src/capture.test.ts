@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Analysis } from "./analysis/analyze";
-import { aimState, allPass, captureChecks, guideEnd, nextShot, shotCount, shotList, SHOTS, slotUsesGuide } from "./capture";
+import { aimState, allPass, captureChecks, checkRows, guideEnd, nextShot, ringSvg, shotCount, shotList, SHOTS, slotUsesGuide, turnCue } from "./capture";
 import { slotText, t } from "./strings";
 
 type Extra = Partial<{ faceCount: number; brightness: number; faceFraction: number; facePx: number; centerX: number }>;
@@ -31,6 +31,48 @@ describe("one slot from upload's Çek on a phone (design #336)", () => {
   it("goes back to the slot's Çek on Vazgeç", () => expect(guideEnd({}, "front")).toEqual({ kind: "back" }));
   it("has a guide line for every photo slot", () =>
     expect(["front", "right45", "left45", "right90", "left90"].every((s) => t.capGuides[s])).toBe(true));
+});
+
+describe("an extra from any angle (design #342)", () => {
+  it("passes the angle at any yaw once a face is read", () => expect([-60, 0, 25].map((y) => captureChecks(face(y), "extra").angle)).toEqual([true, true, true]));
+  it("fails the angle when no face is read", () => expect(captureChecks(null, "extra").angle).toBe(false));
+  it("is named Ek fotoğraf at the top", () => expect(shotCount("extra", 0)).toBe(t.extras.asExtra));
+  it("says any angle in its angle row", () => expect(checkRows(captureChecks(face(10), "extra"), "extra")[2]).toEqual({ state: "ok", text: t.capAnyAngle }));
+  it("has no turn cue", () => expect(turnCue(face(60), "extra").half).toBe(0));
+});
+
+describe("a full profile (design #342)", () => {
+  it("says only Tam profil, as info, while no face is found", () =>
+    expect(checkRows(captureChecks(null, "right90"), "right90")).toEqual([{ state: "info", text: t.capFullProfile }]));
+  it("adds light and centre once a face is found, and never one-face", () =>
+    expect(checkRows(captureChecks(face(-70), "right90"), "right90")).toEqual([{ state: "ok", text: t.capLight },
+      { state: "ok", text: t.capCenter }, { state: "info", text: t.capFullProfile }]));
+  it("never starts the automatic hold, even when every check passes", () => expect(aimState(captureChecks(face(-70), "right90"), true, "right90").ready).toBe(false));
+  it("lights the turn side while the face is not read: left for right90, right for left90", () =>
+    expect([turnCue(null, "right90"), turnCue({ faceCount: 0 }, "left90")]).toEqual([{ at: 270, half: 45 }, { at: 90, half: 45 }]));
+  it("narrows the arc as a read profile closes in", () => expect(turnCue(face(-58), "right90")).toEqual({ at: 270, half: 30 }));
+});
+
+describe("turnCue", () => {
+  it("lights the left when the head must turn left (right 45 from the front)", () => expect(turnCue(face(0), "right45")).toEqual({ at: 270, half: 45 }));
+  it("lights the right when the head must turn right (left 45 from the front)", () => expect(turnCue(face(0), "left45").at).toBe(90));
+  it("narrows as the angle closes in: 2.5° of arc per degree off", () => expect(turnCue(face(-31), "right45").half).toBe(20));
+  it("is gone once the angle passes", () => expect(turnCue(face(-35), "right45").half).toBe(0));
+  it("is gone when no face is read", () => expect(turnCue(null, "front").half).toBe(0));
+});
+
+describe("ringSvg", () => {
+  const ticks = (svg: string) => svg.match(/<line /g)!.length;
+  const lit = (svg: string) => (svg.match(/class="tk cue"/g) ?? []).length;
+  it("draws 60 ticks", () => expect(ticks(ringSvg(400, 600, { at: 0, half: 0 }))).toBe(60));
+  it("lights none without a cue", () => expect(lit(ringSvg(400, 600, { at: 270, half: 0 }))).toBe(0));
+  it("lights the ticks within the arc: 45° each side of the left is 15 ticks", () => expect(lit(ringSvg(400, 600, { at: 270, half: 45 }))).toBe(15));
+  it("lights the left ticks for a cue at 270 (x left of the middle)", () => {
+    const xs = [...ringSvg(400, 600, { at: 270, half: 12 }).matchAll(/class="tk cue"[^>]*x1="([\d.]+)"/g)].map((m) => Number(m[1]));
+    expect(xs.length).toBe(5);
+    expect(xs.every((x) => x < 200)).toBe(true);
+  });
+  it("numbers the ticks for the clockwise sweep", () => expect(ringSvg(400, 600, { at: 0, half: 0 })).toContain("--i:59"));
 });
 
 describe("captureChecks", () => {
