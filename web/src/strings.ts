@@ -111,7 +111,6 @@ export const t = {
   sheetPopupBlocked: "Yazdırma penceresi açılamadı. Tarayıcının açılır pencere iznini verin.",
   diffMap: "Fark haritası", // strings.tr.json compare.diffMap
   diffLegend: "Değişim, mm",
-  diffOutside: (mm: string) => `Burnun dışında en çok ${mm} mm`, // drafts/compare.html legend caption
   exportTitle: "Dışa aktar",
   exportHint: "Düzenlenmemiş model dokusuyla ve yaptığınız değişikliklerin listesiyle tek bir zip dosyası olarak iner.",
   exportGlb: "GLB indir",
@@ -190,8 +189,11 @@ export const t = {
   inRange: (total: number, n: number) => `${total} ölçümden ${n} tanesi ideal aralıkta`,
   band: "Aralık",
   bands: { general: "Genel", female: "Kadın", male: "Erkek" },
+  inRangeShort: "ideal aralıkta", // the summary after "3 / 8" (#186)
+  beforeCount: (n: number) => `Öncesi ${n}`,
   ideal: (range: string) => `İdeal ${range}`,
   measureCaveat: "İdeal aralıklar yaşa, cinsiyete ve kökene göre değişir. Bu bir simülasyondur, ameliyat sonucu tahmini değildir.",
+  caveatShort: "Aralıklar kişiye göre değişir. Bu bir simülasyondur.", // under the compare panel (#186)
   measures: {
     nasofrontal: "Alın-burun açısı", nasolabial: "Burun-dudak açısı", nasofacial: "Burun-yüz açısı",
     nasomental: "Burun-çene açısı", goode: "Goode oranı", eline: "E çizgisi, üst dudak",
@@ -204,7 +206,6 @@ export const t = {
   },
   rawTitle: "Ölçüler",
   rawMeasures: { tipProjection: "Burun ucu çıkıklığı", noseLength: "Burun uzunluğu", alarBase: "Kanat tabanı genişliği" },
-  measureHint: "Bir ölçünün üstüne gelin, çizgisi kafada görünür.",
   noChange: "Henüz değişiklik yok. Düzenleme ekranında bir araç kullanın.",
   backToEdit: "Düzenlemeye dön",
   measureLines: "Ölçüm çizgileri",

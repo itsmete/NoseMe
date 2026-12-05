@@ -1,9 +1,8 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { colorFor, diffColors, largest, moveSizes, noseMask, STEPS, stepOf, UNCHANGED } from "./diffmap";
+import { bandGlsl, diffMaterial, moveSizes, STEPS, stepOf } from "./diffmap";
+import { INSIDE } from "./look";
 
-const lin = (hex: string) => new THREE.Color(hex).toArray();
-const close = (a: number[], b: number[]) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i], 6));
 
 describe("moveSizes", () => {
   it("is the whole distance, sideways moves too, and 0 where nothing moved", () => {
@@ -19,40 +18,33 @@ describe("stepOf", () => {
   it("puts everything from 2 mm up into the top band", () => expect(stepOf(7)).toBe(STEPS.length - 1));
 });
 
-describe("colorFor", () => {
+describe("STEPS", () => {
   it("has five rising floors with the accent on top", () => {
     expect(STEPS.map((s) => s.mm)).toEqual([0.1, 0.5, 1, 1.5, 2]);
     expect(STEPS[4].color).toBe("#E8472C");
   });
-  it("keeps the neutral tone under the first floor", () => close(colorFor(0.05), lin(UNCHANGED)));
-  it("uses the band color above it", () => close(colorFor(0.6), lin(STEPS[1].color)));
 });
 
-describe("diffColors", () => {
-  it("gives one triple per vertex", () => {
-    const c = diffColors([0, 3]);
-    expect(c.length).toBe(6);
-    close(Array.from(c.slice(3)), lin(STEPS[4].color));
+describe("bandGlsl", () => {
+  const src = bandGlsl();
+  it("blends each floor in over about a pixel, so band edges are smooth", () => {
+    for (const s of STEPS) expect(src).toContain(`smoothstep(${s.mm.toFixed(2)} - w, ${s.mm.toFixed(2)} + w, vD)`);
   });
-
-  it("writes into the given array without making a new one", () => {
-    const out = new Float32Array(6);
-    expect(diffColors([0, 0], out)).toBe(out);
-  });
+  it("draws a thin line on each floor", () => expect(src.match(/abs\(vD - /g)).toHaveLength(STEPS.length));
+  it("never divides by a zero width where the move is flat", () => expect(src).toContain("max(fwidth(vD) * .8, 1e-4)"));
 });
 
-describe("largest", () => {
-  it("is the largest size, inward or outward", () => {
-    expect(largest([0.5, -2.5, 1])).toBe(2.5);
-  });
-
-  it("is 0 when nothing moved", () => {
-    expect(largest([0, 0])).toBe(0);
-  });
-
-  it("leaves out the nose: tool weights of 0.2 or more", () => {
-    const nose = noseMask(5, [{ indices: [1, 2], weights: [1, 0.1] }, { indices: [3], weights: [0.2] }]);
-    expect(Array.from(nose)).toEqual([0, 1, 0, 1, 0]);
-    expect(largest([0.2, 4, 0.6, 3, 0], nose)).toBe(0.6);
+describe("diffMaterial", () => {
+  const compiled = () => {
+    const sh = { vertexShader: "#include <common>\n#include <begin_vertex>",
+      fragmentShader: "#include <common>\n#include <color_fragment>\n#include <dithering_fragment>" } as THREE.WebGLProgramParametersWithUniforms;
+    diffMaterial().onBeforeCompile(sh, {} as THREE.WebGLRenderer);
+    return sh;
+  };
+  it("reads each vertex's move from the dmm attribute", () => expect(compiled().vertexShader).toContain("vD = dmm;"));
+  it("cuts the bands after the base color and keeps the mouth dark inside", () => {
+    const f = compiled().fragmentShader;
+    expect(f.indexOf("diffuseColor.rgb = mix(band")).toBeGreaterThan(f.indexOf("#include <color_fragment>"));
+    expect(f).toContain(INSIDE);
   });
 });
