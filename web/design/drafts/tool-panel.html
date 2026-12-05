@@ -486,6 +486,9 @@ function improveMenu(open) {
   if (open) m.querySelector('button').focus();
 }
 // Glide every tool to the values of idealValues (one undo step), then say how many measures are in band.
+// Any change by hand during the glide stops it there (the glide never writes over the user).
+let glide = 0;
+const stopGlide = () => { glide++; };
 function improve(band) {
   improveMenu(false);
   if (!head) return;
@@ -495,8 +498,9 @@ function improve(band) {
     btn.classList.remove('busy');
     if (!res.changed) { note(res.after === res.total ? fill(S.improveNone, { band: name }) : fill(S.improveStuck, { band: name, n: res.after, total: res.total })); return; }
     history.push({ ...state });
-    const from = { ...state }, to = res.values, t0 = performance.now(), ms = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 650;
+    const from = { ...state }, to = res.values, t0 = performance.now(), ms = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 650, mine = ++glide;
     const tick = now => {
+      if (mine !== glide) return;
       const k = ms ? Math.min(1, (now - t0) / ms) : 1, e = 1 - Math.pow(1 - k, 3);
       for (const t of TOOLS) state[t.id] = k < 1 ? from[t.id] + (to[t.id] - from[t.id]) * e : to[t.id];
       sync();
@@ -507,7 +511,7 @@ function improve(band) {
   }, 30);
 }
 function commit(id, value) {
-  note('');
+  stopGlide(); note('');
   const t = TOOLS.find(x => x.id === id);
   value = +(Math.round(Math.min(t.max, Math.max(t.min, value)) / t.step) * t.step).toFixed(2);
   if (value === state[id]) return;
@@ -546,6 +550,13 @@ function init() {
   $('#improve-menu').addEventListener('click', e => { const b = e.target.closest('[data-band]'); if (b) improve(b.dataset.band); });
   document.addEventListener('click', e => { if (!e.target.closest('.improve-wrap')) improveMenu(false); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#improve-menu').hidden) { improveMenu(false); $('#improve').focus(); } });
+  // Menu keys: up and down move between the bands (wrapping), Home and End jump, Tab closes it.
+  $('#improve-menu').addEventListener('keydown', e => {
+    const items = [...$('#improve-menu').querySelectorAll('[role="menuitem"]')], i = items.indexOf(document.activeElement);
+    const to = { ArrowDown: (i + 1) % items.length, ArrowUp: (i - 1 + items.length) % items.length, Home: 0, End: items.length - 1 }[e.key];
+    if (to !== undefined) { e.preventDefault(); items[to].focus(); }
+    if (e.key === 'Tab') improveMenu(false);
+  });
   $('#undo').textContent = S.undo;
   $('#reset-all').textContent = S.resetAll;
   $('#peek').innerHTML = `<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 9s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5S1.5 9 1.5 9z"/><circle cx="9" cy="9" r="2.3"/></svg>${S.peek}<kbd aria-hidden="true">O</kbd>`;
@@ -565,8 +576,8 @@ function init() {
     if (e.target.closest('.reset-one')) commit(id, 0);
   });
   let dragStart = null;
-  tools.addEventListener('pointerdown', e => { if (e.target.matches('input')) { dragStart = { ...state }; const id = e.target.closest('.tool').dataset.id; if (id !== openId) { openId = id; sync(); } } });
-  tools.addEventListener('input', e => { state[e.target.closest('.tool').dataset.id] = +e.target.value; sync(); });
+  tools.addEventListener('pointerdown', e => { if (e.target.matches('input')) { stopGlide(); dragStart = { ...state }; const id = e.target.closest('.tool').dataset.id; if (id !== openId) { openId = id; sync(); } } });
+  tools.addEventListener('input', e => { stopGlide(); state[e.target.closest('.tool').dataset.id] = +e.target.value; sync(); });
   tools.addEventListener('change', () => { if (dragStart) { history.push(dragStart); dragStart = null; } sync(); });
   let intent = null;
   const showRow = id => { clearTimeout(intent); intent = setTimeout(() => { if (hoverRow !== id) { hoverRow = id; sync(); } }, id ? 40 : 160); };
@@ -596,8 +607,8 @@ function init() {
     const b = e.target.closest('button'); if (!b) return;
     preview = null; view = b.dataset.view; renderViews(); goTo(view);
   });
-  $('#undo').addEventListener('click', () => { const prev = history.pop(); if (prev) { Object.assign(state, prev); note(''); sync(); } });
-  $('#reset-all').addEventListener('click', () => { history.push({ ...state }); for (const k in state) state[k] = 0; note(''); sync(); });
+  $('#undo').addEventListener('click', () => { stopGlide(); const prev = history.pop(); if (prev) { Object.assign(state, prev); note(''); sync(); } });
+  $('#reset-all').addEventListener('click', () => { stopGlide(); history.push({ ...state }); for (const k in state) state[k] = 0; note(''); sync(); });
   const peekBtn = $('#peek');
   peekBtn.addEventListener('pointerdown', e => { if (e.button) return; try { peekBtn.setPointerCapture(e.pointerId); } catch {} setPeek(true); });
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) peekBtn.addEventListener(ev, () => setPeek(false));

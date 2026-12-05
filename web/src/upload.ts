@@ -8,7 +8,7 @@ import type { PhotoSlot } from "./analysis/pose";
 import { applyMove, suggestMove, type Suggestion } from "./analysis/relocate";
 import { api, ApiError } from "./api";
 import { applyCapture, type Extra, extrasApi, newExtraId, setExtrasApi, slotAngle } from "./extras";
-import { extrasSection } from "./extras-view";
+import { extraTiles, optionalFoot, optionalHead } from "./extras-view";
 import { cameraAvailable, cameraBox } from "./webcam";
 import { h } from "./dom";
 import { heicPreview, isHeic } from "./heic";
@@ -465,7 +465,8 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         : !stills ? glyph()
         : slot === "video" ? h("span", { class: "turning" }, turnArc("far"), h("img", { class: "face guide", "data-turn": "", src: stills[TURN[turn[0]]!]!, alt: "" }), turnArc("near"))
         : h("img", { class: "face guide", src: stills[YAW[slot]!]!, alt: "" }),
-        preview && filled && slotAngle(ctx.capture?.qc ?? null, slot) ? h("span", { class: "chip ang" }, slotAngle(ctx.capture!.qc, slot)!) : null),
+        preview && filled && slotAngle(ctx.capture?.qc ?? null, slot) ? h("span", { class: "chip ang" }, slotAngle(ctx.capture!.qc, slot)!) : null,
+        look === "empty" && (slot === "right90" || slot === "left90") ? h("span", { class: "chip sug" }, t.suggested) : null), // a ready pose (#331)
       h("div", { class: "meta" },
         h("div", { class: "name" }, h("h3", { class: "h3" }, slotText[slot].label), status),
         filled || st.search || st.noFrame || st.ask || st.failed ? null : h("p", { class: "small muted" }, slotText[slot].hint),
@@ -612,6 +613,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         if (closed || !c) return;
         ctx.setCapture(c);
         extras = applyCapture(extras, c);
+        for (const k of [...extraPics.keys()]) if (!extras.some((e) => e.key === k)) { URL.revokeObjectURL(extraPics.get(k)!); extraPics.delete(k); } // gone on the server
       } catch (e) {
         if (closed) return;
         topError = e instanceof ApiError ? e.message : t.netLostText;
@@ -646,6 +648,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     else { dropExtra(key); render(); } // not on the server yet: its add finds no tile and sends nothing
   }
 
+  const photoAccept = () => [...ctx.limits.photo.types, ".heic", ".heif"].join(",");
   function render() {
     if (closed) return;
     const c = ctx.capture;
@@ -660,11 +663,13 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       h("div", {},
         h("section", { class: "group" }, h("p", { class: "kicker" }, t.required),
           h("div", { class: "slots" }, ...REQUIRED_SLOTS.map(slotCard), ...pickers(REQUIRED_SLOTS))),
-        h("section", { class: "group" }, h("p", { class: "kicker" }, t.optional),
+        // İsteğe bağlı is one grid (#331): the profiles, the video, each extra photo, then the add tile.
+        h("section", { class: "group" }, ...optionalHead(extras.length),
           h("div", { class: "slots" }, ...SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s)).map(slotCard),
-            ...pickers(SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s))))),
-        extrasApi() ? extrasSection(extras, extraPics, [...ctx.limits.photo.types, ".heic", ".heif"].join(","),
-          { add: addExtras, remove: removeExtra }) : null),
+            ...pickers(SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s))),
+            ...(extrasApi() ? extraTiles(extras, extraPics, photoAccept(), { add: addExtras, remove: removeExtra },
+              (open) => h("button", { class: "btn btn-small btn-cam", onclick: open }, svgIcon(FILE, "0 0 16 16"), t.pick), null) : [])), // "Fotoğraf çek" here comes with the guide's extra mode (#731 b)
+          ...optionalFoot())),
       h("aside", { class: tipsIn ? "tips intro" : "tips" },
         h("div", { class: "example", "aria-hidden": "true" },
           ...(stills ? EXAMPLE.map((y, i) => h("img", { class: i === shot ? "on" : "", src: stills![y]!, alt: "" })) : []), // nothing but the frame and level line until the stills arrive (#242)
