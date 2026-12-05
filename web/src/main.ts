@@ -2,6 +2,7 @@
 import { api, ApiError } from "./api";
 import { captureScreen, type Shots } from "./capture";
 import { confirmDelete } from "./confirm";
+import { deletedScreen } from "./deleted";
 import { h } from "./dom";
 import { homeScreen } from "./home";
 import { loadEditorModule } from "./prefetch";
@@ -32,7 +33,9 @@ async function wipe() {
     if (result.kind === "error") return showWipeError(result.message); // keep the id: the photos may still be there
   }
   setCapture(null);
-  showUpload(t.deleted);
+  stop();
+  stop = deletedScreen(root, showHome); // the deleted state, then home (#731 c): never straight to upload
+  scrollTo({ top: 0 });
 }
 
 /** Shown above the current screen; the next screen replaces it. The button can be pressed again. */

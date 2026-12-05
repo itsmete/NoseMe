@@ -46,7 +46,8 @@ export const t = {
   deleteAll: "Verilerimi sil",
   deleteConfirm: "Fotoğraflar, model ve tüm değişiklikler silinecek. Bu geri alınamaz.",
   deleteDo: "Sil",
-  deleted: "Verileriniz silindi.",
+  // The deleted state after "Verilerimi sil" (strings.tr.json states.deleted, #731 c).
+  deletedState: { title: "Verileriniz silindi", text: "Fotoğraflar, model ve tüm değişiklikler bu bilgisayardan silindi.", action: "Yeniden başla" },
   tooBigPhoto: (mb: string) => `Bu fotoğraf ${mb} MB. Yüklemeden önce küçültelim mi?`,
   tooBigVideo: (sec: number, size: string, maxSec: number, maxMb: number) =>
     `Video ${sec > 0 ? `${sec} sn, ` : ""}${size}. En fazla ${maxSec} sn ve ${maxMb} MB olabilir. İlk ${maxSec} saniyesini kesip yükleyelim mi?`,
