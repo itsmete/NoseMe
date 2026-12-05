@@ -7,7 +7,8 @@ from typing import Protocol
 SLOTS = ("front", "right45", "left45", "right90", "left90", "video")
 REQUIRED = ("front", "right45", "left45")
 STAGES = ("qc", "landmarks", "fit", "nose", "texture", "tools", "export")
-Inputs = dict[str, Path | None]  # all six slot keys, None when a slot is empty
+# All six slot keys, None when a slot is empty, and "extras": the extra photos in capture order (CaptureSet).
+Inputs = dict[str, Path | list[Path] | None]
 
 
 class PhotoRejectedError(Exception):

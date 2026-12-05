@@ -1,10 +1,10 @@
-"""Capture endpoints (docs/API.md section 3.2): create, read, put or remove one input slot."""
+"""Capture endpoints (docs/API.md section 3.2): create, read, put or remove one input slot or extra photo."""
 
 import tempfile
 from pathlib import Path
 from typing import Annotated, BinaryIO
 
-from fastapi import APIRouter, Depends, Request, UploadFile
+from fastapi import APIRouter, Depends, Request, Response, UploadFile
 
 from noseme_api.cleanup import delete_capture
 from noseme_api.errors import UNSUPPORTED_VIDEO, ApiError
@@ -75,6 +75,31 @@ def delete_input(capture_id: str, slot: Slot, request: Request, store: StoreDep)
     with store.lock(capture_id):  # a job cannot start while the input changes
         check_idle(store.get(capture_id), request.app.state.jobs)
         return public(store.remove_input(capture_id, slot, request.app.state.pipeline.check_photos))
+
+
+@router.post("/{capture_id}/extras", status_code=201)
+def post_extra(
+    capture_id: str, file: UploadFile, request: Request, response: Response, store: StoreDep
+) -> dict:
+    state = request.app.state
+    folder = store.inputs_dir(capture_id)  # an unknown capture answers 404 before the file is read
+    part, mime = receive(file.file, "extra", state.settings.photo_max_mb, folder)  # photos only
+    try:
+        with store.lock(capture_id):  # a job cannot start while the input changes
+            check_idle(store.get(capture_id), state.jobs)
+            record, extra_id = store.put_extra(capture_id, part, mime, state.pipeline.check_photos)
+        # DECISION: the header names the new extra; with uploads at once, "the last in the list" may not be it
+        response.headers["Location"] = f"/api/v1/captures/{capture_id}/extras/{extra_id}"
+        return public(record)
+    finally:
+        part.unlink(missing_ok=True)  # CASE: still there only if something failed before the move into place
+
+
+@router.delete("/{capture_id}/extras/{extra_id}")
+def delete_extra(capture_id: str, extra_id: str, request: Request, store: StoreDep) -> dict:
+    with store.lock(capture_id):  # a job cannot start while the input changes
+        check_idle(store.get(capture_id), request.app.state.jobs)
+        return public(store.remove_extra(capture_id, extra_id, request.app.state.pipeline.check_photos))
 
 
 @router.delete("/{capture_id}", status_code=204)

@@ -67,6 +67,13 @@ button:disabled { opacity: .4; cursor: default; }
 /* The bars over the head sit on one glass (#186): the view switch, the mode tabs and the overlay toggles. */
 .stage .tabs, .stage .toggles { background: color-mix(in srgb, var(--panel) 62%, transparent); backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1); }
 .controls { display: flex; align-items: center; gap: var(--s-16); flex-wrap: wrap; }
+/* Back to the editor (#246): inside the stage, first in the top row, on the same glass as the bars. */
+.controls .back { display: inline-flex; align-items: center; gap: var(--s-8); height: 52px; min-height: 0; padding: 0 var(--s-20) 0 var(--s-16); border-radius: var(--r-pill);
+  font: var(--t-label); color: var(--ink); transition: background var(--t-fast);
+  background: color-mix(in srgb, var(--panel) 62%, transparent); backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1); }
+.controls .back:not(:disabled):hover { background: var(--panel); }
+.controls .back svg { width: 18px; height: 18px; flex: none; }
+.controls .back[hidden] { display: none; }
 .toggles { display: flex; gap: var(--s-20); margin-left: auto; padding: 0 var(--s-20) 0 var(--s-16); border-radius: var(--r-pill); min-height: 52px; align-items: center; }
 .tabs button svg { width: 18px; height: 18px; flex: none; }
 .tabs button:has(svg) { display: inline-flex; align-items: center; gap: var(--s-8); }
@@ -80,6 +87,13 @@ button:disabled { opacity: .4; cursor: default; }
   border-radius: var(--r-row); background: color-mix(in srgb, var(--panel) 70%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   font: var(--t-tiny); color: var(--muted); }
 .legend[hidden] { display: none; }
+/* The legend opens with motion (design #275): it rises and fades in, its swatches follow one by one from 0 outward. */
+.legend { opacity: 0; transform: translateY(10px) scale(.97); transform-origin: 0 100%; pointer-events: none; visibility: hidden;
+  transition: opacity .22s var(--ease), transform .32s var(--ease), visibility 0s .32s; }
+.legend.on { opacity: 1; transform: none; pointer-events: auto; visibility: visible; transition: opacity .22s var(--ease), transform .32s var(--ease), visibility 0s; }
+.legend.on .sw { animation: sw-in .3s var(--ease) both; animation-delay: calc(80ms + var(--i) * 35ms); }
+@keyframes sw-in { from { opacity: 0; transform: scaleX(.3); } }
+@media (prefers-reduced-motion: reduce) { .legend, .legend.on { transition: none; } .legend.on .sw { animation: none; } }
 .legend .title { color: var(--mid); }
 /* Signed (DECISIONS row 21, #216): inward on the cool scale, outward on the warm one, mirrored round 0. */
 .legend .scale { display: flex; gap: var(--s-8); }
@@ -220,6 +234,7 @@ button:disabled { opacity: .4; cursor: default; }
   .stage { position: sticky; top: 0; z-index: 1; background: var(--bg); padding-bottom: 6px; }
   .editor .viewer { height: 42vh; }
   .controls { flex-direction: column; align-items: stretch; gap: var(--s-8); }
+  .controls .back { align-self: flex-start; height: 44px; }
   .toggles { margin: 0; overflow-x: auto; scrollbar-width: none; }
   .toggle { min-height: 36px; font-size: 14px; }
   .views { overflow-x: auto; scrollbar-width: none; }
@@ -318,6 +333,11 @@ main:has(.upload) > :not(.topbar) { max-width: 1240px; }
 .slot.compact .pose { height: 148px; }
 .slot .pose svg { width: min(150px, 70%); height: auto; overflow: visible; }
 .slot.compact .pose svg { width: min(110px, 60%); }
+/* Loading silhouette (#242): one soft shape, breathing until the rendered head replaces it. */
+.sil { fill: var(--row-hover); animation: breathe 1.4s var(--ease) infinite; }
+@keyframes breathe { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .sil { animation: none; } }
+.sil.still { animation: none; } /* a photo that is in but cannot be shown: nothing is loading */
 .slot .pose img.face { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
 .slot .meta { flex: 1; display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; padding: 0 var(--s-8); }
 .slot .meta p { margin: 0; }
@@ -328,6 +348,36 @@ main:has(.upload) > :not(.topbar) { max-width: 1240px; }
 @keyframes up-nudge { 0%, 100% { transform: translateY(1px); } 50% { transform: translateY(-1.5px); } }
 .slot .actions { display: flex; align-items: center; gap: var(--s-4); margin-top: auto; padding-top: var(--s-8); flex-wrap: wrap; }
 .slot .actions .grow { flex: 1; }
+/* Extra photos (DECISIONS row 25, drafts/upload.html #254): any angle, any number, each with its measured angle. */
+.upload .g-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-12); }
+.upload .x-lead { margin: 0; }
+.slot .pose .ang { position: absolute; left: 10px; bottom: 10px; height: 26px; padding: 0 10px; background: color-mix(in srgb, var(--panel) 82%, transparent); backdrop-filter: blur(8px); color: var(--ink); }
+@media (max-width: 760px) { .slot .pose .ang { display: none; } }
+.upload .x-hint, .upload .x-video { display: flex; align-items: center; gap: var(--s-8); margin: 0; }
+.upload .x-hint svg, .upload .x-video svg { flex: none; width: 16px; height: 16px; }
+.xs { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: var(--s-12); }
+.xt { position: relative; display: grid; gap: var(--s-8); align-content: start; padding: var(--s-8) var(--s-8) var(--s-12); border-radius: var(--r-row); background: var(--panel); }
+.xt .pic { position: relative; overflow: hidden; aspect-ratio: 4 / 5; display: grid; place-items: center; border-radius: 16px; background: var(--sage); color: var(--muted); }
+.xt .pic img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
+.xt .pic svg { width: 22px; height: 22px; }
+.xt .st { display: flex; align-items: center; gap: 6px; min-height: 20px; padding: 0 var(--s-4); font: var(--t-small); color: var(--ink); }
+.xt .st svg { flex: none; width: 14px; height: 14px; }
+.xt.bad .st { color: var(--accent-dark); }
+.xt .why { margin: 0; padding: 0 var(--s-4); font: var(--t-small); color: var(--body); }
+.xt .bar { height: 4px; margin: 0 var(--s-4); border-radius: 2px; background: var(--line); overflow: hidden; }
+.xt .bar i { display: block; height: 100%; background: var(--ink); }
+.xt .x { position: absolute; top: 14px; right: 14px; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 50%; cursor: pointer;
+  background: color-mix(in srgb, var(--panel) 78%, transparent); backdrop-filter: blur(8px); color: var(--ink); }
+.xt .x svg { width: 12px; height: 12px; }
+.xt .x:hover { background: var(--panel); }
+.xadd { display: grid; align-content: center; justify-items: center; gap: var(--s-4); min-height: 260px; padding: var(--s-12) var(--s-8); border-radius: var(--r-row);
+  border: 1.5px dashed var(--row-hover); transition: background var(--t-fast), border-color var(--t-fast); }
+.xadd.over { background: var(--row); border-color: var(--ink); }
+.xadd .add { display: grid; justify-items: center; gap: var(--s-8); padding: var(--s-8); border: 0; background: none; font: var(--t-label); color: var(--ink); cursor: pointer; }
+.xadd .add i { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--panel); transition: background var(--t-fast); }
+.xadd .add:hover i { background: var(--row-hover); }
+.xadd .add svg { width: 16px; height: 16px; }
+@media (max-width: 760px) { .xs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-8); } .xadd { min-height: 0; } }
 .msg { margin: var(--s-4) 0 0; font: var(--t-small); color: var(--body); } /* slot messages and the capture-wide QC lines */
 .msg.error { color: var(--accent-dark); }
 .slot .msg { margin: 0; } /* the tile spaces its lines with its gap */
@@ -383,7 +433,7 @@ main:has(.upload) > :not(.topbar) { max-width: 1240px; }
 .menu button small { grid-column: 2; font: var(--t-small); color: var(--muted); }
 @keyframes menu-in { from { opacity: 0; transform: translateY(6px) scale(.97); } }
 @media (prefers-reduced-motion: reduce) { .status .up, .tips li, .tips .example .frame, .menu { animation: none; } }
-.actionbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; background: var(--bg); }
+.actionbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; background: var(--panel); box-shadow: 0 -1px 0 var(--row), 0 -10px 28px rgba(18, 18, 18, .05); } /* lighter than the page (design #269) */
 .actionbar .in { max-width: 1240px; margin: 0 auto; display: flex; align-items: center; gap: var(--s-16); padding: var(--s-16) var(--s-24) var(--s-20); }
 .actionbar .state { display: grid; gap: 2px; }
 .actionbar .btn-primary { margin-left: auto; height: 56px; padding: 0 var(--s-32); }
@@ -410,7 +460,11 @@ main:has(.upload) > :not(.topbar) { max-width: 1240px; }
 .many.over p { color: var(--panel); }
 .many.over .btn { visibility: hidden; }
 .many svg, .suggest svg, .btn-frame svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.btn-frame svg { width: 16px; height: 16px; }
+.btn-cam svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.btn-cam svg, .btn-frame svg { width: 16px; height: 16px; flex: none; }
+/* Choose and take side by side (design #269): two equal buttons in one row, the label shrinks before it wraps. */
+.slot .pair { display: flex; gap: var(--s-8); width: 100%; min-width: 0; }
+.slot .pair .btn { flex: 1 1 0; min-width: 0; justify-content: center; gap: 6px; padding: 0 var(--s-8); }
 .place { display: grid; gap: 2px; padding: var(--s-12); border-radius: var(--r-panel); background: var(--panel); }
 .place > h2 { margin: var(--s-4) var(--s-8) 0; }
 .place > h2:focus { outline: none; }
@@ -447,7 +501,10 @@ main:has(.upload) > :not(.topbar) { max-width: 1240px; }
   .upload .slots { grid-template-columns: 1fr; gap: var(--s-8); }
   .slot, .slot.compact { min-height: 0; flex-direction: row; gap: var(--s-16); padding: var(--s-12); border-radius: var(--r-row); align-items: center; }
   .slot .pose, .slot.compact .pose { width: 76px; height: 92px; border-radius: var(--r-chip); }
-  .slot .meta { padding: 0; }
+  .slot .meta { padding: 0; min-width: 0; }
+  .slot .pair { gap: var(--s-4); }
+  .slot .pair .btn { height: 36px; padding: 0 6px; gap: 4px; font-size: 13px; }
+  .slot .pair .btn svg { width: 14px; height: 14px; }
   .slot .actions { padding-top: var(--s-4); }
   .slot .menu { left: var(--s-8); right: var(--s-8); bottom: calc(100% - 8px); }
   .slot .pose svg, .slot.compact .pose svg { width: 56px; }
@@ -512,16 +569,81 @@ a.link:hover { color: var(--ink); text-decoration: underline; text-underline-off
 .home .rise { animation: home-rise .9s var(--ease) both; animation-delay: 450ms; }
 @keyframes home-up { to { transform: none; } }
 @keyframes home-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-.home .how { max-width: 1320px; margin: 0 auto; padding: var(--s-56) var(--s-24) var(--s-40); }
-.home .how h2 { margin-bottom: var(--s-24); }
-.home .how ol { margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-16); }
-.home .how li { list-style: none; display: grid; gap: var(--s-8); align-content: start; padding: var(--s-24) var(--s-24) var(--s-32); border-radius: var(--r-panel); background: var(--panel); }
-.home .how li p { margin: 0; }
-.home .how .n { font: 600 56px/1 var(--font); letter-spacing: -2px; color: var(--row-hover); margin-bottom: var(--s-16); }
-.home .trust { max-width: 1320px; margin: 0 auto; padding: 0 var(--s-24) var(--s-80); display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-40); }
-.home .trust div { display: grid; gap: var(--s-8); align-content: start; }
-.home .trust p { margin: 0; }
-@media (prefers-reduced-motion: reduce) { .home .w > span, .home .rise { animation: none; transform: none; } .btn-cta .go, .btn-cta .label { transition: none; } }
+/* How it works (#252, MC 5 Dec: more landing page): three rows, each a short text and a picture of the step made
+   from the demo head: the three photos, the head becoming a mesh, the editor's tool on the profile. */
+.home .how { max-width: 1320px; margin: 0 auto; padding: var(--s-80) var(--s-24) var(--s-40); }
+.home .how-head { display: grid; gap: var(--s-12); max-width: 720px; margin-bottom: var(--s-56); }
+.home .how-head .display { margin: 0; font-size: 48px; line-height: 52px; letter-spacing: -1.6px; }
+.home .walk { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-80); }
+.home .walk > li { display: grid; grid-template-columns: 1fr 1.15fr; gap: var(--s-56); align-items: center;
+  opacity: 0; transform: translateY(24px); transition: opacity .8s var(--ease), transform .8s var(--ease); }
+.home .walk > li.in { opacity: 1; transform: none; }
+.home .walk > li:nth-child(even) .vis { order: -1; }
+.home .walk .txt { display: grid; gap: var(--s-16); max-width: 470px; }
+.home .walk .step { font: var(--t-label); color: var(--muted); }
+.home .walk h3 { margin: 0; font: 600 40px/44px var(--font); letter-spacing: -1.2px; color: var(--ink); }
+.home .walk p { margin: 0; }
+.home .vis { position: relative; aspect-ratio: 4 / 3; border-radius: 36px; overflow: hidden;
+  background: radial-gradient(80% 70% at 42% 30%, #FBFBFA 0%, #F2F2F0 48%, #E6E6E3 100%); }
+.home .vis .wait { position: absolute; inset: 0; background: var(--sage); animation: home-breathe 1.4s var(--ease) infinite; }
+@keyframes home-breathe { 50% { opacity: .55; } }
+/* 1: three photos laid down like prints */
+.home .prints { position: absolute; inset: 0; }
+.home .print { position: absolute; top: 22%; width: 30%; aspect-ratio: 3 / 4; border-radius: 18px; overflow: hidden; background: var(--sage);
+  box-shadow: 0 1px 2px rgba(18, 18, 18, .06), 0 14px 32px rgba(18, 18, 18, .10); }
+.home .print img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 32%; display: block; }
+.home .print span { white-space: nowrap; position: absolute; left: 10px; bottom: 10px; height: 26px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 13px;
+  background: color-mix(in srgb, var(--panel) 82%, transparent); backdrop-filter: blur(8px); font: var(--t-tiny); color: var(--ink); }
+.home .print span svg { width: 12px; height: 12px; }
+.home .print:nth-child(1) { left: 6%; transform: rotate(-5deg); }
+.home .print:nth-child(2) { left: 35%; top: 18%; z-index: 1; }
+.home .print:nth-child(3) { left: 64%; transform: rotate(5deg); }
+/* 2: the head, its left half drawn as the measured mesh */
+.home .mesh { position: absolute; inset: 6% 0 0; }
+.home .mesh img, .home .mesh i { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.home .mesh i { --grid: rgba(86, 101, 138, .55);
+  background: repeating-linear-gradient(0deg, var(--grid) 0 1px, transparent 1px 11px), repeating-linear-gradient(90deg, var(--grid) 0 1px, transparent 1px 11px), rgba(200, 208, 222, .35);
+  -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; clip-path: inset(0 50% 0 0); }
+.home .mesh .g { filter: grayscale(1) brightness(1.18) contrast(.85); clip-path: inset(0 50% 0 0); }
+.home .mesh b { position: absolute; top: 8%; bottom: 8%; left: 50%; width: 1.5px; background: #fff; box-shadow: 0 0 14px rgba(255, 255, 255, .9); }
+/* 3: the profile with the editor's tool row on glass */
+.home .edit canvas { position: absolute; top: 4%; left: 0; width: 100%; height: 104%; object-fit: contain; transform: translateX(-9%);
+  -webkit-mask: linear-gradient(#000 70%, transparent 94%); mask: linear-gradient(#000 70%, transparent 94%); }
+.home .edit .row { position: absolute; left: 6%; bottom: 7%; width: min(300px, 56%); display: grid; gap: 10px; padding: 14px 16px; border-radius: 20px;
+  background: color-mix(in srgb, var(--panel) 80%, transparent); backdrop-filter: blur(12px); }
+.home .edit .row div { white-space: nowrap; gap: 12px; display: flex; justify-content: space-between; font: var(--t-small); color: var(--ink); }
+.home .edit .row b { font-weight: 600; }
+/* The live slider (#255): the fill runs from 0 to the value, as in the editor; the thumb breathes until first used. */
+.home .edit .row input { -webkit-appearance: none; appearance: none; width: 100%; height: 20px; margin: 0; background: none; cursor: pointer; touch-action: none; }
+.home .edit .row input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--fill), var(--row-hover); }
+.home .edit .row input::-moz-range-track { height: 4px; border-radius: 2px; background: var(--fill), var(--row-hover); }
+.home .edit .row input::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -7px; border: 0; border-radius: 50%; background: var(--ink); transition: box-shadow var(--t-fast); }
+.home .edit .row input::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: var(--ink); }
+.home .edit .row input:focus-visible { outline: none; }
+.home .edit .row input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--panel), 0 0 0 6px var(--ink); }
+.home .edit .row.hint input::-webkit-slider-thumb { animation: home-halo 1.6s var(--ease) infinite; }
+.home .edit .row.hint input::-moz-range-thumb { animation: home-halo 1.6s var(--ease) infinite; }
+@keyframes home-halo { 0%, 100% { box-shadow: 0 0 0 0 rgba(18, 18, 18, .18); } 50% { box-shadow: 0 0 0 8px rgba(18, 18, 18, .10); } }
+/* One rule per pseudo-element: a browser drops a whole rule that names a pseudo-element it does not know. */
+@media (prefers-reduced-motion: reduce) { .home .edit .row.hint input::-webkit-slider-thumb { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .home .edit .row.hint input::-moz-range-thumb { animation: none; } }
+.home .edit .chips { position: absolute; left: 6%; top: 7%; display: flex; gap: 8px; }
+.home .edit .chips button { border: 0; cursor: pointer; height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 15px; font: var(--t-label); color: var(--ink);
+  background: color-mix(in srgb, var(--panel) 80%, transparent); backdrop-filter: blur(8px); }
+.home .edit .chips svg { width: 12px; height: 12px; }
+.home .edit .chips button[aria-pressed="true"] { background: var(--panel); }
+/* Notes: the two things everyone should know, said plainly. */
+.home .notes { max-width: 1320px; margin: 0 auto; padding: var(--s-40) var(--s-24) 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-16); }
+.home .note { display: grid; grid-template-columns: 44px 1fr; gap: var(--s-16); align-items: start; padding: var(--s-32); border-radius: var(--r-panel); background: var(--panel); }
+.home .note .ic { width: 44px; height: 44px; border-radius: 50%; background: var(--sage); display: grid; place-items: center; color: var(--ink); }
+.home .note .ic svg { width: 22px; height: 22px; }
+.home .note div { display: grid; gap: var(--s-8); }
+.home .note p { margin: 0; }
+/* Closing call */
+.home .closing { max-width: 1320px; margin: 0 auto; padding: var(--s-80) var(--s-24); display: flex; align-items: center; justify-content: space-between; gap: var(--s-24); flex-wrap: wrap; }
+.home .closing h2 { margin: 0; font: 600 48px/52px var(--font); letter-spacing: -1.6px; color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .home .w > span, .home .rise { animation: none; transform: none; } .btn-cta .go, .btn-cta .label { transition: none; }
+  .home .walk > li { opacity: 1; transform: none; transition: none; } .home .vis .wait { animation: none; } }
 @media (max-width: 960px) {
   .home .hero { grid-template-columns: 1fr; min-height: 0; gap: 0; padding: 0 var(--s-16); }
   .stage3d { order: -1; height: 50vh; margin: 0 0 var(--s-16); border-radius: 28px; }
@@ -530,10 +652,20 @@ a.link:hover { color: var(--ink); text-decoration: underline; text-underline-off
   .home .copy { gap: var(--s-16); }
   .home .copy .display { font-size: 40px; line-height: 44px; letter-spacing: -1.4px; }
   .home .acts .btn-cta { flex: 1; justify-content: flex-start; }
-  .home .how { padding: var(--s-40) var(--s-16) var(--s-24); }
-  .home .how ol { grid-template-columns: 1fr; gap: var(--s-8); }
-  .home .how .n { font-size: 40px; margin-bottom: var(--s-8); }
-  .home .trust { grid-template-columns: 1fr; gap: var(--s-24); padding: 0 var(--s-16) var(--s-56); }
+  .home .how { padding: var(--s-56) var(--s-16) var(--s-24); }
+  .home .how-head { margin-bottom: var(--s-32); }
+  .home .walk { gap: var(--s-56); }
+  .home .walk > li { grid-template-columns: 1fr; gap: var(--s-20); }
+  .home .walk > li .vis, .home .walk > li:nth-child(even) .vis { order: -1; border-radius: 28px; }
+  .home .walk h3 { font-size: 30px; line-height: 34px; letter-spacing: -.8px; }
+  .home .notes { grid-template-columns: 1fr; padding: var(--s-24) var(--s-16) 0; gap: var(--s-8); }
+  .home .note { padding: var(--s-24); }
+  .home .closing { padding: var(--s-56) var(--s-16); }
+  .home .closing h2 { font-size: 34px; line-height: 38px; }
+  .home .closing .btn-cta { flex: 1; justify-content: flex-start; }
+  .home .print span { left: 6px; bottom: 6px; height: 22px; padding: 0 7px; gap: 4px; font-size: 10px; }
+  .home .print span svg { width: 9px; height: 9px; }
+  .home .edit .row { width: 72%; padding: 10px 12px; }
 }
 
 /* Capture guide (web/design/drafts/capture.html): the one dark screen, a camera wants the light on the face. */
@@ -593,14 +725,36 @@ main > .capture { position: fixed; inset: 0; z-index: 10; max-width: none; overf
 .processing .result .acts { display: flex; gap: var(--s-8); flex-wrap: wrap; justify-content: center; }
 @media (max-width: 760px) { .processing .result .acts { width: 100%; } .processing .result .acts button { flex: 1; } }
 
-/* Hands-free shot (#139): a ring fills while the pose is held (or over the profile's 3-2-1), then a white flash. */
+/* Automatic shot (#139, row 23): a ring fills while a good pose is held, then a white flash and the review. */
 .hold { position: absolute; inset: -10px; width: calc(100% + 20px); height: calc(100% + 20px); transform: rotate(-90deg); pointer-events: none; }
 .hold circle { fill: none; stroke: var(--accent); stroke-width: 5; stroke-dasharray: 100; stroke-dashoffset: 100; opacity: 0; }
 .holding .hold circle { opacity: 1; animation: hold-fill var(--hold) linear forwards; }
-.counting .hold circle { opacity: 1; animation: hold-fill 3s linear forwards; }
 @keyframes hold-fill { to { stroke-dashoffset: 0; } }
 .capture .shutter { position: relative; }
 .camera-hold { position: relative; width: 72px; height: 72px; flex: none; display: grid; place-items: center; font: var(--t-h1); }
 .camera-hold .hold { inset: 0; width: 100%; height: 100%; }
 .camera-flash { position: fixed; inset: 0; background: var(--panel); opacity: 0; pointer-events: none; }
 .camera-flash.go { animation: capture-flash .38s var(--ease); }
+
+/* Confirm sheet (components.css .scrim/.sheet, drafts/states.html?s=confirm): a <dialog> filling the screen is the scrim. */
+dialog.scrim { max-width: none; max-height: none; width: 100%; height: 100%; margin: 0; border: 0; color: inherit; }
+dialog.scrim::backdrop { background: transparent; }
+.scrim { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: var(--s-24); background: #1212122E; }
+.scrim:not([open]) { display: none; }
+/* Boxes open with motion (design #275): the scrim fades in and the sheet rises a little. */
+.scrim[open] { animation: scrim-in .2s var(--ease) both; }
+.scrim[open] > .sheet { animation: sheet-in .3s var(--ease) both; }
+@keyframes scrim-in { from { opacity: 0; } }
+@keyframes sheet-in { from { opacity: 0; transform: translateY(14px) scale(.98); } }
+@media (prefers-reduced-motion: reduce) { .scrim[open], .scrim[open] > .sheet { animation: none; } }
+.sheet { width: min(560px, 100%); max-height: calc(100vh - 48px); overflow: auto; padding: var(--s-32); background: var(--panel); border-radius: var(--r-panel); }
+.sheet-foot { display: flex; gap: var(--s-8); justify-content: flex-end; margin-top: var(--s-24); }
+.sheet p { margin: var(--s-8) 0 0; }
+.sheet ul { margin: var(--s-16) 0 0; padding: 0; list-style: none; display: grid; gap: var(--s-4); }
+.sheet li { display: flex; align-items: center; gap: var(--s-8); font: var(--t-small); color: var(--body); }
+.sheet li::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--mid); }
+.btn-quiet { --bg: none; color: var(--mid); --fill: var(--sage); }
+@media (max-width: 860px) {
+  .scrim { place-items: end stretch; padding: 0; }
+  .sheet { width: 100%; border-radius: var(--r-panel) var(--r-panel) 0 0; padding: var(--s-24) var(--s-20); }
+}

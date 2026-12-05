@@ -47,20 +47,11 @@
       },
       {
         "title": "Size ait 3B model",
-        "text": "Yüzünüzün biçimi ve ten dokusu fotoğraflardan size ait bir 3B kafaya dönüşür. Model bu bilgisayarda oluşur.",
-        "tags": [
-          "Ten dokusu",
-          "Milimetre ölçeği"
-        ]
+        "text": "Yüzünüzün biçimi ve ten dokusu fotoğraflardan size ait bir 3B kafaya dönüşür. Model bu bilgisayarda oluşur."
       },
       {
         "title": "Düzenleyin, karşılaştırın",
-        "text": "Kemer, uç, kanatlar: her araç milimetre ya da derece ile. Öncesi ve sonrası aynı açıdan, ölçüm çizgileri ve fark haritasıyla.",
-        "tags": [
-          "0,1 mm adım",
-          "Fark haritası",
-          "Pafta"
-        ]
+        "text": "Kemer, uç, kanatlar: her araç milimetre ya da derece ile. Öncesi ve sonrası aynı açıdan, ölçüm çizgileri ve fark haritasıyla."
       }
     ],
     "howTitle": "Üç adımda, kendi yüzünüzde.",
@@ -199,19 +190,21 @@
       "maxSize": "Maks {max_mb} MB",
       "maxLen": "Maks {max_s} sn"
     },
-    "missing": "{n} zorunlu fotoğraf eksik",
+    "missing": "{done}/{total} zorunlu fotoğraf",
     "fix": "Kırmızı işaretli fotoğrafı değiştirin",
     "ready": "Hazır. Fotoğraflar tamam.",
     "start": "Modeli oluştur",
     "extras": {
       "title": "Ek fotoğraflar",
       "lead": "Her açıdan, istediğiniz kadar. Her fotoğrafın açısını ölçer, modelde kullanırız.",
+      "belowHint": "Alttan, burun deliklerini gösteren bir fotoğraf burnun alt şeklini iyileştirebilir.",
       "count": "{n} ek fotoğraf",
       "add": "Fotoğraf ekle",
       "measuring": "Açı ölçülüyor",
       "front": "Önden",
       "right": "Yaklaşık {d}° sağ",
       "left": "Yaklaşık {d}° sol",
+      "below": "Alttan",
       "noFace": "Yüz bulunamadı",
       "noAngle": "Açı ölçülemedi",
       "duplicate": "Neredeyse aynısı var",
@@ -253,6 +246,8 @@
     "undo": "Geri al",
     "resetAll": "Tümünü sıfırla",
     "resetOne": "Sıfırla",
+    "peek": "Orijinal",
+    "peekHint": "Basılı tutun, orijinal burun görünür.",
     "compare": "Karşılaştır",
     "loading": "Model yükleniyor"
   },

@@ -2,6 +2,8 @@
 // In-memory stand-in for docs/API.md v1.0, for `npm run dev:mock` until the real API (#16) has captures and jobs.
 // Development only: never built into web/dist. Keeps no file content, only type and size.
 // Test hooks by file name: "blur" gives a blurry warning, "pose" a wrong_pose error, "fail" a failed job.
+// Extras (docs/API.md, #265) by file name: "noface" gives extra_no_face, "dup" extra_duplicate (so does the same size
+// as an earlier extra), "below" a photo from below (pitch 35°). Any other gets a yaw from its size, -60° to 60°.
 // Result files (#18) come from outputs/demo/, the invented head of `python3 mock/make_demo.py`, for every done
 // job and for the job id "demo" (dev/viewer.html). Temporary too: until the backend posts "jobs live".
 import { randomBytes } from "node:crypto";
@@ -38,10 +40,11 @@ const FILES = ["head.glb", "head.obj", "head.mtl", "texture.png", "tools.json", 
 
 const id = () => randomBytes(16).toString("base64url");
 const now = () => new Date().toISOString();
-const captures = new Map<string, Capture & { names: Partial<Record<Slot, string>> }>();
+type MockCapture = Capture & { names: Partial<Record<Slot, string>>; extraNames: Record<string, string> };
+const captures = new Map<string, MockCapture>();
 const jobs = new Map<string, { job: Job; start: number; fail: boolean }>();
 
-function qc(c: Capture & { names: Partial<Record<Slot, string>> }) {
+function qc(c: MockCapture) {
   const warnings: QcWarning[] = [];
   for (const s of REQUIRED_SLOTS)
     if (!c.inputs[s]) warnings.push({ code: "missing_photo", severity: "error", view: s, message: `Zorunlu fotoğraf eksik: ${VIEW_LABEL[s]}.`, params: { view: s } });
@@ -49,7 +52,18 @@ function qc(c: Capture & { names: Partial<Record<Slot, string>> }) {
     if (name.includes("blur")) warnings.push({ code: "blurry", severity: "warning", view: s, message: "Fotoğraf bulanık. Daha net bir fotoğraf sonucu iyileştirir." });
     if (name.includes("pose")) warnings.push({ code: "wrong_pose", severity: "error", view: s, message: "Bu fotoğraftaki baş açısı 8°. Bu alan için yaklaşık 45° gerekli.", params: { measured: 8, expected: 45 } });
   }
-  const photos = SLOTS.filter((s) => c.inputs[s]).map((view) => ({ view, face_found: true }));
+  const photos: NonNullable<Capture["qc"]>["photos"] = SLOTS.filter((s) => c.inputs[s]).map((view) => ({ view, face_found: true }));
+  (c.extras ?? []).forEach((x, i) => {
+    const name = c.extraNames[x.id] ?? "", dup = name.includes("dup") || c.extras!.slice(0, i).some((e) => e.bytes === x.bytes);
+    if (name.includes("noface")) {
+      photos.push({ view: "extra", extra_index: i, face_found: false });
+      warnings.push({ code: "extra_no_face", severity: "warning", view: "extra", extra_index: i, message: "Bu ek fotoğrafta yüz ya da baş açısı bulunamadı. Fotoğraf kullanılmadı." });
+      return;
+    }
+    const below = name.includes("below");
+    photos.push({ view: "extra", extra_index: i, face_found: true, yaw_deg: below ? 5 : (x.bytes % 121) - 60, pitch_deg: below ? 35 : 3, roll_deg: 0 });
+    if (dup) warnings.push({ code: "extra_duplicate", severity: "warning", view: "extra", extra_index: i, message: "Bu ek fotoğraf başka bir fotoğrafla neredeyse aynı. Kullanılmadı." });
+  });
   c.qc = { version: "1.0", ok: !warnings.some((w) => w.severity === "error"), photos, warnings };
   c.ready = c.qc.ok;
 }
@@ -138,16 +152,53 @@ async function exportZip(req: IncomingMessage, jobId: string): Promise<[number, 
   return [200, zip(files), "application/zip"];
 }
 
-async function handle(req: IncomingMessage, url: string): Promise<[number, unknown, string?]> {
+async function formFile(req: IncomingMessage) {
+  const chunks: Buffer[] = [];
+  for await (const ch of req) chunks.push(ch as Buffer);
+  const form = await new Response(Buffer.concat(chunks), { headers: { "content-type": req.headers["content-type"] ?? "" } }).formData();
+  const file = form.get("file");
+  return file instanceof File ? file : null;
+}
+
+// Extra photos (docs/API.md, #265): POST adds one (201, Location names it), DELETE removes one by id.
+async function extras(req: IncomingMessage, captureId: string, extraId?: string): Promise<[number, unknown, string?, string?]> {
+  const c = captures.get(captureId);
+  if (!c) return [404, err("not_found", "Kayıt bulunamadı. Silinmiş ya da süresi dolmuş olabilir.")];
+  if (c.job_id && ["queued", "running"].includes(jobView(jobs.get(c.job_id)!).status))
+    return [409, err("job_active", "Bu fotoğraflar için model zaten hazırlanıyor.")];
+  const list = (c.extras ??= []);
+  if (extraId && req.method === "DELETE") {
+    const i = list.findIndex((x) => x.id === extraId);
+    if (i < 0) return [404, err("not_found", "Kayıt bulunamadı. Silinmiş ya da süresi dolmuş olabilir.")];
+    list.splice(i, 1);
+    delete c.extraNames[extraId];
+    qc(c);
+    return [200, c];
+  }
+  if (extraId || req.method !== "POST") return [422, err("invalid_request", "İstek geçersiz.")];
+  const file = await formFile(req);
+  if (!file) return [422, err("invalid_request", "İstek geçersiz.")];
+  if (file.size > limits.photo.max_bytes) return [413, err("file_too_large", `Dosya çok büyük. En fazla ${limits.photo.max_bytes / MB} MB yükleyebilirsiniz.`)];
+  if (!limits.photo.types.includes(file.type)) return [415, err("unsupported_file", "Bu dosya açılamadı. JPEG, PNG ya da HEIC yükleyin.")];
+  const x = { id: id(), type: file.type, bytes: file.size, uploaded_at: now() };
+  list.push(x);
+  c.extraNames[x.id] = file.name.toLowerCase();
+  qc(c);
+  return [201, c, undefined, `/api/v1/captures/${c.id}/extras/${x.id}`];
+}
+
+async function handle(req: IncomingMessage, url: string): Promise<[number, unknown, string?, string?]> {
   const m = req.method;
   if (url === "/healthz") return [200, { status: "ok", api_version: "1.0", pipeline: "fake", ready: true, queue: { running: 0, waiting: 0 } }];
   if (url === "/api/v1/limits") return [200, limits];
   if (url === "/api/v1/captures" && m === "POST") {
     const inputs = Object.fromEntries(SLOTS.map((s) => [s, null])) as Capture["inputs"];
-    const c = { id: id(), created_at: now(), inputs, qc: null, ready: false, job_id: null, names: {} };
+    const c: MockCapture = { id: id(), created_at: now(), inputs, extras: [], qc: null, ready: false, job_id: null, names: {}, extraNames: {} };
     captures.set(c.id, c);
     return [201, c];
   }
+  const x = url.match(/^\/api\/v1\/captures\/([\w-]{22})\/extras(?:\/([\w-]{22}))?$/);
+  if (x) return extras(req, x[1], x[2]);
   let r = url.match(/^\/api\/v1\/captures\/([\w-]{22})(?:\/(inputs\/(\w+)|jobs))?$/);
   if (r) {
     const c = captures.get(r[1]);
@@ -160,11 +211,8 @@ async function handle(req: IncomingMessage, url: string): Promise<[number, unkno
       if (!SLOTS.includes(slot)) return [422, err("invalid_request", "İstek geçersiz.")];
       if (active) return [409, err("job_active", "Bu fotoğraflar için model zaten hazırlanıyor.")];
       if (m === "DELETE") { c.inputs[slot] = null; delete c.names[slot]; qc(c); return [200, c]; }
-      const chunks: Buffer[] = [];
-      for await (const ch of req) chunks.push(ch as Buffer);
-      const form = await new Response(Buffer.concat(chunks), { headers: { "content-type": req.headers["content-type"] ?? "" } }).formData();
-      const file = form.get("file");
-      if (!(file instanceof File)) return [422, err("invalid_request", "İstek geçersiz.")];
+      const file = await formFile(req);
+      if (!file) return [422, err("invalid_request", "İstek geçersiz.")];
       const lim = slot === "video" ? limits.video : limits.photo;
       if (file.size > lim.max_bytes) return [413, err("file_too_large", `Dosya çok büyük. En fazla ${lim.max_bytes / MB} MB yükleyebilirsiniz.`)];
       if (!lim.types.includes(file.type)) return [415, err("unsupported_file", slot === "video" ? "Bu video açılamadı. MP4 ya da MOV yükleyin." : "Bu dosya açılamadı. JPEG, PNG ya da HEIC yükleyin.")];
@@ -207,8 +255,9 @@ export function mockApi(): Plugin {
       server.middlewares.use(async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
         const url = (req.url ?? "").split("?")[0];
         if (!url.startsWith("/api/") && url !== "/healthz") return next();
-        const [status, body, type] = await handle(req, url);
+        const [status, body, type, location] = await handle(req, url);
         res.statusCode = status;
+        if (location) res.setHeader("Location", location);
         res.setHeader("Cache-Control", "no-store");
         if (body === null) return void res.end();
         res.setHeader("Content-Type", type ?? "application/json");

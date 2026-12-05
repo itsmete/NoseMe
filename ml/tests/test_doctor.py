@@ -4,6 +4,9 @@ import pytest
 
 from noseme_ml import doctor
 
+# FLAME needs a login, and the dense embedding is built from it, so a fresh fetch has neither.
+NEEDS_FLAME = {"flame/flame2023_Open.pkl", "flame/mediapipe_dense_embedding.npz"}
+
 
 @pytest.fixture
 def empty_assets(tmp_path, monkeypatch):
@@ -17,7 +20,7 @@ def test_missing_assets_are_reported_but_exit_code_stays_zero(empty_assets, caps
     out = capsys.readouterr().out
     assert code == 0
     assert out.count("MISSING") == len(doctor.ASSETS)
-    assert "0 of 7 assets present" in out
+    assert f"0 of {len(doctor.ASSETS)} assets present" in out
 
 
 def test_present_asset_is_listed_as_ok_with_its_size(empty_assets, capsys, monkeypatch):
@@ -27,7 +30,7 @@ def test_present_asset_is_listed_as_ok_with_its_size(empty_assets, capsys, monke
     doctor.main([])
     out = capsys.readouterr().out
     assert "OK       flame/head_template.obj (2.0 KB)" in out
-    assert "1 of 7 assets present" in out
+    assert f"1 of {len(doctor.ASSETS)} assets present" in out
 
 
 def test_require_gpu_fails_when_torch_sees_no_cuda_device(empty_assets, capsys, monkeypatch):
@@ -49,10 +52,18 @@ def test_human_size_uses_binary_units():
     assert doctor.human_size(95865753) == "91.4 MB"
 
 
+def test_a_missing_dense_embedding_says_how_to_build_it(empty_assets, capsys, monkeypatch):
+    monkeypatch.setattr("torch.cuda.is_available", lambda: False)
+    doctor.main([])
+    out = capsys.readouterr().out
+    assert "flame/mediapipe_dense_embedding.npz" in out
+    assert "scripts/build_mediapipe_embedding.py (after FLAME)" in out
+
+
 @pytest.mark.assets
 def test_every_asset_that_needs_no_login_is_present():
     root = doctor.assets_dir()
-    no_login = [a.rel for a in doctor.ASSETS if a.rel != "flame/flame2023_Open.pkl"]
+    no_login = [a.rel for a in doctor.ASSETS if a.rel not in NEEDS_FLAME]
     assert [rel for rel in no_login if not (root / rel).is_file()] == []
 
 

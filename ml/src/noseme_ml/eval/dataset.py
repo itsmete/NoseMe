@@ -14,6 +14,8 @@ size and the shape spread are drawn from the head's own random stream.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import csv
 import json
 import os
 import subprocess
@@ -31,9 +33,11 @@ from noseme_ml.eval.harness import (
     FOCAL_35MM,
     PROFILE_VIEWS,
     VIEW_AZIMUTH,
+    FitFn,
+    Head,
     World,
 )
-from noseme_ml.eval.metrics import aligned
+from noseme_ml.eval.metrics import alar_base_width, aligned, tip_projection
 from noseme_ml.fit.observation import ViewObservation
 from noseme_ml.fit.synthetic import Scene, render_scene
 
@@ -53,6 +57,9 @@ class Condition:
     n_views: int
     size: float
     shape_sigma: float  # the true shape coefficients are drawn from N(0, sigma^2)
+
+
+CONDITION_FIELDS = tuple(Condition.__dataclass_fields__)
 
 
 def condition_of(rng: np.random.Generator, i: int) -> Condition:
@@ -153,7 +160,7 @@ def generate(world: World, n: int, seed: int = 0, progress=None) -> SynthSet:
     shape, expression = np.zeros((n, k)), np.zeros((n, e))
     rotation, translation = np.full((n, 5, 3, 3), np.nan), np.full((n, 5, 3), np.nan)
     landmarks = np.full((n, 5, N_LANDMARKS, 2), np.nan, dtype=np.float32)
-    cond = {f: [] for f in (*Condition.__dataclass_fields__, "nose_distance_mm")}
+    cond = {f: [] for f in (*CONDITION_FIELDS, "nose_distance_mm")}
     mean, face, nose = world.mean_head, world.regions["face"], world.regions["nose"]
     for i in range(n):
         scene, c = make_scene(world, seed, i)
@@ -164,7 +171,7 @@ def generate(world: World, n: int, seed: int = 0, progress=None) -> SynthSet:
             scene.rotation,
             scene.translation,
         )
-        for f in Condition.__dataclass_fields__:
+        for f in CONDITION_FIELDS:
             cond[f].append(getattr(c, f))
         cond["nose_distance_mm"].append(
             nose_distance(world.to_frame(scene.vertices / c.size), mean, face, nose)
@@ -223,8 +230,115 @@ def load(path: Path) -> SynthSet:
         )
 
 
+MEASURES = ("face", "nose", "pronasale", "tip_projection", "alar_base_width", "face_frame", "nose_frame")
+EXTRA = ("size_error_pct", "face_size_known", "nose_size_known")
+RIGID = MEASURES[:5]  # after a rigid alignment on the face region; the last two in the head frame as it is
+COLUMNS = (
+    ("id", "failed", "error", "seconds", "scale", *CONDITION_FIELDS, "nose_distance_mm")
+    + MEASURES
+    + EXTRA
+    + tuple(f"v3_{m}" for m in RIGID)
+)
+
+
+def head_errors(pred: np.ndarray, truth: np.ndarray, world: World) -> dict[str, float]:
+    """Errors (mm) of one head ``(V, 3)``: the mean vertex error of the face and nose regions, the pronasale
+    distance and the tip projection and alar width errors, all after a rigid alignment on the face region,
+    and the face and nose regions again in the head frame with no alignment."""
+    face, nose, lm = world.regions["face"], world.regions["nose"], world.nose
+    moved = aligned(pred, truth, "rigid", face)
+    near, frame = np.linalg.norm(moved - truth, axis=-1), np.linalg.norm(pred - truth, axis=-1)
+    return {
+        "face": near[face].mean(),
+        "nose": near[nose].mean(),
+        "pronasale": near[lm.pronasale],
+        "tip_projection": abs(tip_projection(moved, lm) - tip_projection(truth, lm)),
+        "alar_base_width": abs(alar_base_width(moved, lm) - alar_base_width(truth, lm)),
+        "face_frame": frame[face].mean(),
+        "nose_frame": frame[nose].mean(),
+    }
+
+
+def run(world: World, data: SynthSet, fit: FitFn, limit: int | None = None, progress=None) -> list[dict]:
+    """Fit every head and score it: one row per head, keyed by ``COLUMNS``. A refused fit is a failed row.
+
+    A head with 5 views is fitted a second time with its first 3 (``v3_*``), to see what the profiles buy.
+    """
+    n = len(data) if limit is None else min(limit, len(data))
+    with contextlib.suppress(Exception):  # CUDA start-up is not the cost of a head
+        fit(data.scene(0, world).views)
+    rows = []
+    for i in range(n):
+        scene = data.scene(i, world)
+        truth = world.to_frame(scene.vertices)
+        row = dict.fromkeys(COLUMNS, np.nan) | {"id": i, "failed": 0, "error": ""}
+        row |= {f: float(data.conditions[f][i]) for f in (*CONDITION_FIELDS, "nose_distance_mm")}
+        views = {"": scene.views} | ({"v3_": scene.views[:3]} if len(scene.views) == 5 else {})
+        for prefix, photos in views.items():
+            start = time.perf_counter()
+            try:
+                head = fit(photos)
+            except (
+                Exception
+            ) as e:  # FitError is a refusal; anything else is still one failed head, not a dead run
+                if prefix == "":
+                    row |= {"failed": 1, "error": f"{type(e).__name__}: {e}"}
+                continue
+            seconds = time.perf_counter() - start
+            head = head if isinstance(head, Head) else Head(head)
+            errors = head_errors(head.vertices, truth, world)
+            if prefix == "":
+                known = head_errors(head.vertices / head.scale * row["size"], truth, world)  # the right size
+                row |= errors | {"seconds": seconds, "scale": head.scale}
+                row |= {
+                    "size_error_pct": abs(head.scale / row["size"] - 1) * 100,
+                    "face_size_known": known["face"],
+                    "nose_size_known": known["nose"],
+                }
+            else:
+                row |= {prefix + m: errors[m] for m in RIGID}
+        rows.append(row)
+        if progress and (i + 1) % 500 == 0:
+            progress(i + 1)
+    return rows
+
+
+def write_csv(rows: list[dict], path: Path) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="") as f:
+        out = csv.DictWriter(f, COLUMNS)
+        out.writeheader()
+        for row in rows:
+            out.writerow({k: "" if isinstance(v, float) and np.isnan(v) else v for k, v in row.items()})
+
+
 def _device(name: str) -> str:
     return ("cuda" if torch.cuda.is_available() else "cpu") if name == "auto" else name
+
+
+def report_path(csv_path: Path) -> Path:
+    """Where the report text goes: next to the CSV, named after it, so two runs never share a file."""
+    return csv_path.with_suffix(".md")
+
+
+def run_command(world: World, args: argparse.Namespace) -> None:
+    from noseme_ml.eval.fitters import make_fit, release
+    from noseme_ml.eval.report import read_errors, report
+
+    data = load(args.path)
+    name, fit = make_fit(args.fitter, world, _device(args.device))
+    csv_path = args.csv or Path("outputs/synth") / args.path.name / "errors.csv"
+    try:
+        rows = run(world, data, fit, args.limit, lambda done: print(f"{done} heads", file=sys.stderr))
+    finally:
+        release()  # give the GPU back
+    write_csv(rows, csv_path)
+    m = data.manifest
+    text = f"Fitter: {name}. Set: {args.path} (seed {m['seed']}, code {m['code_version']}).\n\n"
+    text += report(read_errors(csv_path), rank_by=args.rank_by)
+    report_path(csv_path).write_text(text + "\n")
+    print(text)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -234,19 +348,26 @@ def main(argv: list[str] | None = None) -> None:
     mk.add_argument("--heads", type=int, default=5000)
     mk.add_argument("--seed", type=int, default=0)
     mk.add_argument("--out", type=Path, required=True)
-    mk.add_argument("--device", default="auto", help="auto, cpu or cuda")
-    mk.add_argument(
-        "--assets", default=None, help="folder of FLAME and the embedding (default NOSEME_ASSETS)"
-    )
-    mk.add_argument(
-        "--nice", type=int, default=10, help="CPU priority increment: low, so others keep working"
-    )
     mk.add_argument("--force", action="store_true", help="replace a set that is already there")
+    rn = sub.add_parser("run", help="fit every head of a set and report the accuracy")
+    rn.add_argument("--set", type=Path, required=True, dest="path")
+    rn.add_argument(
+        "--csv", type=Path, default=None, help="per-head errors (default outputs/synth/<set>/errors.csv)"
+    )
+    rn.add_argument("--fitter", default="auto", help="auto, fitter or mean (the mean head: no photos at all)")
+    rn.add_argument("--limit", type=int, default=None, help="only the first N heads")
+    rn.add_argument("--rank-by", default="nose", help="measure that orders the 20 worst heads")
+    for p in (mk, rn):
+        p.add_argument("--device", default="auto", help="auto, cpu or cuda")
+        p.add_argument("--assets", default=None, help="FLAME folder (default NOSEME_ASSETS)")
+        p.add_argument("--nice", type=int, default=10, help="CPU priority increment, so others keep working")
     args = ap.parse_args(argv)
     os.nice(args.nice)
     from noseme_ml.eval.harness import load_world
 
     world = load_world(_device(args.device), args.assets)
+    if args.command == "run":
+        return run_command(world, args)
     start = time.perf_counter()
     data = generate(world, args.heads, args.seed, lambda done: print(f"{done} heads", file=sys.stderr))
     save(data, args.out, args.force)

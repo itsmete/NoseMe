@@ -1,13 +1,28 @@
 """The synthetic set on a toy head: no assets and no real faces. Expected numbers are worked out by hand."""
 
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
 
-from noseme_ml.eval.dataset import SynthSet, condition_of, generate, load, make_scene, nose_distance, save
-from noseme_ml.eval.harness import World
+from noseme_ml.eval.dataset import (
+    SynthSet,
+    condition_of,
+    generate,
+    head_errors,
+    load,
+    make_scene,
+    nose_distance,
+    report_path,
+    run,
+    save,
+    write_csv,
+)
+from noseme_ml.eval.harness import Head, World, score
 from noseme_ml.eval.metrics import NoseLandmarks
+from noseme_ml.eval.report import read_errors
+from noseme_ml.fit.observation import FitError
 from noseme_ml.fit.synthetic import toy_head
 
 
@@ -170,3 +185,112 @@ def test_a_set_that_is_already_there_is_not_replaced_unless_asked(two_cycles, tm
     with pytest.raises(FileExistsError, match="--force"):
         save(two_cycles, tmp_path)
     save(two_cycles, tmp_path, force=True)
+
+
+def truths_of(data, world):
+    """The true head and size of each scene, keyed by its first photo, for a fake fitter to hand back."""
+    scenes = [data.scene(i, world) for i in range(len(data))]
+    return {
+        s.views[0].landmarks_px.tobytes(): Head(s.vertices, float(data.conditions["size"][i]))
+        for i, s in enumerate(scenes)
+    }
+
+
+def test_a_head_2_mm_to_the_left_is_a_2_mm_error_in_the_head_frame_and_none_after_a_rigid_alignment(world):
+    truth = world.model.flame.template.numpy().astype(np.float64)
+    errors = head_errors(truth + [2.0, 0, 0], truth, world)
+    assert (errors["face_frame"], errors["nose_frame"]) == pytest.approx((2.0, 2.0))
+    for name in ("face", "nose", "pronasale", "tip_projection", "alar_base_width"):
+        assert errors[name] == pytest.approx(0.0, abs=1e-9)
+
+
+def test_a_tip_3_mm_too_far_forward_is_3_mm_of_pronasale_error_and_one_eighth_of_it_over_the_nose(world):
+    truth = world.model.flame.template.numpy().astype(np.float64)
+    pred = truth.copy()
+    pred[world.nose.pronasale, 2] += 3.0
+    errors = head_errors(pred, truth, world)
+    assert errors["nose_frame"] == pytest.approx(3.0 / 8)  # one of the eight nose vertices is 3 mm off
+    assert errors["face_frame"] == pytest.approx(3.0 / len(world.regions["face"]))
+    assert errors["alar_base_width"] == pytest.approx(0.0, abs=1e-9)  # a distance survives any rigid move
+
+
+def test_the_per_head_errors_average_to_what_the_harness_scores_over_the_same_heads(world):
+    rng = np.random.default_rng(2)
+    truth = np.stack([world.model.flame.template.numpy().astype(np.float64) * s for s in (0.9, 1.0, 1.1)])
+    pred = truth + rng.normal(size=truth.shape) * 0.7
+    rows = [head_errors(p, t, world) for p, t in zip(pred, truth, strict=True)]
+    harness = score(pred, truth, world)
+    for name in ("face", "nose", "pronasale", "tip_projection", "alar_base_width"):
+        assert np.mean([r[name] for r in rows]) == pytest.approx(harness["rigid"][name].mean)
+    assert np.mean([r["face_frame"] for r in rows]) == pytest.approx(harness["none"]["face"].mean)
+
+
+def test_a_fitter_that_returns_the_true_head_has_no_error_and_5_view_heads_get_the_3_view_fit_too(
+    world, two_cycles
+):
+    truths = truths_of(two_cycles, world)
+    calls = []
+
+    def fit(views):
+        calls.append(len(views))
+        return truths[views[0].landmarks_px.tobytes()]
+
+    rows = run(world, two_cycles, fit, limit=24)
+    assert len(rows) == 24 and sum(r["failed"] for r in rows) == 0
+    assert max(abs(r["face"]) for r in rows) < 1e-9
+    five = [r for r in rows if r["n_views"] == 5]
+    assert len(five) == 12 and all(r["v3_face"] < 1e-9 for r in five)
+    assert all(np.isnan(r["v3_face"]) for r in rows if r["n_views"] == 3)
+    assert (
+        calls.count(3) == 12 + 12 + 1 and calls.count(5) == 12
+    )  # 3-view heads, the 3-view refits and the warmup
+
+
+def test_a_head_the_fitter_refuses_is_a_failed_row_with_its_message_and_the_run_goes_on(world, two_cycles):
+    truths = truths_of(two_cycles, world)
+    bad = two_cycles.scene(1, world).views[0].landmarks_px.tobytes()
+
+    def fit(views):
+        if views[0].landmarks_px.tobytes() == bad:
+            raise FitError(0, "no head fits")
+        return truths[views[0].landmarks_px.tobytes()]
+
+    rows = run(world, two_cycles, fit, limit=3)
+    assert [r["failed"] for r in rows] == [0, 1, 0]
+    assert rows[1]["error"] == "FitError: view 0: no head fits"
+    assert np.isnan(rows[1]["face"]) and np.isnan(rows[1]["seconds"])
+
+
+def test_the_csv_reads_back_with_the_conditions_as_numbers_and_the_missing_errors_empty(
+    world, two_cycles, tmp_path
+):
+    truths = truths_of(two_cycles, world)
+    rows = run(world, two_cycles, lambda v: truths[v[0].landmarks_px.tobytes()], limit=13)
+    write_csv(rows, tmp_path / "out" / "errors.csv")
+    table = read_errors(tmp_path / "out" / "errors.csv")
+    assert table["id"].tolist() == list(range(13))
+    assert table["n_views"].tolist() == [3.0] * 12 + [5.0]
+    assert table["pass_focal"].tolist() == [float(f) for f in two_cycles.conditions["pass_focal"][:13]]
+    assert np.isnan(table["v3_face"][0]) and table["v3_face"][12] < 1e-9
+
+
+def test_a_head_fitted_5_percent_too_big_has_a_size_error_of_5_percent_and_none_once_the_size_is_known(
+    world, two_cycles
+):
+    truths = truths_of(two_cycles, world)
+
+    def fit(views):
+        true = truths[views[0].landmarks_px.tobytes()]
+        return Head(true.vertices * 1.05, true.scale * 1.05)  # the right shape, 5 percent bigger
+
+    row = run(world, two_cycles, fit, limit=1)[0]
+    assert row["size_error_pct"] == pytest.approx(5.0)
+    assert row["face"] > 1.0  # a rigid alignment never removes a size error
+    assert row["face_size_known"] == pytest.approx(0.0, abs=1e-9)
+    assert row["nose_size_known"] == pytest.approx(0.0, abs=1e-9)
+    assert row["scale"] == pytest.approx(row["size"] * 1.05)
+
+
+def test_each_csv_has_its_own_report_file_so_the_mean_head_run_does_not_overwrite_the_fit_run():
+    assert report_path(Path("outputs/synth/v1/errors.csv")) == Path("outputs/synth/v1/errors.md")
+    assert report_path(Path("outputs/synth/v1/mean.csv")) == Path("outputs/synth/v1/mean.md")

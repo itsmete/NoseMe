@@ -3,6 +3,7 @@
 // (docs/ML_INTERFACE.md sections 1 and 4). Tool moves here are hand-made stand-ins for tools.json.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const TOOLS = [
@@ -443,6 +444,14 @@ function heroPatch(mat, skin) {
         roughnessFactor = mix(.58, .42, smoothstep(.1, .7, vOil)) + .08 * vnoise(vObj * .6) - .04;
         roughnessFactor = mix(roughnessFactor, .82, vHair);`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+        // Hairline (row 22 polish): the vertex mask is a smooth curve a few mm wide, a helmet edge. Per pixel, short
+        // strands (noise stretched along Y) push hair out past it and let skin through inside it, and the hair gets
+        // darker and lighter patches. Fades out when a strand gets smaller than a pixel.
+        { float hn = vnoise(vObj * vec3(3.4, 1.1, 3.4)), hl = vnoise(vObj * .3), hpx = length(fwidth(vObj));
+          float cov = smoothstep(.05, .95, vHair + (hn - .5) * .45 + (hl - .5) * .4);
+          float edge = smoothstep(.0, .25, vHair) * (1. - smoothstep(.7, .98, vHair)) * (1. - smoothstep(.3, .8, hpx));
+          diffuseColor.rgb = mix(diffuseColor.rgb, cov > vHair ? vec3(.027, .018, .015) : vec3(.58, .31, .21), abs(cov - vHair) * edge * .7);
+          diffuseColor.rgb *= mix(1., .82 + .36 * hl, vHair); }
         diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11))), diffuseColor.rgb, .86);   // studio skin, less orange`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
         material.specularColor *= 1. - vCav; material.specularF90 *= 1. - vCav;                // no shine inside folds and the mouth line`)
@@ -496,9 +505,76 @@ export function setupStudio(renderer, scene, center) {
 /* ---------- still renders for 2D drafts (upload slots, video frames, camera previews) ---------- */
 // The FLAME demo head with the studio look, turned to each yaw in degrees (+ = the right cheek shows, as in the
 // pose glyphs). Returns { yaw: dataURL } with a transparent background. Never a real person's face.
+/* ---------- the hero head: FLAME, or the CC0 synthetic head (GLB) ---------- */
+// Both give the pages the same thing: the nose tip, the height range, and make() for a copy that can show a nose change
+// (setNose with tool values in mm and degrees) and the scan-in (setCut). Frame and units as the FLAME head: mm, y up,
+// face to +z.
+export function heroFromFlame(head) {
+  let minY = Infinity, maxY = -Infinity; for (let i = 1; i < head.base.length; i += 3) { minY = Math.min(minY, head.base[i]); maxY = Math.max(maxY, head.base[i]); }
+  const tip = V(...[0, 1, 2].map(a => head.base[3 * head.landmarks.pronasale + a]));
+  return { head, tip, minY, maxY, make() {
+    const m = makeHeroMesh(head), pos = m.geo.attributes.position;
+    m.setNose = vals => { applyTools(head, Object.fromEntries(TOOLS.map(t => [t.id, vals[t.id] || 0])), pos.array); pos.needsUpdate = true; m.geo.computeVertexNormals(); };
+    return m;
+  } };
+}
+// The CC0 synthetic demo head (MC, 6 Dec: "MakeHuman as a GLB"): an invented adult from MakeHuman's CC0 base mesh,
+// targets and assets, with its own skin texture, eyes, brows, lashes and short hair (export script next to the file).
+// Its nose changes are MakeHuman's CC0 nose targets as morphs; setNose maps the tool values onto them by how far
+// each morph moves the nose at 1.0 (hump down 3.3 mm, hump up 4.5 mm, tip up 4.6 mm, tip forward 5.9 mm).
+export async function loadHeroGLB(url) {
+  const gltf = await new GLTFLoader().loadAsync(url); gltf.scene.updateMatrixWorld(true);
+  const parts = [], S = new THREE.Matrix4().makeScale(1000, 1000, 1000);
+  gltf.scene.traverse(o => { if (!o.isMesh) return;
+    const M = o.matrixWorld.clone().premultiply(S), L = new THREE.Matrix3().setFromMatrix4(M), geo = o.geometry.clone();
+    geo.applyMatrix4(M);
+    for (const a of geo.morphAttributes.position || []) a.applyMatrix3(L);
+    // Normal morphs are small deltas: rotate them only (applyNormalMatrix would make each one unit length).
+    const R = new THREE.Matrix3().getNormalMatrix(M).multiplyScalar(1000);
+    for (const a of geo.morphAttributes.normal || []) a.applyMatrix3(R);
+    parts.push({ name: o.name, geo, src: o.material, names: o.morphTargetDictionary }); });
+  const headPart = parts.find(p => p.names?.humpDown !== undefined) || parts[0];
+  const pa = headPart.geo.attributes.position; let tip = null, minY = Infinity, maxY = -Infinity;
+  for (let i = 0; i < pa.count; i++) { const y = pa.getY(i); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+    if (Math.abs(pa.getX(i)) < 4 && (!tip || pa.getZ(i) > tip.z)) tip = V(pa.getX(i), y, pa.getZ(i)); }
+  for (const p of parts) { p.geo.computeBoundingBox(); maxY = Math.max(maxY, p.geo.boundingBox.max.y); }   // the hair sits above the scalp
+  const mats = new Map();
+  for (const p of parts) {
+    const map = p.src.map, kind = p === headPart ? 'skin' : /high-poly|eye(?!brow|lash)/i.test(p.name) ? 'eye' : 'card';
+    let m;
+    if (kind === 'skin') { m = heroPatch(new THREE.MeshPhysicalMaterial({ map, roughness: .52, specularIntensity: .5, envMapIntensity: .2 }), true);
+      m.shadowSide = THREE.BackSide; }   // a coarser mesh than FLAME's: front faces only, depth from the back, no shadow acne
+    else if (kind === 'eye') m = heroPatch(new THREE.MeshPhysicalMaterial({ map, alphaTest: .5, roughness: .15, clearcoat: .7, clearcoatRoughness: .05, envMapIntensity: .5 }), false);   // the cornea shell is the texture's clear part
+    else { m = heroPatch(new THREE.MeshStandardMaterial({ map, roughness: .85, alphaTest: .2, alphaToCoverage: true, side: THREE.DoubleSide, envMapIntensity: .2 }), false);
+      m.userData.card = true; }   // cards: soft edges through the MSAA samples, not a dither
+    m.customProgramCacheKey = () => 'cc0' + kind; mats.set(p, m);
+  }
+  return { tip, minY, maxY, make() {
+    // Hair, brow and lash cards cast no shadow: the depth pass ignores their alpha, so they would throw solid blocks.
+    const group = new THREE.Group(), meshes = parts.map(p => { const o = new THREE.Mesh(p.geo, mats.get(p)), card = !!mats.get(p).userData.card;
+      o.castShadow = !card; o.receiveShadow = true; o.userData.noShadow = card; group.add(o); return o; });
+    const headMesh = meshes[parts.indexOf(headPart)], D = headPart.names || {};
+    return {
+      mesh: group,
+      setCut: (y, band) => { for (const m of mats.values()) { m.userData.u.uCut.value = y; if (band) m.userData.u.uBand.value = band; } },
+      setNose(v) {
+        const inf = headMesh.morphTargetInfluences, hump = v.dorsal_hump || 0, rot = v.tip_rotation || 0, proj = v.tip_projection || 0;
+        const set = (k, x) => { if (D[k] !== undefined) inf[D[k]] = Math.max(0, x); };
+        set('humpDown', -hump / 3.33); set('humpUp', hump / 4.47); set('tipUp', rot * .095); set('tipForward', proj / 5.9);
+      },
+    };
+  } };
+}
+// The CC0 GLB is local (outputs/design, built by export_head_glb.py); where it is missing, the FLAME head stands in.
+export async function loadHero(url) {
+  if (/\.glb($|\?)/.test(url)) {
+    try { return await loadHeroGLB(url); } catch (e) { console.warn('CC0 head not found, showing the FLAME head', e); url = url.replace(/[^/]*\.glb.*$/, 'flame_head.json'); }
+  }
+  return heroFromFlame(await loadHead(url, { hair: true, detail: true }));
+}
+
 export async function renderYaws(url, yaws, { w = 360, h = 440, dist = 900, pitch = 0 } = {}) {
-  const head = await loadHead(url, { hair: true, detail: true });
-  const { mesh } = makeHeroMesh(head);
+  const hero = await loadHero(url), { mesh } = hero.make(), head = { rig: { P: hero.tip } };
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(1); renderer.setSize(w, h, false);
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(20, w / h, 50, 5000);

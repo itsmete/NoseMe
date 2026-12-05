@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { bandGlsl, diffMaterial, legendSides, LIT_GLSL, signedMove, STEPS, tickLabels } from "./diffmap";
+import { bandGlsl, diffMaterial, FADE_S, fadeStep, legendSides, LIT_GLSL, reveal, revealStart, signedMove, STEPS, tickLabels } from "./diffmap";
 import { INSIDE } from "./look";
 
 
@@ -71,10 +71,11 @@ describe("bandGlsl", () => {
 
 describe("diffMaterial", () => {
   const skin = new THREE.MeshPhysicalMaterial({ map: new THREE.Texture() });
+  const fade = { value: 0 };
   const compiled = () => {
-    const sh = { vertexShader: "#include <common>\n#include <begin_vertex>",
+    const sh = { uniforms: {}, vertexShader: "#include <common>\n#include <begin_vertex>",
       fragmentShader: "#include <common>\n#include <color_fragment>\n#include <opaque_fragment>\n#include <dithering_fragment>" } as THREE.WebGLProgramParametersWithUniforms;
-    diffMaterial(skin).onBeforeCompile(sh, {} as THREE.WebGLRenderer);
+    diffMaterial(skin, fade).onBeforeCompile(sh, {} as THREE.WebGLRenderer);
     return sh;
   };
   it("keeps the skin's texture under the bands", () => expect((diffMaterial(skin) as THREE.MeshPhysicalMaterial).map).toBe(skin.map));
@@ -84,5 +85,42 @@ describe("diffMaterial", () => {
     expect(f.indexOf("dOn = max(dOn, k)")).toBeGreaterThan(f.indexOf("#include <color_fragment>"));
     expect(f.indexOf("outgoingLight = mix(outgoingLight, dBand")).toBeLessThan(f.indexOf("#include <opaque_fragment>"));
     expect(f).toContain(INSIDE);
+  });
+  it("shares the fade progress with the shader as uDiff", () => {
+    const sh = compiled();
+    expect(sh.uniforms.uDiff).toBe(fade);
+    expect(sh.fragmentShader).toContain("uniform float uDiff;");
+  });
+});
+
+describe("opening fade (design #275)", () => {
+  it("lasts about half a second", () => expect(FADE_S).toBe(0.45));
+  it("starts the biggest moves at once", () => {
+    expect(revealStart(2)).toBe(0);
+    expect(revealStart(-5)).toBe(0);
+    expect(reveal(0.01, 3)).toBeGreaterThan(0);
+  });
+  it("starts smaller moves later, the smallest last", () => {
+    const starts = [2, 1.5, 1, 0.5, 0.1].map(revealStart);
+    for (let i = 1; i < starts.length; i++) expect(starts[i]).toBeGreaterThan(starts[i - 1]!);
+    expect(revealStart(0.1)).toBeCloseTo(0.35625, 6);
+  });
+  it("gives no move the latest start, and still shows every band by the end", () => {
+    expect(revealStart(0)).toBeCloseTo(0.375, 6);
+    expect(reveal(revealStart(0), 0)).toBeCloseTo(0, 6);
+    for (const mm of [0, 0.1, 1, -2]) expect(reveal(1, mm)).toBe(1);
+  });
+  it("matches the shader's reveal line", () => expect(bandGlsl()).toContain("clamp(uDiff * 1.6 - (1. - min(a / 2., 1.)) * .6, 0., 1.)"));
+  it("eases toward the goal on wall time, both ways", () => {
+    expect(fadeStep(0, 1, FADE_S / 2)).toBeCloseTo(0.1 / FADE_S, 6); // a stall counts as 0.1 s at most
+    expect(fadeStep(0, 1, 0.045)).toBeCloseTo(0.1, 6);
+    expect(fadeStep(0.95, 1, 0.1)).toBe(1);
+    expect(fadeStep(0.05, 0, 0.1)).toBe(0);
+  });
+  it("is instant with reduced motion", () => {
+    expect(fadeStep(0, 1, 0, true)).toBe(1);
+    expect(fadeStep(1, 0, 0, true)).toBe(0);
+    expect(reveal(0.001, 0, true)).toBe(1);
+    expect(reveal(0, 2, true)).toBe(0);
   });
 });

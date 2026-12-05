@@ -59,8 +59,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
 
   // Difference map (F16): off by default; while on, it follows every slider move.
   let diff: { normals: Float32Array; moves: Float32Array } | null = null; // the signed move of each vertex in mm
-  const diffLegend = legend();
-  diffLegend.hidden = true;
+  const diffLegend = legend(); // shown with the class "on", so it can rise in and out (design #275)
   function paintDiff() {
     viewer.setDiff(signedMove(head.base, out, diff!.normals, diff!.moves));
   }
@@ -75,7 +74,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
       applyTools(head.base, tools, state.values, out);
       paintDiff();
     }
-    diffLegend.hidden = !diff;
+    diffLegend.classList.toggle("on", !!diff);
   });
 
   // The tool panel of MC's draft (#186, drafts/tool-panel.html): the slider of the row under the pointer shows,
@@ -223,15 +222,18 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     moveSplit(split);
     if (analysis) analysis.el.hidden = mode === "single";
     for (const el of compareOnly) el.hidden = mode === "single";
+    backBtn.hidden = mode === "single";
     measure();
   }
   viewer.el.append(...tags, handle);
   const compareBar = h("div", { class: "tabs", role: "group", "aria-label": t.compare },
-    ...([["single", t.editMode, ""], ["side", t.sideBySide, SIDE_ICON], ["curtain", t.curtainMode, CURTAIN_ICON]] as const).map(([m, label, path]) => {
-      const b = h("button", { type: "button", "aria-pressed": "false", onclick: () => setMode(m) }, path ? icon(path) : null, label);
+    ...([["side", t.sideBySide, SIDE_ICON], ["curtain", t.curtainMode, CURTAIN_ICON]] as const).map(([m, label, path]) => {
+      const b = h("button", { type: "button", "aria-pressed": "false", onclick: () => setMode(m) }, icon(path), label);
       modeButtons.set(m, b);
       return b;
     }));
+  // Back to the editor (#246): a glass pill with a back arrow, first in the stage's top row, only while comparing.
+  const backBtn = h("button", { type: "button", class: "back", onclick: () => { setMode("single"); compareBtn.focus(); } }, icon(BACK_ICON, 1.8), t.backToEdit); // back where compare was opened
   setMode("single");
 
   const viewBar = h("div", { class: "tabs views", role: "group", "aria-label": t.views },
@@ -243,7 +245,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   show("front", false);
 
   // The before and after chips sit 16 px under the controls, which wrap to two rows on a narrow stage.
-  const controls = h("div", { class: "controls" }, compareBar, toggles);
+  const controls = h("div", { class: "controls" }, backBtn, compareBar, toggles);
   const stage = h("div", { class: "stage" }, controls, viewer.el, diffLegend, viewBar);
   // The before/after chips sit under the mode tabs; on desktop the toggles moved down over the views (#230).
   const fit = new ResizeObserver(() => stage.style.setProperty("--controls-h", `${compareBar.offsetHeight + 32}px`));
@@ -271,6 +273,7 @@ const COMPARE_ICON = '<rect x="2" y="3" width="14" height="12" rx="2.5"/><path d
 // The mode tabs' icons (#186): two panes, or one pane with the curtain line. The chips' marks: ring and disc.
 const SIDE_ICON = '<rect x="1.8" y="3.5" width="6.2" height="11" rx="1.6"/><rect x="10" y="3.5" width="6.2" height="11" rx="1.6"/>';
 const CURTAIN_ICON = '<rect x="1.8" y="3.5" width="14.4" height="11" rx="2"/><path d="M9 1.5v15M6.2 7.6L4.8 9l1.4 1.4M11.8 7.6L13.2 9l-1.4 1.4"/>';
+const BACK_ICON = '<path d="M15 9H3.5M7.5 5L3.5 9l4 4"/>'; // the back arrow of the #246 draft
 const RING = '<circle cx="7" cy="7" r="5.2" fill="none" stroke="currentColor" stroke-width="2"/>';
 const DISC = '<circle cx="7" cy="7" r="6" fill="currentColor"/>';
 
@@ -284,11 +287,11 @@ function mark(shape: string): SVGElement {
 }
 
 /** An 18 px line icon from fixed markup in this file, never data. */
-function icon(paths: string): SVGElement {
+function icon(paths: string, width = 1.6): SVGElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 18 18");
   svg.setAttribute("aria-hidden", "true");
-  svg.innerHTML = `<g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${paths}</g>`;
+  svg.innerHTML = `<g fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round">${paths}</g>`;
   return svg;
 }
 

@@ -27,11 +27,14 @@ nothing here calls the API. Design lead: MC.
 ## Run the drafts
 
 ```bash
+(cd web && npm ci)                                          # three 0.187.0 and the font, pinned and hash-checked
 .venv/bin/python web/design/drafts/make_flame_head.py      # needs assets/flame; writes outputs/design/ (gitignored)
 python3 -m http.server 8773 --bind 127.0.0.1               # from the repo root
 ```
 
-Open `http://localhost:8773/web/design/drafts/`. Three.js 0.187.0 and the font load from CDNs.
+Open `http://localhost:8773/web/design/drafts/`. Three.js 0.187.0 and the Schibsted Grotesk font load from
+`web/node_modules`, from our own server: no draft loads anything from a third party, because the upload and camera
+screens can hold a face (RULES.md 5).
 
 ## Rules for the screens
 
@@ -50,7 +53,7 @@ Open `http://localhost:8773/web/design/drafts/`. Three.js 0.187.0 and the font l
 |---|---|
 | Upload | Slot states: empty, drag over, uploading (%), checking, ok, usable with warning, not ok (QC error text in `--accent-dark` with a diamond), too large (offer to shrink, decision 13). Limits from `GET /api/v1/limits`. The button stays disabled until `capture.ready`. |
 | Processing | Poll the job every `poll_ms`. No clock on any screen (DECISIONS row 18, MC 5 Dec): the forming head, `progress` as a thin bar (never goes back) and one line of state. Failed: the title "Model hazırlanamadı", no "Bu sayfayı kapatmayın" line, the error text and "Fotoğraflara dön" / "Tekrar dene". Done: open the editor; until its first frame the editor shows "Model açılıyor", with no time and no done sentence. |
-| Editor | One open tool row at a time. Opening a tool flies the camera to its `reference_view` (520 ms, ease-out). Hover on a row: tint the tool's vertices by weight and draw the region outline (weight 0.2 contour) and the two direction arrows; hover on an end button: that arrow stays ink, the other fades. Slider fill starts at 0. End verbs: `tools.<id>.min` and `.max` in the strings file. Undo stack, Ctrl+Z. |
+| Editor | One open tool row at a time. Opening a tool flies the camera to its `reference_view` (520 ms, ease-out). Hover on a row: tint the tool's vertices by weight and draw the region outline (weight 0.2 contour) and the two direction arrows; hover on an end button: that arrow stays ink, the other fades. Slider fill starts at 0. End verbs: `tools.<id>.min` and `.max` in the strings file. Undo stack, Ctrl+Z. "Orijinal" (top right of the view, or the O key): while held, the nose eases to the original in 140 ms (all tool values scaled to 0) and the hatching and arrows hide; release brings the edit back, nothing is lost. Disabled with no change; a tap under 250 ms shows `editor.peekHint` for 1.8 s. |
 | Views | Hover on a view button previews that camera; leaving the group flies back; click keeps it. Manual orbit clears the selection. |
 | Compare | One camera for both heads. Side by side (stacks on tall screens) or curtain (starts at the nose, drag or arrow keys). Toggles: measurement lines, diff map (stepped and signed, DECISIONS row 21: bands 0.1 / 0.5 / 1 / 1.5 / 2 mm by size, inward on the cool scale and outward on the warm one, the sign from the original surface normal; the colour goes on after the light so it matches the legend; max change outside the nose as a caption), profile balance (E-line, zero meridian through the nasion, chin distance). |
 | Aesthetics | `docs/AESTHETICS.md` section 3. Eight measures, before → after, ideal band per band set (Genel, Kadın, Erkek; never inferred from the face), a check when inside. "{n} of 8 in range", no single score. Calm notes when a value leaves a wide band. |

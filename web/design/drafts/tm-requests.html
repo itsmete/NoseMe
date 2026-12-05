@@ -4,9 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TM istekleri</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<!-- Our own copies (web/package-lock.json, pinned and hash-checked): no third-party request on a page that can hold a face. -->
+<link rel="stylesheet" href="../../node_modules/@fontsource/schibsted-grotesk/400.css">
+<link rel="stylesheet" href="../../node_modules/@fontsource/schibsted-grotesk/500.css">
+<link rel="stylesheet" href="../../node_modules/@fontsource/schibsted-grotesk/600.css">
 <link rel="stylesheet" href="../tokens.css">
 <link rel="stylesheet" href="../components.css">
 <style>
@@ -194,7 +195,7 @@ img.face { display: block; width: 100%; height: 100%; object-fit: contain; }
       <p class="body mid" style="margin:0">Bir açı alanı için kamera rehberi. Telefonda kamera https ister; demo dizüstü kamerasıyla.</p>
       <ul>
         <li><span>Giriş: <code>assist.webcam</code>, yalnız tarayıcı kameraya erişebiliyorsa görünür. Yoksa buton hiç çıkmaz, "Seç" kalır.</span></li>
-        <li><span>Hedef poz kesik çizgili çerçeveyle çizilir. Her iyi okumada bir nokta dolar; üçüncüde çerçeve düz çizgi olur, kısa flaş, kare çekilir.</span></li>
+        <li><span>Hedef poz kesik çizgili çerçeveyle çizilir. Altında tek rehber satırı (<code>assist.guide.*</code>); doğru açıda "Böyle kalın" çıkar, çerçeve düz çizgi olur, kısa flaş, kare çekilir. Tam akış <code>upload.html</code> (#210).</span></li>
         <li><span>"Şimdi çek" her zaman çalışır. Çekimden sonra "Yeniden çek" ve "Kullan".</span></li>
         <li><span>"Kamerayı kapat", Esc ve pencereyi kapatmak kamerayı durdurur. "Dosyadan seç" hep açık.</span></li>
       </ul>
@@ -284,8 +285,8 @@ img.face { display: block; width: 100%; height: 100%; object-fit: contain; }
 
 <script type="importmap">
 { "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+  "three": "../../node_modules/three/build/three.module.js",
+  "three/addons/": "../../node_modules/three/examples/jsm/"
 } }
 </script>
 <script type="module">
@@ -404,14 +405,14 @@ function renderCam(state) {
       <h3 class="h2">${fill(A.webcamTitle, { slot: n })}</h3>
       <p class="small mid" style="margin:0">${fill(A.webcamLead, { slot: n })}</p>
       <div class="dots" id="dots"><i></i><i></i><i></i></div>
-      <span class="small mid num" id="reading">${fill(A.reading, { n: 0 })}</span>
+      <span class="small mid num" id="reading">${A.starting}</span>
       <div class="btns">${review
         ? `<button class="btn btn-primary">${S.capture.use}</button><button class="btn" id="again">${S.capture.retake}</button>`
         : `<button class="btn" id="manual">${A.manual}</button><button class="btn btn-quiet">${A.orFile}</button>`}
         <button class="link" style="justify-self:start">${A.closeCamera}</button></div>
     </div></div>`;
   const dots = [...st.querySelectorAll('#dots i')], vf = $('#vf');
-  const set = k => { dots.forEach((d, i) => d.classList.toggle('on', i < k)); $('#reading').textContent = k >= 3 ? A.shotIn : fill(A.reading, { n: k }); vf.classList.toggle('good', k > 0); };
+  const set = k => { dots.forEach((d, i) => d.classList.toggle('on', i < k)); $('#reading').textContent = k >= 3 ? A.shotIn : [A.starting, A.guide.closer, A.guide.hold][k]; vf.classList.toggle('good', k > 0); };
   const press = id => $('#cam-tabs').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === id));
   const shoot = () => { const f = $('#flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); setTimeout(() => { press('review'); renderCam('review'); }, still ? 0 : 450); };
   if (review) { set(3); $('#reading').innerHTML = `<span class="status">${ICON.ok}${A.taken}</span>`; $('#again').onclick = () => { press('aim'); renderCam('aim'); }; return; }
@@ -437,7 +438,7 @@ function renderEd(state) {
 tabs($('#ed-tabs'), [['proc', '1 İlerleme'], ['open', '2 Model açılıyor'], ['first', '3 İlk kare']], 'proc', renderEd);
 
 // Swap the glyphs for rendered FLAME heads once they are drawn (about half a second after the head loads).
-renderYaws(new URLSearchParams(location.search).get('head') || '../../../outputs/design/flame_head.json', [...new Set([...FR, 45, -45, 0, 14, 2, -30])])
+renderYaws(new URLSearchParams(location.search).get('head') || '../../../outputs/design/cc0_head.glb', [...new Set([...FR, 45, -45, 0, 14, 2, -30])])
   .then(r => { IMG = r; if (fvState !== 'search') renderFV(fvState); $('#retry').innerHTML = slotRow(retryState); renderCam(camState); renderEd(edState); })
   .catch(e => console.warn('demo head not found, keeping the glyphs', e));
 </script>
