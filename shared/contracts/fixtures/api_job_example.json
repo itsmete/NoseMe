@@ -1,0 +1,16 @@
+{
+  "id": "Hk2s0Pq9VnB7xYtR4wL1aZ",
+  "capture_id": "q3Zt9hVb2kLmN0pQrS1uVw",
+  "status": "running",
+  "queue_position": 0,
+  "stage": "fit",
+  "stage_progress": 0.4,
+  "progress": 0.24,
+  "message": "Kafa modeli oturtuluyor",
+  "created_at": "2026-12-06T12:31:20+03:00",
+  "started_at": "2026-12-06T12:31:20+03:00",
+  "finished_at": null,
+  "elapsed_ms": 3150,
+  "error": null,
+  "files": null
+}

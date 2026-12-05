@@ -1,0 +1,85 @@
+{
+  "id": "q3Zt9hVb2kLmN0pQrS1uVw",
+  "created_at": "2026-12-06T12:31:04+03:00",
+  "inputs": {
+    "front": {
+      "type": "image/jpeg",
+      "bytes": 2483021,
+      "uploaded_at": "2026-12-06T12:31:09+03:00"
+    },
+    "right45": null,
+    "left45": {
+      "type": "image/heic",
+      "bytes": 1840112,
+      "uploaded_at": "2026-12-06T12:31:15+03:00"
+    },
+    "right90": null,
+    "left90": null,
+    "video": null
+  },
+  "qc": {
+    "version": "1.0",
+    "ok": false,
+    "photos": [
+      {
+        "view": "front",
+        "face_found": true,
+        "yaw_deg": 1.5,
+        "pitch_deg": -2.0,
+        "roll_deg": 0.4,
+        "blur_score": 41.0,
+        "brightness": 0.52,
+        "face_fraction": 0.31,
+        "neutral_score": 0.93,
+        "width": 3024,
+        "height": 4032
+      },
+      {
+        "view": "right45",
+        "face_found": true,
+        "yaw_deg": -43.0,
+        "pitch_deg": -1.0,
+        "roll_deg": 0.8,
+        "blur_score": 180.0,
+        "brightness": 0.55,
+        "face_fraction": 0.29,
+        "neutral_score": 0.95,
+        "width": 3024,
+        "height": 4032
+      },
+      {
+        "view": "left45",
+        "face_found": true,
+        "yaw_deg": 8.0,
+        "pitch_deg": 0.0,
+        "roll_deg": 0.1,
+        "blur_score": 175.0,
+        "brightness": 0.5,
+        "face_fraction": 0.3,
+        "neutral_score": 0.9,
+        "width": 3024,
+        "height": 4032
+      }
+    ],
+    "warnings": [
+      {
+        "code": "wrong_pose",
+        "severity": "error",
+        "view": "left45",
+        "message": "Bu fotoğraftaki baş açısı 8°. Bu alan için yaklaşık 45° gerekli.",
+        "params": {
+          "measured": 8,
+          "expected": 45
+        }
+      },
+      {
+        "code": "blurry",
+        "severity": "warning",
+        "view": "front",
+        "message": "Fotoğraf bulanık. Daha net bir fotoğraf sonucu iyileştirir."
+      }
+    ]
+  },
+  "ready": false,
+  "job_id": null
+}

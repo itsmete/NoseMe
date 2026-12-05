@@ -12,7 +12,7 @@ conflicts = [
 ]
 
 [tool.uv.workspace]
-members = ["ml"]
+members = ["ml", "api"]
 
 [[tool.uv.index]]
 name = "pytorch-cpu"
@@ -34,7 +34,7 @@ dev = [
 [tool.ruff]
 line-length = 110
 target-version = "py312"
-src = ["ml/src"]
+src = ["ml/src", "api/src"]
 extend-exclude = ["assets", "data", "outputs", "runs"]
 
 [tool.ruff.lint]
@@ -45,7 +45,7 @@ select = ["E", "F", "W", "I", "B", "UP"]
 "mock/**" = ["E501"]
 
 [tool.pytest.ini_options]
-testpaths = ["ml/tests", "scripts/dataset"]
+testpaths = ["ml/tests", "api/tests", "scripts/dataset"]
 addopts = "-ra"
 markers = [
   "gpu: needs a CUDA GPU (skipped in CI)",
