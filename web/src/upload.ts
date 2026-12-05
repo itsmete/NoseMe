@@ -12,7 +12,7 @@ import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, video
 import { hasError, warningsFor } from "./qc";
 import { startOutcome } from "./start";
 import { topbar } from "./topbar";
-import { barText, fileMeta, mb, poseGlyph, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon } from "./upload-view";
+import { barText, fileMeta, fileSize, mb, poseGlyph, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon } from "./upload-view";
 import { slotText, t } from "./strings";
 import type { Capture, Job, Limits, QcWarning, Slot } from "./types";
 import { REQUIRED_SLOTS, SLOTS } from "./types";
@@ -277,7 +277,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
       set(slot, canClip()
         ? { ask: { file, busy: t.working(label, 0, Math.round(Math.min(sec, maxSec))),
             action: onlyBig ? t.compressVideo : t.clip,
-            text: onlyBig ? t.bigVideo(sizeMb, maxBytes / MB) : t.tooBigVideo(Math.round(check.seconds), sizeMb, maxSec, maxBytes / MB),
+            text: onlyBig ? t.bigVideo(sizeMb, maxBytes / MB) : t.tooBigVideo(Math.round(check.seconds), fileSize(file.size), maxSec, maxBytes / MB),
             run: () => clipVideo(file, sec, maxBytes, progress).catch(() => Promise.reject(new ApiError("clip", t.clipFailed))) } }
         : { error: t.clipUnsupported });
     } else return upload(slot, new File([file], file.name, { type: fileType(file) }));
