@@ -299,32 +299,72 @@ main:has(.upload) > :not(.topbar) { max-width: 1240px; }
 .upload .group { display: grid; gap: var(--s-12); }
 .upload .group + .group { margin-top: var(--s-32); }
 .upload .slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-16); }
-.slot { position: relative; display: grid; grid-template-rows: 1fr auto; min-height: 340px; padding: var(--s-20); border-radius: var(--r-panel); background: var(--panel); transition: background var(--t-fast); }
-.slot.compact { min-height: 250px; }
+/* Slot (#183): the picture sits in a fixed box, so name, status and actions line up across tiles. */
+.slot { position: relative; display: flex; flex-direction: column; gap: var(--s-16); min-height: 340px; padding: var(--s-12) var(--s-12) var(--s-16); border-radius: var(--r-panel); background: var(--panel); transition: background var(--t-fast); }
+.slot.compact { min-height: 0; }
 .slot.wide { grid-column: 1 / -1; }
 .slot.drag { background: var(--row-hover); }
-.slot .pose { position: relative; overflow: hidden; display: grid; place-items: center; min-height: 150px; }
+.slot .pose { position: relative; overflow: hidden; flex: none; height: 216px; display: grid; place-items: center; border-radius: var(--r-row); background: var(--sage); }
+.slot.compact .pose { height: 148px; }
 .slot .pose svg { width: min(150px, 70%); height: auto; overflow: visible; }
 .slot.compact .pose svg { width: min(110px, 60%); }
-.slot.filled .pose { margin: calc(-1 * var(--s-8)) calc(-1 * var(--s-8)) var(--s-8); border-radius: var(--r-row); background: var(--row); }
 .slot .pose img.face { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
-.slot .meta { display: grid; gap: var(--s-4); min-width: 0; }
+.slot .meta { flex: 1; display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; padding: 0 var(--s-8); }
 .slot .meta p { margin: 0; }
-.slot .name { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-8); }
-.slot .actions { display: flex; align-items: center; gap: var(--s-4); margin-top: var(--s-8); flex-wrap: wrap; }
+.slot .name { display: flex; align-items: center; justify-content: space-between; gap: var(--s-12); min-height: 28px; }
+.slot .name .h3 { margin: 0; }
+.slot .name .status { flex: none; padding-right: var(--s-4); }
+.status .up { animation: up-nudge 1.2s var(--ease) infinite; }
+@keyframes up-nudge { 0%, 100% { transform: translateY(1px); } 50% { transform: translateY(-1.5px); } }
+.slot .actions { display: flex; align-items: center; gap: var(--s-4); margin-top: auto; padding-top: var(--s-8); flex-wrap: wrap; }
 .slot .actions .grow { flex: 1; }
 .msg { margin: var(--s-4) 0 0; font: var(--t-small); color: var(--body); } /* slot messages and the capture-wide QC lines */
 .msg.error { color: var(--accent-dark); }
+.slot .msg { margin: 0; } /* the tile spaces its lines with its gap */
 .slot .meter { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; margin-top: var(--s-8); }
 .slot .meter i { display: block; height: 100%; background: var(--ink); transition: width .3s var(--ease); }
 .pose-line { fill: none; stroke: var(--mid); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .pose-soft { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; }
 .pose-turn { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.upload .tips { align-self: start; position: sticky; top: var(--s-24); display: grid; gap: var(--s-12); padding-top: var(--s-8); }
-.tips ul { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s-8); }
-.tips li { display: flex; gap: var(--s-12); font: var(--t-small); color: var(--body); }
-.tips li::before { content: ""; flex: none; width: 6px; height: 6px; margin-top: 7px; border-radius: 50%; background: var(--mid); }
-.tips p { margin: 0; }
+/* Tips (#183): a panel with a framed example, one icon per tip, the limits as chips. */
+.upload .tips { align-self: start; position: sticky; top: var(--s-24); display: grid; gap: var(--s-16); padding: var(--s-12) var(--s-12) var(--s-20); border-radius: var(--r-panel); background: var(--panel); }
+.tips .h3 { margin: var(--s-4) var(--s-8) 0; }
+.tips .example { position: relative; height: 188px; border-radius: var(--r-row); background: var(--sage); display: grid; place-items: center; overflow: hidden; }
+.tips .example > svg { width: 110px; height: auto; overflow: visible; }
+.tips .example .frame { position: absolute; inset: 18px 52px 10px; animation: frame 4.8s var(--ease) infinite; }
+.tips .example .frame i { position: absolute; width: 18px; height: 18px; border: 2px solid var(--mid); }
+.tips .example .frame i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; border-radius: 6px 0 0 0; }
+.tips .example .frame i:nth-child(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; border-radius: 0 6px 0 0; }
+.tips .example .frame i:nth-child(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; border-radius: 0 0 0 6px; }
+.tips .example .frame i:nth-child(4) { right: 0; bottom: 0; border-left: 0; border-top: 0; border-radius: 0 0 6px 0; }
+.tips .example .level { position: absolute; left: 22px; right: 22px; top: 44%; border-top: 1.5px dashed var(--muted); }
+@keyframes frame { 0%, 100% { transform: scale(1.04); opacity: .7; } 50% { transform: scale(1); opacity: 1; } }
+.tips ul { margin: 0; padding: 0 var(--s-4); list-style: none; display: grid; gap: 2px; }
+.tips li { display: grid; grid-template-columns: 32px 1fr; align-items: center; gap: var(--s-12); min-height: 40px; font: var(--t-small); color: var(--body); }
+.tips.intro li { animation: rise .6s var(--ease) both; animation-delay: calc(200ms + var(--i) * 70ms); } /* once per visit */
+.tips li .ic { width: 32px; height: 32px; border-radius: 50%; background: var(--sage); display: grid; place-items: center; color: var(--ink); }
+.tips li .ic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.tips .limits { display: grid; gap: var(--s-8); padding: var(--s-12) var(--s-8) 0; border-top: 1px solid var(--line); }
+.tips .limits .row-l { display: grid; gap: var(--s-4); }
+.tips .limits .row-l > span { font: var(--t-tiny); color: var(--mid); }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+.chips { display: flex; flex-wrap: wrap; gap: var(--s-4); }
+.chip { display: inline-flex; align-items: center; height: 28px; padding: 0 var(--s-12); border-radius: 14px; background: var(--row); font: var(--t-small); color: var(--body); white-space: nowrap; }
+.chip.soft { background: transparent; box-shadow: inset 0 0 0 1px var(--row-hover); color: var(--mid); }
+/* Menu (components.css in #183): the dark surface for a few actions; Esc or a click outside closes it. */
+.menu { position: absolute; z-index: 20; left: var(--s-12); right: var(--s-12); bottom: 64px; min-width: 260px; padding: var(--s-8); border-radius: var(--r-row); background: var(--deep); color: var(--panel);
+  box-shadow: 0 18px 48px color-mix(in srgb, var(--ink) 22%, transparent); display: grid; gap: 2px; transform-origin: 24px 100%; animation: menu-in .22s var(--ease) both; }
+.menu[hidden] { display: none; }
+.menu .menu-head { padding: var(--s-8) var(--s-12) var(--s-4); font: var(--t-small); color: var(--muted); }
+.menu button { position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: 20px 1fr; gap: 2px var(--s-12); align-items: center; text-align: left;
+  min-height: var(--hit); padding: var(--s-8) var(--s-12); border-radius: 14px; background: none; color: var(--panel); font: var(--t-label); }
+.menu button::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--deep-hover); transform: scaleY(0); transform-origin: 50% 100%; transition: transform .2s var(--ease); }
+.menu button:hover::before, .menu button:focus-visible::before { transform: scaleY(1); }
+.menu button:focus-visible { outline: none; }
+.menu button svg { width: 18px; height: 18px; grid-row: span 2; align-self: start; margin-top: 1px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.menu button small { grid-column: 2; font: var(--t-small); color: var(--muted); }
+@keyframes menu-in { from { opacity: 0; transform: translateY(6px) scale(.97); } }
+@media (prefers-reduced-motion: reduce) { .status .up, .tips li, .tips .example .frame, .menu { animation: none; } }
 .actionbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; background: var(--bg); }
 .actionbar .in { max-width: 1240px; margin: 0 auto; display: flex; align-items: center; gap: var(--s-16); padding: var(--s-16) var(--s-24) var(--s-20); }
 .actionbar .state { display: grid; gap: 2px; }
@@ -345,17 +385,20 @@ main:has(.upload) > :not(.topbar) { max-width: 1240px; }
 @media (max-width: 1100px) {
   .upload { grid-template-columns: 1fr; }
   .upload .tips { position: static; }
+  .tips .example { width: 100%; max-width: 300px; justify-self: center; }
 }
 @media (max-width: 760px) { /* phone: tiles become rows */
   .upload { padding: 0 0 150px; gap: var(--s-24); }
   .upload .intro { padding-top: var(--s-8); }
   .upload .intro .h1 { font-size: 24px; line-height: 30px; }
   .upload .slots { grid-template-columns: 1fr; gap: var(--s-8); }
-  .slot, .slot.compact { min-height: 0; grid-template-rows: none; grid-template-columns: 76px minmax(0, 1fr); gap: var(--s-16); padding: var(--s-12); border-radius: var(--r-row); align-items: center; }
-  .slot .pose { width: 76px; height: 92px; min-height: 0; border-radius: var(--r-chip); background: var(--row); }
-  .slot.filled .pose { margin: 0; }
+  .slot, .slot.compact { min-height: 0; flex-direction: row; gap: var(--s-16); padding: var(--s-12); border-radius: var(--r-row); align-items: center; }
+  .slot .pose, .slot.compact .pose { width: 76px; height: 92px; border-radius: var(--r-chip); }
+  .slot .meta { padding: 0; }
+  .slot .actions { padding-top: var(--s-4); }
+  .slot .menu { left: var(--s-8); right: var(--s-8); bottom: calc(100% - 8px); }
   .slot .pose svg, .slot.compact .pose svg { width: 56px; }
-  .slot.wide { grid-template-columns: minmax(0, 1fr); }
+  .slot.wide { flex-direction: column; align-items: stretch; }
   .slot.wide .pose { display: none; }
   .frames .strip { grid-template-columns: repeat(6, 1fr); }
   .frames .foot .pair { width: 100%; }
