@@ -38,7 +38,7 @@ export function editorScreen(root: HTMLElement, ctx: EditorCtx): () => void {
     editor = createEditor(r.head, r.tools, r.views, r.landmarks, ctx.job.id.slice(0, 8));
     editor.onMode((m) => setBar(editorStep(m)));
     body.replaceChildren(editor.el);
-    editor.el.querySelector(".panel")?.append(exportPanel(ctx.job.id, editor.changes)); // F12
+    editor.addCompareBlock(exportPanel(ctx.job.id, editor.changes)); // F12, while comparing (#367)
   }
 
   open();
