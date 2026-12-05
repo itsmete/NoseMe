@@ -21,6 +21,12 @@ export function trackFill(tool: Tool, value: number) {
   return { zero: pct(tool, tool.default), left: a, width: b - a };
 }
 
+/** Everything a row shows for value `v`, as data, so each state is testable without a DOM. */
+export function rowState(tool: Tool, v: number, open: boolean) {
+  const changed = v !== tool.default;
+  return { open, changed, expanded: String(open), minDisabled: v <= tool.min, maxDisabled: v >= tool.max, resetHidden: !changed };
+}
+
 export interface RowEvents {
   open(): void;
   /** The slider moves: preview. */
@@ -59,19 +65,19 @@ export function toolRow(tool: Tool, on: RowEvents) {
     /** Show `v` and whether this row is the open one. */
     sync(v: number, open: boolean) {
       current = v;
-      const changed = v !== tool.default;
-      el.classList.toggle("open", open);
-      el.classList.toggle("changed", changed);
-      head.setAttribute("aria-expanded", String(open));
+      const s = rowState(tool, v, open);
+      el.classList.toggle("open", s.open);
+      el.classList.toggle("changed", s.changed);
+      head.setAttribute("aria-expanded", s.expanded);
       value.textContent = formatValue(tool, v);
       if (input.valueAsNumber !== v) input.value = String(v);
       const f = trackFill(tool, v);
       zero.style.left = `${f.zero}%`;
       fill.style.left = `${f.left}%`;
       fill.style.width = `${f.width}%`;
-      neg.disabled = v <= tool.min;
-      pos.disabled = v >= tool.max;
-      resetOne.hidden = !changed;
+      neg.disabled = s.minDisabled;
+      pos.disabled = s.maxDisabled;
+      resetOne.hidden = s.resetHidden;
     },
   };
 }

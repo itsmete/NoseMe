@@ -40,7 +40,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   const tools = check === "ok" ? toolsFile.tools : [];
   let state = initial(tools);
   const out = applyTools(head.base, tools, state.values, new Float64Array(head.base.length)); // the edited head, mm
-  
+
   // Slider events come faster than the screen; apply the tools at most once per frame.
   let frame = 0;
   const apply = () => {
