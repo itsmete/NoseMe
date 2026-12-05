@@ -55,7 +55,8 @@ button:disabled { opacity: .4; cursor: default; }
 /* Editor (#18) */
 .viewer { position: relative; height: min(70vh, 640px); border-radius: var(--radius); overflow: hidden; background: var(--card); }
 .viewer canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-.editor { display: grid; gap: var(--gap); }
+.editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); } /* a wide row never widens the page (#367) */
+.editor > .stage, .editor > .panel { min-width: 0; }
 .editor .row { display: flex; gap: 8px; }
 .stage { position: relative; display: grid; gap: 8px; align-content: start; }
 /* Compare, web/design/drafts/compare.html (#139): mode tabs and toggles over the head, views at its foot */
@@ -844,3 +845,9 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 /* A photo stays hidden until it has loaded, so a file the browser cannot draw never shows the broken icon (#361). */
 .slot .pose img.face.loading { visibility: hidden; }
+
+/* Compare on a phone (#367): the three toggles wrap instead of pushing the stage to 488 px and the page sideways. */
+@media (max-width: 760px) {
+  .controls .toggles { flex-wrap: wrap; row-gap: var(--s-8); margin-left: 0; padding: var(--s-8) var(--s-16); border-radius: var(--r-row); }
+  .controls .tabs { max-width: 100%; }
+}
