@@ -76,8 +76,6 @@ export const t = {
   loadingModel: "Model yükleniyor…",
   modelLoadFailed: "Model açılamadı. Lütfen tekrar deneyin.",
   undo: "Geri al",
-  reset: "Sıfırla",
-  moreTools: "Diğer araçlar",
   // Tool panel (#139, web/design/drafts/tool-panel.html), from strings.tr.json "editor" and "tools".
   toolsTitle: "Burun araçları",
   toolsNone: "Değişiklik yok",
@@ -87,6 +85,7 @@ export const t = {
   resetAll: "Tümünü sıfırla",
   resetOne: "Sıfırla",
   toCompare: "Karşılaştır",
+  // The verbs follow the "Positive value means" column of docs/ML_INTERFACE.md section 5 (#26); if a sign flips, flip its two labels.
   toolEnds: {
     dorsal_hump: { min: "Azalt", max: "Artır" },
     tip_projection: { min: "Geri çek", max: "Öne çıkar" },
