@@ -176,8 +176,6 @@ export const t = {
   } as Record<string, { min: string; max: string }>,
   views: "Standart görünümler",
   sheetTitle: "Pafta: öncesi ve sonrası",
-  sheetPng: "PNG indir",
-  sheetPdf: "PDF (yazdır)",
   sheetNoChanges: "Değişiklik yok.",
   sheetPageTitle: "Öncesi ve sonrası", // strings.tr.json sheet.*
   sheetCase: "Vaka",
@@ -193,9 +191,17 @@ export const t = {
   diffIn: "İçeri", // DECISIONS row 21: the sign of the change (compare.diffIn / diffOut, #216)
   diffOut: "Dışarı",
   exportTitle: "Dışa aktar",
+  sheetButton: "Pafta indir",
+  toolsChanged: (n: number) => `${n} araç değişti`,
+  // The export sheet (strings.tr.json export, drafts/compare.html openSheet, #367).
+  exportSheet: {
+    glb: "GLB", glbHint: "Tek dosya, dokusu içinde. Çoğu 3B görüntüleyici açar.",
+    obj: "OBJ ve doku", objHint: "Model, malzeme ve doku ayrı dosyalarda.",
+    contains: "İçinde", changesFile: "Değişiklik listesi (JSON)", changesNone: "Değişiklik yok. Yalnız model iner.",
+    download: "İndir", noCopy: "Dosya bu bilgisayara iner. Sunucu bir kopya tutmaz.",
+    sheetTitle: "Pafta", sheetHint: "6 görünümün öncesi ve sonrası tek sayfada", png: "PNG", pdf: "PDF",
+  },
   exportHint: "Düzenlenmemiş model dokusuyla birlikte ve yaptığınız değişikliklerin listesi bir zip dosyasında iner.",
-  exportGlb: "GLB indir",
-  exportObj: "OBJ + doku indir",
   exporting: "Dosya hazırlanıyor…",
   exported: "İndirme başladı.",
   compare: "Öncesi ve sonrası",

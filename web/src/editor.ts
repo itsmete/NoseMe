@@ -10,7 +10,7 @@ import { measurePanel } from "./measure-panel";
 import { canUndo, changes, commit, type Change, type EditorState, initial, isUndoKey, preview, reset, setValue, undo } from "./editor-state";
 import { endsHold, HINT_MS, hold, type HoldKey, holdKeyOf, idle, isPeekKey, peekAt, peekDisabled, type Release, shownValues } from "./peek";
 import { splitLevels, toolsCheck } from "./panel";
-import { drawSheet, sheetChanges, sheetPanel } from "./sheet";
+import { drawSheet, type SheetChange, sheetChanges } from "./sheet";
 import { t } from "./strings";
 import { toolRegion } from "./region";
 import { hoverDelay, shownRow, toolRow } from "./tool-row";
@@ -26,8 +26,12 @@ export interface Editor {
   changes(): Change[];
   /** Called on every switch between editing and the compare modes (the top bar follows it). */
   onMode(cb: (mode: CompareMode) => void): void;
-  /** Adds a block to the panel that shows only while comparing (the export card). */
+  /** Adds a block to the panel that shows only while comparing (the Pafta / Dışa aktar footer). */
   addCompareBlock(block: HTMLElement): void;
+  /** The changed tools by name and value, for the export sheet. */
+  lines(): SheetChange[];
+  /** Draws the Pafta (F17), always with the texture. */
+  makeSheet(): HTMLCanvasElement;
   dispose(): void;
 }
 
@@ -258,22 +262,9 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
         h("p", { class: "kicker" }, t.coreTools), ...core.map(row),
         ...(extra.length ? [h("p", { class: "kicker" }, t.extraTools), ...extra.map(row)] : [])),
       h("footer", { class: "panel-foot" }, undoBtn, resetBtn, compareBtn),
-      sheetPanel(() => { // F17, always with the texture: the diff map is taken off for the sheet and put back
-        if (diff) viewer.setDiff(null);
-        region.show(null); // the hatch lives in the skin material: never on the sheet
-        try {
-          const after = applyTools(head.base, tools, state.values, out), band = analysis?.band() ?? "general";
-          return drawSheet(viewer, views.views, head.base, after, { caseId, date: new Date(), band,
-            changes: sheetChanges(changes(state, tools), tools),
-            rows: landmarks ? analyse(pointsAt(landmarks, head.base), pointsAt(landmarks, after), band) : [] });
-        } finally {
-          if (diff) paintDiff(); // also when drawing failed
-          sync(); // the shown tool's region comes back
-        }
-      }),
     ]
     : [h("p", { class: "status warning", role: "status" }, check === "empty" ? t.toolsEmpty : t.toolsMismatch)];
-  if (check === "ok") { editOnly.push(...body.slice(0, 3)); compareBlocks.push(body[3]!); }
+  if (check === "ok") editOnly.push(...body.slice(0, 3));
   if (check === "ok") sync();
 
   // Aesthetic analysis (F15): only while comparing, and only with landmarks.json.
@@ -409,6 +400,20 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     state: () => state,
     changes: () => changes(state, tools),
     onMode: (cb) => { modeCb = cb; },
+    lines: () => sheetChanges(changes(state, tools), tools),
+    makeSheet() { // the diff map and the hatch are taken off for the sheet and put back
+      if (diff) viewer.setDiff(null);
+      region.show(null);
+      try {
+        const after = applyTools(head.base, tools, state.values, out), band = analysis?.band() ?? "general";
+        return drawSheet(viewer, views.views, head.base, after, { caseId, date: new Date(), band,
+          changes: sheetChanges(changes(state, tools), tools),
+          rows: landmarks ? analyse(pointsAt(landmarks, head.base), pointsAt(landmarks, after), band) : [] });
+      } finally {
+        if (diff) paintDiff();
+        sync();
+      }
+    },
     addCompareBlock: (block) => { compareBlocks.push(block); block.hidden = editing; el.querySelector(".panel")!.append(block); },
     dispose() {
       glide++; document.removeEventListener("click", closeOutside);

@@ -163,46 +163,38 @@ export function sheetOrError(make: () => HTMLCanvasElement): HTMLCanvasElement |
   }
 }
 
-/** The sheet buttons: PNG download, and a print window for PDF. */
-export function sheetPanel(make: () => HTMLCanvasElement): HTMLElement {
-  const status = h("p", { class: "status", role: "status" });
-  const sheet = () => {
-    status.textContent = "";
-    const r = sheetOrError(make);
-    if (typeof r === "string") { status.textContent = r; return null; }
-    return r;
-  };
-  const png = () => {
-    sheet()?.toBlob((blob) => {
-      if (!blob) { status.textContent = t.unexpectedError; return; }
-      const a = h("a", { href: URL.createObjectURL(blob), download: "noseme-pafta.png" }) as HTMLAnchorElement;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-    }, "image/png");
-  };
-  const pdf = () => {
-    const canvas = sheet();
-    if (!canvas) return;
-    const url = canvas.toDataURL("image/png");
-    const w = window.open("", "_blank");
-    if (!w) { status.textContent = t.sheetPopupBlocked; return; }
-    w.document.title = t.sheetTitle;
-    const style = w.document.createElement("style"); // the page is one A4 landscape sheet, no margin
-    style.textContent = "@page { size: A4 landscape; margin: 0; } html, body { margin: 0; } img { display: block; width: 297mm; height: 210mm; }";
-    w.document.head.append(style);
-    const img = w.document.createElement("img");
-    img.src = url;
-    img.onload = () => w.print();
-    w.document.body.append(img);
-  };
-  const title = h("strong", { class: "with-ic" });
-  title.innerHTML = IC_SHEET; // fixed markup
-  title.append(t.sheetTitle);
-  return h("div", { class: "tools" }, title,
-    h("div", { class: "row" },
-      h("button", { type: "button", class: "ghost", onclick: png }, t.sheetPng),
-      h("button", { type: "button", class: "ghost", onclick: pdf }, t.sheetPdf)),
-    status);
+/** Draws the sheet, or says why it could not. */
+function sheetFor(make: () => HTMLCanvasElement, say: (m: string) => void): HTMLCanvasElement | null {
+  const r = sheetOrError(make);
+  if (typeof r === "string") { say(r); return null; }
+  return r;
+}
+
+/** Downloads the sheet as a PNG. */
+export function sheetPng(make: () => HTMLCanvasElement, say: (m: string) => void) {
+  sheetFor(make, say)?.toBlob((blob) => {
+    if (!blob) return say(t.unexpectedError);
+    const a = h("a", { href: URL.createObjectURL(blob), download: "noseme-pafta.png" }) as HTMLAnchorElement;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  }, "image/png");
+}
+
+/** Opens the sheet in a print window for PDF. */
+export function sheetPdf(make: () => HTMLCanvasElement, say: (m: string) => void) {
+  const canvas = sheetFor(make, say);
+  if (!canvas) return;
+  const url = canvas.toDataURL("image/png");
+  const w = window.open("", "_blank");
+  if (!w) return say(t.sheetPopupBlocked);
+  w.document.title = t.sheetTitle;
+  const style = w.document.createElement("style"); // the page is one A4 landscape sheet, no margin
+  style.textContent = "@page { size: A4 landscape; margin: 0; } html, body { margin: 0; } img { display: block; width: 297mm; height: 210mm; }";
+  w.document.head.append(style);
+  const img = w.document.createElement("img");
+  img.src = url;
+  img.onload = () => w.print();
+  w.document.body.append(img);
 }
 
 /** Pafta's icon (design #352): a page with the six views. Shared with the export panel's look. */
