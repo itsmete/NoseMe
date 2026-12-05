@@ -1,3 +1,4 @@
+// Temporary: remove when #57 is merged and `npm run dev` can use the real API (NOSEME_API=...).
 // In-memory stand-in for docs/API.md v1.0, for `npm run dev:mock` until the real API (#16) has captures and jobs.
 // Development only: never built into web/dist. Keeps no file content, only type and size.
 // Test hooks by file name: "blur" gives a blurry warning, "pose" a wrong_pose error, "fail" a failed job.
@@ -24,6 +25,10 @@ const weights: [Stage, number, string][] = [
   ["tools", 0.1, "Burun araçları hazırlanıyor"],
   ["export", 0.05, "Model kaydediliyor"],
 ];
+// What the user reads for {view} in missing_photo: the same words as VIEW_LABEL in ml/src/noseme_ml/qc/messages.py.
+const VIEW_LABEL: Record<string, string> = {
+  front: "ön", right45: "sağ çapraz (45°)", left45: "sol çapraz (45°)", right90: "sağ profil", left90: "sol profil",
+};
 const FILES = ["head.glb", "head.obj", "head.mtl", "texture.png", "tools.json", "landmarks.json", "views.json", "report.json"];
 
 const id = () => randomBytes(16).toString("base64url");
@@ -34,7 +39,7 @@ const jobs = new Map<string, { job: Job; start: number; fail: boolean }>();
 function qc(c: Capture & { names: Partial<Record<Slot, string>> }) {
   const warnings: QcWarning[] = [];
   for (const s of REQUIRED_SLOTS)
-    if (!c.inputs[s]) warnings.push({ code: "missing_photo", severity: "error", view: s, message: `Zorunlu fotoğraf eksik: ${s}.`, params: { view: s } });
+    if (!c.inputs[s]) warnings.push({ code: "missing_photo", severity: "error", view: s, message: `Zorunlu fotoğraf eksik: ${VIEW_LABEL[s]}.`, params: { view: s } });
   for (const [s, name = ""] of Object.entries(c.names) as [Slot, string][]) {
     if (name.includes("blur")) warnings.push({ code: "blurry", severity: "warning", view: s, message: "Fotoğraf bulanık. Daha net bir fotoğraf sonucu iyileştirir." });
     if (name.includes("pose")) warnings.push({ code: "wrong_pose", severity: "error", view: s, message: "Bu fotoğraftaki baş açısı 8°. Bu alan için yaklaşık 45° gerekli.", params: { measured: 8, expected: 45 } });
