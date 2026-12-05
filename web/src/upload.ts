@@ -327,19 +327,31 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   }
 
   // One capture guide on every device (designs #336, #342): a slot's or the add tile's Çek opens it for that one slot
-  // or an extra, over this screen so its previews stay. Kullan uploads the shot here; Vazgeç or a refused camera
-  // comes back with nothing.
+  // or an extra. Kullan uploads the shot here; Vazgeç or a refused camera comes back with nothing. The guide lives on
+  // the body, outside this screen's re-renders, and the screen behind it is inert until it closes.
   function openCamera(aim: Aim) {
+    if (guide) return;
     const host = h("div", { class: "guide-over" });
-    guide = { host, stop: captureScreen(host, (shots, notice) => {
-      guide?.stop();
-      guide = null;
+    const g = { host, stop: () => {} };
+    g.stop = captureScreen(host, (shots, notice) => {
+      closeGuide(g);
       if (notice) topError = notice;
       render();
       const shot = shots[aim];
       if (shot) void (aim === "extra" ? addExtras([shot]) : picked(aim, shot));
-    }, analyze, aim) };
-    root.append(host);
+    }, analyze, aim);
+    guide = g;
+    root.inert = true;
+    document.body.append(host);
+    host.querySelector<HTMLElement>(".shutter")?.focus();
+  }
+
+  function closeGuide(g: { host: HTMLElement; stop: () => void }) {
+    g.stop();
+    g.host.remove();
+    if (guide !== g) return;
+    guide = null;
+    root.inert = false;
   }
 
   async function capture(): Promise<Capture> {
@@ -547,6 +559,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   };
   const onKey = (e: KeyboardEvent) => {
     if (!screen?.isConnected) return document.removeEventListener("keydown", onKey);
+    if (guide) return; // the guide over this screen has the keys (Esc is its Vazgeç)
     if (e.key === "Escape" && drop && drop !== "busy") { drop = null; freeThumbs(); return render(); } // Escape cancels a placement
     if (e.key === "Escape") return closeMenu(true);
     const items = [...(screen.querySelectorAll<HTMLElement>(".menu:not([hidden]) [role=menuitem]"))];
@@ -680,7 +693,6 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
           starting ? t.checking : t.start))),
     ));
     tipsIn = false;
-    if (guide) root.append(guide.host);
   }
 
   // When the connection comes back, each slot that lost its upload tries once by itself.
@@ -710,7 +722,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   }, () => {});
   return () => {
     closed = true;
-    guide?.stop();
+    if (guide) closeGuide(guide);
     clearInterval(turnTimer);
     clearInterval(shotTimer);
     window.removeEventListener("online", online);
