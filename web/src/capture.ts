@@ -77,9 +77,6 @@ export const nextShot = (i: number, total = SHOTS.length) => (i + 1 < total ? i 
 /** The shots to take: the three required ones, or one slot or extra from upload's Çek (designs #336, #342). */
 export const shotList = (only?: Aim): readonly Aim[] => (only ? [only] : SHOTS);
 
-/** A slot's Çek opens the guide on a phone (design #336); a desktop keeps the camera sheet. */
-export const slotUsesGuide = (coarse: boolean) => coarse;
-
 /** What upload does once a slot's guide closes: upload the kept shot, show the refusal at the top, or give focus back
  * to the slot's Çek (Vazgeç, Esc). */
 export type GuideEnd = { kind: "keep"; file: File } | { kind: "notice"; text: string } | { kind: "back" };
