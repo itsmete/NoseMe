@@ -9,10 +9,11 @@ import numpy as np
 
 from noseme_ml.nose.contour import face_profile
 from noseme_ml.nose.profile import midline, profile_camera
-from noseme_ml.nose.refine import region_offsets
+from noseme_ml.nose.refine import OffsetConfig, region_offsets
 
 PROFILE_DEG = 75.0  # a fitted view turned at least this far is a profile: its outline is the midline
 MAX_LEFT_MM = 1.5  # a profile line that stays farther than this from the midline is not this head's profile
+SMOOTH = OffsetConfig(smooth=30.0)  # with profile lines alone: measured on real profiles and #223's heads
 BROW_MM, CHIN_MM = 6.0, 2.0  # the midline is matched from this far above the glabella to below the pogonion
 
 
@@ -27,14 +28,10 @@ def refine_head(fit, views: list, observations: list, images: dict, models):
     view, also those without a face (a head turned 90 degrees). ``models`` is ``pipeline.models.Models``.
     """
     from noseme_ml.export.vertices import LANDMARKS
-    from noseme_ml.fit import Fitter
 
     vertices = fit.vertices_mm
     faces, template = _numpy(models.flame.faces), _numpy(models.flame.template)
     masks = {name: _numpy(mask) for name, mask in models.masks.items()}
-    fitter = Fitter.load()
-    numbers = np.asarray(fitter.landmark_ids)
-    corners, weights = _numpy(fitter.model.layer.corners), _numpy(fitter.model.layer.bary).astype(np.float64)
     line_of = midline(template)
     front = int(np.argmin([abs(camera.azimuth_deg) for camera in fit.cameras]))
 
@@ -56,7 +53,8 @@ def refine_head(fit, views: list, observations: list, images: dict, models):
                 profiles.append((camera, line))
         yield (i + 1) / (len(candidates) + 2)
 
-    pixels = [seen.landmarks_px[numbers, :2].astype(np.float64) for seen in observations]
-    seen = (corners, weights, list(zip(fit.cameras, pixels, strict=True)))
-    offsets = region_offsets(vertices, faces, masks["nose"], line_of, profiles, seen)
+    # Profile lines only. The landmarks could widen the wings too, but on rendered FLAME heads (true shape
+    # known, real MediaPipe) the fit shows the same narrow wings on a correct nose: that error is mostly
+    # MediaPipe's own, and following it made the nose worse there.
+    offsets = region_offsets(vertices, faces, masks["nose"], line_of, profiles, config=SMOOTH)
     return vertices + offsets
