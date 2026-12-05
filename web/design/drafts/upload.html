@@ -87,18 +87,41 @@
 .frames .strip button.near::after { content: ""; position: absolute; left: 50%; bottom: -8px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--ink); }
 .frames .legend { display: flex; justify-content: space-between; font: var(--t-tiny); color: var(--muted); }
 
-/* Camera sheet: the live picture in a 3:4 frame with the face oval, a 3 s count, then the shot goes into the tile. */
-.cam .sheet { width: min(480px, 100%); padding: var(--s-24); display: grid; gap: var(--s-16); }
+/* Guided camera (TM's webcam.ts): the live picture in a 3:4 frame with the face oval and one guidance line on glass.
+   Three good readings in a row take the shot by itself; then the still waits for "Kullan". */
+.cam .sheet { width: min(480px, 100%); padding: var(--s-24); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-16); }
 .cam .head { display: grid; gap: var(--s-4); }
-.cam .view { position: relative; aspect-ratio: 3 / 4; height: min(560px, calc(100vh - 240px)); max-width: 100%; justify-self: center; border-radius: var(--r-row); overflow: hidden; background: var(--deep); }
-.cam video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }   /* a mirror, as people expect */
+.cam .view { position: relative; aspect-ratio: 3 / 4; height: min(560px, calc(100vh - 260px)); max-width: 100%; justify-self: center; border-radius: var(--r-row); overflow: hidden; background: var(--deep); }
+.cam video, .cam .demo, .cam .still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cam video { transform: scaleX(-1); }   /* a mirror, as people expect; the shot itself is not mirrored */
+.cam .demo { object-fit: contain; background: var(--sage); transition: opacity .3s var(--ease); }
 .cam .oval { position: absolute; left: 50%; top: 46%; width: 58%; aspect-ratio: 3 / 4; transform: translate(-50%, -50%); border-radius: 50%;
-  box-shadow: 0 0 0 2px rgba(246, 246, 244, .9), 0 0 0 100vmax rgba(18, 18, 18, .28); }
-.cam .count { position: absolute; inset: 0; display: grid; place-items: center; font: 600 96px/1 var(--font); color: var(--panel); text-shadow: 0 2px 18px rgba(0, 0, 0, .35); }
+  box-shadow: 0 0 0 2px rgba(246, 246, 244, .55), 0 0 0 100vmax rgba(18, 18, 18, .28); transition: box-shadow var(--t-fast); }
+.cam .view.good .oval { box-shadow: 0 0 0 4px var(--panel), 0 0 0 100vmax rgba(18, 18, 18, .38); }
+/* Hands-free shutter (TM's autoshot.ts): a 72 px ring above the guide line. Hold: the accent fills it in 800 ms round
+   a tick. Profile 3-2-1: the number in the middle, the ring a third per second. The person may not see the screen,
+   so a tick sound marks each step and a click the shot. */
+.cam .ring { position: relative; width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--panel) 82%, transparent); backdrop-filter: blur(10px); color: var(--ink); font: 600 28px/1 var(--font); }
+.cam .ring[hidden] { display: none; }
+.cam .ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.cam .ring circle { fill: none; stroke: var(--accent); stroke-width: 6; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: var(--left, 100); }
+.cam .ring.hold circle { animation: hold 800ms linear forwards; }
+.cam .ring.count circle { transition: stroke-dashoffset 1s linear; }
+.cam .ring b svg { position: static; width: 26px; height: 26px; transform: none; }
+@keyframes hold { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .cam .ring.hold circle { animation: none; stroke-dashoffset: 0; } .cam .ring.count circle { transition: none; } }
+.cam .lower { position: absolute; left: var(--s-12); right: var(--s-12); bottom: var(--s-12); display: grid; justify-items: center; gap: var(--s-8); }
+.cam .guide { justify-self: stretch; margin: 0; display: flex; align-items: center; gap: var(--s-12);
+  padding: var(--s-12) var(--s-16); border-radius: 18px; background: color-mix(in srgb, var(--panel) 82%, transparent); backdrop-filter: blur(10px);
+  font: var(--t-small); color: var(--ink); }
+.cam .guide svg { flex: none; width: 18px; height: 18px; }
+.cam .guide span { flex: 1; }
 .cam .flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
 .cam .flash.on { animation: flash .35s var(--ease); }
 @keyframes flash { from { opacity: .9; } to { opacity: 0; } }
-.cam .foot { display: flex; gap: var(--s-8); justify-content: flex-end; }
+.cam .foot { display: flex; gap: var(--s-8); justify-content: flex-end; align-items: center; }
+.cam .foot .link { margin-right: auto; }
 
 .pose-line { fill: none; stroke: var(--mid); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .pose-soft { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; }
@@ -292,7 +315,7 @@ const SCENES = {
 };
 const scene = SCENES[new URLSearchParams(location.search).get('state')] || SCENES.mixed;
 // Take a photo: only where the browser sees a camera (MC: capture shows where a camera is).
-const HAS_CAM = !!(navigator.mediaDevices?.enumerateDevices && (await navigator.mediaDevices.enumerateDevices().catch(() => [])).some(d => d.kind === 'videoinput'));
+const HAS_CAM = new URLSearchParams(location.search).has('cam') || !!(navigator.mediaDevices?.enumerateDevices && (await navigator.mediaDevices.enumerateDevices().catch(() => [])).some(d => d.kind === 'videoinput'));
 const CAM_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M2 5.5h2.6L6 3.5h4l1.4 2H14v7H2z"/><circle cx="8" cy="9" r="2.3"/></svg>';
 const YAW = { front: 0, right45: 45, left45: -45, right90: 90, left90: -90, video: null };
 const REQUIRED = ['front', 'right45', 'left45'], OPTIONAL = ['right90', 'left90', 'video'];
@@ -474,7 +497,7 @@ let autoMenu = new URLSearchParams(location.search).get('menu');
 render();
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 renderYaws(new URLSearchParams(location.search).get('head') || '../../../outputs/design/flame_head.json', [...new Set([0, 45, -45, 90, -90, -8, ...TURN, ...FRAMES])])
-  .then(r => { IMG = r; render(); example(); if (SHEET === 'placement') openPlacement(false); if (SHEET === 'reading') openPlacement(true); if (SHEET === 'frame') openFrame('front'); }).catch(e => console.warn('demo head not found, keeping the glyphs', e));
+  .then(r => { IMG = r; render(); example(); if (SHEET === 'placement') openPlacement(false); if (SHEET === 'reading') openPlacement(true); if (SHEET === 'frame') openFrame('front'); if (CAMQ) openCam(CAMQ === 'denied' ? 'front' : CAMQ); }).catch(e => console.warn('demo head not found, keeping the glyphs', e));
 
 // Video tile: the rendered head turns right to left and back, about eight frames a second.
 let f = 0, dir = 1;
@@ -511,40 +534,99 @@ document.addEventListener('keydown', e => {
 // Start: the job is created and the progress screen opens (docs/API.md 3.3).
 $('#start').onclick = () => { location.href = 'processing.html'; };
 
-/* ---------- take a photo with the camera ---------- */
+/* ---------- take a photo with the camera: the guided camera ---------- */
+// The draft plays a fixed guide (the real one measures each frame, webcam.ts guide()). ?cam=<slot> opens it on the demo
+// head without a webcam; ?cam=denied shows a browser without camera access.
+const CAMQ = new URLSearchParams(location.search).get('cam');
+const G = S.assist.guide;
+const TURNI = { left: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 9H3.5M7.5 5L3.5 9l4 4"/></svg>',
+  hold: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="9" r="6.5"/><path d="M6 9.2l2 2 4-4.2"/></svg>',
+  info: '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="6.5"/><path d="M9 8.3v4M9 5.6v.1"/></svg>' };
+TURNI.right = TURNI.left.replace('<path', '<path transform="matrix(-1 0 0 1 18 0)"');
 const cam = document.createElement('div'); cam.className = 'scrim cam'; cam.hidden = true;
 cam.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="cam-title">
-  <div class="head"><h2 class="h2" id="cam-title" style="margin:0"></h2><p class="small muted" id="cam-hint" style="margin:0"></p></div>
-  <div class="view"><video id="cam-video" playsinline muted></video><span class="oval"></span><span class="count" id="cam-count"></span><span class="flash" id="cam-flash"></span></div>
-  <p class="small" id="cam-error" style="margin:0;color:var(--accent-dark)" hidden></p>
-  <div class="foot"><button class="btn" id="cam-close">${S.assist.closeCamera}</button><button class="btn btn-primary" id="cam-shoot">${S.assist.manual}</button></div></div>`;
+  <div class="head"><h2 class="h2" id="cam-title" style="margin:0"></h2><p class="small muted" id="cam-lead" style="margin:0"></p></div>
+  <div class="view" id="cam-view"><video id="cam-video" playsinline muted></video><img class="demo" id="cam-demo" alt="" hidden><img class="still" id="cam-still" alt="" hidden>
+    <span class="oval"></span><div class="lower"><span class="ring" id="cam-ring" hidden><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47" pathLength="100"/></svg><b id="cam-ring-in"></b></span>
+    <p class="guide" role="status" id="cam-guide"></p></div><span class="flash" id="cam-flash"></span></div>
+  <div class="foot" id="cam-foot"></div></div>`;
 document.body.append(cam);
-let camStream = null, camSlot = null, camTimer = null;
-function closeCam() { clearInterval(camTimer); camStream?.getTracks().forEach(t => t.stop()); camStream = null; cam.hidden = true; $('#cam-count').textContent = ''; }
+let camStream = null, camSlot = null, camTimer = null, camShot = null;
+const camOff = () => { clearTimeout(camTimer); camStream?.getTracks().forEach(t => t.stop()); camStream = null; };
+function closeCam() { camOff(); cam.hidden = true; }
+const guideLine = (icon, text) => { $('#cam-guide').innerHTML = `${icon || ''}<span>${text}</span>`; };
+const TICK = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5l3.2 3.2L14 5.8"/></svg>';
+// The ring: off, a hold (the 800 ms fill round a tick) or the profile count (n left of 3).
+function ring(mode, n) {
+  const r = $('#cam-ring'); r.hidden = !mode; r.className = 'ring ' + (mode || '');
+  if (mode === 'hold') { $('#cam-ring-in').innerHTML = TICK; r.style.removeProperty('--left'); void r.offsetWidth; }
+  if (mode === 'count') { $('#cam-ring-in').textContent = n; r.style.setProperty('--left', (n - 1) / 3 * 100); }
+}
+function camFoot(review) {
+  $('#cam-foot').innerHTML = review ? `<button class="btn" id="cam-again">${S.assist.retake}</button><button class="btn btn-primary" id="cam-use">${S.assist.useShot}</button>`
+    : `<button class="link" id="cam-file">${S.assist.orFile}</button><button class="btn" id="cam-close">${S.assist.closeCamera}</button><button class="btn" id="cam-shoot">${S.assist.manual}</button>`;
+}
 async function openCam(id) {
-  camSlot = id; cam.hidden = false; $('#cam-error').hidden = true; $('#cam-shoot').disabled = true;
-  $('#cam-title').textContent = fill(S.assist.webcamTitle, { slot: S.upload.slots[id].name }); $('#cam-hint').textContent = S.upload.slots[id].hint;
+  camSlot = id; cam.hidden = false; camShot = null; camFoot(false);
+  $('#cam-title').textContent = fill(S.assist.webcamTitle, { slot: S.upload.slots[id].name });
+  $('#cam-lead').textContent = fill(S.assist.webcamLead, { slot: S.upload.slots[id].name.toLocaleLowerCase('tr') });
+  $('#cam-still').hidden = true; $('#cam-view').classList.remove('good'); ring(null); guideLine(TURNI.info, S.assist.starting);
+  const demo = CAMQ && CAMQ !== 'denied';
+  $('#cam-demo').hidden = !demo; $('#cam-video').hidden = demo;
   try {
-    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
-    const v = $('#cam-video'); v.srcObject = camStream; await v.play(); $('#cam-shoot').disabled = false; $('#cam-shoot').focus();
-  } catch { $('#cam-error').textContent = S.assist.noCamera; $('#cam-error').hidden = false; }
+    if (CAMQ === 'denied') throw new Error('denied');
+    if (!demo) { camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
+      const v = $('#cam-video'); v.srcObject = camStream; await v.play(); }
+    guideRun(id);
+  } catch { guideLine(TURNI.info, S.assist.noCamera); $('#cam-shoot').disabled = true; }
 }
-// "Şimdi çek": 3, 2, 1, then the frame (not mirrored) goes into the tile as a JPEG.
-function shoot() {
-  let n = 3; $('#cam-shoot').disabled = true; $('#cam-count').textContent = n;
-  camTimer = setInterval(async () => {
-    if (--n > 0) { $('#cam-count').textContent = n; return; }
-    clearInterval(camTimer); $('#cam-count').textContent = '';
-    const v = $('#cam-video'), c = new OffscreenCanvas(v.videoWidth, v.videoHeight); c.getContext('2d').drawImage(v, 0, 0);
-    const fl = $('#cam-flash'); fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on');
-    const file = new File([await c.convertToBlob({ type: 'image/jpeg', quality: .92 })], camSlot + '.jpg', { type: 'image/jpeg' });
-    const id = camSlot; setTimeout(closeCam, 350);
-    scene[id] = { state: 'ok', type: 'JPEG', bytes: file.size, preview: URL.createObjectURL(file) }; render();   // the draft: the shot just fills the tile
-  }, 1000);
+// A fixed guide for the draft (TM's autoshot.ts as built): closer, turn, then "Böyle kalın." while the ring fills for
+// 800 ms, and the shot is kept by itself. Profiles: half turn, full turn; the face is lost, so 3-2-1 and the shot.
+function guideRun(id) {
+  // Rendered yaw > 0 shows the right cheek (head turned to the person's left); past the target, they turn back right.
+  const target = YAW[id], side = target >= 0 ? 'turnRight' : 'turnLeft', s1 = Math.sign(target || 1);
+  const steps = id.endsWith('90') ? [[G.profile, TURNI.info, target / 2, null, 1600], [S.assist.count, TURNI.hold, target, 'count', 0]]
+    : [[G.closer, TURNI.info, target + s1 * 30, null, 1100], [G[side], TURNI[side === 'turnLeft' ? 'left' : 'right'], target + s1 * 15, null, 1100],
+      [G.hold, TURNI.hold, target, 'hold', 0]];
+  let i = 0;
+  const show = yaw => { if (IMG && !$('#cam-demo').hidden) $('#cam-demo').src = IMG[Object.keys(IMG).map(Number).reduce((b, y) => (Math.abs(y - yaw) < Math.abs(b - yaw) ? y : b))]; };
+  const next = () => {
+    const [text, icon, yaw, mode, ms] = steps[i++];
+    show(yaw); $('#cam-view').classList.toggle('good', !!mode);
+    if (mode === 'hold') { guideLine(icon, text); ring('hold'); camTimer = setTimeout(() => shoot(true), 800); return; }
+    if (mode === 'count') {
+      let n = 3; const tick = () => { if (!n) { shoot(true); return; } guideLine(icon, fill(text, { n })); ring('count', n--); camTimer = setTimeout(tick, 1000); };
+      tick(); return;
+    }
+    guideLine(icon, text); ring(null); camTimer = setTimeout(next, ms);
+  };
+  next();
 }
-$('#cam-shoot').onclick = shoot;
-$('#cam-close').onclick = closeCam;
-cam.addEventListener('click', e => { if (e.target === cam) closeCam(); });
+// The shot: a click and a flash. Automatic: the still shows for 0.7 s and is kept, the sheet closes. "Şimdi çek"
+// (manual): the still waits for "Yeniden çek" or "Kullan" (the only dark button here).
+async function shoot(auto) {
+  clearTimeout(camTimer); ring(null);
+  const v = $('#cam-video');
+  if (!v.hidden && v.videoWidth) { const c = new OffscreenCanvas(v.videoWidth, v.videoHeight); c.getContext('2d').drawImage(v, 0, 0);
+    camShot = new File([await c.convertToBlob({ type: 'image/jpeg', quality: .92 })], camSlot + '.jpg', { type: 'image/jpeg' }); }
+  else camShot = null;
+  const fl = $('#cam-flash'); fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on');
+  const still = $('#cam-still'); still.src = camShot ? URL.createObjectURL(camShot) : $('#cam-demo').src; still.hidden = false;
+  camOff(); $('#cam-view').classList.remove('good'); guideLine(TICK, S.assist.taken);
+  if (auto) { $('#cam-foot').innerHTML = ''; camTimer = setTimeout(keep, 700); } else camFoot(true);
+}
+function keep() {
+  const id = camSlot, src = $('#cam-still').src; closeCam();
+  scene[id] = { state: 'checking', type: 'JPEG', bytes: camShot?.size || 2400000, preview: camShot ? src : undefined }; render();   // the draft: the shot goes to the usual upload
+  setTimeout(() => { scene[id].state = 'ok'; render(); }, 900);
+}
+cam.addEventListener('click', e => {
+  if (e.target === cam || e.target.id === 'cam-close') closeCam();
+  if (e.target.id === 'cam-shoot') shoot(false);
+  if (e.target.id === 'cam-again') openCam(camSlot);
+  if (e.target.id === 'cam-file') { closeCam(); }   // the app opens the file picker for this slot
+  if (e.target.id === 'cam-use') keep();
+});
 addEventListener('keydown', e => { if (e.key === 'Escape' && !cam.hidden) closeCam(); });
 document.addEventListener('click', e => { const b = e.target.closest('[data-act="camera"]'); if (b) openCam(b.closest('[data-slot]').dataset.slot); });
 
