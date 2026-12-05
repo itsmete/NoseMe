@@ -7,7 +7,7 @@ import { h } from "./dom";
 import { type LandmarksFile, MEASURES, type MeasureId } from "./measure";
 import { measureLines } from "./measure-lines";
 import { measurePanel } from "./measure-panel";
-import { canUndo, changes, commit, type Change, type EditorState, initial, preview, reset, setValue, undo } from "./editor-state";
+import { canUndo, changes, commit, type Change, type EditorState, initial, isUndoKey, preview, reset, setValue, undo } from "./editor-state";
 import { splitLevels, toolsCheck } from "./panel";
 import { drawSheet, sheetNotes, sheetPanel } from "./sheet";
 import { t } from "./strings";
@@ -229,10 +229,24 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
 
   const el = h("section", { class: "editor" },
     h("div", { class: "stage" }, compareBar, viewer.el, viewBar), h("div", { class: "panel" }, analysis?.el ?? null, ...body));
+  // Ctrl+Z is "Geri al" from the keyboard, except in a text field, which keeps its own undo.
+  const onKey = (e: KeyboardEvent) => {
+    if (!el.isConnected || !canUndo(state) || !isUndoKey(e, fieldOf(document.activeElement))) return;
+    e.preventDefault();
+    set(undo(state));
+  };
+  document.addEventListener("keydown", onKey);
   return {
     el,
     state: () => state,
     changes: () => changes(state, tools),
-    dispose() { cancelAnimationFrame(frame); lines?.dispose(); viewer.dispose(); el.remove(); },
+    dispose() { document.removeEventListener("keydown", onKey); cancelAnimationFrame(frame); lines?.dispose(); viewer.dispose(); el.remove(); },
   };
+}
+
+/** The focused element as isUndoKey reads it: "input:text", "textarea", "editable", "button", ... */
+function fieldOf(a: Element | null): string {
+  if (!a) return "";
+  if ((a as HTMLElement).isContentEditable) return "editable";
+  return a instanceof HTMLInputElement ? `input:${a.type}` : a.tagName.toLowerCase();
 }
