@@ -12,7 +12,21 @@ export const STREAK = 3;
 const MIN_FACE_FRACTION = 0.25;
 const MIN_FACE_PX = 400;
 const MIN_SHARPNESS = 10;
-const TARGET: Record<PhotoSlot, number> = { front: 0, right45: -45, left45: 45, right90: -90, left90: 90 };
+export const TARGET: Record<PhotoSlot, number> = { front: 0, right45: -45, left45: 45, right90: -90, left90: 90 };
+/** Shared with the capture guide (capture.ts): the face is large enough, and the light is even. */
+export const bigEnough = (a: { faceFraction: number; facePx: number }) => a.faceFraction >= MIN_FACE_FRACTION && a.facePx >= MIN_FACE_PX;
+const DARK = 0.25, BRIGHT = 0.85;
+export const lightOk = (brightness: number) => brightness >= DARK && brightness <= BRIGHT;
+export const CAMERA: MediaStreamConstraints = { video: { facingMode: "user", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false };
+
+/** One preview frame as a JPEG, measured and kept in this tab only. */
+export function grab(video: HTMLVideoElement): Promise<Blob | null> {
+  const canvas = h("canvas") as HTMLCanvasElement;
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  canvas.getContext("2d")!.drawImage(video, 0, 0);
+  return new Promise((ok) => canvas.toBlob(ok, "image/jpeg", 0.92));
+}
 
 /** Off where the browser gives no camera (no API, or a page without https other than localhost). */
 export function cameraAvailable(nav: Partial<Navigator> = navigator, secure = window.isSecureContext): boolean {
@@ -24,9 +38,9 @@ export function guide(a: Analysis | null, slot: PhotoSlot): { good: boolean; tex
   // MediaPipe loses a face turned about 80 degrees or more, so on a profile that is expected.
   if (!a || !("slot" in a)) return { good: false, text: slot.endsWith("90") ? t.camProfile : t.camNoFace };
   if (a.faceCount > 1) return { good: false, text: t.camOneFace };
-  if (a.faceFraction < MIN_FACE_FRACTION || a.facePx < MIN_FACE_PX) return { good: false, text: t.camCloser };
-  if (a.brightness < 0.25) return { good: false, text: t.camDark };
-  if (a.brightness > 0.85) return { good: false, text: t.camBright };
+  if (!bigEnough(a)) return { good: false, text: t.camCloser };
+  if (a.brightness < DARK) return { good: false, text: t.camDark };
+  if (a.brightness > BRIGHT) return { good: false, text: t.camBright };
   if (slotForYaw(a.angles.yaw) !== slot) {
     // Negative yaw: the right cheek shows, the person turned to their left. Too far right? Turn left.
     return { good: false, text: a.angles.yaw > TARGET[slot] ? t.camTurnLeft : t.camTurnRight };
@@ -82,13 +96,7 @@ export function cameraBox(slot: PhotoSlot, label: string, analyze: (image: Blob)
     stream?.getTracks().forEach((track) => track.stop());
     if (shotImg.src) URL.revokeObjectURL(shotImg.src);
   };
-  const frame = () => {
-    const canvas = h("canvas") as HTMLCanvasElement;
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    canvas.getContext("2d")!.drawImage(video, 0, 0);
-    return new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", 0.92));
-  };
+  const frame = () => grab(video);
   const button = (label: string, onclick: () => void, ghost = false) => h("button", { class: ghost ? "ghost" : "", onclick }, label);
   const closeButton = () => button(t.closeCamera, () => { stop(); close(); }, true);
   const fileButton = () => h("span", {}, file, button(t.orFile, () => file.click(), true));
@@ -130,7 +138,7 @@ export function cameraBox(slot: PhotoSlot, label: string, analyze: (image: Blob)
   }
 
   live();
-  navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
+  navigator.mediaDevices.getUserMedia(CAMERA)
     .then((s) => {
       stream = s;
       if (stopped) return stop();
