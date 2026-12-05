@@ -100,6 +100,14 @@ const notFound = err("not_found", "Kayıt bulunamadı. Silinmiş ya da süresi d
 const TYPES: Record<string, string> = { glb: "model/gltf-binary", json: "application/json", png: "image/png" };
 let demoDir = "";
 
+async function demoFile(name: string): Promise<[number, unknown, string?]> {
+  try {
+    return [200, await readFile(resolve(demoDir, "../demo_head", name)), TYPES[name.split(".").pop()!]];
+  } catch {
+    return [404, notFound];
+  }
+}
+
 async function resultFile(jobId: string, name: string): Promise<[number, unknown, string?]> {
   const j = jobs.get(jobId);
   if (jobId !== "demo" && (!j || !captures.has(j.job.capture_id))) return [404, notFound];
@@ -237,9 +245,10 @@ async function handle(req: IncomingMessage, url: string): Promise<[number, unkno
       return [202, job];
     }
   }
-  // Home head (API.md 3.7): the invented mock head as head.glb, no hero.png, like the fake pipeline.
-  r = url.match(/^\/api\/v1\/demo\/([\w.]+)$/);
-  if (r && m === "GET") return r[1] === "head.glb" ? resultFile("demo", "head.glb") : [404, notFound];
+  // Demo head (API.md 3.7, DECISIONS row 27): the CC0 head and its still from outputs/demo_head/ when built there
+  // (scripts/export_head_glb.py <assets> outputs/demo_head), else 404 and the pages keep their silhouettes.
+  r = url.match(/^\/api\/v1\/demo\/(head\.glb|hero\.png)$/);
+  if (r && m === "GET") return demoFile(r[1]);
   r = url.match(/^\/api\/v1\/jobs\/([\w-]{22}|demo)\/files\/([\w.]+)$/);
   if (r && m === "GET") return resultFile(r[1], r[2]);
   r = url.match(/^\/api\/v1\/jobs\/([\w-]{22}|demo)\/export$/);
