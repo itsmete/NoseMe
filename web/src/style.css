@@ -862,3 +862,18 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
   .controls .toggles { flex-wrap: wrap; row-gap: var(--s-8); margin-left: 0; padding: var(--s-8) var(--s-16); border-radius: var(--r-row); }
   .controls .tabs { max-width: 100%; }
 }
+
+/* Editor and compare on a desktop (#367, drafts/tool-panel.html and compare.html): one screen high; the head sits on the
+   page with no card; the panel is one --panel card whose list scrolls inside it, head and footer pinned. */
+@media (min-width: 900px) {
+  main:has(.editor) { height: 100vh; padding-bottom: var(--s-24); display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
+  main:has(.editor) > .sr-only + div { min-height: 0; height: 100%; }
+  main:has(.editor) .editor { height: 100%; min-height: 0; align-items: stretch; }
+  .editor .stage { position: relative; top: auto; align-self: stretch; display: flex; flex-direction: column; min-height: 0; }
+  .editor .viewer { flex: 1; height: auto; min-height: 0; background: none; border-radius: 0; }
+  .editor .panel { display: flex; flex-direction: column; gap: 0; min-height: 0; background: var(--panel); border-radius: var(--r-panel); overflow: hidden; }
+  .editor .panel-head { padding: 28px 28px 12px; }
+  .editor .tool-list { flex: 1; min-height: 0; overflow-y: auto; background: none; border-radius: 0; scrollbar-width: thin; scrollbar-color: var(--row-hover) transparent; }
+  .editor .panel-foot { padding: 16px 20px 20px; }
+  .editor .analysis { flex: 1; min-height: 0; overflow-y: auto; }
+}
