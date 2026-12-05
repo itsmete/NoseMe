@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { bandGlsl, diffMaterial, signedMove, STEPS, stepOf, tickLabels } from "./diffmap";
+import { bandGlsl, diffMaterial, legendSides, LIT_GLSL, signedMove, STEPS, stepOf, tickLabels } from "./diffmap";
 import { INSIDE } from "./look";
 
 
@@ -40,10 +40,24 @@ describe("stepOf", () => {
 });
 
 describe("STEPS", () => {
-  it("has five rising floors, lavender inward and warm up to the accent outward", () => {
+  it("has five rising floors with the draft's two scales (#216)", () => {
     expect(STEPS.map((s) => s.mm)).toEqual([0.1, 0.5, 1, 1.5, 2]);
-    expect([STEPS[0].color, STEPS[3].out, STEPS[4].out]).toEqual(["#C8D0DE", "#E8472C", "#A32913"]);
+    expect(STEPS.map((s) => s.out)).toEqual(["#F3DCCF", "#ECB89F", "#E58A68", "#E8472C", "#A32913"]);
+    expect(STEPS.map((s) => s.color)).toEqual(["#C8D0DE", "#A9B5CC", "#7686A8", "#56658A", "#36405A"]);
   });
+});
+
+describe("legendSides", () => {
+  const [inn, out] = legendSides();
+  it("reads inward from 2+ down to 0,1, the deepest cool step first", () => {
+    expect(inn.ticks).toEqual(["2+", "1", "0,1"]);
+    expect(inn.colors[0]).toBe("#36405A");
+  });
+  it("reads outward from 0,1 up to 2+, so both scales meet at 0,1", () => {
+    expect(out.ticks).toEqual(["0,1", "1", "2+"]);
+    expect(out.colors).toEqual(STEPS.map((s) => s.out));
+  });
+  it("names the sides İçeri and Dışarı", () => expect([inn.name, out.name]).toEqual(["İçeri", "Dışarı"]));
 });
 
 describe("bandGlsl", () => {
@@ -52,22 +66,27 @@ describe("bandGlsl", () => {
     for (const s of STEPS) expect(src).toContain(`smoothstep(${s.mm.toFixed(2)} - w, ${s.mm.toFixed(2)} + w, a)`);
   });
   it("cuts the bands by the size of the move", () => expect(src).toContain("float a = abs(vD)"));
-  it("takes the inward hue for a negative move and the outward hue otherwise", () => expect(src).toContain("vec3 band = vD < 0. ? bIn : bOut;"));
+  it("takes the outward scale for a positive move and the inward one for a negative", () => expect(src).toContain("side = step(0., vD)"));
+  it("leaves the skin as it is under the first floor", () => expect(src).toContain("dOn = 0."));
   it("draws a thin line on each floor", () => expect(src.match(/abs\(a - /g)).toHaveLength(STEPS.length));
   it("never divides by a zero width where the move is flat", () => expect(src).toContain("max(fwidth(a) * .8, 1e-4)"));
+  it("lays the band on the lit skin at 92 %", () => expect(LIT_GLSL).toContain(".92 * dOn"));
 });
 
 describe("diffMaterial", () => {
+  const skin = new THREE.MeshPhysicalMaterial({ map: new THREE.Texture() });
   const compiled = () => {
     const sh = { vertexShader: "#include <common>\n#include <begin_vertex>",
-      fragmentShader: "#include <common>\n#include <color_fragment>\n#include <dithering_fragment>" } as THREE.WebGLProgramParametersWithUniforms;
-    diffMaterial().onBeforeCompile(sh, {} as THREE.WebGLRenderer);
+      fragmentShader: "#include <common>\n#include <color_fragment>\n#include <opaque_fragment>\n#include <dithering_fragment>" } as THREE.WebGLProgramParametersWithUniforms;
+    diffMaterial(skin).onBeforeCompile(sh, {} as THREE.WebGLRenderer);
     return sh;
   };
+  it("keeps the skin's texture under the bands", () => expect((diffMaterial(skin) as THREE.MeshPhysicalMaterial).map).toBe(skin.map));
   it("reads each vertex's move from the dmm attribute", () => expect(compiled().vertexShader).toContain("vD = dmm;"));
-  it("cuts the bands after the base color and keeps the mouth dark inside", () => {
+  it("works out the band after the base color and paints it after the light, with the mouth dark inside", () => {
     const f = compiled().fragmentShader;
-    expect(f.indexOf("diffuseColor.rgb = mix(band")).toBeGreaterThan(f.indexOf("#include <color_fragment>"));
+    expect(f.indexOf("dOn = max(dOn, k)")).toBeGreaterThan(f.indexOf("#include <color_fragment>"));
+    expect(f.indexOf("outgoingLight = mix(outgoingLight, dBand")).toBeLessThan(f.indexOf("#include <opaque_fragment>"));
     expect(f).toContain(INSIDE);
   });
 });
