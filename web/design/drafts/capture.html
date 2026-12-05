@@ -186,7 +186,7 @@ $('#use').onclick = () => {
   n++; mode = 'aim'; t0 = performance.now(); requestAnimationFrame(loop); $('#shutter').focus();
 };
 $('#gallery').onclick = () => { location.href = 'upload.html?state=empty'; };   // the app opens the file picker for this slot
-renderYaws(new URLSearchParams(location.search).get('head') || '../../../outputs/design/flame_head.json', Array.from({ length: 33 }, (_, i) => -48 + i * 3), { w: 300, h: 380, dist: 1250 })
+renderYaws(new URLSearchParams(location.search).get('head') || '../../../outputs/design/cc0_head.glb', Array.from({ length: 33 }, (_, i) => -48 + i * 3), { w: 300, h: 380, dist: 1250 })
   .then(r => { IMG = r; render(); }).catch(e => console.warn('demo head not found, keeping the glyphs', e));
 </script>
 </body>

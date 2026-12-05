@@ -593,7 +593,7 @@ function render() {
 let autoMenu = new URLSearchParams(location.search).get('menu');
 render();
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-renderYaws(new URLSearchParams(location.search).get('head') || '../../../outputs/design/flame_head.json', [...new Set([0, 45, -45, 90, -90, -8, ...TURN, ...FRAMES])])
+renderYaws(new URLSearchParams(location.search).get('head') || '../../../outputs/design/cc0_head.glb', [...new Set([0, 45, -45, 90, -90, -8, ...TURN, ...FRAMES])])
   .then(r => { IMG = r; render(); example(); if (SHEET === 'placement') openPlacement(false); if (SHEET === 'reading') openPlacement(true); if (SHEET === 'frame') openFrame('front'); if (CAMQ) openCam(CAMQ === 'denied' ? 'front' : CAMQ); }).catch(e => console.warn('demo head not found, keeping the glyphs', e));
 
 // Video tile: the rendered head turns right to left and back, about eight frames a second.
