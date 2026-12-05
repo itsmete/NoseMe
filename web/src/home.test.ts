@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { curtainSpan, demoChange, fillSpan, frameDue, HUMP, mmLabel, onGrid, pressed, prints, SCAN_MS, scanCut, shownValue, STEP_YAWS, sweep } from "./home-head";
+import * as THREE from "three";
+import { curtainSpan, fillSpan, frameDue, HUMP, mmLabel, onGrid, pressed, prints, SCAN_MS, scanCut, scanRange, shownValue, STEP_YAWS, sweep } from "./home-head";
 import { stepCount, titleTones } from "./home";
 
 describe("home head", () => {
@@ -22,24 +23,6 @@ describe("curtain sweep", () => {
 describe("curtainSpan", () => {
   it("runs from 30 px past a nose on the left to halfway to the middle", () => expect(curtainSpan(200, 400)).toEqual([170, 300]));
   it("runs from halfway to 30 px past a nose on the right", () => expect(curtainSpan(600, 400)).toEqual([500, 630]));
-});
-
-describe("demoChange", () => {
-  // A profile in mm: the nose tip, nasion, subnasale, a dorsum point 42 % from nasion to tip, the back of the head.
-  const mm = [0, 0, 100, 0, 30, 80, 0, -15, 85, 0, 17.4, 88.4, 0, 0, -100];
-  const out = demoChange(mm);
-  const moved = (i: number) => Math.hypot(out[3 * i]! - mm[3 * i]!, out[3 * i + 1]! - mm[3 * i + 1]!, out[3 * i + 2]! - mm[3 * i + 2]!);
-  it("moves the dorsum into the face by about the 3,4 mm hump", () => {
-    expect(moved(3)).toBeCloseTo(3.4, 0);
-    expect(out[11]).toBeLessThan(88.4);
-  });
-  it("turns the tip up 8 degrees about a point behind the subnasale and brings it 1 mm forward", () => {
-    const a = (8 * Math.PI) / 180, y = 0 - -11, z = 100 - 79; // the pivot sits at (0, -15 + 4, 85 - 6)
-    expect(out[1]).toBeCloseTo(y * Math.cos(a) + z * Math.sin(a) - y, 6);
-    expect(out[2]).toBeCloseTo(79 - y * Math.sin(a) + z * Math.cos(a) + 1, 6);
-  });
-  it("leaves the back of the head where it is", () => [0, 0, -100].forEach((v, i) => expect(out[12 + i]).toBeCloseTo(v, 9)));
-  it("does not change its input", () => expect(mm[11]).toBe(88.4));
 });
 
 describe("scanCut", () => {
@@ -93,4 +76,24 @@ describe("live dorsal hump slider (#255)", () => {
     expect(a).toBeCloseTo(200 / 3, 9); expect(b).toBe(100);
   });
   it("fills nothing at 0 mm", () => { const [a, b] = fillSpan(0); expect(a).toBe(b); });
+});
+
+describe("scanRange (#333 review)", () => {
+  // Placed as showHead does (pivot at the centre, head at minus it), the CC0 head ~1,4–1,85 m up: world space counts.
+  const range: [number, number] = [1400, 1850], tip = new THREE.Vector3(0, 1650, 110);
+  const center = new THREE.Vector3(0, tip.y + 8, tip.z - 100), pivot = new THREE.Group(), head = new THREE.Group();
+  pivot.position.copy(center); pivot.rotation.set(0.02, -1.12, 0); head.position.copy(center).negate(); pivot.add(head);
+  pivot.updateMatrixWorld(true);
+  const worldY = (y: number, z = 0) => head.localToWorld(new THREE.Vector3(0, y, z)).y;
+  it("covers the head's world height, chin to hair, with room for the band", () => {
+    const [lo, hi] = scanRange(range);
+    expect(lo).toBeLessThan(worldY(range[0], 0));
+    expect(hi).toBeGreaterThan(worldY(range[1], 0));
+    expect(hi - lo).toBeCloseTo(range[1] - range[0] + 8, 6);
+  });
+  it("starts the scan above the whole head and ends below it, so every part shows by the end", () => {
+    const [lo, hi] = scanRange(range);
+    expect(scanCut(0, lo, hi)).toBeGreaterThan(worldY(range[1], 0));
+    expect(scanCut(SCAN_MS - 1, lo, hi)!).toBeLessThan(worldY(range[0] + 1, 0));
+  });
 });

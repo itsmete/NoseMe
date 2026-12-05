@@ -8,7 +8,9 @@ export const LOOK = {
   roughness: 0.6, // skin: a soft sheen, no mirror highlights
   sheen: 0.25, // a faint velvet at grazing angles, like fine skin hair
   sheenRoughness: 0.8,
-  sheenColor: 0xffe2d6,
+  // White, tinted per pixel by the skin's own texture (sheenColorMap): a fixed pink lit dark nostrils into grey,
+  // shiny lumps on real heads (ML orchestrator via main, bus #782); lit skin looks the same.
+  sheenColor: 0xffffff,
   // Tuned so a face seen from the front comes out at the texture's own color: on the demo head the front center
   // averages RGB 215,166,138 against 217,169,138 in the texture (the old lights gave 204,158,133).
   envIntensity: 0.4, // the generated room: light from every side
@@ -37,7 +39,7 @@ export function skinMaterial(old: THREE.Material): THREE.MeshPhysicalMaterial {
   const color = (old as THREE.MeshStandardMaterial).color?.clone() ?? new THREE.Color(0xffffff);
   return darkInside(new THREE.MeshPhysicalMaterial({
     map, color, metalness: 0, roughness: LOOK.roughness,
-    sheen: LOOK.sheen, sheenRoughness: LOOK.sheenRoughness, sheenColor: new THREE.Color(LOOK.sheenColor),
+    sheen: LOOK.sheen, sheenRoughness: LOOK.sheenRoughness, sheenColor: new THREE.Color(LOOK.sheenColor), sheenColorMap: map,
   }));
 }
 
