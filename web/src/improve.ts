@@ -3,6 +3,7 @@
 // straight dorsal line. A deterministic coordinate descent over the tool values, not a learned model. Pure: the
 // unedited head in mm, tools.json, landmarks.json and the current values in; values and the counts out.
 import { type BandSet, type LandmarksFile, MEASURES, pointsAt } from "./measure";
+import { snap } from "./editor-state";
 import { t } from "./strings";
 import { applyTools } from "./tools";
 import type { Tool } from "./types";
@@ -107,3 +108,6 @@ export function menuKey(key: string, i: number, n: number): number | null {
   const to: Record<string, number> = { ArrowDown: (i + 1) % n, ArrowUp: (i - 1 + n) % n, Home: 0, End: n - 1 };
   return key in to ? to[key]! : null;
 }
+
+/** Every value on its tool's grid: a glide stopped by hand keeps the nearest step, never a value between steps. */
+export const snapValues = (tools: Tool[], v: Values): Values => Object.fromEntries(tools.map((tool) => [tool.id, snap(tool, v[tool.id] ?? 0)]));

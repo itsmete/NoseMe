@@ -14,7 +14,7 @@ import { drawSheet, sheetChanges, sheetPanel } from "./sheet";
 import { t } from "./strings";
 import { toolRegion } from "./region";
 import { hoverDelay, shownRow, toolRow } from "./tool-row";
-import { glideAt, glideEase, idealValues, improveNote, menuKey } from "./improve";
+import { glideAt, glideEase, idealValues, improveNote, menuKey, snapValues } from "./improve";
 import { applyTools, computeNormals, weldGroups } from "./tools";
 import type { Tool, ToolsFile, ViewId, ViewsFile } from "./types";
 import { createViewer, type Head } from "./viewer";
@@ -144,10 +144,13 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
 
   // İyileştir (DECISIONS row 30, design #332/#337): a menu of bands; the tools glide to idealValues in 650 ms as one
   // undo step, and a line under the title says how many measures are in band. Only with landmarks.json.
-  let glide = 0;
+  let glide = 0, gliding = false;
   const note = h("p", { class: "improve-note", role: "status", hidden: true });
   const say = (text: string) => { note.hidden = !text; note.textContent = text; };
-  const byHand = () => { glide++; say(""); }; // any change by hand stops a glide where it is
+  const byHand = () => { // any change by hand stops a glide where it is, on the tools' grid (#345 review)
+    glide++; say("");
+    if (gliding) { gliding = false; state = { ...state, values: snapValues(tools, state.values) }; }
+  };
   const improveMenu = h("div", { class: "menu improve-menu", role: "menu", id: "improve-menu", hidden: true,
     onkeydown: (e) => {
       const k = e as KeyboardEvent, items = [...improveMenu.querySelectorAll<HTMLElement>("[role=menuitem]")];
@@ -188,10 +191,12 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
       if (!r.changed) return say(improveNote(r, name));
       say("");
       const from = state.values, t0 = performance.now(), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      gliding = true;
       const tick = (now: number) => {
         if (mine !== glide) return; // stopped by hand: the values stay where the glide was
         const e = glideEase(now - t0, calm);
         if (e < 1) { set({ ...state, values: glideAt(from, r.values, e) }); requestAnimationFrame(tick); return; }
+        gliding = false;
         set(commit({ ...state, values: r.values })); // one undo step
         say(improveNote(r, name));
       };

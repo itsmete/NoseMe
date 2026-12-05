@@ -1,7 +1,7 @@
 // İyileştir's search (DECISIONS row 30) on an invented profile: three landmarks for the nasolabial angle and a
 // tool that lifts the columella. Expected angles are worked out from the points, not from the code.
 import { describe, expect, it } from "vitest";
-import { DORSUM, dorsalRise, glideAt, glideEase, idealValues, improveNote, landmarkHead, menuKey } from "./improve";
+import { DORSUM, dorsalRise, glideAt, glideEase, idealValues, improveNote, landmarkHead, menuKey, snapValues } from "./improve";
 import { type LandmarksFile, MEASURES, pointsAt } from "./measure";
 import { applyTools } from "./tools";
 import type { Tool, Vec3 } from "./types";
@@ -86,5 +86,12 @@ describe("İyileştir in the editor (#332, #337)", () => {
   });
   it("moves through the menu with the arrow keys, wrapping, and jumps with Home and End", () => {
     expect([menuKey("ArrowDown", 2, 3), menuKey("ArrowUp", 0, 3), menuKey("Home", 2, 3), menuKey("End", 0, 3), menuKey("a", 1, 3)]).toEqual([0, 2, 0, 2, null]);
+  });
+});
+
+describe("a glide stopped by hand (#345 review)", () => {
+  it("leaves every tool on its own grid, never between steps", () => {
+    expect(snapValues([lift, cheek], { lift: 0.6585806426758134, cheek: -2.04 })).toEqual({ lift: 0.7, cheek: -2 });
+    expect(snapValues([lift], {})).toEqual({ lift: 0 });
   });
 });
