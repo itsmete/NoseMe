@@ -31,7 +31,9 @@ result = reconstruct(capture, out_dir, on_progress=None)      # ReconstructionRe
 |---|---|
 | Views | `right45` shows the person's right cheek, `left45` the left cheek, `right90` and `left90` the profiles. |
 | Swapped slots | The pipeline trusts the measured head angle. Swapped left and right photos are fixed, with an `info` warning. |
-| `on_progress(stage, fraction)` | `stage` is one of `qc`, `landmarks`, `fit`, `nose`, `texture`, `tools`, `export`. `fraction` goes 0 to 1 inside the stage. |
+| `on_progress(stage, fraction)` | `stage` is one of `qc`, `landmarks`, `fit`, `nose`, `texture`, `tools`, `export`. `fraction` goes 0 to 1 inside the stage. Called at least once per second while a stage runs. |
+| Cancel | `on_progress` may raise any exception to cancel. `reconstruct` stops at that call, frees GPU memory and re-raises the same exception unchanged. `out_dir` may hold partial files: the caller deletes it. |
+| Empty slots | Every `CaptureSet` field may be `None`. `check_photos` reports `missing_photo` (error) for each empty required slot and checks the rest. `reconstruct` raises `PhotoRejected` when a required slot is empty. |
 | Errors | `PhotoRejected(qc_report)` when a warning has severity `error`. `ReconstructionError(stage, message)` for anything else. Messages are plain Turkish, safe to show. |
 | Concurrency | One `reconstruct` at a time per process (one GPU). The API queues jobs. |
 | Files | Reads only the given paths. Writes only inside `out_dir`. Sends nothing over the network. |
