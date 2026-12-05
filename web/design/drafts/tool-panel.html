@@ -57,6 +57,23 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
 .panel-head { padding: 28px 28px 12px; }
 .panel-head h2 { margin: 0; font: 600 20px/26px var(--font); color: var(--ink); }
 .panel-head p { margin: 4px 0 0; font: 400 14px/20px var(--font); color: var(--muted); }
+/* İyileştir (MC, 6 Dec): the AI sparkle, one dark pill beside the title. It opens a menu of bands; the tools then glide
+   to the values that bring the measures into that band, as one step of the undo stack. */
+.panel-head .title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.improve-wrap { position: relative; }
+.improve { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px 0 12px; border-radius: var(--r-pill); background: var(--deep); color: var(--panel);
+  font: 500 14px/20px var(--font); transition: background var(--t-fast), transform .12s var(--ease); }
+.improve:hover { background: var(--deep-hover); }
+.improve:active { transform: translateY(1px); }
+.improve:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.improve svg { width: 18px; height: 18px; flex: none; }
+.improve.busy svg { animation: twinkle .9s var(--ease) infinite; }
+@keyframes twinkle { 50% { transform: scale(.78) rotate(18deg); opacity: .7; } }
+.improve-wrap .menu { right: 0; top: 48px; min-width: 280px; }
+#improve-note { color: var(--body); animation: note-in .26s var(--ease) both; }
+#improve-note[hidden] { display: none; }
+@keyframes note-in { from { opacity: 0; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .improve.busy svg, #improve-note { animation: none; } }
 .tools { flex: 1; overflow-y: auto; padding: 4px 12px 12px; scrollbar-width: thin; scrollbar-color: var(--row-hover) transparent; }
 .kicker { margin: 16px 16px 6px; font: 500 12px/16px var(--font); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
 
@@ -151,7 +168,10 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
 
   <aside class="panel" aria-label="Burun araçları">
     <header class="panel-head">
-      <h2 id="t-title"></h2>
+      <div class="title-row"><h2 id="t-title"></h2>
+        <div class="improve-wrap"><button type="button" class="improve" id="improve" aria-haspopup="menu" aria-expanded="false" aria-controls="improve-menu"></button>
+          <div class="menu" role="menu" id="improve-menu" hidden></div></div></div>
+      <p id="improve-note" role="status" hidden></p>
     </header>
     <div class="tools" id="tools"></div>
     <footer class="panel-foot">
@@ -171,7 +191,7 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { TOOLS, VIEW_DIR, COLORS as C, loadHead as loadHeadData, makeMesh, setupLook, applyTools } from './head3d.js';
+import { MEASURES, idealValues, TOOLS, VIEW_DIR, COLORS as C, loadHead as loadHeadData, makeMesh, setupLook, applyTools } from './head3d.js';
 
 // All UI text comes from web/design/strings.tr.json.
 import { openDelete } from './sheets.js';
@@ -448,7 +468,46 @@ function sync() {
   if (!n && peekTo) setPeek(false);
   if (mesh) { deform(); paint(); }
 }
+// The four-point sparkle that AI tools use: a large star and a small one.
+const SPARK = '<svg viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path d="M7.5 2c.5 3.1 2 4.6 5.1 5.1-3.1.5-4.6 2-5.1 5.1-.5-3.1-2-4.6-5.1-5.1C5.5 6.6 7 5.1 7.5 2z"/><path d="M13.8 10.6c.25 1.5 1 2.25 2.5 2.5-1.5.25-2.25 1-2.5 2.5-.25-1.5-1-2.25-2.5-2.5 1.5-.25 2.25-1 2.5-2.5z"/></svg>';
+const fill = (t, p) => t.replace(/\{(\w+)\}/g, (_, k) => p[k]);
+const note = text => { const n = $('#improve-note'); n.hidden = !text; n.textContent = text || ''; };
+function improveMenu(open) {
+  const m = $('#improve-menu'), b = $('#improve');
+  if (open) {
+    const nl = MEASURES.find(x => x.id === 'nasolabial').bands;
+    const item = (band, sub) => `<button role="menuitem" data-band="${band}">${SPARK}<span>${J.analysis.bands[band]}</span><small>${sub}</small></button>`;
+    m.innerHTML = `<span class="menu-head">${S.improveLead}</span>`
+      + item('female', fill(S.improveBand, { lo: nl.female[0], hi: nl.female[1] }))
+      + item('male', fill(S.improveBand, { lo: nl.male[0], hi: nl.male[1] }))
+      + item('general', S.improveGeneral);
+  }
+  m.hidden = !open; b.setAttribute('aria-expanded', open);
+  if (open) m.querySelector('button').focus();
+}
+// Glide every tool to the values of idealValues (one undo step), then say how many measures are in band.
+function improve(band) {
+  improveMenu(false);
+  if (!head) return;
+  const btn = $('#improve'); btn.classList.add('busy');
+  setTimeout(() => {   // let the sparkle start before the search
+    const res = idealValues(head, state, band), name = J.analysis.bands[band];
+    btn.classList.remove('busy');
+    if (!res.changed) { note(res.after === res.total ? fill(S.improveNone, { band: name }) : fill(S.improveStuck, { band: name, n: res.after, total: res.total })); return; }
+    history.push({ ...state });
+    const from = { ...state }, to = res.values, t0 = performance.now(), ms = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 650;
+    const tick = now => {
+      const k = ms ? Math.min(1, (now - t0) / ms) : 1, e = 1 - Math.pow(1 - k, 3);
+      for (const t of TOOLS) state[t.id] = k < 1 ? from[t.id] + (to[t.id] - from[t.id]) * e : to[t.id];
+      sync();
+      if (k < 1) requestAnimationFrame(tick);
+      else note(fill(S.improveDone, { band: name, before: res.before, n: res.after, total: res.total }));
+    };
+    requestAnimationFrame(tick);
+  }, 30);
+}
 function commit(id, value) {
+  note('');
   const t = TOOLS.find(x => x.id === id);
   value = +(Math.round(Math.min(t.max, Math.max(t.min, value)) / t.step) * t.step).toFixed(2);
   if (value === state[id]) return;
@@ -482,6 +541,11 @@ function init() {
   $('#delete').textContent = J.app.deleteData;
   $('#delete').onclick = () => openDelete(J);   // in place, as in the app (sheets.js)
   $('#t-title').textContent = S.title;
+  $('#improve').innerHTML = SPARK + S.improve;
+  $('#improve').onclick = e => { e.stopPropagation(); improveMenu($('#improve-menu').hidden); };
+  $('#improve-menu').addEventListener('click', e => { const b = e.target.closest('[data-band]'); if (b) improve(b.dataset.band); });
+  document.addEventListener('click', e => { if (!e.target.closest('.improve-wrap')) improveMenu(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#improve-menu').hidden) { improveMenu(false); $('#improve').focus(); } });
   $('#undo').textContent = S.undo;
   $('#reset-all').textContent = S.resetAll;
   $('#peek').innerHTML = `<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 9s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5S1.5 9 1.5 9z"/><circle cx="9" cy="9" r="2.3"/></svg>${S.peek}<kbd aria-hidden="true">O</kbd>`;
@@ -532,8 +596,8 @@ function init() {
     const b = e.target.closest('button'); if (!b) return;
     preview = null; view = b.dataset.view; renderViews(); goTo(view);
   });
-  $('#undo').addEventListener('click', () => { const prev = history.pop(); if (prev) { Object.assign(state, prev); sync(); } });
-  $('#reset-all').addEventListener('click', () => { history.push({ ...state }); for (const k in state) state[k] = 0; sync(); });
+  $('#undo').addEventListener('click', () => { const prev = history.pop(); if (prev) { Object.assign(state, prev); note(''); sync(); } });
+  $('#reset-all').addEventListener('click', () => { history.push({ ...state }); for (const k in state) state[k] = 0; note(''); sync(); });
   const peekBtn = $('#peek');
   peekBtn.addEventListener('pointerdown', e => { if (e.button) return; try { peekBtn.setPointerCapture(e.pointerId); } catch {} setPeek(true); });
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) peekBtn.addEventListener(ev, () => setPeek(false));
