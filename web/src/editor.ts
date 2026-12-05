@@ -114,10 +114,12 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile)
       h("div", { class: "tools" }, diffBtn, diffLegend.el),
       sheetPanel(() => { // F17, always with the texture: the diff map is taken off for the sheet and put back
         if (diff) viewer.setColors(null);
-        const sheet = drawSheet(viewer, views.views, head.base, applyTools(head.base, tools, state.values, out),
-          sheetNotes(changes(state, tools), tools), new Date());
-        if (diff) paintDiff();
-        return sheet;
+        try {
+          return drawSheet(viewer, views.views, head.base, applyTools(head.base, tools, state.values, out),
+            sheetNotes(changes(state, tools), tools), new Date());
+        } finally {
+          if (diff) paintDiff(); // also when drawing failed
+        }
       }),
     ]
     : [h("p", { class: "status warning", role: "status" }, check === "empty" ? t.toolsEmpty : t.toolsMismatch)];

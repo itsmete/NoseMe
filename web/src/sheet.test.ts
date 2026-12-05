@@ -1,6 +1,7 @@
-// Sheet layout only: drawing needs WebGL and is checked by hand.
+// Sheet layout and the error path: drawing needs WebGL and is checked by hand.
 import { describe, expect, it } from "vitest";
-import { CELL, sheetLayout, sheetNotes } from "./sheet";
+import { CELL, sheetLayout, sheetNotes, sheetOrError } from "./sheet";
+import { t } from "./strings";
 import type { Tool } from "./types";
 
 describe("sheetNotes", () => {
@@ -83,5 +84,25 @@ describe("sheetLayout", () => {
 
   it("leaves room for one line when nothing changed", () => {
     expect(sheetLayout(6, 0).height).toBe(sheetLayout(6, 1).height);
+  });
+
+  it("puts the disclaimer below the notes and inside the page, however many notes", () => {
+    for (const n of [0, 1, 10]) {
+      const S = sheetLayout(6, n);
+      expect(S.footer.y).toBeGreaterThan(S.notes.y + (Math.max(1, n) - 1) * 26);
+      expect(S.footer.y).toBeLessThan(S.height);
+      expect(S.footer.x).toBeGreaterThanOrEqual(0);
+    }
+  });
+});
+
+describe("sheetOrError", () => {
+  it("gives the canvas when drawing works", () => {
+    const canvas = {} as HTMLCanvasElement;
+    expect(sheetOrError(() => canvas)).toBe(canvas);
+  });
+
+  it("gives the error message instead of throwing when drawing fails", () => {
+    expect(sheetOrError(() => { throw new Error("context lost"); })).toBe(t.unexpectedError);
   });
 });

@@ -15,6 +15,7 @@ export interface SheetLayout {
   cells: { view: number; side: "before" | "after"; rect: Rect }[];
   columns: { x: number; y: number }[]; // view names, centered over each column
   notes: { x: number; y: number }; // first line of the changes list
+  footer: { x: number; y: number }; // the disclaimer, last line of the page
 }
 
 /** The changes in words, one line per tool, in tools.json order: "Burun sırtı kemeri: −2,0 mm". */
@@ -38,7 +39,8 @@ export function sheetLayout(views: number, notes: number): SheetLayout {
   const gridY = MARGIN + HEAD;
   const width = gridX + views * CELL + (views - 1) * GAP + MARGIN;
   const notesY = gridY + 2 * CELL + GAP + 40;
-  const height = notesY + Math.max(1, notes) * LINE + MARGIN;
+  const footerY = notesY + Math.max(1, notes) * LINE + 20;
+  const height = footerY + MARGIN;
   const cells: SheetLayout["cells"] = [];
   (["before", "after"] as const).forEach((side, row) => {
     for (let v = 0; v < views; v++) {
@@ -51,6 +53,7 @@ export function sheetLayout(views: number, notes: number): SheetLayout {
     rows: [{ label: t.sheetBefore, y: gridY + CELL / 2 }, { label: t.sheetAfter, y: gridY + CELL + GAP + CELL / 2 }],
     columns: Array.from({ length: views }, (_, v) => ({ x: gridX + v * (CELL + GAP) + CELL / 2, y: gridY - 14 })),
     notes: { x: MARGIN, y: notesY },
+    footer: { x: MARGIN, y: footerY },
   };
 }
 
@@ -77,14 +80,32 @@ export function drawSheet(viewer: Viewer, views: View[], base: Float64Array, aft
   g.textAlign = "left";
   g.font = "20px system-ui, sans-serif";
   (notes.length ? notes : [t.sheetNoChanges]).forEach((line, i) => g.fillText(line, L.notes.x, L.notes.y + i * LINE));
+  g.fillStyle = "#5d6673";
+  g.font = "16px system-ui, sans-serif";
+  g.fillText(t.sheetFooter, L.footer.x, L.footer.y); // on every sheet: this file leaves the app
   return canvas;
+}
+
+/** The sheet, or the message to show when drawing it failed (a lost WebGL context, a failed render). */
+export function sheetOrError(make: () => HTMLCanvasElement): HTMLCanvasElement | string {
+  try {
+    return make();
+  } catch {
+    return t.unexpectedError;
+  }
 }
 
 /** The sheet buttons: PNG download, and a print window for PDF. */
 export function sheetPanel(make: () => HTMLCanvasElement): HTMLElement {
   const status = h("p", { class: "status", role: "status" });
+  const sheet = () => {
+    status.textContent = "";
+    const r = sheetOrError(make);
+    if (typeof r === "string") { status.textContent = r; return null; }
+    return r;
+  };
   const png = () => {
-    make().toBlob((blob) => {
+    sheet()?.toBlob((blob) => {
       if (!blob) { status.textContent = t.unexpectedError; return; }
       const a = h("a", { href: URL.createObjectURL(blob), download: "noseme-pafta.png" }) as HTMLAnchorElement;
       a.click();
@@ -92,7 +113,9 @@ export function sheetPanel(make: () => HTMLCanvasElement): HTMLElement {
     }, "image/png");
   };
   const pdf = () => {
-    const url = make().toDataURL("image/png");
+    const canvas = sheet();
+    if (!canvas) return;
+    const url = canvas.toDataURL("image/png");
     const w = window.open("", "_blank");
     if (!w) { status.textContent = t.sheetPopupBlocked; return; }
     w.document.title = t.sheetTitle;
