@@ -6,7 +6,7 @@ import { placeDrops, type DropPlan } from "./analysis/drop";
 import type { PhotoSlot } from "./analysis/pose";
 import { applyMove, suggestMove, type Suggestion } from "./analysis/relocate";
 import { api, ApiError } from "./api";
-import { applyCapture, type Extra, extrasApi, newExtraId } from "./extras";
+import { applyCapture, type Extra, extrasApi, newExtraId, setExtrasApi, slotAngle } from "./extras";
 import { extrasSection } from "./extras-view";
 import { cameraAvailable, cameraBox } from "./webcam";
 import { h } from "./dom";
@@ -84,6 +84,10 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   let extras: Extra[] = [];
   const extraPics = new Map<string, string>(); // row 25: any number, from any angle (#249)
   let extraKeys = 0;
+  setExtrasApi({ // docs/API.md (#265): one photo per request, on this screen's capture
+    add: async (file) => api.addExtra((await capture()).id, file, file.name),
+    remove: async (id) => api.removeExtra((await capture()).id, id),
+  });
   // Files and measured slots live only in this tab's memory: after a reload there is nothing to suggest.
   const files = new Map<Slot, File>();
   const measured = new Map<Slot, PhotoSlot | null>();
@@ -417,7 +421,8 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       h("div", { class: "pose" }, preview ? h("img", { class: "face", src: preview, alt: "", onerror: (e) => (e.target as HTMLElement).replaceWith(glyph()) })
         : !stills ? glyph()
         : slot === "video" ? h("span", { class: "turning" }, turnArc("far"), h("img", { class: "face guide", "data-turn": "", src: stills[TURN[turn[0]]!]!, alt: "" }), turnArc("near"))
-        : h("img", { class: "face guide", src: stills[YAW[slot]!]!, alt: "" })),
+        : h("img", { class: "face guide", src: stills[YAW[slot]!]!, alt: "" }),
+        preview && filled && slotAngle(ctx.capture?.qc ?? null, slot) ? h("span", { class: "chip ang" }, slotAngle(ctx.capture!.qc, slot)!) : null),
       h("div", { class: "meta" },
         h("div", { class: "name" }, h("h3", { class: "h3" }, slotText[slot].label), status),
         filled || st.search || st.noFrame || st.ask || st.failed ? null : h("p", { class: "small muted" }, slotText[slot].hint),
@@ -581,7 +586,6 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       extraPics.set(key, URL.createObjectURL(file));
       extras.push({ key, file, state: "checking" }); // the answer carries QC, so the tile says "Açı ölçülüyor"
       extraCall(key, async (x) => {
-        await capture();
         const c = await extrasApi()!.add(file);
         x.id = newExtraId(c, extras.map((e) => e.id)) ?? undefined;
         if (!extras.includes(x) && x.id) return extrasApi()!.remove(x.id); // removed while it went up
