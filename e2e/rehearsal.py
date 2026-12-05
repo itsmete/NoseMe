@@ -104,16 +104,21 @@ def run_capture(client: httpx.Client, n: int, args, limits: dict) -> dict:
         row["ok"] = True
     finally:
         if not args.keep:
-            check(client.delete(f"/api/v1/captures/{cap['id']}"), "delete capture")
+            try:
+                check(client.delete(f"/api/v1/captures/{cap['id']}"), "delete capture")
+            except (RuntimeError, httpx.HTTPError) as error:  # never hides an error already on its way out
+                row["ok"] = False
+                row.setdefault("error", str(error))
     return row
 
 
 def export_glb(client: httpx.Client, job_id: str, tools_raw: bytes | None) -> float:
-    """POST export with one change (the first tool at its max), as the editor would. Returns seconds."""
-    changes = []
-    if tools_raw:
-        tool = httpx.Response(200, content=tools_raw).json()["tools"][0]
-        changes = [{"id": tool["id"], "value": tool["max"], "unit": tool["unit"]}]
+    """POST export with one change (the first tool at its max), as the editor would. Returns seconds.
+
+    With no tools (the real pipeline may write "tools": []) it exports with no change, as the schema allows.
+    """
+    tools = httpx.Response(200, content=tools_raw).json()["tools"] if tools_raw else []
+    changes = [{"id": t["id"], "value": t["max"], "unit": t["unit"]} for t in tools[:1]]
     body = {
         "format": "glb",
         "changes": {
@@ -184,8 +189,8 @@ def main() -> int:
         for n in range(1, args.captures + 1):
             try:
                 rows.append(run_capture(client, n, args, limits))
-            except (RuntimeError, httpx.HTTPError, OSError) as error:
-                rows.append({"capture": n, "ok": False, "error": str(error)})
+            except Exception as error:  # one bad capture gives a FAILED row, never stops the table
+                rows.append({"capture": n, "ok": False, "error": f"{type(error).__name__}: {error}"})
     print_table(rows)
     return 0 if all(r["ok"] for r in rows) else 1
 
