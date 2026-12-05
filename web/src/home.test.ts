@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { curtainSpan, fillSpan, frameDue, HUMP, mmLabel, onGrid, pressed, prints, SCAN_MS, scanCut, shownValue, STEP_YAWS, sweep } from "./home-head";
+import * as THREE from "three";
+import { curtainSpan, fillSpan, frameDue, HUMP, mmLabel, onGrid, pressed, prints, SCAN_MS, scanCut, scanRange, shownValue, STEP_YAWS, sweep } from "./home-head";
 import { stepCount, titleTones } from "./home";
 
 describe("home head", () => {
@@ -75,4 +76,25 @@ describe("live dorsal hump slider (#255)", () => {
     expect(a).toBeCloseTo(200 / 3, 9); expect(b).toBe(100);
   });
   it("fills nothing at 0 mm", () => { const [a, b] = fillSpan(0); expect(a).toBe(b); });
+});
+
+describe("scanRange (#333 review)", () => {
+  // The hero as showHead places it: the pivot at the centre, turned to the pose, the head at minus the centre. The
+  // CC0 head stands about 1,4 to 1,85 m up; the clipping plane works in world space, so the span must be that height.
+  const range: [number, number] = [1400, 1850], tip = new THREE.Vector3(0, 1650, 110);
+  const center = new THREE.Vector3(0, tip.y + 8, tip.z - 100), pivot = new THREE.Group(), head = new THREE.Group();
+  pivot.position.copy(center); pivot.rotation.set(0.02, -1.12, 0); head.position.copy(center).negate(); pivot.add(head);
+  pivot.updateMatrixWorld(true);
+  const worldY = (y: number, z = 0) => head.localToWorld(new THREE.Vector3(0, y, z)).y;
+  it("covers the head's world height, chin to hair, with room for the band", () => {
+    const [lo, hi] = scanRange(range);
+    expect(lo).toBeLessThan(worldY(range[0], 0));
+    expect(hi).toBeGreaterThan(worldY(range[1], 0));
+    expect(hi - lo).toBeCloseTo(range[1] - range[0] + 8, 6);
+  });
+  it("starts the scan above the whole head and ends below it, so every part shows by the end", () => {
+    const [lo, hi] = scanRange(range);
+    expect(scanCut(0, lo, hi)).toBeGreaterThan(worldY(range[1], 0));
+    expect(scanCut(SCAN_MS - 1, lo, hi)!).toBeLessThan(worldY(range[0] + 1, 0));
+  });
 });

@@ -42,6 +42,10 @@ export const DEMO_CHANGE = { dorsal_hump: -3.4, tip_rotation: 8, tip_projection:
  * hidden tab skips ahead and shows the head at once instead of playing the scan late. */
 export const SCAN_MS = 1500;
 
+/** The scan line's span in world mm. The pivot sits at the centre and the head at minus the centre, so the world
+ * height is the head's own (about 1400 to 1850 mm on the CC0 file); a little room past both ends for the band. */
+export const scanRange = (range: [number, number]): [number, number] => [range[0] - 4, range[1] + 4];
+
 /** The scan-in on first load: the height in [lo, hi] above which the head shows, from the top down; null when done. */
 export function scanCut(ms: number, lo: number, hi: number, total = SCAN_MS): number | null {
   if (ms >= total) return null;
@@ -134,8 +138,7 @@ export function showHead(stage: HTMLElement): () => void {
     center.copy(pictureCenter(tip));
     pivot.position.copy(center);
     for (const c of [b, a]) { c.group.position.copy(center).negate(); c.clip([cut]); c.castShadows(false); pivot.add(c.group); }
-    // The cut is in world mm: the head's height range around the centre, with a little room for the scan band.
-    [lo, hi] = [head.range[0] - center.y - 4, head.range[1] - center.y + 4];
+    [lo, hi] = scanRange(head.range);
     const s = studio(renderer, scene, center);
     key = s.key; keyHome = key.position.clone(); free = s.free;
     camera.position.set(center.x, center.y + 40, center.z + 1340);
