@@ -36,6 +36,10 @@ html, body { background: var(--ink); color: var(--panel); }
 .finder.ready .pose-line { stroke-opacity: .9; }
 .finder.review { background: radial-gradient(120% 80% at 50% 38%, #4A4A4E 0%, #2E2E31 65%, #232325 100%); }
 .finder.review .frame { stroke-opacity: 0; }
+/* Stand-in for the camera picture: the FLAME demo head turning, never a real person. */
+.finder img.face { position: absolute; inset: 4% 0 6%; width: 100%; height: 90%; object-fit: contain; -webkit-mask-image: linear-gradient(#000 70%, transparent 92%); mask-image: linear-gradient(#000 70%, transparent 92%); }
+.last { overflow: hidden; }
+.last img.face { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
 .finder .flash { position: absolute; inset: 0; background: #FFFFFF; opacity: 0; pointer-events: none; }
 .finder .flash.go { animation: flash .38s var(--ease); }
 @keyframes flash { 0% { opacity: .85; } 100% { opacity: 0; } }
@@ -75,6 +79,7 @@ html, body { background: var(--ink); color: var(--panel); }
     <span class="shots" id="shots" aria-hidden="true"></span>
   </div>
   <div class="finder" id="finder" role="img">
+    <img class="face" id="face" alt="" hidden>
     <svg id="pose" viewBox="-80 -90 160 180" preserveAspectRatio="xMidYMid meet"></svg>
     <span class="ph" id="ph"></span>
     <span class="flash" id="flash"></span>
@@ -92,7 +97,14 @@ html, body { background: var(--ink); color: var(--panel); }
   </div>
 </main>
 
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }
+</script>
 <script type="module">
+import { renderYaws } from './head3d.js';
 const S = await (await fetch('../strings.tr.json')).json(), C = S.capture;
 const $ = s => document.querySelector(s);
 const fill = (t, p) => t.replace(/\{(\w+)\}/g, (_, k) => p[k]);
@@ -105,6 +117,7 @@ let n = Math.min(3, Math.max(1, +(params.get('shot') || 1))) - 1;
 let mode = params.get('state') === 'review' ? 'review' : 'aim';
 
 // Same glyph as the upload slots, drawn bigger: head outline for the target pose.
+let IMG = null;   // rendered demo heads every 3°, once ready
 function pose(yaw, frame) {
   const R = 60, rx = 49, P = d => d * Math.PI / 180, lon = d => Math.sin(P(d)), vis = d => Math.cos(P(d));
   let s = frame ? `<ellipse class="frame" cx="0" cy="0" rx="${rx + 14}" ry="${R + 16}"/>` : '';
@@ -138,7 +151,7 @@ function checks(now) {
   const [, target] = SHOTS[n], k = still || mode === 'review' ? 1 : Math.min(1, (now - t0) / 2600);
   const start = target === 0 ? 14 : target * .3;                    // the head turns toward the target
   const yaw = Math.round(start + (target - start) * (1 - Math.pow(1 - k, 3)));
-  return { light: k > .2, center: k > .45, angle: Math.abs(yaw - target) <= 5, glasses: true, yaw: Math.abs(yaw), target: Math.abs(target) };
+  return { light: k > .2, center: k > .45, angle: Math.abs(yaw - target) <= 5, glasses: true, yaw: Math.abs(yaw), signed: yaw, target: Math.abs(target) };
 }
 
 function render(now = performance.now()) {
@@ -147,11 +160,13 @@ function render(now = performance.now()) {
   $('#shots').innerHTML = SHOTS.map((_, i) => `<span class="${i < n ? 'done' : i === n ? 'now' : ''}"></span>`).join('');
   $('#guide').textContent = mode === 'review' ? `${S.views[id]}` : C.guides[id];
   $('#finder').className = `finder ${mode === 'review' ? 'review' : ready ? 'ready' : ''}`;
-  $('#pose').innerHTML = pose(yaw, true);
+  const snap = v => Math.max(-48, Math.min(48, Math.round(v / 3) * 3));
+  if (IMG) { $('#face').hidden = false; $('#face').src = IMG[snap(mode === 'review' ? yaw : c.signed)]; $('#pose').innerHTML = '<ellipse class="frame" cx="0" cy="0" rx="63" ry="76"/>'; }
+  else $('#pose').innerHTML = pose(yaw, true);
   const list = [['light', C.checks.light], ['center', C.checks.center], ['angle', fill(C.checks.angle, { now: c.yaw, target: c.target })], ['glasses', C.checks.glasses]];
   $('#checks').innerHTML = list.map(([k, t]) => `<li class="${c[k] ? 'ok' : ''}">${c[k] ? ICON.ok : ICON.warn}<span>${t}</span></li>`).join('');
   $('#shutter').classList.toggle('ready', ready);
-  $('#last').innerHTML = n > 0 ? `<svg viewBox="-80 -80 160 160">${pose(SHOTS[n - 1][1])}</svg>` : '';
+  $('#last').innerHTML = n > 0 ? (IMG ? `<img class="face" src="${IMG[SHOTS[n - 1][1]]}" alt="">` : `<svg viewBox="-80 -80 160 160">${pose(SHOTS[n - 1][1])}</svg>`) : '';
   $('#aim').hidden = mode === 'review'; $('#choose').hidden = mode !== 'review';
   return !ready && mode === 'aim';
 }
@@ -168,6 +183,8 @@ $('#use').onclick = () => {
   n++; mode = 'aim'; t0 = performance.now(); requestAnimationFrame(loop); $('#shutter').focus();
 };
 $('#gallery').onclick = () => { location.href = 'upload.html?state=empty'; };   // the app opens the file picker for this slot
+renderYaws(new URLSearchParams(location.search).get('head') || '../../../outputs/design/flame_head.json', Array.from({ length: 33 }, (_, i) => -48 + i * 3), { w: 300, h: 380, dist: 1250 })
+  .then(r => { IMG = r; render(); }).catch(e => console.warn('demo head not found, keeping the glyphs', e));
 </script>
 </body>
 </html>
