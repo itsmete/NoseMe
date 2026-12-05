@@ -38,6 +38,17 @@ def public(record: dict) -> dict:
     return {key: value for key, value in record.items() if key != "updated_at"}
 
 
+def check_idle(record: dict, jobs) -> None:
+    """409 `job_active` while the capture's job is queued or running. Hold `lock` over this and the change."""
+    job_id = record["job_id"]
+    try:
+        active = job_id is not None and jobs.get(job_id).status in ("queued", "running")
+    except ApiError:  # CASE: the job was deleted, so it is not active
+        active = False
+    if active:
+        raise ApiError("job_active", {"job_id": job_id})
+
+
 def _check_slot(slot: str) -> None:
     if slot not in SLOTS:  # CASE: a bad slot never reaches a glob or a file name
         raise ApiError("invalid_request", {"field": "slot"})
@@ -46,7 +57,7 @@ def _check_slot(slot: str) -> None:
 class Store:
     def __init__(self, root: Path):
         self.root = root
-        self.lock = threading.Lock()  # one write at a time, and so one QC run at a time
+        self.lock = threading.RLock()  # one write and one QC run at a time; reentrant, the routes hold it too
 
     def _dir(self, capture_id: str) -> Path:
         if not ID.fullmatch(capture_id):  # CASE: a malformed id is an unknown id, and never a path
