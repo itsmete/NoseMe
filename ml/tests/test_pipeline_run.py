@@ -196,8 +196,74 @@ def test_the_report_holds_every_stage_time_the_views_used_and_the_versions(captu
     assert [stage["id"] for stage in report["stages"]] == list(STAGES)
     assert report["total_ms"] == pytest.approx(sum(stage["ms"] for stage in report["stages"]), abs=0.5)
     assert report["ok"] is True and "metrics" not in report  # the stub fit measured nothing
-    assert report["inputs"] == {"views_used": ["front", "right45", "left45"], "video_frames_used": 0}
+    inputs = report["inputs"]
+    assert (inputs["views_used"], inputs["video_frames_used"]) == (["front", "right45", "left45"], 0)
+    assert inputs["items"] == [  # the stub fit has no cameras: QC's angles, the pitch with its sign turned
+        {"source": view, "yaw_deg": YAW[view], "pitch_deg": 0.0, "roll_deg": 0.0, "used": True}
+        for view in WIDTH
+    ]
     assert report["versions"]["landmark_rules"] == "template rules v0, approximate"
+
+
+def camera(azimuth_deg: float, elevation_deg: float = 0.0) -> SimpleNamespace:
+    """A camera on a circle around the head, ``elevation_deg`` above the Frankfurt plane."""
+    a, e = np.radians([azimuth_deg, elevation_deg])
+    toward = np.array([np.sin(a) * np.cos(e), np.sin(e), np.cos(a) * np.cos(e)])  # head to camera
+    right = np.cross([0.0, 1.0, 0.0], toward)
+    right /= np.linalg.norm(right)
+    return SimpleNamespace(rotation=np.stack([right, -np.cross(toward, right), -toward]))
+
+
+def test_extras_are_posed_on_the_fitted_head_and_named_by_their_place_in_the_list(
+    capture, models, tmp_path, monkeypatch
+):
+    extras = {410: 20.0, 412: None, 414: -60.0, 416: 9.0}  # width -> QC's yaw; 412 has no face
+    for width, yaw in extras.items():
+        Image.fromarray(textured(width, H)).save(tmp_path / f"x{width}.png")
+        if yaw is not None:
+            models.detector.by_width[width] = face(width, H, yaw)
+    capture = capture.model_copy(update={"extras": [tmp_path / f"x{w}.png" for w in extras]})
+    fitted, asked = [], []
+
+    def fit(views, models):
+        fitted.extend(views)
+        return HeadFit(models.mean_head_mm, cameras=(camera(1.0), camera(-44.0), camera(46.0)))
+
+    def place(fit, views):
+        asked.extend(views)
+        return [camera(24.0, -30.0), None, camera(6.0)]  # no pose explains the second one
+
+    monkeypatch.setattr(run, "fit_head", fit)
+    monkeypatch.setattr(run, "place_views", place)
+    report = run.write_report
+    monkeypatch.setattr(run, "write_report", lambda job: (fitted.append(job), report(job)))
+
+    reconstruct(capture, tmp_path / "out")
+
+    job = fitted.pop()
+    assert len(fitted) == 3  # only the slot photos shape the head
+    assert [(round(v.azimuth_deg, 6), v.azimuth_fallback_deg, v.image_size[0]) for v in asked] == [
+        (20.0, None, 410),
+        (-60.0, None, 414),
+        (9.0, None, 416),
+    ]
+    assert job.views == ["front", "right45", "left45", "extra_0", "extra_3"]
+    assert list(job.images) == job.views and len(job.observations) == len(job.fit.cameras) == 5
+    inputs = read_report(tmp_path / "out")["inputs"]
+    assert inputs["views_used"] == ["front", "right45", "left45", "extra"]
+    assert inputs["items"][0] == {
+        "source": "front", "yaw_deg": 1.0, "pitch_deg": 0.0, "roll_deg": 0.0, "used": True
+    }  # fmt: skip
+    assert inputs["items"][3:] == [
+        {"source": "extra", "extra_index": 0, "yaw_deg": 24.0, "pitch_deg": -30.0, "roll_deg": 0.0,
+         "used": True},
+        {"source": "extra", "extra_index": 1, "used": False, "reason": "no_face"},
+        {"source": "extra", "extra_index": 2, "yaw_deg": -60.0, "pitch_deg": 0.0, "roll_deg": 0.0,
+         "used": False, "reason": "angle_unknown"},
+        {"source": "extra", "extra_index": 3, "yaw_deg": 6.0, "pitch_deg": 0.0, "roll_deg": 0.0,
+         "used": True},
+    ]  # fmt: skip
+    validate("report", tmp_path / "out" / "report.json")
 
 
 def test_qc_warnings_and_an_unused_video_are_in_the_report(capture, tmp_path):

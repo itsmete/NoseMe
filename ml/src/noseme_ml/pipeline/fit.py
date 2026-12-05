@@ -26,6 +26,7 @@ class HeadFit:
     cameras: tuple = ()  # one ViewCamera per view, in the order of the observations
     rmse_px: np.ndarray | None = None  # (n_views,) landmark error in pixels
     pitch_deg: float | None = None
+    focal_factor: float = 1.0
 
 
 def fit_head(views: list, models: Any) -> HeadFit:
@@ -33,3 +34,10 @@ def fit_head(views: list, models: Any) -> HeadFit:
     from noseme_ml.fit import Fitter  # here, so that importing the pipeline loads no torch
 
     return Fitter.load().fit(views)
+
+
+def place_views(fit: Any, views: list) -> list:
+    """A camera on the fitted head for each ``ViewObservation`` that was not in the fit, or ``None``."""
+    from noseme_ml.fit import Fitter
+
+    return Fitter.load().place(fit, views)

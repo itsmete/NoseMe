@@ -12,13 +12,13 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from noseme_ml.pipeline.fit import fit_head
+from noseme_ml.pipeline.fit import fit_head, place_views
 from noseme_ml.pipeline.messages import FIT_PHOTO_UNUSABLE, STAGE_FAILED, STAGES
 from noseme_ml.pipeline.models import Models, get_models
 from noseme_ml.pipeline.report import write_report
@@ -35,8 +35,11 @@ class Job:
     models: Models | None = None  # loaded by the qc stage, so a load failure is a qc error
     analysis: Any = None  # qc.CaptureAnalysis
     observations: list = field(default_factory=list)  # fit.ViewObservation of each photo with a face
-    views: list = field(default_factory=list)  # the view of each observation
+    # The view of each observation: a slot's name, or ``extra_<i>`` for ``capture.extras[i]``.
+    views: list = field(default_factory=list)
     images: dict = field(default_factory=dict)  # view -> the decoded photo (H, W, 3), for the texture
+    waiting: list = field(default_factory=list)  # (view, observation) of the extras, posed after the fit
+    inputs: list = field(default_factory=list)  # one record per photo looked at, for report.json
     fit: Any = None  # pipeline.fit.HeadFit, or #7's FitResult
     texture: np.ndarray | None = None
     vertices_mm: np.ndarray | None = None  # the head as exported: the fit plus hair volume
@@ -63,16 +66,34 @@ def _landmarks(job: Job):
     azimuth = dict(SETTINGS.expected_yaw)  # the angle of each slot
     measured = {photo.view: photo.yaw_deg for photo in job.analysis.report.photos}  # QC's yaw, if it had one
     photos = [(view, path) for view, path in job.analysis.capture.photos().items() if path is not None]
+    extras = list(zip(job.analysis.capture.extras, job.analysis.extras, strict=True))
+    steps = len(photos) + len(extras)
+
+    def angles(metrics):  # QC's quick estimate, kept for the report
+        return metrics and (metrics.yaw_deg, metrics.pitch_deg, metrics.roll_deg)
+
     for i, (view, path) in enumerate(photos):
         if i:  # the runner has reported 0 already
-            yield i / len(photos)
+            yield i / steps
         seen = inspect_photo(path, job.models.detector)
         job.images[view] = load_image(path).rgb
-        if seen.detection is not None and seen.detection.found:  # no face was already a QC warning
+        found = seen.detection is not None and seen.detection.found  # no face was already a QC warning
+        job.inputs.append({"source": view, "view": view if found else None, "qc": angles(seen.metrics)})
+        if found:
             hints = (measured.get(view), azimuth[view])  # measured yaw first, the slot's angle second
             landmarks = seen.detection.landmarks.copy()  # the cached array is read-only; torch wants its own
             job.observations.append(ViewObservation(landmarks, seen.size, seen.focal_35mm, *hints))
             job.views.append(view)
+    for i, (path, extra) in enumerate(extras):  # placed by the angle QC measured, whatever the list order
+        yield (len(photos) + i) / steps
+        seen, name = extra.found, None if extra.reason else f"extra_{i}"
+        record = {"source": "extra", "extra_index": i, "view": name, "qc": angles(seen.metrics)}
+        job.inputs.append(record | {"reason": extra.reason})
+        if name:
+            job.images[name] = load_image(path).rgb
+            landmarks = seen.detection.landmarks.copy()
+            hint = seen.metrics.yaw_deg
+            job.waiting.append((name, ViewObservation(landmarks, seen.size, seen.focal_35mm, hint)))
 
 
 def _fit(job: Job) -> None:
@@ -86,6 +107,19 @@ def _fit(job: Job) -> None:
         raise ReconstructionError(
             "fit", FIT_PHOTO_UNUSABLE.format(view=label[0].upper() + label[1:])
         ) from error
+    # The slot photos made the head. Each extra now gets its camera on that head, from its own landmarks
+    # (fit/place.py says why it has no part in the shape). One that no pose explains is left out.
+    cameras = list(getattr(job.fit, "cameras", ()))
+    placed = place_views(job.fit, [seen for _, seen in job.waiting]) if cameras and job.waiting else []
+    for (name, seen), camera in zip(job.waiting, placed or [None] * len(job.waiting), strict=True):
+        if camera is None:
+            del job.images[name]
+            continue
+        job.views.append(name)
+        job.observations.append(seen)
+        cameras.append(camera)
+    if placed:
+        job.fit = replace(job.fit, cameras=cameras)
 
 
 def _texture(job: Job):
