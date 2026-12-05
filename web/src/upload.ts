@@ -311,7 +311,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx) {
       : look === "busy" ? h("span", { class: "status" }, statusIcon("running"), st.busy!)
       : filled ? h("span", { class: `status${look === "notOk" ? " failed" : ""}` }, statusIcon(STATUS[look][0]), STATUS[look][1]) : null;
     const small = !REQUIRED_SLOTS.includes(slot);
-    const card = h("article", { class: `slot${small ? " small" : ""}${filled ? " filled" : ""}${look === "notOk" || st.error ? " error" : ""}${st.frames ? " wide" : ""}`,
+    const card = h("article", { class: `slot${small ? " compact" : ""}${filled ? " filled" : ""}${look === "notOk" || st.error ? " error" : ""}${st.frames ? " wide" : ""}`,
       ondragover: (e) => { e.preventDefault(); card.classList.add("drag"); },
       ondragleave: () => card.classList.remove("drag"),
       ondrop: (e) => {

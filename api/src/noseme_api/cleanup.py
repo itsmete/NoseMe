@@ -18,7 +18,7 @@ SWEEP_EVERY_S = 600  # 10 minutes
 
 def delete_capture(store: Store, jobs: JobStore, worker: Worker, capture_id: str) -> None:
     """Delete a capture, its inputs and every job it had, with their files. 404 `not_found` if unknown."""
-    with store.lock:  # lock order: store first, then the worker; no upload or job start fits in between
+    with store.lock(capture_id):  # lock order: `Store.lock`; no upload or job start fits in between
         store.get(capture_id)
         for job_id in jobs.of_capture(capture_id):  # not `record["job_id"]`: there may be more than one
             worker.cancel(job_id)  # a running one stops at its next report, then the worker deletes it
@@ -61,9 +61,12 @@ class Retention:
         limit = (moment or now()) - timedelta(hours=self.settings.retention_h)
         old = orphans = 0
         for path in sorted(self.store.root.glob("*/capture.json")):  # a list: the loop deletes folders
-            with self.store.lock:  # DECISION: check and delete together, so an upload cannot slip between
-                if self._older(path.parent.name, limit):
-                    delete_capture(self.store, self.jobs, self.worker, path.parent.name)
+            capture_id = path.parent.name
+            if not self._older(capture_id, limit):  # no lock for a capture that is not old, or a bad name
+                continue
+            with self.store.lock(capture_id):  # DECISION: one capture's lock at a time, never two
+                if self._older(capture_id, limit):  # again, so an upload cannot slip in between
+                    delete_capture(self.store, self.jobs, self.worker, capture_id)
                     old += 1
         for job_id, capture_id in self.jobs.owners().items():  # after the captures, so theirs are gone
             if not (self.store.root / capture_id).is_dir():  # CASE: left over after a crash
