@@ -3,14 +3,14 @@ import type { DropReason } from "./analysis/drop";
 import type { Slot, Stage } from "./types";
 
 // Stage names for the list on the progress screen. The line under the bar is the API's own `message`.
-export const stageText: Record<Stage, string> = {
-  qc: "Fotoğraf kontrolü",
-  landmarks: "Yüz noktaları",
-  fit: "Kafa modeli",
-  nose: "Burun",
-  texture: "Ten dokusu",
-  tools: "Burun araçları",
-  export: "Kayıt",
+export const stageText: Record<Stage, string> = { // web/design/strings.tr.json processing.stages
+  qc: "Fotoğraflar kontrol ediliyor",
+  landmarks: "Yüz noktaları bulunuyor",
+  fit: "Kafa modeli oturtuluyor",
+  nose: "Burun kişiye uyarlanıyor",
+  texture: "Ten dokusu giydiriliyor",
+  tools: "Burun araçları hazırlanıyor",
+  export: "Model kaydediliyor",
 };
 
 export const slotText: Record<Slot, { label: string; hint: string }> = {
@@ -58,7 +58,9 @@ export const t = {
   clipUnsupported: "Bu tarayıcı videoyu kesemiyor. Daha kısa bir video seçin ya da videosuz devam edin; video isteğe bağlı.",
   clipFailed: "Bu video tarayıcıda kesilemedi. Daha kısa bir video seçin ya da videosuz devam edin; video isteğe bağlı.",
   wrongType: (types: string) => `Bu dosya türü desteklenmiyor. ${types} yükleyin.`,
-  progressTitle: "Modeliniz hazırlanıyor",
+  progressTitle: "Model hazırlanıyor",
+  keepOpen: "Bu sayfayı kapatmayın. Hazır olunca model açılır.",
+  steps: { photos: "Fotoğraflar", model: "Model", edit: "Düzenle", compare: "Karşılaştır" },
   // Two clocks (DECISIONS row 18), from web/design/strings.tr.json processing.clock.
   clockUpload: "Yüklemeden beri",
   clockModel: (time: string) => `Model ${time}`,
