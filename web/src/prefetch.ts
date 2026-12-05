@@ -26,23 +26,24 @@ export function firstUpload(capture: Capture | null): number | null {
 }
 
 /**
- * The big clock: ms since the first upload at wall time `nowMs`. Never behind the model's own time `modelMs`
- * (the upload time comes from the server's clock, which may be set differently); without uploads, the model time.
+ * The big clock: ms from the first upload to the server's "now", which is the job's created_at plus its own time
+ * `job.elapsed_ms` (pass the running value between polls). Server stamps only, never the device clock, so a phone
+ * set differently reads the same. Never behind the model's own time; without uploads, the model time.
  */
-export function sinceUpload(first: number | null, nowMs: number, modelMs: number): number {
-  return first === null ? modelMs : Math.max(modelMs, nowMs - first);
+export function clockStart(capture: Capture | null, job: Pick<Job, "created_at" | "elapsed_ms">): number {
+  const first = firstUpload(capture);
+  const serverNow = Date.parse(job.created_at) + job.elapsed_ms;
+  return first === null || !Number.isFinite(serverNow) ? job.elapsed_ms : Math.max(job.elapsed_ms, serverNow - first);
 }
-
-/**
- * Where the clock starts, the one place it is decided (MC's design: clockStart): ms already passed at wall time
- * `nowMs` for a job whose own time is `job.elapsed_ms`. Counted from the capture's first upload.
- */
-export const clockStart = (capture: Capture | null, job: Pick<Job, "elapsed_ms">, nowMs: number) =>
-  sinceUpload(firstUpload(capture), nowMs, job.elapsed_ms);
 
 /** "İlk fotoğraftan bu yana 13,1 saniyede hazır." Tenths cut, like the clock. */
 export const doneSentence = (ms: number) =>
   t.doneSinceUpload((Math.floor(Math.max(0, ms) / 100) / 10).toFixed(1).replace(".", ","));
+
+/** What the editor's clock chip shows: none without a clock (a reload), "opening" while it runs, then "ready". */
+export function chipState(clock?: { running: boolean }): "none" | "opening" | "ready" {
+  return !clock ? "none" : clock.running ? "opening" : "ready";
+}
 
 /** A clock from `baseMs` that runs until stop(), then keeps that value. `now` in ms (performance.now). */
 export function stopwatch(baseMs: number, now: () => number) {
@@ -64,6 +65,6 @@ export function stopwatch(baseMs: number, now: () => number) {
  * frozen at finished_at, so a running clock would add the reload to it and show a time that never happened.
  * Make it before any await, so a slow editor module load is counted too.
  */
-export function editorClock(job: Job, live: boolean, capture: Capture | null, now: () => number, wall = Date.now()) {
-  return live ? stopwatch(clockStart(capture, job, wall), now) : undefined;
+export function editorClock(job: Job, live: boolean, capture: Capture | null, now: () => number) {
+  return live ? stopwatch(clockStart(capture, job), now) : undefined;
 }

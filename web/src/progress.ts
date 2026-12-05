@@ -55,8 +55,7 @@ export function progressScreen(root: HTMLElement, ctx: ProgressCtx): () => void 
     const live = job.status === "queued" || job.status === "running";
     // Never back: a poll can answer a little less than the local count ran ahead between polls.
     const ms = shownMs = Math.max(shownMs, job.elapsed_ms + (live ? performance.now() - seenAt : 0));
-    const wall = live ? Date.now() : Date.parse(job.finished_at ?? "") || Date.now();
-    big.textContent = clock(clockStart(ctx.capture, { elapsed_ms: ms }, wall));
+    big.textContent = clock(clockStart(ctx.capture, { created_at: job.created_at, elapsed_ms: ms }));
     model.textContent = t.clockModel(clock(ms));
   };
 

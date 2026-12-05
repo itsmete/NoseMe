@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { clockStart, doneSentence, editorClock, firstUpload, loadEditorModule, resetEditorModule, sinceUpload, stopwatch } from "./prefetch";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { chipState, clockStart, doneSentence, editorClock, firstUpload, loadEditorModule, resetEditorModule, stopwatch } from "./prefetch";
 import type { Capture, Job } from "./types";
 
 type Mod = Awaited<ReturnType<typeof loadEditorModule>>;
@@ -43,25 +43,40 @@ describe("firstUpload", () => {
   });
 });
 
-describe("sinceUpload", () => {
-  it("counts from the first upload", () => {
-    expect(sinceUpload(1000, 17_100, 5_100)).toBe(16_100);
+// Server stamps: first photo at 12:31:09, job created at 12:31:20 (docs/API.md examples).
+const capture = { inputs: { front: input("2026-12-06T12:31:09+03:00") } } as unknown as Capture;
+const created = "2026-12-06T12:31:20+03:00";
+
+describe("clockStart", () => {
+  it("counts from the first upload to the server's now: created_at plus the job's own time", () => {
+    expect(clockStart(capture, { created_at: created, elapsed_ms: 5_100 })).toBe(16_100);
   });
 
-  it("never runs behind the model clock, when the server's clock is set differently", () => {
-    expect(sinceUpload(10_000, 12_000, 5_100)).toBe(5_100);
+  it("reads the same when the device clock is 30 s ahead: it never uses the device clock", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(Date.parse(created) + 30_000 + 5_100);
+      expect(clockStart(capture, { created_at: created, elapsed_ms: 5_100 })).toBe(16_100);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
-  it("falls back to the model time without an upload time", () => {
-    expect(sinceUpload(null, 99_999, 5_100)).toBe(5_100);
+  it("never runs behind the model clock, and falls back to it without an upload", () => {
+    const late = { inputs: { front: input("2026-12-06T12:31:30+03:00") } } as unknown as Capture;
+    expect(clockStart(late, { created_at: created, elapsed_ms: 5_100 })).toBe(5_100);
+    expect(clockStart(null, { created_at: created, elapsed_ms: 5_100 })).toBe(5_100);
   });
 });
 
-describe("clockStart", () => {
-  it("is the one start: from the capture's first upload, given the job's own time", () => {
-    const capture = { inputs: { front: input("1970-01-01T00:00:01Z") } } as unknown as Capture;
-    expect(clockStart(capture, { elapsed_ms: 5_100 }, 17_100)).toBe(16_100);
-    expect(clockStart(null, { elapsed_ms: 5_100 }, 17_100)).toBe(5_100);
+describe("chipState", () => {
+  it("shows no chip without a clock, as after a reload", () => {
+    expect(chipState(undefined)).toBe("none");
+  });
+
+  it("is opening while the clock runs and ready once it stopped", () => {
+    expect(chipState({ running: true })).toBe("opening");
+    expect(chipState({ running: false })).toBe("ready");
   });
 });
 
@@ -112,8 +127,7 @@ describe("editorClock", () => {
   });
 
   it("starts from the first upload when it knows it", () => {
-    const capture = { inputs: { front: input("1970-01-01T00:00:01Z") } } as unknown as Capture;
-    expect(editorClock(job, true, capture, () => 0, 17_100)!.read()).toBe(16_100);
+    expect(editorClock({ ...job, created_at: created, elapsed_ms: 5_100 }, true, capture, () => 0)!.read()).toBe(16_100);
   });
 
   it("gives no clock for a done job resumed after a reload", () => {

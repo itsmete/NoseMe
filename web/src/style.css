@@ -110,6 +110,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 }
 /* Clock chip on the editor until the first frame (#136, design #115). Look per tokens comes with #139. */
 .handoff { position: relative; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .clock-chip { position: absolute; left: 16px; top: 16px; z-index: 3; margin: 0; display: flex; align-items: center; gap: 10px;
   padding: 8px 16px 8px 12px; border-radius: 999px; background: var(--card); box-shadow: 0 1px 4px #0002; color: var(--muted);
   font-size: .85rem; font-variant-numeric: tabular-nums; pointer-events: none; transform-origin: 0 0; transition: transform .5s, opacity .5s; }
