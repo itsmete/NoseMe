@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { leadLine, stageStates } from "./progress";
+import { leadLine, retryJob, stageStates } from "./progress";
 import type { Job } from "./types";
 
 const job = (status: Job["status"], extra: Partial<Job> = {}): Job => ({
@@ -24,5 +24,28 @@ describe("stageStates", () => {
   });
   it("marks every stage done when the job is done", () => {
     expect(stageStates(job("done")).every((s) => s === "done")).toBe(true);
+  });
+});
+
+describe("retryJob", () => {
+  const deps = (start: () => Promise<{ kind: "job"; job: Job } | { kind: "error"; message: string }>, closed = false) => {
+    const calls = { restart: [] as Job[], errors: [] as string[] };
+    return { calls, d: { start, closed: () => closed, restart: (j: Job) => calls.restart.push(j), showError: (m: string) => calls.errors.push(m) } };
+  };
+  it("follows the new job", async () => {
+    const { calls, d } = deps(async () => ({ kind: "job", job: job("queued") }));
+    await retryJob(d);
+    expect(calls.restart).toHaveLength(1);
+    expect(calls.errors).toEqual([]);
+  });
+  it("does nothing when the screen was left before the answer came", async () => {
+    const { calls, d } = deps(async () => ({ kind: "job", job: job("queued") }), true);
+    await retryJob(d);
+    expect(calls).toEqual({ restart: [], errors: [] });
+  });
+  it("shows the message of a failed start so the button can be pressed again", async () => {
+    const { calls, d } = deps(async () => ({ kind: "error", message: "Sistem şu an dolu." }));
+    await retryJob(d);
+    expect(calls).toEqual({ restart: [], errors: ["Sistem şu an dolu."] });
   });
 });

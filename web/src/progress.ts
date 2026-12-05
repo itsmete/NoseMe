@@ -31,6 +31,22 @@ export function leadLine(job: Job, netError: string): string {
   return job.message;
 }
 
+export interface RetryDeps {
+  start(): Promise<{ kind: "job"; job: Job } | { kind: "error"; message: string }>;
+  /** True once the screen is gone (Fotoğraflara dön, Verilerimi sil, a reload): then nothing may follow. */
+  closed(): boolean;
+  restart(job: Job): void;
+  showError(message: string): void;
+}
+
+/** "Tekrar dene": start a new job for the same photos and follow it, unless the person left meanwhile. */
+export async function retryJob(d: RetryDeps): Promise<void> {
+  const r = await d.start();
+  if (d.closed()) return;
+  if (r.kind === "job") d.restart(r.job);
+  else d.showError(r.message);
+}
+
 export type StageState = "done" | "running" | "waiting" | "failed";
 
 /** The state of each stage: before the current one done, the current one running (or failed), the rest waiting. */
@@ -49,6 +65,7 @@ export function progressScreen(root: HTMLElement, ctx: ProgressCtx): () => void 
   let netError = "";
   let shownMs = 0;
   let shownBig = 0;
+  let closed = false;
 
   const fill = h("i", {});
   const bar = h("div", { class: "meter", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100" }, fill);
@@ -99,19 +116,21 @@ export function progressScreen(root: HTMLElement, ctx: ProgressCtx): () => void 
   // Failed in place (MC's processing draft): the error with a diamond, "Fotoğraflara dön" and "Tekrar dene".
   function showFailed(j: Job) {
     const msg = h("p", { class: "msg" }, stageIcon("failed"), h("span", {}, j.error?.message ?? t.unexpectedError));
-    const retry = h("button", { type: "button", class: "primary", onclick: async () => {
+    const retry = h("button", { type: "button", class: "primary", onclick: () => {
       retry.setAttribute("disabled", "");
-      const r = await startOutcome(j.capture_id, api);
-      if (r.kind === "job") return ctx.restart(r.job);
-      msg.lastChild!.textContent = r.message;
-      retry.removeAttribute("disabled");
-    } }, t.retryJob) as HTMLButtonElement;
+      return retryJob({
+        start: () => startOutcome(j.capture_id, api), closed: () => closed, restart: ctx.restart,
+        showError: (m) => { msg.lastChild!.textContent = m; retry.removeAttribute("disabled"); },
+      });
+    } }, t.tryAgain) as HTMLButtonElement;
     result.replaceChildren(msg, h("div", { class: "acts" },
       h("button", { type: "button", onclick: () => ctx.back("") }, t.retry), retry));
     result.hidden = false;
+    clearInterval(clockTimer); // the clocks are frozen now
+    retry.focus(); // brings the actions into view below the fold, and keyboard users land on them
   }
 
-  return () => { stopPolling(); clearInterval(clockTimer); };
+  return () => { closed = true; stopPolling(); clearInterval(clockTimer); };
 }
 
 // The stage icons of the draft: a tick, a half disc, a ring.
