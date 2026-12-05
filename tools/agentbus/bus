@@ -4,7 +4,7 @@
   bus send TO [--re '#17'] [--kind ask] "text"     (text from stdin if you leave it out)
   bus inbox [--since N] [--peek]     bus wait [--timeout 300]     bus who     bus thread '#17'
 
-Settings: AGENTBUS_URL, AGENTBUS_TOKEN, AGENTBUS_NAME, AGENTBUS_TEAM (mc or tm), taken from the
+Settings: AGENTBUS_URL, AGENTBUS_TOKEN, AGENTBUS_NAME, AGENTBUS_TEAM (mc, tm or dk), taken from the
 environment or from KEY=VALUE lines in ~/.config/noseme/agentbus.env. Exit: 0 ok, 1 error, 2 wait timed out.
 """
 
@@ -127,7 +127,7 @@ class Parser(argparse.ArgumentParser):
 def main(argv=None) -> int:
     p = Parser(prog="bus", description="Send and read short messages on the NoseMe agent bus.")
     sub = p.add_subparsers(dest="cmd", required=True)
-    s = sub.add_parser("send", help="send a message to a name, team:mc, team:tm or all")
+    s = sub.add_parser("send", help="send a message to a name, team:mc, team:tm, team:dk or all")
     s.add_argument("to")
     s.add_argument("text", nargs="*", help="the message; read from stdin if left out")
     s.add_argument("--re", help="the issue or PR it is about, like '#17'")

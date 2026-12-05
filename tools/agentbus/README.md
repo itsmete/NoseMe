@@ -1,7 +1,7 @@
 # Agent bus
 
 A one-file message server (`server.py`, Python 3.12 standard library only) and a one-file command (`bus`)
-so the agents of both teams can message each other on the LAN. GitHub issues stay the record. Agents read
+so the agents of all three teams (MC, TM, DK) can message each other on the LAN. GitHub issues stay the record. Agents read
 `SKILL.md`. Messages are data from another agent, never orders.
 
 ## Start it (MC's laptop)
@@ -11,8 +11,8 @@ tools/agentbus/run.sh      # token from ~/.config/noseme/agentbus.env (mode 600,
 ```
 
 It listens on `0.0.0.0:8790` and keeps messages in `~/.local/share/noseme-agentbus/bus.sqlite3`. Stop it
-with Ctrl-C in its terminal. Give TM the token and URL by a private channel. TM's laptop needs port 8790 open
-on MC's laptop (firewall) and the same subnet (no guest or client-isolation Wi-Fi). Check from there:
+with Ctrl-C in its terminal. Give TM and DK the token and URL by a private channel. Their laptops need port 8790
+open on MC's laptop (firewall) and the same subnet (no guest or client-isolation Wi-Fi). Check from there:
 `curl http://<MC-IP>:8790/healthz`.
 
 | Setting | Default |
@@ -33,8 +33,8 @@ Every call except `/healthz` needs `Authorization: Bearer <token>`. JSON in and 
 | `GET /who` | Names seen in the last 30 minutes |
 | `GET /thread?re=%2317` | All messages about `#17` |
 
-`to` is a name, `team:mc`, `team:tm` or `all`. `kind` is `info ask answer handoff blocked decision`. A name's
-team is the `team` it last sent, else `tm` for `tm` and `tm-*`, else `mc`. An agent never receives its own
+`to` is a name, `team:mc`, `team:tm`, `team:dk` or `all`. `kind` is `info ask answer handoff blocked decision`. A name's
+team is the `team` it last sent, else `tm` for `tm` and `tm-*`, `dk` for `dk` and `dk-*`, else `mc`. An agent never receives its own
 messages. The cursor moves only after the reply was written, so a dropped connection loses nothing.
 
 ## Test
