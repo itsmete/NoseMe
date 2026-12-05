@@ -139,7 +139,7 @@ class Store:
 
 
 def get_store(request: Request) -> Store:
-    """DECISION: made on first use, so `create_app` (not mine to change) needs no line for it."""
+    """`create_app` makes the store; DECISION: an app built without one still gets it on first use."""
     state = request.app.state
     with _START:
         if not hasattr(state, "store"):
