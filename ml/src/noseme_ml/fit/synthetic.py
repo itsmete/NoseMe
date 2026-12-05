@@ -96,6 +96,7 @@ def render_scene(
     distance: float = 400.0,
     focal_35mm: float = 26.0,
     n_shape: int = 100,
+    shape_sigma: float = 1.0,
     size: float = 1.0,
     hidden_noise: float = 0.15,
     bias_mm: float = 0.0,
@@ -107,11 +108,13 @@ def render_scene(
 
     ``bias_mm`` moves every landmark by a fixed random offset, the same in all views, as when MediaPipe and
     the embedding disagree about where a point sits on the face. No fit can undo that.
+    ``shape_sigma`` is the standard deviation of the true shape coefficients: 1 is a typical head, more gives
+    unusual ones.
     """
     dtype, dev = model.dtype, model.mean.device
     k = min(n_shape, model.shape_basis.shape[0])
     shape = torch.zeros(model.shape_basis.shape[0], dtype=dtype, device=dev)
-    shape[:k] = torch.as_tensor(rng.standard_normal(k), dtype=dtype, device=dev)
+    shape[:k] = torch.as_tensor(rng.standard_normal(k) * shape_sigma, dtype=dtype, device=dev)
     expression = torch.zeros(model.expr_basis.shape[0], dtype=dtype, device=dev)
     verts = model.vertices(shape, expression)
     points, normals = model.points(shape, expression), model.normals(shape, expression)
