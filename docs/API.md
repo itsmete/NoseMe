@@ -47,6 +47,7 @@ DELETE /api/v1/captures/{id}                   -> all inputs, jobs and results a
 | `GET /api/v1/jobs/{id}/files/{name}` | - | 200 file | `not_found`, `job_not_done` |
 | `POST /api/v1/jobs/{id}/export` | export request | 200 zip | `not_found`, `job_not_done`, `invalid_changes` |
 | `DELETE /api/v1/captures/{id}` | - | 204 | `not_found` |
+| `GET /api/v1/demo/{name}` | - | 200 file | `not_found` |
 
 \* Only when the store is full (`NOSEME_CAPTURES_MAX`). `{slot}` is one of `front`, `right45`, `left45`,
 `right90`, `left90`, `video` (as in `docs/ML_INTERFACE.md` section 2). Any other slot is `invalid_request`.
@@ -215,6 +216,22 @@ when it stops. From the answer on, the capture and its jobs answer 404.
 Captures also expire `NOSEME_RETENTION_H` hours (default 12) after their last change. At the end of the
 event, `uv run python -m noseme_api.purge` deletes everything under `NOSEME_DATA_DIR`.
 
+### 3.7 Demo head
+
+`GET /api/v1/demo/{name}`: the head the home page shows before any photo (decision 20). It is the FLAME mean
+head, built on the laptop at run time from `assets/` and kept in `NOSEME_DEMO_DIR`. Nothing of it is ever in
+Git or in the web bundle (FLAME license, `docs/LICENSES.md`).
+
+| `name` | Content type | What |
+|---|---|---|
+| `head.glb` | `model/gltf-binary` | The mean head with its texture, in meters, in the head frame (`docs/ML_INTERFACE.md` section 1), like a job's `head.glb` |
+| `hero.png` | `image/png` | A still of the same head for a browser without WebGL, transparent background |
+
+The real pipeline writes both files once, at warmup, if they are missing. The fake pipeline serves the
+invented mock head as `head.glb` when `outputs/demo/head.glb` exists, and no `hero.png`. A missing file
+answers 404 `not_found`; the web app then shows no head. These files hold no personal data, so they may be
+cached (`Cache-Control: max-age=3600`). Any other `name` is `not_found`.
+
 ## 4. Errors
 
 Every error answer has this shape (`api_error.schema.json`). `params` is optional.
@@ -267,5 +284,6 @@ All settings come from the environment (`.env` is never committed).
 | `NOSEME_QUEUE_MAX` | `4` | Waiting jobs before `queue_full` |
 | `NOSEME_CAPTURES_MAX` | `50` | Stored captures before `queue_full` |
 | `NOSEME_RETENTION_H` | `12` | Hours until an untouched capture is deleted |
+| `NOSEME_DEMO_DIR` | `$NOSEME_DATA_DIR/demo` | The demo head files of section 3.7. Never deleted by retention. |
 | `NOSEME_WEB_DIST` | `web/dist` | Built web app served at `/`, if the folder exists |
 | `NOSEME_CORS_ORIGINS` | empty | Comma-separated origins for development, for example `http://localhost:5173` |

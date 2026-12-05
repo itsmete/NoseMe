@@ -28,11 +28,14 @@ export function trackPlace(range: [number, number], before: number, after: numbe
 
 const unitOf = (id: Row["id"]) => MEASURES.find((m) => m.id === id)!.unit;
 
-function rowEl(r: Row): HTMLElement {
+function rowEl(r: Row, focused: boolean, focus: (id: Row["id"] | null) => void, current: () => Row["id"] | null): HTMLElement {
   const unit = unitOf(r.id);
   const p = trackPlace(r.range, r.before, r.after);
   const pin = (cls: string, x: number) => h("span", { class: cls, style: `left: ${x}%` });
-  return h("li", { class: "measure", "data-id": r.id },
+  // Mouse: hover focuses the row's lines. Touch or pen: a tap toggles the focus, and it stays.
+  return h("li", { class: focused ? "measure focused" : "measure", "data-id": r.id,
+    onpointerenter: (e) => { if ((e as PointerEvent).pointerType === "mouse") focus(r.id); },
+    onpointerup: (e) => { if ((e as PointerEvent).pointerType !== "mouse") focus(current() === r.id ? null : r.id); } },
     h("span", { class: "check", "aria-hidden": "true" }, r.inBand ? "✓" : ""),
     h("span", { class: "name" }, t.measures[r.id]),
     h("span", { class: "values" }, `${formatMeasure(r.before, unit)} → `, h("strong", {}, formatMeasure(r.after, unit))),
@@ -44,7 +47,14 @@ function rowEl(r: Row): HTMLElement {
 }
 
 /** The panel. `update` takes the unedited and the edited head (mm) and whether anything changed. */
-export function measurePanel(landmarks: LandmarksFile, backToEdit: () => void) {
+export function measurePanel(landmarks: LandmarksFile, backToEdit: () => void, onFocus: (id: Row["id"] | null) => void = () => {}) {
+  let focused: Row["id"] | null = null;
+  const focus = (id: Row["id"] | null) => {
+    if (id === focused) return;
+    focused = id;
+    for (const li of body.querySelectorAll<HTMLElement>(".measure[data-id]")) li.classList.toggle("focused", li.dataset.id === id);
+    onFocus(id);
+  };
   let set: BandSet = "general";
   let last: { base: ArrayLike<number>; after: ArrayLike<number>; changed: boolean } | null = null;
   const body = h("div", { class: "analysis-body" });
@@ -80,7 +90,8 @@ export function measurePanel(landmarks: LandmarksFile, backToEdit: () => void) {
       h("p", { class: "summary" }, h("strong", { class: "big" }, `${s.after} / ${s.total}`),
         `${t.inRange(s.total, s.after)}. ${t.before}: ${s.before}.`),
       tabBar, h("p", { class: "hint" }, t.measureHint),
-      h("ul", { class: "measures" }, ...rows.map(rowEl)),
+      h("ul", { class: "measures", onpointerleave: (e) => { if ((e as PointerEvent).pointerType === "mouse") focus(null); } },
+        ...rows.map((r) => rowEl(r, r.id === focused, focus, () => focused))),
       ...(raw.length ? [h("h3", {}, t.rawTitle), h("ul", { class: "measures" }, ...raw)] : []));
   }
 
