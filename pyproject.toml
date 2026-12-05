@@ -1,0 +1,49 @@
+# NoseMe root: uv workspace plus shared tool config. The root itself is not a package.
+# The backend orchestrator adds "api" to the members later, with MC's OK.
+
+[tool.uv]
+link-mode = "hardlink"
+# Torch comes from exactly one index per environment: CUDA 13.0 wheels locally, CPU wheels in CI.
+conflicts = [
+  [
+    { package = "noseme-ml", extra = "cpu" },
+    { package = "noseme-ml", extra = "cu130" },
+  ],
+]
+
+[tool.uv.workspace]
+members = ["ml"]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3",
+  "ruff>=0.14",
+  "jsonschema>=4.23",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+src = ["ml/src"]
+extend-exclude = ["assets", "data", "outputs", "runs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["ml/tests"]
+addopts = "-ra"
+markers = [
+  "gpu: needs a CUDA GPU (skipped in CI)",
+  "assets: needs model files under assets/ (skipped in CI)",
+]
