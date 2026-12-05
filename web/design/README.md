@@ -16,7 +16,7 @@ nothing here calls the API. Design lead: MC.
 | `drafts/home.html` | Landing page | Hero with the live head, how it works, privacy |
 | `drafts/capture.html` | Phone camera guide (F1 on phone) | Dark screen, pose outline, checks, shutter, review |
 | `drafts/upload.html` | Photo upload (F1, F2) | Layout, slot states, action bar |
-| `drafts/processing.html` | Progress and elapsed time (F18) | Stage list, timer, queued and failed states |
+| `drafts/processing.html` | Progress: the forming head, no clock (DECISIONS row 18) | Running, queued, failed and done states |
 | `drafts/tool-panel.html` | Editor (F5 to F7, F10, F11) | Tool rows, hover region and arrows, camera |
 | `drafts/compare.html` | Compare (F8, F9, F15 to F17), aesthetics panel, export sheet | Side by side, curtain, overlays, panel |
 | `drafts/sheet.html` | Pafta, A4 landscape (F17) | 6 views × before/after, changes, measures, print CSS |
@@ -49,7 +49,7 @@ Open `http://localhost:8773/web/design/drafts/`. Three.js 0.187.0 and the font l
 | Where | Behavior |
 |---|---|
 | Upload | Slot states: empty, drag over, uploading (%), checking, ok, usable with warning, not ok (QC error text in `--accent-dark` with a diamond), too large (offer to shrink, decision 13). Limits from `GET /api/v1/limits`. The button stays disabled until `capture.ready`. |
-| Processing | Poll the job every `poll_ms`. Clock (MC, F18): big = since the capture's first `uploaded_at`, m:ss,t; small under it = the job's `elapsed_ms` ("Model 0:12,1"). The rest: `progress` as the bar (never goes back), stages with shapes, the job `message` as the lead line. Failed: the error text and "Fotoğraflara dön" / "Tekrar dene". Done: open the editor. |
+| Processing | Poll the job every `poll_ms`. No clock on any screen (DECISIONS row 18, MC 5 Dec): the forming head, `progress` as a thin bar (never goes back) and one line of state. Failed: the title "Model hazırlanamadı", no "Bu sayfayı kapatmayın" line, the error text and "Fotoğraflara dön" / "Tekrar dene". Done: open the editor; until its first frame the editor shows "Model açılıyor", with no time and no done sentence. |
 | Editor | One open tool row at a time. Opening a tool flies the camera to its `reference_view` (520 ms, ease-out). Hover on a row: tint the tool's vertices by weight and draw the region outline (weight 0.2 contour) and the two direction arrows; hover on an end button: that arrow stays ink, the other fades. Slider fill starts at 0. End verbs: `tools.<id>.min` and `.max` in the strings file. Undo stack, Ctrl+Z. |
 | Views | Hover on a view button previews that camera; leaving the group flies back; click keeps it. Manual orbit clears the selection. |
 | Compare | One camera for both heads. Side by side (stacks on tall screens) or curtain (starts at the nose, drag or arrow keys). Toggles: measurement lines, diff map (stepped bands 0.1 / 0.5 / 1 / 1.5 / 2 mm, the top band in accent, max change outside the nose as a caption), profile balance (E-line, zero meridian through the nasion, chin distance). |
@@ -57,7 +57,7 @@ Open `http://localhost:8773/web/design/drafts/`. Three.js 0.187.0 and the font l
 | Home | The hero head turns slowly and eases between before and after; 30 fps cap, still with reduced motion. Use the demo head, never a user's. |
 | Home head | Studio look from `head3d.js` (`makeHeroMesh`, `setupStudio`): fixed lights and the head turning on a pivot, baked occlusion, skin detail and T-zone shine in the shader, short hair, a scan-in from the top on first load, then shadows. The pointer leans the head a little. In the product this is a prepared demo head, never a user's. |
 | Mouth | The template mouth is an open slit. Draw the skin double-sided with a dark inside, or the page shows through as a pale line between the lips. |
-| Capture | Phone only; desktop goes to upload. Checks come from an on-device detector on preview frames (light, centered, yaw within 5° of the target, no glasses). The shutter fills white when all pass but always works. Review: Yeniden çek / Kullan; after the third shot open upload with the slots filled. Galeriden seç opens the file picker for the same slot. |
+| Capture | Phone only; desktop goes to upload. Checks come from an on-device detector on preview frames (light, centered, one face, and the yaw as MediaPipe reads it: about 39° for a real 45°, within 5°; the label keeps "hedef 45°"). The shutter fills white when all pass but always works. Review: Yeniden çek / Kullan; after the third shot open upload with the slots filled. Galeriden seç opens the file picker for the same slot. |
 | Pafta | Render the 12 views offscreen once (same camera per view for both heads), then print. `@page A4 landscape`, margin 0. PNG export = the same page rasterized. The band set is the one chosen on compare. |
 | States | `notFound` (404 on a capture or job), `queueFull` (retries by itself, the bar shows time to the next try), `offline` (keeps the user's place), `loadFailed` (head.glb missing or broken), `deleted`. "Verilerimi sil" always opens the same confirm sheet, then `DELETE /api/v1/captures/{id}`. |
 | Export | Sheet: GLB or OBJ, what the zip holds, the changes list, then the sheet (PNG or PDF). `POST /api/v1/jobs/{id}/export`. |

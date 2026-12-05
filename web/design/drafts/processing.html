@@ -85,7 +85,7 @@ function job(now) {
 }
 function render(j) {
   $('#page').className = 'page ' + j.status;
-  $('#title').textContent = j.status === 'done' ? S.processing.done.replace(/\.$/, '') : S.processing.title;
+  $('#title').textContent = j.status === 'done' ? S.processing.done.replace(/\.$/, '') : j.status === 'failed' ? S.processing.failed : S.processing.title;
   $('#bar i').style.width = (j.progress * 100) + '%';
   $('#bar').setAttribute('aria-valuenow', Math.round(j.progress * 100));
   $('#message').textContent = j.status === 'queued' ? fill('Sırada bekliyor. Sıranız: {n}.', { n: j.queue_position }) : j.status === 'running' ? S.processing.keepOpen : '';
