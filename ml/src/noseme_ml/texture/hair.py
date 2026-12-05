@@ -35,6 +35,16 @@ class HairSettings:
     smooth_steps: int = 300  # neighbor averaging rounds that spread the measured values
 
 
+def hair_zone(
+    vertices_mm: np.ndarray, scalp: np.ndarray, ears: np.ndarray, below_lobe_mm: float = 10.0
+) -> np.ndarray:
+    """(V,) bool: the part of FLAME's scalp mask that can hold hair. That mask runs down the back of the neck
+    to its bottom edge, but hair at the back ends about at the earlobes: the zone stops ``below_lobe_mm``
+    below the lowest ear vertex (head frame, +Y up)."""
+    lobe = vertices_mm[ears, 1].min()
+    return scalp & (vertices_mm[:, 1] > lobe - below_lobe_mm)
+
+
 def hair_thickness(
     vertices_mm: np.ndarray,
     faces: np.ndarray,
