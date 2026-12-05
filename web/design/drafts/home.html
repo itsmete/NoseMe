@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NoseMe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<style>
+html { scroll-behavior: smooth; }
+.hero { max-width: 1320px; margin: 0 auto; min-height: calc(100vh - 80px); display: grid; grid-template-columns: minmax(360px, 1fr) 1.15fr; align-items: center; gap: var(--s-40); padding: 0 var(--s-24); }
+.copy { display: grid; gap: var(--s-24); max-width: 560px; }
+.copy .display { font-size: 64px; line-height: 66px; letter-spacing: -2.5px; }
+.copy .acts { display: flex; align-items: center; gap: var(--s-24); margin-top: var(--s-8); flex-wrap: wrap; }
+.copy .note { display: flex; align-items: center; gap: var(--s-8); }
+.copy .note svg { width: 16px; height: 16px; flex: none; color: var(--mid); }
+
+/* The stage: a soft light behind the head, the neck fades into the page. */
+.stage3d { position: relative; height: min(84vh, 820px); }
+.stage3d::before { content: ""; position: absolute; inset: 4% 6% 10%; border-radius: 50%; background: radial-gradient(closest-side, #FAFAF8 0%, #F3F3F1 45%, transparent 100%); }
+.stage3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+  -webkit-mask-image: linear-gradient(to bottom, #000 68%, transparent 94%); mask-image: linear-gradient(to bottom, #000 68%, transparent 94%); }
+.readout { position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%); display: flex; align-items: center; gap: var(--s-12);
+  padding: var(--s-8) var(--s-16) var(--s-8) var(--s-12); border-radius: var(--r-chip); background: color-mix(in srgb, var(--panel) 86%, transparent);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font: var(--t-small); color: var(--mid); white-space: nowrap; font-variant-numeric: tabular-nums;
+  opacity: 0; transition: opacity .6s var(--ease); }
+.readout.on { opacity: 1; }
+.readout b { font-weight: 600; color: var(--ink); display: inline-flex; align-items: center; gap: var(--s-8); min-width: 76px; }
+.readout b svg { width: 12px; height: 12px; }
+.readout .sep { width: 1px; height: 14px; background: var(--line); }
+
+/* Entrance: words come up from under a line, the rest fades up after them. */
+.w { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: .08em; margin-bottom: -.08em; }
+.w > span { display: inline-block; transform: translateY(105%); animation: up .9s var(--ease) both; animation-delay: calc(120ms + var(--i) * 55ms); }
+.rise { animation: rise .9s var(--ease) both; animation-delay: calc(450ms + var(--i) * 90ms); }
+@keyframes up { to { transform: none; } }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+.how { max-width: 1320px; margin: 0 auto; padding: var(--s-56) var(--s-24) var(--s-40); display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-16); }
+.how h2 { grid-column: 1 / -1; margin-bottom: var(--s-8); }
+.how li { list-style: none; display: grid; gap: var(--s-8); align-content: start; padding: var(--s-24) var(--s-24) var(--s-32); border-radius: var(--r-panel); background: var(--panel);
+  opacity: 0; transform: translateY(24px); transition: opacity .8s var(--ease), transform .8s var(--ease); transition-delay: calc(var(--i) * 110ms); }
+.how li.in { opacity: 1; transform: none; }
+.how .n { font: 600 56px/1 var(--font); letter-spacing: -2px; color: var(--row-hover); font-variant-numeric: tabular-nums; margin-bottom: var(--s-16); }
+.trust { max-width: 1320px; margin: 0 auto; padding: 0 var(--s-24) var(--s-80); display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-40); }
+.trust div { display: grid; gap: var(--s-8); align-content: start; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .w > span, .rise { animation: none; transform: none; }
+  .how li { opacity: 1; transform: none; transition: none; }
+}
+@media (max-width: 960px) {
+  .hero { grid-template-columns: 1fr; min-height: 0; gap: 0; padding: 0 var(--s-16); }
+  .stage3d { order: -1; height: 52vh; margin: 0 calc(-1 * var(--s-16)) var(--s-16); }
+  .readout { bottom: 4%; }
+  .copy { gap: var(--s-16); }
+  .copy .display { font-size: 40px; line-height: 44px; letter-spacing: -1.4px; }
+  .copy .acts .btn-cta { flex: 1; justify-content: space-between; }
+  .how { grid-template-columns: 1fr; padding: var(--s-40) var(--s-16) var(--s-24); gap: var(--s-8); }
+  .how .n { font-size: 40px; margin-bottom: var(--s-8); }
+  .trust { grid-template-columns: 1fr; gap: var(--s-24); padding: 0 var(--s-16) var(--s-56); }
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html">NoseMe</a>
+  <span style="flex:1"></span>
+  <a class="link" href="#how" id="l-how"></a>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="copy">
+      <p class="kicker rise" style="--i:-3" id="kicker"></p>
+      <h1 class="display" id="title"></h1>
+      <p class="lead rise" style="--i:0" id="lead"></p>
+      <div class="acts rise" style="--i:1">
+        <a class="btn btn-cta" href="upload.html?state=empty"><span id="start"></span>
+          <span class="go" aria-hidden="true">
+            <svg viewBox="0 0 18 18"><path d="M3 9h11M10 4.5L14.5 9 10 13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg viewBox="0 0 18 18"><path d="M3 9h11M10 4.5L14.5 9 10 13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span></a>
+      </div>
+      <p class="small mid note rise" style="--i:2"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span id="privacy-short"></span></p>
+    </div>
+    <div class="stage3d" id="stage" aria-hidden="true">
+      <div class="readout" id="readout"><b id="phase"></b><span class="sep"></span><span id="vals"></span></div>
+    </div>
+  </section>
+
+  <ol class="how" id="how"></ol>
+
+  <section class="trust">
+    <div><h2 class="h2" id="p-title"></h2><p class="body" id="p-text" style="margin:0"></p></div>
+    <div><p class="small muted" id="disclaimer" style="margin:0"></p></div>
+  </section>
+</main>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+// Copy first, in its own script: it must not wait for Three.js to arrive from the CDN.
+const S = await (await fetch('../strings.tr.json')).json();
+const $ = s => document.querySelector(s), H = S.home;
+
+/* ---------- copy ---------- */
+$('#kicker').textContent = H.kicker; $('#lead').textContent = H.lead;
+$('#title').innerHTML = H.title.split(' ').map((w, i) => `<span class="w"><span style="--i:${i}">${w}</span></span>`).join(' ');
+$('#start').textContent = H.start; $('#l-how').textContent = H.how;
+$('#privacy-short').textContent = S.app.privacy;
+$('#how').innerHTML = `<h2 class="h1">${H.how}</h2>` + H.steps.map((s, i) => `<li style="--i:${i}"><span class="n">0${i + 1}</span><h3 class="h2">${s.title}</h3><p class="body mid" style="margin:0">${s.text}</p></li>`).join('');
+$('#p-title').textContent = H.privacyTitle; $('#p-text').textContent = H.privacy; $('#disclaimer').textContent = H.disclaimer;
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .25 });
+document.querySelectorAll('.how li').forEach(li => io.observe(li));
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { TOOLS, loadHead, makeHeroMesh, setupStudio, applyTools } from './head3d.js';
+const S = await (await fetch('../strings.tr.json')).json();
+const $ = s => document.querySelector(s);
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- hero head ---------- */
+const host = $('#stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+host.prepend(renderer.domElement);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(17, 1, 50, 5000);
+const url = new URLSearchParams(location.search).get('head') || '../../../outputs/design/flame_head.json';
+const head = await loadHead(url, { hair: true, detail: true });
+const { geo, mesh, setCut } = makeHeroMesh(head);
+
+// The head turns on a pivot in the middle of the skull; camera and lights stay put.
+const center = new THREE.Vector3(0, head.rig.P.y + 8, head.rig.P.z - 100);
+const pivot = new THREE.Group(); pivot.position.copy(center); mesh.position.copy(center).negate(); pivot.add(mesh); scene.add(pivot);
+setupStudio(renderer, scene, center);
+camera.position.set(center.x, center.y + 40, center.z + 1180); camera.lookAt(center.x, center.y - 4, center.z);
+let minY = Infinity, maxY = -Infinity; for (let i = 1; i < head.base.length; i += 3) { minY = Math.min(minY, head.base[i]); maxY = Math.max(maxY, head.base[i]); }
+
+function resize() { const r = host.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); }
+new ResizeObserver(resize).observe(host); resize();
+
+// The demo change, eased in and out: before (hold) → after (hold) → back.
+const DEMO = { dorsal_hump: -2.5, tip_rotation: 6, tip_projection: .8 };
+const values = Object.fromEntries(TOOLS.map(t => [t.id, 0]));
+const ease = t => t * t * (3 - 2 * t);
+function morphK(t) {
+  const p = (t % 8) / 8;
+  if (p < .3) return 0; if (p < .44) return ease((p - .3) / .14);
+  if (p < .8) return 1; if (p < .94) return 1 - ease((p - .8) / .14); return 0;
+}
+const ICON_BEFORE = '<svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+const ICON_AFTER = '<svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="5.5" fill="currentColor"/></svg>';
+const nf = v => v.toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+let lastK = -1, phase = '';
+function setMorph(k) {
+  if (Math.abs(k - lastK) < .002) return; lastK = k;
+  for (const [id, v] of Object.entries(DEMO)) values[id] = v * k;
+  applyTools(head, values, geo.attributes.position.array);
+  geo.attributes.position.needsUpdate = true; geo.computeVertexNormals();
+  const p = k < .5 ? 'before' : 'after';
+  if (p !== phase) { phase = p; $('#phase').innerHTML = (p === 'before' ? ICON_BEFORE : ICON_AFTER) + S.compare[p]; }
+  const mm = 2.5 * k < .05 ? '0' : '−' + nf(2.5 * k);
+  $('#vals').textContent = `Kemer ${mm} mm · Uç +${Math.round(6 * k)}°`;
+}
+
+// Pointer: the head leans a little toward the cursor (fine pointers only).
+let px = 0, py = 0, sx = 0, sy = 0;
+if (matchMedia('(pointer: fine)').matches && !still) addEventListener('pointermove', e => { px = e.clientX / innerWidth * 2 - 1; py = e.clientY / innerHeight * 2 - 1; });
+
+// Scan-in: the surface builds from the top down behind a band of contour lines, then shadows switch on.
+const REVEAL = still ? 0 : 2200;
+let t0 = null, visible = true, last = 0;
+new IntersectionObserver(([e]) => { visible = e.isIntersecting; }).observe(host);
+mesh.castShadow = false;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!visible || document.hidden || now - last < 33) return; last = now;
+  t0 ??= now;
+  const e = now - t0, r = REVEAL ? Math.min(1, e / REVEAL) : 1;
+  if (r < 1) setCut(maxY + 4 - (maxY - minY + 24) * (1 - Math.pow(1 - r, 2.2)), 18);
+  else if (mesh.castShadow === false) { setCut(-1e4); mesh.castShadow = true; $('#readout').classList.add('on'); }
+  const t = still ? 0 : Math.max(0, e - REVEAL) / 1000;
+  setMorph(still ? 1 : morphK(t));
+  sx += (px - sx) * .06; sy += (py - sy) * .06;
+  pivot.rotation.y = (still ? -.55 : -.5 + Math.sin(t * .28 - .2) * .55) + sx * .3;
+  pivot.rotation.x = sy * .08;
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

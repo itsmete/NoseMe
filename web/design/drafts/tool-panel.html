@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Burun araçları taslağı</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<style>
+html, body { height: 100%; }
+body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
+.app { display: grid; grid-template-columns: 1fr var(--panel-w); gap: 24px; min-height: 0; padding: 0 24px 24px; }
+
+/* Viewport: the 3D head (FLAME template stands in for the person's textured head) */
+.stage { position: relative; display: flex; flex-direction: column; min-height: 0; }
+.canvas { position: absolute; inset: 0 0 -24px -24px; touch-action: none; }
+.canvas canvas, .canvas svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.canvas svg { pointer-events: none; overflow: visible; }
+.canvas .state { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 400 16px/24px var(--font); color: var(--muted); text-align: center; padding: 24px; }
+.boundary { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.guide { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 6; }
+.arrow { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: opacity .18s; }
+.arrow.dim { opacity: .22; }
+
+.views { position: relative; z-index: 1; margin-top: auto; align-self: center; display: flex; gap: 4px; padding: 4px; background: var(--row); border-radius: var(--r-pill); }
+.views button { position: relative; z-index: 1; height: 44px; padding: 0 18px; border-radius: var(--r-pill); font: 500 15px/20px var(--font); color: var(--body); white-space: nowrap; transition: color .2s var(--ease); }
+.views button[aria-pressed="true"] { background: var(--deep); color: var(--panel); }
+.views .ghost { position: absolute; top: 4px; left: 0; height: 44px; border-radius: var(--r-pill); background: var(--row-hover); opacity: 0; transition: transform .26s var(--ease), width .26s var(--ease), opacity .16s; pointer-events: none; }
+.views .ghost.on { opacity: 1; }
+
+/* Tool panel */
+.panel { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-radius: var(--r-panel); }
+.panel-head { padding: 28px 28px 12px; }
+.panel-head h2 { margin: 0; font: 600 20px/26px var(--font); color: var(--ink); }
+.panel-head p { margin: 4px 0 0; font: 400 14px/20px var(--font); color: var(--muted); }
+.tools { flex: 1; overflow-y: auto; padding: 4px 12px 12px; }
+.kicker { margin: 16px 16px 6px; font: 500 12px/16px var(--font); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+
+.tool { border-radius: var(--r-row); transition: background .15s; }
+.tool + .tool { margin-top: 2px; }
+.tool:hover { background: var(--sage); }
+.tool.open { background: var(--row); }
+.tool-head { width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-height: 52px; padding: 14px 16px; text-align: left; border-radius: var(--r-row); }
+.tool-name { font: 500 15px/20px var(--font); color: var(--ink); }
+.tool-value { font: 600 16px/22px var(--font); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tool.changed .tool-value { color: var(--ink); }
+.tool.open .tool-value { font-size: 20px; line-height: 26px; }
+.tool-body { display: none; padding: 0 16px 14px; }
+.tool.open .tool-body { display: block; }
+
+.slider { position: relative; height: 44px; }
+.slider input { position: absolute; inset: 0; width: 100%; height: 44px; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; }
+.slider .track { position: absolute; left: 14px; right: 14px; top: 20px; height: 4px; border-radius: 2px; background: var(--line); pointer-events: none; }
+.slider .fill { position: absolute; top: 0; bottom: 0; background: var(--ink); border-radius: 2px; }
+.slider .zero { position: absolute; top: -6px; width: 2px; height: 16px; margin-left: -1px; background: var(--mid); border-radius: 1px; }
+.slider input::-webkit-slider-runnable-track { height: 44px; background: transparent; }
+.slider input::-moz-range-track { height: 44px; background: transparent; }
+.slider input::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: 8px; border-radius: 50%; background: var(--deep); border: 3px solid var(--panel); transition: transform .18s var(--ease), border-width .18s var(--ease); }
+.slider input::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: var(--deep); border: 3px solid var(--panel); }
+.slider input:hover::-webkit-slider-thumb { border-width: 6px; }
+.slider input:active::-webkit-slider-thumb { transform: scale(1.12); border-width: 5px; }
+.slider input:focus-visible { outline: none; }
+.slider input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--accent); }
+
+.steps { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.step { height: 40px; padding: 0 16px; border-radius: var(--r-chip); background: var(--sage); font: 500 15px/20px var(--font); color: var(--body); }
+.step:disabled { opacity: .4; cursor: default; }
+.reset-one { font: 500 14px/20px var(--font); color: var(--mid); padding: 8px 10px; border-radius: var(--r-chip); }
+.reset-one { transition: color .15s; }
+.reset-one:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+.reset-one[hidden] { display: inline-block; visibility: hidden; }
+
+.panel-foot { display: flex; gap: 8px; padding: 16px 20px 20px; }
+.btn { height: 48px; padding: 0 20px; white-space: nowrap; border-radius: var(--r-row); font: 500 15px/20px var(--font); }
+.btn-secondary { background: var(--sage); color: var(--body); }
+.btn-secondary:disabled { opacity: .4; cursor: default; }
+.btn-primary { margin-left: auto; background: var(--deep); color: var(--panel); }
+/* Hover: a darker tone rises from the bottom edge; press sinks 1 px. No shadow. */
+.step, .btn { position: relative; isolation: isolate; overflow: hidden; --fill: var(--row-hover); transition: transform .12s var(--ease); }
+.btn-primary { --fill: var(--deep-hover); }
+.step::before, .btn::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--fill); transform: scaleY(0); transform-origin: 50% 100%; transition: transform .22s var(--ease); }
+.step:not(:disabled):hover::before, .btn:not(:disabled):hover::before { transform: scaleY(1); }
+.step:not(:disabled):active, .btn:not(:disabled):active { transform: translateY(1px); }
+
+/* Phone: the head on top, the panel as a sheet below */
+@media (max-width: 860px) {
+  body { display: block; overflow: auto; }
+  .app { grid-template-columns: 1fr; grid-template-rows: 46vh auto; gap: 0; padding: 0 16px; }
+  .stage { position: sticky; top: 0; z-index: 1; background: var(--bg); margin: 0 -16px; padding: 12px 16px; }
+  .canvas { inset: 0; }
+  .stage { overflow: hidden; }
+  .views { align-self: stretch; overflow-x: auto; scrollbar-width: none; }
+  .views button { padding: 0 14px; }
+  .panel { border-radius: var(--r-panel) var(--r-panel) 0 0; margin: 0 -16px; }
+  .tools { overflow: visible; }
+  .panel-foot { position: sticky; bottom: 0; background: var(--panel); padding: 12px 16px 16px; }
+  .btn { padding: 0 14px; }
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html">NoseMe</a>
+  <ol class="steps" id="steps"></ol>
+  <button class="link" id="delete"></button>
+</header>
+<div class="app">
+  <section class="stage" aria-label="Model">
+    <div class="canvas" id="canvas">
+      <svg id="overlay" aria-hidden="true"></svg>
+      <div class="state" id="state"></div>
+    </div>
+    <div class="views" id="views" role="group" aria-label="Standart görünümler"></div>
+  </section>
+
+  <aside class="panel" aria-label="Burun araçları">
+    <header class="panel-head">
+      <h2 id="t-title"></h2>
+      <p id="summary"></p>
+    </header>
+    <div class="tools" id="tools"></div>
+    <footer class="panel-foot">
+      <button class="btn btn-secondary" id="undo"></button>
+      <button class="btn btn-secondary" id="reset-all"></button>
+      <button class="btn btn-primary" id="compare"></button>
+    </footer>
+  </aside>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TOOLS, VIEW_DIR, COLORS as C, loadHead as loadHeadData, makeMesh, setupLook, applyTools } from './head3d.js';
+
+// All UI text comes from web/design/strings.tr.json.
+const J = await (await fetch('../strings.tr.json')).json();
+const S = { ...J.editor, views: J.views, tools: J.tools, changed: n => J.editor.changed.replace('{n}', n),
+  noHead: 'Kafa modeli bulunamadı. Önce web/design/drafts/make_flame_head.py çalıştırın.' };
+const STEP_BUTTON = { mm: .5, deg: 1, percent: 10 };
+// PLACEHOLDER MESH, design only. The draft loads a subdivided FLAME template (about 80k vertices).
+// The product loads the job's head.glb (FLAME topology, about 5,100 vertices) and its tools.json:
+// tool indices point at head.glb vertices, so the web app must NOT subdivide on its own
+// (docs/ML_INTERFACE.md section 1). The regions and moves below are hand-made stand-ins for tools.json.
+const HEAD_URL = new URLSearchParams(location.search).get('head') || '../../../outputs/design/flame_head.json';
+
+const state = Object.fromEntries(TOOLS.map(t => [t.id, 0]));
+const history = [];
+let openId = 'dorsal_hump', hoverId = null, hoverEnd = null, view = 'right90';
+const $ = s => document.querySelector(s);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+const fmt = (t, v) => {
+  if (t.unit === 'percent') return `%${Math.round(v)}`;
+  const n = Math.abs(v).toLocaleString('tr-TR', { maximumFractionDigits: 1 });
+  const sign = v > 0 ? '+' : v < 0 ? '−' : '';
+  return t.unit === 'deg' ? `${sign}${n}°` : `${sign}${n} mm`;
+};
+
+/* ---------- 3D scene ---------- */
+const host = $('#canvas'), svg = $('#overlay');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+host.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(24, 1, 10, 5000);
+scene.add(camera);
+setupLook(renderer, scene, camera);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.enablePan = false;
+controls.minDistance = 200; controls.maxDistance = 900;
+let dirty = true;
+controls.addEventListener('change', () => { dirty = true; });
+controls.addEventListener('start', () => { fly = null; preview = null; view = null; renderViews(); });
+
+let mesh, geo, head, base, faces, baseColor, rig = {}, weights = {};
+function deform() {
+  applyTools(head, state, geo.attributes.position.array);
+  geo.attributes.position.needsUpdate = true;
+  geo.computeVertexNormals();
+  dirty = true;
+}
+
+let painted = null;
+function paint() {
+  const focus = hoverId || openId;
+  if (focus === painted) return;
+  const col = geo.attributes.color.array;
+  if (painted && weights[painted]) for (const i of weights[painted].idx) col.set(baseColor.subarray(3 * i, 3 * i + 3), 3 * i);
+  const wt = weights[focus], c = new THREE.Color();
+  if (wt) wt.idx.forEach((i, k) => {
+    c.setRGB(baseColor[3 * i], baseColor[3 * i + 1], baseColor[3 * i + 2]).lerp(C.accent, Math.min(1, wt.w[k]) * .42);
+    col[3 * i] = c.r; col[3 * i + 1] = c.g; col[3 * i + 2] = c.b;
+  });
+  painted = focus;
+  geo.attributes.color.needsUpdate = true;
+  dirty = true;
+}
+
+/* ---------- vector overlay: region boundary and direction arrows ---------- */
+let W = 1, H = 1;
+const pv = V(0, 0, 0);
+function project(x, y, z) {
+  pv.set(x, y, z).project(camera);
+  return [((pv.x + 1) / 2 * W).toFixed(1), ((1 - pv.y) / 2 * H).toFixed(1)];
+}
+const projectV = v => project(v.x, v.y, v.z);
+// Cosine between the surface normal and the direction to the camera; > 0 faces the camera.
+function facing(i, min = 0) {
+  const p = geo.attributes.position.array, n = geo.attributes.normal.array, c = camera.position;
+  const dx = c.x - p[3 * i], dy = c.y - p[3 * i + 1], dz = c.z - p[3 * i + 2];
+  return (n[3 * i] * dx + n[3 * i + 1] * dy + n[3 * i + 2] * dz) / Math.hypot(dx, dy, dz) > min;
+}
+function head2d([x, y], ux, uy) {
+  const h = 10, w = 6.5, hx = x - ux * h, hy = y - uy * h;
+  return `M${hx - uy * w} ${hy + ux * w} L${x} ${y} L${hx + uy * w} ${hy - ux * w}`;
+}
+function poly(points) {
+  const pts = points.map(p => p.map(Number)), n = pts.length;
+  const [ax, ay] = pts[n - 2], [bx, by] = pts[n - 1], len = Math.hypot(bx - ax, by - ay);
+  if (len < .5) return '';
+  return 'M' + pts.map(p => p.join(' ')).join(' L') + ' ' + head2d(pts[n - 1], (bx - ax) / len, (by - ay) / len);
+}
+function arrowHalves(spec) {
+  const out = { pos: '', neg: '' };
+  for (const a of spec.arrows) {
+    if (!facing(a.surf, -.4)) continue;                              // its side of the nose faces away
+    if (a.arc) {
+      const c = a.arc, r = rig.P.distanceTo(c) + 10, t0 = Math.atan2(rig.P.y - c.y, rig.P.z - c.z);
+      const sweep = (from, to) => Array.from({ length: 9 }, (_, k) => { const t = from + (to - from) * k / 8; return project(0, c.y + r * Math.sin(t), c.z + r * Math.cos(t)); });
+      out.pos += poly(sweep(t0 + .07, t0 + .45));
+      out.neg += poly(sweep(t0 - .07, t0 - .45));
+    } else {
+      const L = 9, g = 1.2, A = a.at, end = s => projectV(A.clone().addScaledVector(a.u, s));
+      const p0 = end(g), p1 = end(L);
+      if (Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) < 6) continue;     // pointing at the camera
+      out.pos += poly([p0, p1]); out.neg += poly([end(-g), end(-L)]);
+    }
+  }
+  return out;
+}
+function boundary(id) {
+  const { full: w, cross } = weights[id], p = geo.attributes.position.array, T = .2;
+  let d = '';
+  for (const f of cross) {
+    if (!facing(faces[f], -.15)) continue;
+    const pts = [];
+    for (let e = 0; e < 3; e++) {
+      const a = faces[f + e], b = faces[f + (e + 1) % 3];
+      if ((w[a] > T) === (w[b] > T)) continue;
+      const s = (T - w[a]) / (w[b] - w[a]);
+      pts.push(project(p[3 * a] + (p[3 * b] - p[3 * a]) * s, p[3 * a + 1] + (p[3 * b + 1] - p[3 * a + 1]) * s, p[3 * a + 2] + (p[3 * b + 2] - p[3 * a + 2]) * s));
+    }
+    if (pts.length === 2) d += `M${pts[0].join(' ')}L${pts[1].join(' ')}`;
+  }
+  return d;
+}
+function drawOverlay() {
+  const focus = hoverId || openId, spec = rig.tools?.[focus];
+  if (!spec || !mesh) { svg.innerHTML = ''; return; }
+  const v = state[focus], end = hoverId && hoverId !== openId ? null : hoverEnd;
+  const posDim = end ? end !== 'pos' : v < 0, negDim = end ? end !== 'neg' : v > 0;
+  const a = arrowHalves(spec);
+  let html = `<path class="boundary" d="${boundary(focus)}"/>`;
+  if (spec.guide) { const [g0, g1] = spec.guide.map(projectV); html += `<path class="guide" d="M${g0.join(' ')} L${g1.join(' ')}"/>`; }
+  html += `<path class="arrow${negDim ? ' dim' : ''}" d="${a.neg}"/><path class="arrow${posDim ? ' dim' : ''}" d="${a.pos}"/>`;
+  svg.innerHTML = html;
+}
+
+/* ---------- camera ---------- */
+let fly = null, preview = null;   // preview: the direction to return to after a hover on a view button
+const camDir = () => camera.position.clone().sub(controls.target).normalize();
+function flyTo(to, ms = 520) {
+  if (!mesh) return;
+  fly = { from: camDir(), to: to.clone().normalize(), dist: camera.position.distanceTo(controls.target), t0: performance.now(), ms };
+}
+const goTo = v => VIEW_DIR[v] && flyTo(V(...VIEW_DIR[v]));
+function step(now) {
+  if (fly) {
+    const k = Math.min(1, (now - fly.t0) / fly.ms), e = 1 - Math.pow(1 - k, 3);
+    const q = new THREE.Quaternion().setFromUnitVectors(fly.from, fly.to);
+    const d = fly.from.clone().applyQuaternion(new THREE.Quaternion().slerp(q, e));
+    camera.position.copy(controls.target).addScaledVector(d, fly.dist);
+    camera.lookAt(controls.target);
+    dirty = true;
+    if (k === 1) fly = null;
+  }
+  controls.update();
+  if (mesh && dirty) { renderer.render(scene, camera); drawOverlay(); dirty = false; }   // draw only on change
+  requestAnimationFrame(step);
+}
+function resize() {
+  const r = host.getBoundingClientRect();
+  W = r.width; H = r.height;
+  renderer.setSize(W, H, false);
+  camera.aspect = W / Math.max(1, H); camera.updateProjectionMatrix();
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  dirty = true;
+}
+new ResizeObserver(resize).observe(host);
+
+async function loadHead() {
+  $('#state').textContent = S.loading;
+  try {
+    head = await loadHeadData(HEAD_URL);
+    ({ base, faces, color: baseColor, rig, weights } = head);
+    ({ mesh, geo } = makeMesh(head));
+    scene.add(mesh);
+    controls.target.copy(rig.target);
+    camera.position.copy(rig.target).addScaledVector(V(...VIEW_DIR[view]), 470);
+    $('#state').remove();
+    deform(); paint();
+  } catch (e) {
+    console.error(e);
+    $('#state').textContent = S.noHead;
+  }
+}
+
+/* ---------- panel ---------- */
+function renderViews() {
+  const box = $('#views');
+  if (!box.children.length) box.innerHTML = '<span class="ghost" aria-hidden="true"></span>' +
+    Object.entries(S.views).map(([id, label]) => `<button type="button" data-view="${id}">${label}</button>`).join('');
+  for (const b of box.querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.view === view);
+}
+// The hover pill glides to the button under the pointer.
+function moveGhost(b) {
+  const g = $('#views .ghost');
+  if (!b) { g.classList.remove('on'); return; }
+  g.style.width = b.offsetWidth + 'px'; g.style.transform = `translateX(${b.offsetLeft}px)`;
+  g.classList.add('on');
+}
+function toolRow(t) {
+  const pct = (0 - t.min) / (t.max - t.min) * 100;
+  return `<div class="tool" data-id="${t.id}">
+    <button type="button" class="tool-head" aria-expanded="false">
+      <span class="tool-name">${t.tr}</span><span class="tool-value"></span>
+    </button>
+    <div class="tool-body">
+      <div class="slider">
+        <div class="track"><div class="fill"></div><div class="zero" style="left:${pct}%"></div></div>
+        <input type="range" min="${t.min}" max="${t.max}" step="${t.step}" value="0" aria-label="${t.tr}">
+      </div>
+      <div class="steps">
+        <button type="button" class="step" data-end="neg">${S.tools[t.id].min}</button>
+        <button type="button" class="reset-one" hidden>${S.resetOne}</button>
+        <button type="button" class="step" data-end="pos">${S.tools[t.id].max}</button>
+      </div>
+    </div>
+  </div>`;
+}
+function renderTools() {
+  $('#tools').innerHTML =
+    `<p class="kicker">${S.core}</p>` + TOOLS.filter(t => t.level === 'core').map(toolRow).join('') +
+    `<p class="kicker">${S.extra}</p>` + TOOLS.filter(t => t.level === 'extra').map(toolRow).join('');
+}
+function sync() {
+  for (const t of TOOLS) {
+    const row = document.querySelector(`.tool[data-id="${t.id}"]`), v = state[t.id];
+    const pct = x => (x - t.min) / (t.max - t.min) * 100;
+    row.classList.toggle('open', t.id === openId);
+    row.classList.toggle('changed', v !== 0);
+    row.querySelector('.tool-head').setAttribute('aria-expanded', t.id === openId);
+    row.querySelector('.tool-value').textContent = fmt(t, v);
+    const input = row.querySelector('input');
+    if (+input.value !== v) input.value = v;
+    const fill = row.querySelector('.fill'), a = pct(Math.min(0, v)), b = pct(Math.max(0, v));
+    fill.style.left = a + '%'; fill.style.width = (b - a) + '%';
+    row.querySelector('[data-end="neg"]').disabled = v <= t.min;
+    row.querySelector('[data-end="pos"]').disabled = v >= t.max;
+    row.querySelector('.reset-one').hidden = v === 0;
+  }
+  const n = TOOLS.filter(t => state[t.id] !== 0).length;
+  $('#summary').textContent = n ? S.changed(n) : S.noChange;
+  $('#undo').disabled = !history.length;
+  $('#reset-all').disabled = !n;
+  if (mesh) { deform(); paint(); }
+}
+function commit(id, value) {
+  const t = TOOLS.find(x => x.id === id);
+  value = +(Math.round(Math.min(t.max, Math.max(t.min, value)) / t.step) * t.step).toFixed(2);
+  if (value === state[id]) return;
+  history.push({ ...state }); state[id] = value; sync();
+}
+function openTool(id) {
+  openId = id;
+  view = TOOLS.find(t => t.id === id).view;   // F7: the camera turns to the reference view
+  preview = null; renderViews(); goTo(view); sync();
+}
+
+function init() {
+  $('#steps').innerHTML = Object.entries(J.app.steps).map(([k, v], i) =>
+    `<li class="${['photos', 'model'].includes(k) ? 'done' : ''}" ${k === 'edit' ? 'aria-current="step"' : ''}><span class="num">${i + 1}</span><span class="step-name">${v}</span></li>`).join('');
+  $('#delete').textContent = J.app.deleteData;
+  $('#delete').onclick = () => { location.href = 'states.html?s=confirm'; };   // the app opens the confirm sheet in place
+  $('#t-title').textContent = S.title;
+  $('#undo').textContent = S.undo;
+  $('#reset-all').textContent = S.resetAll;
+  $('#compare').textContent = S.compare;
+  $('#compare').addEventListener('click', () => {   // hand the values to the compare screen
+    location.href = 'compare.html?c=' + TOOLS.filter(t => state[t.id]).map(t => `${t.id}:${state[t.id]}`).join(',');
+  });
+  renderViews(); renderTools(); sync();
+  const tools = $('#tools');
+  tools.addEventListener('click', e => {
+    const row = e.target.closest('.tool'); if (!row) return;
+    const id = row.dataset.id, t = TOOLS.find(x => x.id === id);
+    if (e.target.closest('.tool-head')) openTool(id);
+    const stepBtn = e.target.closest('.step');
+    if (stepBtn) commit(id, state[id] + (stepBtn.dataset.end === 'pos' ? 1 : -1) * STEP_BUTTON[t.unit]);
+    if (e.target.closest('.reset-one')) commit(id, 0);
+  });
+  let dragStart = null;
+  tools.addEventListener('pointerdown', e => { if (e.target.matches('input')) dragStart = { ...state }; });
+  tools.addEventListener('input', e => { state[e.target.closest('.tool').dataset.id] = +e.target.value; sync(); });
+  tools.addEventListener('change', () => { if (dragStart) { history.push(dragStart); dragStart = null; } sync(); });
+  tools.addEventListener('mouseover', e => {
+    const row = e.target.closest('.tool'), stepBtn = e.target.closest('.step');
+    const id = row ? row.dataset.id : null;
+    if (id !== hoverId) { hoverId = id; if (mesh) paint(); }
+    hoverEnd = stepBtn && !stepBtn.disabled ? stepBtn.dataset.end : null;
+    dirty = true;
+  });
+  tools.addEventListener('mouseleave', () => { hoverId = null; hoverEnd = null; dirty = true; if (mesh) paint(); });
+  // Views: hover previews the angle, leaving flies back, a click keeps it.
+  const views = $('#views');
+  views.addEventListener('pointerover', e => {
+    const b = e.target.closest('button'); if (!b || e.pointerType !== 'mouse') return;
+    moveGhost(b);
+    if (!preview) preview = camDir();
+    goTo(b.dataset.view);
+  });
+  views.addEventListener('pointerleave', e => {
+    if (e.pointerType !== 'mouse') return;
+    moveGhost(null);
+    if (preview) { flyTo(preview, 420); preview = null; }
+  });
+  views.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    preview = null; view = b.dataset.view; renderViews(); goTo(view);
+  });
+  $('#undo').addEventListener('click', () => { const prev = history.pop(); if (prev) { Object.assign(state, prev); sync(); } });
+  $('#reset-all').addEventListener('click', () => { history.push({ ...state }); for (const k in state) state[k] = 0; sync(); });
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); $('#undo').click(); }
+  });
+  resize(); loadHead(); requestAnimationFrame(step);
+}
+init();
+</script>
+</body>
+</html>
