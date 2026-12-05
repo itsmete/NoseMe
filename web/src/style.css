@@ -174,6 +174,29 @@ button:disabled { opacity: .4; cursor: default; }
 .num { font-variant-numeric: tabular-nums; }
 button.link { background: none; min-height: 0; font: var(--t-label); color: var(--mid); padding: var(--s-8) var(--s-4); white-space: nowrap; }
 button.link:not(:disabled):hover { background: none; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+.h2 { font: var(--t-h2); color: var(--ink); margin: 0; }
+.h3 { font: var(--t-h3); color: var(--ink); margin: 0; }
+.small { font: var(--t-small); }
+.tiny { font: var(--t-tiny); }
+.muted { color: var(--muted); }
+.mid { color: var(--mid); }
+/* Buttons. Hover: a darker tone rises from the bottom edge. Press: sinks 1 px. The tone sits in --bg so the
+   plain button rules above never paint over it. */
+.btn { position: relative; isolation: isolate; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; gap: var(--s-8);
+  height: 48px; min-height: 0; padding: 0 var(--s-20); border-radius: var(--r-row); font: var(--t-label); white-space: nowrap; text-decoration: none;
+  --bg: var(--sage); background: var(--bg); color: var(--body); --fill: var(--row-hover); transition: transform .12s var(--ease); }
+.btn:not(:disabled):hover { background: var(--bg); }
+.btn::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--fill); transform: scaleY(0); transform-origin: 50% 100%; transition: transform .22s var(--ease); }
+.btn:not(:disabled):hover::before { transform: scaleY(1); }
+.btn:not(:disabled):active { transform: translateY(1px); }
+.btn-primary { --bg: var(--deep); color: var(--panel); --fill: var(--deep-hover); }
+.btn-small { height: 40px; padding: 0 var(--s-16); border-radius: var(--r-chip); }
+.btn-quiet { --bg: none; color: var(--mid); --fill: var(--sage); }
+/* Status is a shape. The old p.status lines of other screens keep their own rules above. */
+span.status { display: inline-flex; align-items: center; gap: var(--s-8); margin: 0; font: var(--t-small); color: var(--body); }
+span.status svg { flex: none; width: 16px; height: 16px; }
+span.status.failed { color: var(--accent-dark); }
+span.status.mid { color: var(--mid); }
 @media (max-width: 640px) {
   .topbar { padding: var(--s-12) var(--s-16); gap: var(--s-12); }
   .steps li { padding: 0 var(--s-8); }
