@@ -1,0 +1,67 @@
+"""Capture endpoints (docs/API.md section 3.2): create, read, put or remove one input slot."""
+
+import tempfile
+from pathlib import Path
+from typing import Annotated, BinaryIO
+
+from fastapi import APIRouter, Depends, Request, UploadFile
+
+from noseme_api.errors import UNSUPPORTED_VIDEO, ApiError
+from noseme_api.routes.health import MB
+from noseme_api.sniff import accepts, sniff
+from noseme_api.store import Slot, Store, get_store, public
+
+router = APIRouter(prefix="/api/v1/captures")
+StoreDep = Annotated[Store, Depends(get_store)]
+
+
+def receive(source: BinaryIO, slot: str, max_mb: int, folder: Path) -> tuple[Path, str]:
+    """Copy an upload into a temp file in `folder`, 1 MB at a time, and give back (path, type).
+
+    It stops at the first byte over the limit, so a video is never held whole in memory.
+    A 415 or a 413 leaves no file behind.
+    """
+    chunk = source.read(MB)
+    mime = sniff(chunk)
+    if not accepts(slot, mime):
+        raise ApiError("unsupported_file", message=UNSUPPORTED_VIDEO if slot == "video" else None)
+    size = 0
+    with tempfile.NamedTemporaryFile(dir=folder, suffix=".part", delete=False) as out:
+        try:
+            while chunk:
+                size += len(chunk)
+                if size > max_mb * MB:
+                    raise ApiError("file_too_large", {"max_mb": max_mb})
+                out.write(chunk)
+                chunk = source.read(MB)
+        except BaseException:
+            Path(out.name).unlink()
+            raise
+    return Path(out.name), mime
+
+
+@router.post("", status_code=201)
+def create_capture(request: Request, store: StoreDep) -> dict:
+    return public(store.create(request.app.state.settings.captures_max))
+
+
+@router.get("/{capture_id}")
+def read_capture(capture_id: str, store: StoreDep) -> dict:
+    return public(store.get(capture_id))
+
+
+@router.put("/{capture_id}/inputs/{slot}")
+def put_input(capture_id: str, slot: Slot, file: UploadFile, request: Request, store: StoreDep) -> dict:
+    settings = request.app.state.settings
+    folder = store.inputs_dir(capture_id)  # an unknown capture answers 404 before the file is read
+    max_mb = settings.video_max_mb if slot == "video" else settings.photo_max_mb
+    part, mime = receive(file.file, slot, max_mb, folder)
+    try:
+        return public(store.put_input(capture_id, slot, part, mime, request.app.state.pipeline.check_photos))
+    finally:
+        part.unlink(missing_ok=True)  # CASE: still there only if something failed before the move into place
+
+
+@router.delete("/{capture_id}/inputs/{slot}")
+def delete_input(capture_id: str, slot: Slot, request: Request, store: StoreDep) -> dict:
+    return public(store.remove_input(capture_id, slot, request.app.state.pipeline.check_photos))
