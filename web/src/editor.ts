@@ -7,10 +7,11 @@ import { h } from "./dom";
 import { type LandmarksFile, MEASURES, type MeasureId } from "./measure";
 import { measureLines } from "./measure-lines";
 import { measurePanel } from "./measure-panel";
-import { canUndo, changes, commit, type Change, type EditorState, initial, preview, reset, undo } from "./editor-state";
-import { formatValue, splitLevels, toolsCheck } from "./panel";
+import { canUndo, changes, commit, type Change, type EditorState, initial, preview, reset, setValue, undo } from "./editor-state";
+import { splitLevels, toolsCheck } from "./panel";
 import { drawSheet, sheetNotes, sheetPanel } from "./sheet";
 import { t } from "./strings";
+import { toolRow } from "./tool-row";
 import { applyTools, computeNormals, weldGroups } from "./tools";
 import type { Tool, ToolsFile, ViewId, ViewsFile } from "./types";
 import { createViewer, type Head } from "./viewer";
@@ -39,7 +40,6 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   const tools = check === "ok" ? toolsFile.tools : [];
   let state = initial(tools);
   const out = applyTools(head.base, tools, state.values, new Float64Array(head.base.length)); // the edited head, mm
-  const inputs = new Map<string, { input: HTMLInputElement; value: HTMLElement }>();
 
   // Slider events come faster than the screen; apply the tools at most once per frame.
   let frame = 0;
@@ -77,44 +77,53 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     diffLegend.el.hidden = !diff;
   } }, t.diffMap);
 
-  const undoBtn = h("button", { type: "button", onclick: () => set(undo(state)) }, t.undo) as HTMLButtonElement;
-  const resetBtn = h("button", { type: "button", class: "ghost", onclick: () => set(reset(state, tools)) }, t.reset);
+  // The tool panel of MC's draft (#139, drafts/tool-panel.html): one row open at a time, buttons in a footer.
+  const rows = new Map<string, ReturnType<typeof toolRow>>();
+  let openId: string | null = null;
+  const summary = h("p", {});
+  const undoBtn = h("button", { type: "button", class: "ghost", onclick: () => set(undo(state)) }, t.undo) as HTMLButtonElement;
+  const resetBtn = h("button", { type: "button", class: "ghost", onclick: () => set(reset(state, tools)) }, t.resetAll) as HTMLButtonElement;
+  const compareBtn = h("button", { type: "button", class: "primary", onclick: () => setMode("side") }, t.toCompare);
 
-  /** Show a new state: sliders, numbers, the undo button and the model. */
+  /** Show a new state: the rows, the summary, the buttons and the model. */
   function set(next: EditorState) {
     if (next === state) return;
     state = next;
-    for (const tool of tools) {
-      const row = inputs.get(tool.id)!;
-      row.input.value = String(state.values[tool.id]);
-      row.value.textContent = formatValue(tool, state.values[tool.id]);
-    }
-    undoBtn.disabled = !canUndo(state);
+    sync();
     apply();
   }
+  function sync() {
+    for (const tool of tools) rows.get(tool.id)?.sync(state.values[tool.id], tool.id === openId);
+    const n = changes(state, tools).length;
+    summary.textContent = n ? t.toolsChanged(n) : t.toolsNone;
+    undoBtn.disabled = !canUndo(state);
+    resetBtn.disabled = n === 0;
+  }
 
-  function slider(tool: Tool): HTMLElement {
-    const id = `tool-${tool.id}`;
-    const value = h("output", { for: id, class: "value" }, formatValue(tool, state.values[tool.id]));
-    const input = h("input", {
-      id, type: "range", min: String(tool.min), max: String(tool.max), step: String(tool.step),
-      value: String(state.values[tool.id]),
-      // Picking a tool shows it from its reference view (F7), once, not on every move.
-      onpointerdown: () => { if (current !== tool.reference_view) show(tool.reference_view); },
-      onfocus: () => { if (current !== tool.reference_view) show(tool.reference_view); },
-      oninput: () => set(preview(state, tool, input.valueAsNumber)),
-      onchange: () => set(commit(state)),
-    }) as HTMLInputElement;
-    inputs.set(tool.id, { input, value });
-    return h("div", { class: "tool" }, h("label", { for: id }, tool.label.tr), value, input);
+  function row(tool: Tool): HTMLElement {
+    const r = toolRow(tool, {
+      // Opening a tool shows it from its reference view (F7), once, not on every move.
+      open() {
+        openId = openId === tool.id ? null : tool.id;
+        if (openId && current !== tool.reference_view) show(tool.reference_view);
+        sync();
+      },
+      input: (v) => set(preview(state, tool, v)),
+      change: () => set(commit(state)),
+      set: (v) => set(setValue(state, tool, v)),
+    });
+    rows.set(tool.id, r);
+    return r.el;
   }
 
   const { core, extra } = splitLevels(tools);
   const body = check === "ok"
     ? [
-      h("div", { class: "tools" }, ...core.map(slider)),
-      extra.length ? h("details", { class: "tools" }, h("summary", {}, t.moreTools), ...extra.map(slider)) : null,
-      h("div", { class: "row" }, undoBtn, resetBtn),
+      h("header", { class: "panel-head" }, h("h2", {}, t.toolsTitle), summary),
+      h("div", { class: "tool-list" },
+        h("p", { class: "kicker" }, t.coreTools), ...core.map(row),
+        ...(extra.length ? [h("p", { class: "kicker" }, t.extraTools), ...extra.map(row)] : [])),
+      h("footer", { class: "panel-foot" }, undoBtn, resetBtn, compareBtn),
       h("div", { class: "tools" }, diffBtn, diffLegend.el),
       sheetPanel(() => { // F17, always with the texture: the diff map is taken off for the sheet and put back
         if (diff) viewer.setColors(null);
@@ -127,7 +136,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
       }),
     ]
     : [h("p", { class: "status warning", role: "status" }, check === "empty" ? t.toolsEmpty : t.toolsMismatch)];
-  undoBtn.disabled = true;
+  if (check === "ok") sync();
 
   // Aesthetic analysis (F15): only while comparing, and only with landmarks.json.
   const analysis = landmarks && measurePanel(landmarks, () => setMode("single"), focusMeasure);
