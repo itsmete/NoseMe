@@ -104,7 +104,8 @@ function paintBase(pos, masks, f, albedo, opts = {}) {
   if (opts.hair) for (let i = 0; i < n; i++) {
     const x = pos[3 * i], y = pos[3 * i + 1], z = pos[3 * i + 2];
     const j = .16 * noise3(x / 4, y / 4, z / 4) + .12 * noise3(x / 1.1, y / 1.1, z / 1.1);   // ragged hairline
-    hairW[i] = smooth(.12 + j, .58 + j, scalp[i]) * smooth(earY - 34, earY - 14, y + 8 * j);   // the nape stops below the ears
+    hairW[i] = smooth(.12 + j, .58 + j, scalp[i]) * smooth(earY - 34, earY - 14, y + 8 * j)   // the nape stops below the ears
+      * (1 - smooth(.04, .3, earW[i]));                                                   // and the ears stay skin, with a thin gap around them
   }
   // Ambient occlusion from how far the surface sits below its smoothed self, at two sizes (folds, sockets).
   const ao = new Float32Array(n).fill(1), cav = new Float32Array(n);
@@ -131,6 +132,15 @@ function paintBase(pos, masks, f, albedo, opts = {}) {
   }
   if (opts.detail) { const t = field('nose'); for (const i of masks.forehead) t[i] = 1; oil.set(blur(t, topo, 12)); }
   const g = (x, y, z, p, sx, sy, sz) => Math.exp(-(((x - p.x) / sx) ** 2 + ((y - p.y) / sy) ** 2 + ((z - p.z) / sz) ** 2));
+  // The mean albedo carries the scalp's dark tone onto the ears. Ears take the cheek's skin instead, a touch redder.
+  const earSkin = new THREE.Color(), cheek = new THREE.Color();
+  if (albedo) {
+    let k = 0; const skip = new Uint8Array(n);
+    for (const m of ['scalp', 'left_ear', 'right_ear', 'left_eyeball', 'right_eyeball', 'lips', 'neck']) for (const i of masks[m]) skip[i] = 1;
+    for (let i = 0; i < n; i++) if (!skip[i] && Math.abs(pos[3 * i]) > 40 && scalp[i] < .05) {
+      cheek.setRGB(albedo[3 * i] / 255, albedo[3 * i + 1] / 255, albedo[3 * i + 2] / 255, THREE.SRGBColorSpace); earSkin.r += cheek.r; earSkin.g += cheek.g; earSkin.b += cheek.b; k++; }
+    earSkin.multiplyScalar(1 / (k || 1)).lerp(C.flush, .12).multiplyScalar(.96);
+  }
   for (let i = 0; i < n; i++) {
     const x = pos[3 * i], y = pos[3 * i + 1], z = pos[3 * i + 2];
     const eye = eyes.find(e => e.s[i]);
@@ -142,6 +152,8 @@ function paintBase(pos, masks, f, albedo, opts = {}) {
       if (opts.detail) c.lerp(C.flush, smooth(.7, 1.5, th) * .45).multiplyScalar(.8);        // sclera: not paper white, pinker at the lids
     } else if (albedo) {
       c.setRGB(albedo[3 * i] / 255, albedo[3 * i + 1] / 255, albedo[3 * i + 2] / 255, THREE.SRGBColorSpace);
+      const ear = smooth(.05, .45, earW[i]) * (1 - smooth(.55, .85, scalp[i]) * (1 - smooth(.3, .6, earW[i])));
+      if (ear > 0) c.lerp(earSkin, ear * smooth(.0, .12, earSkin.r + earSkin.g - c.r - c.g));   // only where darker than skin
       c.multiplyScalar(.97 + .05 * noise3(x / 2.5, y / 2.5, z / 2.5));                     // fine skin grain
       c.lerp(C.lips, smooth(.62, .9, lips[i]) * .16);                                     // a little lip color, on the lips only
       c.lerp(C.lipLine, smooth(.04, .45, mouthLine[i]) * .8);                              // closed mouth line
@@ -167,7 +179,7 @@ function paintBase(pos, masks, f, albedo, opts = {}) {
         const w = Math.exp(-(((y - (e.c.y + 15 + 3 * arch - dx * .05)) / 3) ** 2)) * smooth(0, .3, arch) * smooth(e.c.z, e.c.z + 8, z);
         c.lerp(C.brow, w * (.65 + .3 * noise3(x * .9, y * 1.8, z)));
       }
-      c.lerp(C.hair, smooth(.25, .7, scalp[i]) * (.85 + .1 * noise3(x / 3, y / 3, z / 3)));
+      c.lerp(C.hair, smooth(.25, .7, scalp[i]) * (1 - smooth(.04, .3, earW[i])) * (.85 + .1 * noise3(x / 3, y / 3, z / 3)));
     }
     col[3 * i] = c.r; col[3 * i + 1] = c.g; col[3 * i + 2] = c.b;
   }
@@ -251,7 +263,7 @@ export function applyTools(head, values, out) {
       else if (m.rotate) {
         q.setFromAxisAngle(axis, THREE.MathUtils.degToRad(v * w[k]));   // + lifts the tip (axis -X, PR #26)
         tmp.set(base[a], base[a + 1], base[a + 2]).sub(m.rotate).applyQuaternion(q).add(m.rotate);
-        out[a] = tmp.x; out[a + 1] = tmp.y; out[a + 2] = tmp.z;
+        out[a] += tmp.x - base[a]; out[a + 1] += tmp.y - base[a + 1]; out[a + 2] += tmp.z - base[a + 2];
       }
     }
   }
@@ -487,3 +499,4 @@ export async function renderYaws(url, yaws, { w = 360, h = 440, dist = 900, pitc
   renderer.dispose();
   return out;
 }
+
