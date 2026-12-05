@@ -57,6 +57,7 @@
 </main>
 
 <script type="module">
+import { openDelete } from './sheets.js';
 const S = await (await fetch('../strings.tr.json')).json();
 const $ = s => document.querySelector(s);
 const fill = (t, p) => t.replace(/\{(\w+)\}/g, (_, k) => p[k]);
@@ -65,7 +66,7 @@ const DIAMOND = '<svg viewBox="0 0 16 16"><path d="M8 1.8l6.2 6.2L8 14.2 1.8 8z"
 $('#steps').innerHTML = Object.entries(S.app.steps).map(([k, v], i) =>
   `<li class="${k === 'photos' ? 'done' : ''}" ${k === 'model' ? 'aria-current="step"' : ''}><span class="num">${i + 1}</span><span class="step-name">${v}</span></li>`).join('');
 $('#delete').textContent = S.app.deleteData;
-$('#delete').onclick = () => { location.href = 'states.html?s=confirm'; };   // the app opens the confirm sheet in place
+$('#delete').onclick = () => openDelete(S);   // in place, as in the app (sheets.js)
 
 // Mock job: what GET /api/v1/jobs/{id} returns every poll_ms (docs/API.md 3.3). The stage names stay in the API;
 // the screen only uses progress and status. ?state=running|queued|failed|done
