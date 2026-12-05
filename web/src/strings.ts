@@ -86,11 +86,6 @@ export const t = {
     "disclaimer": "Bu bir görsel simülasyondur, ameliyat sonucunun tahmini değildir. Şişlik ve iyileşme modelde yoktur."
   },
   steps: { photos: "Fotoğraflar", model: "Model", edit: "Düzenle", compare: "Karşılaştır" },
-  // The clock chip on the editor until the first frame (web/design/drafts/tm-requests.html #115, handoff.*).
-  handoffOpening: "Model açılıyor",
-  handoffReady: "Düzenlemeye hazır",
-  // Not on screen: the ready chip's screen-reader label and hover tip (DECISIONS row 18, updated).
-  doneSinceUpload: (seconds: string) => `İlk fotoğraftan bu yana ${seconds} saniyede hazır.`,
   failedTitle: "Model hazırlanamadı",
   retry: "Fotoğraflara dön",
   queuedLine: (n: number) => `Sırada bekliyor. Sıranız: ${n}.`,
@@ -101,8 +96,6 @@ export const t = {
   undo: "Geri al",
   // Tool panel (#139, web/design/drafts/tool-panel.html), from strings.tr.json "editor" and "tools".
   toolsTitle: "Burun araçları",
-  toolsNone: "Değişiklik yok",
-  toolsChanged: (n: number) => `${n} araç değişti`,
   coreTools: "Temel araçlar",
   extraTools: "Ek araçlar",
   resetAll: "Tümünü sıfırla",
@@ -188,8 +181,7 @@ export const t = {
   netLost: "Bağlantı koptu",
   netLostText: "Fotoğraf yüklenemedi. Dosya sizde duruyor, tekrar deneyebilirsiniz.",
   webcamTitle: (slot: string) => `Kamerayla çek: ${slot}`,
-  webcamLead: (slot: string) => `Kameraya ${slot} açısıyla bakın. Üç iyi okumadan sonra kendiliğinden çeker.`,
-  reading: (n: number) => `İyi okuma ${n} / 3`,
+  webcamLead: (slot: string) => `Kameraya ${slot} açısıyla bakın. Doğru açıda kısa bir an durunca kendiliğinden çeker.`,
   shotIn: "Çekiliyor",
   closeCamera: "Kamerayı kapat",
   orFile: "Dosyadan seç",
@@ -206,7 +198,8 @@ export const t = {
   camOneFace: "Kadrajda yalnızca siz olun.",
   camCloser: "Biraz yaklaşın.",
   camSteady: "Kıpırdamadan durun, görüntü bulanık.",
-  camProfile: "Tam yandan dönünce yüz her zaman bulunamaz. Hazır olduğunuzda “Şimdi çek”e basın.",
+  camProfile: "Önce yarım dönün, sonra yavaşça tam yana. Yüz okunamazsa 3-2-1 sayıp kendiliğinden çeker.",
+  camCount: (n: number) => `Böyle kalın, ${n} saniye sonra çekiyor.`,
   camDark: "Çok karanlık. Daha aydınlık bir yere geçin.",
   camBright: "Çok parlak. Işığı biraz azaltın.",
   camHold: "Böyle kalın.",

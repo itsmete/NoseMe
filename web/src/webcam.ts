@@ -2,11 +2,11 @@
 // person keeps a shot, which then goes through the normal upload. The look lives in the camera-* CSS classes.
 import type { Analysis } from "./analysis/analyze";
 import { slotForYaw, type PhotoSlot } from "./analysis/pose";
+import { autoStep, HOLD_RING, IDLE, LOCK_MS, reading, type Act } from "./autoshot";
 import { h } from "./dom";
+import { playShutter, playTick, unlockSound } from "./shutter";
 import { t } from "./strings";
 
-/** Good readings in a row before the automatic shot. */
-export const STREAK = 3;
 // The server's QC limits (ml/src/noseme_ml/qc/settings.py): min_face_fraction, min_face_px, min_blur_score.
 // The browser measures a little differently, so these only steer; the server stays the judge.
 const MIN_FACE_FRACTION = 0.25;
@@ -49,9 +49,6 @@ export function guide(a: Analysis | null, slot: PhotoSlot): { good: boolean; tex
   return { good: true, text: t.camHold };
 }
 
-/** The next count of good readings in a row. */
-export const nextStreak = (streak: number, good: boolean) => (good ? streak + 1 : 0);
-
 /**
  * The camera box. `keep` gets the chosen shot; `close` is called after the camera has stopped.
  * `analyze` measures one frame. The box stops the camera by itself once it leaves the page.
@@ -61,9 +58,9 @@ export function cameraKey(key: string, open: { stopped: boolean; onPage: boolean
   return key === "Escape" && !open.stopped && open.onPage ? "close" : null;
 }
 
-/** The line under the view: the guidance, or "İyi okuma n / 3" while the readings are good. */
-export const readingText = (reading: { good: boolean; text: string }, streak: number) =>
-  reading.good ? t.reading(Math.min(streak, STREAK)) : reading.text;
+/** The line under the view: the guidance, "Böyle kalın" while a pose is held, or the profile's 3-2-1. */
+export const autoText = (reading: { good: boolean; text: string }, act: Act) =>
+  act.kind === "hold" ? t.camHold : act.kind === "count" ? t.camCount(act.left) : reading.text;
 
 export function cameraBox(slot: PhotoSlot, label: string, analyze: (image: Blob) => Promise<Analysis | null>,
   keep: (file: File) => void, close: () => void, pick: (file: File) => void): HTMLElement {
@@ -71,8 +68,13 @@ export function cameraBox(slot: PhotoSlot, label: string, analyze: (image: Blob)
   const text = h("p", { class: "camera-guide", role: "status" }, t.camStarting);
   const shotImg = h("img", { class: "camera-shot", alt: "", hidden: true }) as HTMLImageElement;
   const buttons = h("div", { class: "camera-actions" });
+  const count = h("b", {});
+  const ring = h("span", { class: "camera-hold", "aria-hidden": "true" }, count);
+  ring.insertAdjacentHTML("afterbegin", HOLD_RING);
+  const flash = h("span", { class: "camera-flash" });
   const box = h("div", { class: "ask camera", role: "dialog", "aria-label": t.webcamTitle(label) },
-    h("h3", {}, t.webcamTitle(label)), h("p", { class: "hint" }, t.webcamLead(label)), video, shotImg, text, buttons);
+    h("h3", {}, t.webcamTitle(label)), h("p", { class: "hint" }, t.webcamLead(label)), video, shotImg, ring, text, buttons, flash);
+  unlockSound(); // runs inside the tap on Kamerayla çek, so iOS lets the shutter sound play later
   const file = h("input", { type: "file", accept: "image/*", hidden: true, onchange: (e) => {
     const f = (e.target as HTMLInputElement).files?.[0];
     if (f) { stop(); pick(f); }
@@ -83,7 +85,7 @@ export function cameraBox(slot: PhotoSlot, label: string, analyze: (image: Blob)
   document.addEventListener("keydown", onKey);
   let stream: MediaStream | null = null;
   let shot: Blob | null = null;
-  let streak = 0;
+  let auto = IDLE, shownLeft = 0;
   let stopped = false;
 
   // Checked on its own clock, so leaving the page stops the camera at once, even during a slow first reading,
@@ -102,24 +104,32 @@ export function cameraBox(slot: PhotoSlot, label: string, analyze: (image: Blob)
   const fileButton = () => h("span", {}, file, button(t.orFile, () => file.click(), true));
   const live = () => {
     shot = null;
-    streak = 0;
+    auto = { ...IDLE, lockUntil: performance.now() + LOCK_MS }; // a new aim never shoots at once
     shotImg.hidden = true;
     video.hidden = false;
-    buttons.replaceChildren(button(t.camShoot, () => void take()), fileButton(), closeButton());
+    buttons.replaceChildren(button(t.camShoot, () => { unlockSound(); void take(false); }), fileButton(), closeButton());
   };
-  async function take() {
+  // `hands` is the automatic shot of the frame just read: kept after a moment, as a person turned away cannot reach a button.
+  async function take(hands: boolean, ready?: Blob) {
     if (video.readyState < 2) return void (text.textContent = t.camStarting); // no frame yet: say so
     text.textContent = t.shotIn;
-    const image = await frame();
+    const image = ready ?? await frame();
     if (!image || stopped) return;
     shot = image;
+    ring.className = "camera-hold";
+    playShutter();
+    flash.classList.remove("go");
+    void flash.offsetWidth; // restart the flash
+    flash.classList.add("go");
     if (shotImg.src) URL.revokeObjectURL(shotImg.src);
     shotImg.src = URL.createObjectURL(image);
     shotImg.hidden = false;
     video.hidden = true;
     text.textContent = t.camTaken;
+    const kept = () => { stop(); keep(new File([image], `${slot}-camera.jpg`, { type: "image/jpeg" })); };
+    if (hands) return void setTimeout(() => { if (!stopped && shot === image) kept(); }, 700);
     buttons.replaceChildren(
-      button(t.useShot, () => { stop(); keep(new File([image], `${slot}-camera.jpg`, { type: "image/jpeg" })); }),
+      button(t.useShot, kept),
       button(t.retake, live, true),
       fileButton(), closeButton());
   }
@@ -127,13 +137,21 @@ export function cameraBox(slot: PhotoSlot, label: string, analyze: (image: Blob)
     while (!stopped) {
       if (!shot && video.readyState >= 2) {
         const image = await frame();
-        const reading = guide(image ? await analyze(image) : null, slot);
+        const a = image ? await analyze(image) : null;
         if (stopped || shot) continue;
-        streak = nextStreak(streak, reading.good);
-        text.textContent = readingText(reading, streak);
-        if (streak >= STREAK) await take();
+        const g = guide(a, slot);
+        const step = autoStep(auto, reading(a, slot, g.good), performance.now(), slot.endsWith("90"));
+        const act = step.act.kind;
+        const left = step.act.kind === "count" ? step.act.left : 0;
+        if ((act === "hold" && auto.holdSince === null) || (left && left !== shownLeft)) playTick(); // a tick each new second
+        shownLeft = left;
+        auto = step.state;
+        text.textContent = autoText(g, step.act);
+        ring.className = `camera-hold${act === "hold" ? " holding" : act === "count" ? " counting" : ""}`;
+        count.textContent = left ? String(left) : "";
+        if (act === "shoot") await take(true, image ?? undefined);
       }
-      await new Promise((ok) => setTimeout(ok, 300));
+      await new Promise((ok) => setTimeout(ok, auto.holdSince !== null || auto.countSince !== null ? 100 : 300)); // read faster while a hold runs
     }
   }
 
