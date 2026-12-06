@@ -58,8 +58,10 @@ LANDMARK_WEIGHT = 2.0  # a landmark point counts as much as two face points
 ROUNDS, WIDE_ROUNDS = 12, 3  # pairing rounds; the first ones pair points up to WIDE_MM apart
 WIDE_MM, NEAR_MM = 15.0, 6.0
 
-# The head after the iris scale is still a little small on NoW: the scans want it this much larger on average,
-# the same factor for everyone (issue #438, calibrated leave-one-out). Change it if another camera disagrees.
+# A fixed factor on the iris scale, the same for everyone (issue #438). Calibrated on NoW (18 people) with the
+# exported head of this pipeline: the scans want it x1.018 larger on average, but the spread is wider (sd
+# 0.043), and that factor, taken leave-one-out, makes the metric error worse (1.124 -> 1.130 mm). So none is
+# applied. Change it if another camera disagrees.
 SIZE_FACTOR = 1.0
 
 log = logging.getLogger(__name__)
