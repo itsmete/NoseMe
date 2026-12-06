@@ -184,13 +184,14 @@ export const t = {
   sheetIdeal: "İdeal", // the measure table's column over the ideal range
   sheetCaveat: "İdeal aralıklar yaşa, cinsiyete ve kökene göre değişir.",
   sheetFooter: "NoseMe görsel simülasyonudur, ameliyat sonucunun tahmini değildir. Ölçümler modelden alınmıştır.",
-  sheetPopupBlocked: "Yazdırma penceresi açılamadı. Tarayıcının açılır pencere iznini verin.",
   diffMap: "Fark haritası", // strings.tr.json compare.diffMap
   diffLegend: "Değişim, mm",
   diffIn: "İçeri", // DECISIONS row 21: the sign of the change (compare.diffIn / diffOut, #216)
   diffOut: "Dışarı",
   exportTitle: "Dışa aktar",
   sheetButton: "Pafta indir",
+  // The Pafta page (strings.tr.json sheet, app.back; drafts/sheet.html, #367).
+  sheetPage: { back: "Geri dön", rendering: "Görünümler çiziliyor", print: "Yazdır", pdf: "PDF olarak kaydet" },
   toolsChanged: (n: number) => `${n} araç değişti`,
   // The export sheet (strings.tr.json export, drafts/compare.html openSheet, #367).
   exportSheet: {
