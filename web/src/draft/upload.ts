@@ -438,10 +438,14 @@ function gManage(id) {
   return `<div class="slot g-manage" data-slot="${id}">${meta.outerHTML}${menu ? menu.outerHTML : ''}</div>`;
 }
 // A frame from the video already chosen can fill this step (the same rule as the tile's button).
+const FLASH_OFF = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 2L4.5 11H9l-1 7 6.5-9H10l1-7z"/><path d="M3 3l14 14"/></svg>';
+const FLASH_ON = '<svg viewBox="0 0 20 20" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true"><path d="M11 2L4.5 11H9l-1 7 6.5-9H10l1-7z"/></svg>';
+const FLIP_ICON = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5a6.5 6.5 0 0 1 11.6-3.2M16.5 11.5a6.5 6.5 0 0 1-11.6 3.2"/><path d="M15.5 2v3.5H12M4.5 18v-3.5H8"/></svg>';
+let camFlash = false;   // the flash stays as it was set, shot to shot
 const gFrameOk = id => { const v = scene.video; return v && ['ok', 'warning'].includes(v.state) && !!videoFile && ['empty', 'warning', 'error'].includes(scene[id].state); };
 function gPose(id) {
   const pic = picOf(id), done = isDone(id);
-  const inner = pic ? `<span class="photo" style="background-image:url(${pic})"></span>` : pose(YAW[id]);
+  const inner = pic ? `<span class="photo" style="background-image:url(${pic})"></span>` : pose(YAW[id]) + `<span class="g-drop">${G.drop}</span>`;
   return `<div class="g-pose${done ? ' done' : ''}">${inner}${scene[id]?.state === 'ok' ? `<span class="chip okc">${ICON.ok}${S.upload.ok}</span>` : ''}</div>`;
 }
 /* The camera in place. One finder element lives across redraws, so the video never restarts; it is moved into the
@@ -474,15 +478,63 @@ const say = t => { if (cam) cam.hint = t; const el = $('#g-hint'); if (el) el.te
 async function camOpen() {
   if (cam) return;
   const el = document.createElement('div'); el.className = 'g-finder';
-  el.innerHTML = `<video playsinline muted autoplay aria-label="${S.capture.camera}"></video><img class="still" alt="" hidden><svg class="ring" aria-hidden="true"></svg><span class="flash"></span>`;
-  cam = { el, video: el.querySelector('video'), svg: el.querySelector('svg'), still: el.querySelector('.still'), shot: null, hint: '', hold: 0, timer: 0, cue: { at: 0, half: 0 } };
+  el.innerHTML = `<video playsinline muted autoplay aria-label="${S.capture.camera}"></video><img class="still" alt="" hidden><svg class="ring" aria-hidden="true"></svg><span class="flash"></span><div class="g-ctl"><button type="button" class="g-ic" data-g-flip aria-label="${S.capture.flip}" hidden>${FLIP_ICON}</button><button type="button" class="g-ic" data-g-flash aria-pressed="false" aria-label="${S.capture.flash}">${FLASH_OFF}</button></div>`;
+  cam = { el, video: el.querySelector('video'), svg: el.querySelector('svg'), still: el.querySelector('.still'), shot: null, hint: '', hold: 0, timer: 0, cue: { at: 0, half: 0 }, facing: 'user', flash: camFlash, canFlip: false };
   new ResizeObserver(() => drawRing()).observe(el);
   renderGuide();
-  try { cam.stream = await requestCamera({ video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false }); }
+  try { await camStart(); }
   catch { gCamErr = true; camClose(); return; }
   if (!cam) { return; }
-  cam.video.srcObject = cam.stream; cam.video.play().catch(() => {});
+  // The switch to the rear camera is for phones only (MC, 6 Dec): a computer has no rear camera to turn to.
+  if (matchMedia('(pointer: coarse)').matches) navigator.mediaDevices.enumerateDevices().then(d => { if (cam && d.filter(x => x.kind === 'videoinput').length > 1) { cam.canFlip = true; camCtl(); } }).catch(() => {});
   camLoop();
+}
+// The stream for the side in use (cam.facing); a switch stops the old one first. The torch is the rear camera's light,
+// where the browser lets a page switch it on.
+async function camStart() {
+  const c = cam; c.stream?.getTracks().forEach(t => t.stop());
+  const stream = await requestCamera({ video: { facingMode: c.facing, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
+  if (cam !== c) { stream.getTracks().forEach(t => t.stop()); return; }
+  c.stream = stream; c.track = stream.getVideoTracks()[0];
+  c.torch = !!c.track?.getCapabilities?.().torch;
+  c.el.classList.toggle('rear', c.facing === 'environment');
+  c.video.srcObject = stream; c.video.play().catch(() => {});
+  camCtl();
+}
+// Which of the two round buttons show: the flash, except on a rear camera with no torch to fire; the switch on phones.
+function camCtl() {
+  if (!cam) return;
+  const fl = cam.el.querySelector('[data-g-flash]'), fp = cam.el.querySelector('[data-g-flip]');
+  fl.hidden = cam.facing === 'environment' && !cam.torch;
+  fl.setAttribute('aria-pressed', String(cam.flash)); fl.innerHTML = cam.flash ? FLASH_ON : FLASH_OFF;
+  fp.hidden = !cam.canFlip;
+}
+document.addEventListener('click', async e => {
+  if (!cam) return;
+  if (e.target.closest('[data-g-flash]')) { cam.flash = camFlash = !cam.flash; camCtl(); }
+  if (e.target.closest('[data-g-flip]') && !cam.shot) {
+    const was = cam.facing; holdOff(); cam.facing = was === 'user' ? 'environment' : 'user';
+    try { await camStart(); } catch { if (cam) { cam.facing = was; await camStart().catch(() => {}); } }
+  }
+}, sig);
+// The flash (MC, 6 Dec): the rear camera's torch where it has one; otherwise (front camera, computer) the screen turns
+// white. The frame is taken only once the camera has seen the light: three video frames after it is on and at least
+// 250 ms (350 ms for the torch) for the exposure to settle, never more than 900 ms. Returns the switch to turn it off.
+async function flashOn() {
+  const c = cam; let off;
+  if (c.facing === 'environment' && c.torch) {
+    await c.track.applyConstraints({ advanced: [{ torch: true }] }).catch(() => {});
+    off = () => c.track.applyConstraints({ advanced: [{ torch: false }] }).catch(() => {});
+  } else {
+    const w = document.createElement('div'); w.className = 'screen-flash'; document.body.append(w);
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));   // on the screen
+    off = () => { w.classList.add('out'); setTimeout(() => w.remove(), 320); };
+  }
+  const floor = c.facing === 'environment' ? 350 : 250, t0 = performance.now(), v = c.video;
+  await Promise.race([new Promise(r => { let n = 0;
+    const tick = () => (++n >= 3 && performance.now() - t0 >= floor) ? r() : v.requestVideoFrameCallback ? v.requestVideoFrameCallback(tick) : setTimeout(tick, 40);
+    tick(); }), new Promise(r => setTimeout(r, 900))]);
+  return off;
 }
 function camClose() {
   if (!cam) return;
@@ -510,15 +562,17 @@ async function camLoop() {
       if (Math.abs(delta) <= tol) {
         say(A.hold);
         if (!cam.hold) { drawRing({ at: 0, half: 0 }); cam.el.classList.add('ready'); requestAnimationFrame(() => cam?.el.classList.add('sweep')); cam.hold = setTimeout(shoot, 1500); }
-      } else { holdOff(); say(delta > 0 ? A.turnLeft : A.turnRight); drawRing({ at: delta > 0 ? 270 : 90, half: Math.min(45, Math.abs(delta) * 2.5) }); }
+      } else { holdOff(); say(delta > 0 ? A.turnLeft : A.turnRight); drawRing({ at: (delta > 0) !== (cam.facing === 'environment') ? 270 : 90, half: Math.min(45, Math.abs(delta) * 2.5) }); }
     }
   }
   if (cam && !cam.shot) cam.timer = setTimeout(camLoop, 250);
 }
 async function shoot() {
-  if (!cam || cam.shot || !cam.video.videoWidth) return;
+  if (!cam || cam.shot || cam.firing || !cam.video.videoWidth) return;
   clearTimeout(cam.hold); clearTimeout(cam.timer); cam.hold = 0;
-  const v = cam.video, c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0);
+  cam.firing = true; const lit = cam.flash ? await flashOn() : null; if (cam) cam.firing = false;
+  if (!cam) { lit?.(); return; }
+  const v = cam.video, c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0); lit?.();
   const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .92)); if (!cam) return;
   cam.shot = { blob, url: URL.createObjectURL(blob) }; playShutter();
   // The flash plays once: the class goes when it ends, or moving the finder into the next card would replay it.
@@ -1205,7 +1259,7 @@ function openFrameLive(id, frames, best) {
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const id = b.closest('[data-slot]')?.dataset.slot;
-  if (b.dataset.act === 'many') manyPicker.click();
+  if (b.dataset.act === 'many') openManyDrop();
   if (b.dataset.act === 'frame') liveSearch(id);
   if (b.dataset.act === 'vedit') openVideoEditor();
   if (b.dataset.act === 'keep') { scene[id] = { ...scene[id], suggest: null }; render(); }
@@ -1217,6 +1271,23 @@ document.addEventListener('dragover', e => { const m = $('#many'); if (e.target.
 // Drag over a slot: the tile darkens one tone.
 document.addEventListener('dragover', e => { const s = e.target.closest('.slot'); document.querySelectorAll('.slot.drag').forEach(x => x !== s && x.classList.remove('drag')); if (s) { e.preventDefault(); s.classList.add('drag'); } }, sig);
 document.addEventListener('drop', e => { e.preventDefault(); if (e.target.closest('#many')) { bulk([...e.dataTransfer.files]); } const s = e.target.closest('.slot'); document.querySelectorAll('.slot.drag').forEach(x => x.classList.remove('drag')); if (s && s.dataset.slot !== 'extra' && e.dataTransfer.files[0]) take(s.dataset.slot, e.dataTransfer.files[0]); }, sig);
+// Drop a photo on the step's pose (MC, 6 Dec): it goes to that step's slot, as Klasörden seç would.
+document.addEventListener('dragover', e => { const p = e.target.closest?.('.g-pose:not(.cam)'); document.querySelectorAll('.g-pose.over').forEach(x => x !== p && x.classList.remove('over')); if (p) { e.preventDefault(); p.classList.add('over'); } }, sig);
+document.addEventListener('dragleave', e => { const p = e.target.closest?.('.g-pose'); if (p && !p.contains(e.relatedTarget)) p.classList.remove('over'); }, sig);
+document.addEventListener('drop', e => { const p = e.target.closest?.('.g-pose:not(.cam)'); if (!p) return; p.classList.remove('over'); const id = p.closest('[data-slot]')?.dataset.slot, f = e.dataTransfer.files[0]; if (id && f) take(id, f); }, sig);
+// Several photos (MC, 6 Dec): Fotoğrafları seç opens a large drop area, "Sürükle bırak ya da [Dosyaları seç]", instead
+// of going straight to the file picker.
+function openManyDrop() {
+  const M = S.upload.many;
+  const el = sheet('many-drop', `<div class="head"><h2 class="h2" style="margin:0">${M.sheetTitle}</h2><p class="small muted" style="margin:0">${M.strip}</p></div>
+    <div class="md-zone" id="md-zone"><p>${M.dropOr}</p><button type="button" class="btn btn-primary" data-md-pick>${M.choose}</button></div>
+    <div class="foot"><button type="button" class="btn" data-close>${S.app.cancel}</button></div>`);
+  const z = el.querySelector('#md-zone');
+  z.addEventListener('dragover', e => { e.preventDefault(); z.classList.add('over'); });
+  z.addEventListener('dragleave', e => { if (!z.contains(e.relatedTarget)) z.classList.remove('over'); });
+  z.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); const f = [...e.dataTransfer.files]; closeSheet(el, { remove: true }); if (f.length) bulk(f); });
+  el.querySelector('[data-md-pick]').addEventListener('click', () => { closeSheet(el, { remove: true }); manyPicker.click(); });
+}
 
 // Shots kept on the capture guide (/cek) go up as if chosen here.
 for (const [id, f] of Object.entries(ctx.shots || {})) if (f) id === 'extra' ? sendExtra(f) : take(id, f);

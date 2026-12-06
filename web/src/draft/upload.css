@@ -284,6 +284,11 @@ body.cap-open { overflow: hidden; }
 .g-pose { position: relative; display: grid; place-items: center; overflow: hidden; border-radius: var(--r-row); clip-path: inset(0 round var(--r-row)); isolation: isolate; background: var(--sage); }
 .g-pose .photo { position: absolute; inset: 0; background: center / cover no-repeat; }
 /* The pose to take as a flat silhouette (MC, 6 Dec: 2D, not the 3D head), standing on the bottom edge. */
+/* Drop a photo on the pose (MC, 6 Dec): "Sürükle bırak" in the middle of the silhouette, on the area's own colour,
+   so it reads as a cut-out of the silhouette in both themes. A file dragged over the area outlines it. */
+.g-drop { position: relative; z-index: 1; padding: 6px 14px; border-radius: 999px; background: var(--sage); color: var(--mid); font: var(--t-label); pointer-events: none; }
+.g-pose.over { box-shadow: inset 0 0 0 2px var(--ink); }
+.g-pose.over .g-drop { color: var(--ink); }
 .g-pose > svg.sil { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 88%; animation: none; fill: var(--row-hover); }
 /* The camera in place (MC, 6 Dec): Kamerayı aç turns this very area into the finder; nothing slides over the page.
    Ring, dim and colours are the app's capture finder (web/src/style.css .capture .finder, design #342, TM 6 Dec). */
@@ -303,6 +308,26 @@ body.cap-open { overflow: hidden; }
 @keyframes g-breathe { 50% { stroke-opacity: .55; } }
 .g-finder.review .dim { fill-opacity: 0; }
 .g-finder.review .tk { stroke-opacity: 0; }
+/* Flash and camera switch (MC, 6 Dec), round on the finder's top right; hidden while a shot is shown. */
+.g-ctl { position: absolute; top: 12px; right: 12px; z-index: 2; display: flex; gap: 8px; transition: opacity var(--t-fast); }
+.g-ic { width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+  background: rgba(18,18,18,.5); color: #F6F6F4; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); transition: background var(--t-fast), color var(--t-fast); }
+.g-ic svg { width: 20px; height: 20px; }
+.g-ic[aria-pressed="true"] { background: #F6F6F4; color: #121212; }
+.g-ic[hidden] { display: none; }
+.g-ic:focus-visible { outline: 2px solid #F6F6F4; outline-offset: 2px; }
+.g-finder.review .g-ctl { opacity: 0; pointer-events: none; }
+/* The rear camera is not a mirror. */
+.g-finder.rear video, .g-finder.rear .still { transform: none; }
+/* The screen as a flash (front camera, computer): white over everything while the frame is taken. */
+.screen-flash { position: fixed; inset: 0; z-index: 9999; background: #fff; pointer-events: none; }
+.screen-flash.out { opacity: 0; transition: opacity .3s var(--ease); }
+/* Several photos (MC, 6 Dec): a large drop area with a dashed edge, "Sürükle bırak ya da [Dosyaları seç]" in its middle. */
+.pick.many-drop .sheet { width: min(760px, 100%); }
+.md-zone { min-height: min(52vh, 420px); display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--s-12); padding: var(--s-24);
+  border: 3px dashed var(--row-hover); border-radius: var(--r-row); background: var(--sage); text-align: center; transition: background var(--t-fast), border-color var(--t-fast); }
+.md-zone p { margin: 0; font: var(--t-label); color: var(--ink); }
+.md-zone.over { border-color: var(--ink); background: var(--row); }
 .g-finder .flash { position: absolute; inset: 0; background: #F6F6F4; opacity: 0; pointer-events: none; }
 .g-finder .flash.go { animation: g-flash .38s var(--ease); }
 @keyframes g-flash { from { opacity: .85; } to { opacity: 0; } }

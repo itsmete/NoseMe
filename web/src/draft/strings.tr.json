@@ -121,6 +121,9 @@
       "strip": "Birden çok fotoğrafınız mı var? Hepsini buraya bırakın, yerlerini baş açısına göre önerelim.",
       "pick": "Fotoğrafları seç",
       "dropHere": "Bırakın, yerlerini biz önerelim",
+      "sheetTitle": "Birden çok fotoğraf",
+      "dropOr": "Sürükle bırak ya da",
+      "choose": "Dosyaları seç",
       "reading": "Fotoğraflar inceleniyor",
       "title": "{n} fotoğraf incelendi",
       "lead": "Her fotoğrafı baş açısına göre bir alana koyduk. Değiştirmek için alanı seçin.",
@@ -225,6 +228,7 @@
     },
     "guided": {
       "step": "{n} / {total}",
+      "drop": "Sürükle bırak",
       "titles": {
         "front": "Önden bir fotoğraf",
         "right45": "Sağ çaprazdan bir fotoğraf",
@@ -517,6 +521,8 @@
       "oneFace": "Tek kişi"
     },
     "shutter": "Çek",
+    "flash": "Flaş",
+    "flip": "Kamerayı çevir",
     "gallery": "Galeriden seç",
     "retake": "Yeniden çek",
     "use": "Kullan",
