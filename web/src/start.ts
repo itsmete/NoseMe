@@ -3,7 +3,7 @@ import { ApiError } from "./api";
 import { t } from "./strings";
 import type { Job } from "./types";
 
-export type StartResult = { kind: "job"; job: Job } | { kind: "error"; message: string };
+export type StartResult = { kind: "job"; job: Job } | { kind: "error"; message: string } | { kind: "gone" };
 
 interface StartApi {
   startJob(captureId: string): Promise<Job>;
@@ -16,6 +16,7 @@ export async function startOutcome(captureId: string, api: StartApi): Promise<St
     return { kind: "job", job: await api.startJob(captureId) };
   } catch (e) {
     const err = e instanceof ApiError ? e : null;
+    if (err?.code === "not_found") return { kind: "gone" }; // the capture was deleted or expired (DK code check E)
     const jobId = err?.code === "job_active" ? err.params.job_id : undefined;
     if (typeof jobId !== "string") return { kind: "error", message: err?.message ?? t.unexpectedError };
     try {

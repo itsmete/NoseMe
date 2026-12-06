@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { ApiError } from "./api";
 import { checkFile, fileType } from "./media";
 import { warningsFor } from "./qc";
-import { routineFocus } from "./upload";
-import type { Limits, QcReport } from "./types";
+import { extraGoneOutcome, routineFocus } from "./upload";
+import type { Capture, Limits, QcReport } from "./types";
 
 /** A minimal stand-in for the one button `routineFocus` ever sees: no DOM harness here (as for `extraCall`). */
 function fakeButton(cls: string, attrs: Record<string, string> = {}, actParent?: string): Element {
@@ -82,5 +83,17 @@ describe("routineFocus (DK I): the control to keep after a routine redraw", () =
     expect(routineFocus(fakeButton("link", {}, "front"))).toBe('[data-act="front"] button.link'));
   it("gives nothing for a control with no key and no data-act ancestor (Modeli oluştur, before this fix)", () =>
     expect(routineFocus(fakeButton("btn btn-primary"))).toBeNull());
+});
+
+describe("extraGoneOutcome (DK E follow-up, #425 review)", () => {
+  const capture = { id: "c1" } as Capture;
+  it("is gone when the capture itself answers 404 (really deleted)", async () =>
+    expect(await extraGoneOutcome("c1", { getCapture: async () => { throw new ApiError("not_found", "x"); } }))
+      .toEqual({ kind: "gone" }));
+  it("gives the capture back when it still answers 200 (only that extra was already gone)", async () =>
+    expect(await extraGoneOutcome("c1", { getCapture: async () => capture })).toEqual({ kind: "capture", capture }));
+  it("is unknown on any other failure, so the caller falls back to the usual top line", async () =>
+    expect(await extraGoneOutcome("c1", { getCapture: async () => { throw new ApiError("network", "x"); } }))
+      .toEqual({ kind: "unknown" }));
 });
 
