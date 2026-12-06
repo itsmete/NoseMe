@@ -1160,6 +1160,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     swap(view === "guide" ? `guide|${step}|${more}|${camKey}` : "list", () => {
       const from = band();
       root.replaceChildren(topbar("photos", ctx.wipe), screen = next);
+      cam?.resume(); // the finder moved into the new tree, which pauses its video
       glide(from);
       syncSheet();
       const now = document.activeElement; // an open sheet keeps its own focus
