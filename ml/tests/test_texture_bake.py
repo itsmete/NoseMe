@@ -430,6 +430,32 @@ def test_the_beard_takes_its_grain_from_the_cheeks_not_from_the_chin(monkeypatch
     assert sources[0][cheek].min() > 0.99 and sources[0][~cheek].max() < 0.01
 
 
+def test_the_jaw_s_stubble_goes_on_under_the_chin_that_no_photo_shows_well():
+    import torch
+
+    # Plain skin, the jaw (beard zone, facing forward) and the underside of the chin (beard zone, facing
+    # down, lower), which the photos show only at a slant: a little, dim and smooth.
+    mesh, points, normals = scene(square(20, 0, 0, 0.33), square(20, 0, 0.34, 0.66), square(20, 0, 0.67, 1))
+    points = points + np.r_[np.tile([-50.0, 0, 0], (4, 1)), np.zeros((4, 3)), np.tile([0, -60.0, 0], (4, 1))]
+    normals[8:] = [0.0, -1, 0]
+    regions = {"beard": np.r_[np.zeros(4), np.ones(8)]}
+    baker = TextureBaker(build_texel_map(mesh, 256), mesh, points, normals, "cpu", regions=regions)
+    count = len(baker.index)
+    under = baker.normals[:, 1] < -0.5
+    jaw = (baker.points[:, 0].abs() < 30) & ~under
+    noise = torch.rand(count, 1, generator=torch.Generator().manual_seed(0)) - 0.5
+    seen = torch.where(under, 0.3, 1.0)
+
+    def underside(tone, grain):  # its mean, with the jaw painted in this tone with this much grain
+        color = (0.6 + 0.02 * noise).expand(-1, 3).clone()
+        color[jaw] = (tone + grain * noise[jaw]).expand(-1, 3)
+        color[under] = (0.45 + 0.02 * noise[under]).expand(-1, 3)
+        return float(baker._with_fill(color, seen, torch.zeros(count))[under].mean())
+
+    assert underside(0.35, 0.3) < 0.45  # stubble on the jaw: the jaw's look goes on
+    assert underside(0.6, 0.02) > 0.5  # a shaven jaw: skin
+
+
 def test_padding_gives_the_gap_next_to_each_island_that_island_s_own_border_color():
     # Two squares side by side in space (so no outline between them), apart in the UV map.
     left, right = square(45, 0, 0, 0.45), square(45, 0, 0.55, 1)
