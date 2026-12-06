@@ -144,14 +144,14 @@ def _fit(job: Job):
     from noseme_ml.fit.observation import FitError
     from noseme_ml.qc.messages import VIEW_LABEL
 
-    head = None  # SMIRK's head from the front photo: only with NOSEME_SHAPE=smirk or vggt and SMIRK here
+    head = None  # SMIRK's head from the front photo: only when the shape is smirk or vggt and SMIRK is here
     if "front" in job.views and "front" in job.images:
         head = smirk_head(job.images["front"], job.observations[job.views.index("front")].landmarks_px)
     refined = None if head is None else vggt_head(head, job.images, job.views, job.observations)
     try:
         if head is None:
             job.fit = fit_head(job.observations, job.models)
-        elif refined is not None:  # NOSEME_SHAPE=vggt: SMIRK's head refined by VGGT's points of the face
+        elif refined is not None:  # the shape vggt: SMIRK's head refined by VGGT's points of the face
             from noseme_ml.fit.vggt import VERSION
 
             job.fit, job.shape_source = fit_given_head(job.observations, refined, vggt=True), VERSION

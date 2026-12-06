@@ -40,8 +40,8 @@ def create_model(name, pretrained=True, features_only=False):
 
 @pytest.fixture(autouse=True)
 def fresh(monkeypatch):
-    """Every test starts with nothing loaded, no switch, and leaves ``sys.path`` and timm as they were."""
-    monkeypatch.delenv(smirk.ENV, raising=False)
+    """Every test starts with nothing loaded, the shape ``fit`` (conftest), and leaves ``sys.path`` and timm
+    as they were."""
     monkeypatch.setattr(smirk, "_LOADED", {})
     monkeypatch.setattr(sys, "path", list(sys.path))
     monkeypatch.delitem(sys.modules, "timm", raising=False)
@@ -92,13 +92,15 @@ def box_landmarks(left, top, right, bottom) -> np.ndarray:
     return points
 
 
-@pytest.mark.parametrize(("value", "on"), [("smirk", True), (" SMIRK ", True), ("", False), ("fit", False)])
-def test_only_noseme_shape_smirk_asks_for_smirk(monkeypatch, value, on):
+@pytest.mark.parametrize(
+    ("value", "on"), [("smirk", True), (" SMIRK ", True), ("vggt", True), ("fit", False), ("other", False)]
+)
+def test_noseme_shape_smirk_or_vggt_asks_for_smirk(monkeypatch, value, on):
     monkeypatch.setenv(smirk.ENV, value)
     assert smirk.wanted() is on
 
 
-def test_without_the_variable_the_landmark_fit_is_used_and_nothing_is_loaded(monkeypatch):
+def test_with_noseme_shape_fit_the_landmark_fit_is_used_and_nothing_is_loaded(monkeypatch):
     monkeypatch.setattr(smirk, "load", lambda: pytest.fail("SMIRK was loaded without being asked for"))
     assert smirk.wanted() is False and smirk.get_smirk() is None
     assert seam.smirk_head(photo(), box_landmarks(100, 100, 200, 200)) is None

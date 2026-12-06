@@ -5,11 +5,12 @@ shapes and units (see #73), so a test can stand in for the fit with a plain mean
 ``FitError(view, message)`` raised here becomes a ``ReconstructionError`` that names the photo, in the fit
 stage.
 
-With ``NOSEME_SHAPE=smirk`` the face shape comes from SMIRK instead (``fit.smirk``): ``smirk_head`` gives the
-head of the front photo and ``fit_given_head`` fits only the cameras, the focal length and the expression to
-it. The result has the same fields, so the later stages do not know the difference. With
-``NOSEME_SHAPE=vggt``, ``vggt_head`` refines SMIRK's head with VGGT's 3D points of the face (``fit.vggt``)
-before that fit, and the head comes out neutral with the size factor ``fit.vggt.SIZE_FACTOR``.
+When SMIRK's files are here the face shape comes from SMIRK instead (``fit.smirk``; ``NOSEME_SHAPE``, see
+``doctor.shape_mode``): ``smirk_head`` gives the head of the front photo and ``fit_given_head`` fits only the
+cameras, the focal length and the expression to it. The result has the same fields, so the later stages do not
+know the difference. When VGGT's files are here too (the shape ``vggt``, the default then), ``vggt_head``
+refines SMIRK's head with VGGT's 3D points of the face (``fit.vggt``) before that fit, and the head comes out
+neutral with the size factor ``fit.vggt.SIZE_FACTOR``.
 """
 
 from __future__ import annotations
@@ -54,14 +55,14 @@ def place_views(fit: Any, views: list) -> list:
 
 
 def warm_smirk() -> None:
-    """Load SMIRK and its fitter at warmup when ``NOSEME_SHAPE=smirk``, and VGGT too when it is ``vggt``;
+    """Load SMIRK and its fitter at warmup when the shape is ``smirk``, and VGGT too when it is ``vggt``;
     nothing otherwise, never an error."""
     import noseme_ml.fit.smirk as smirk
     import noseme_ml.fit.vggt as vggt
 
     if smirk.get_smirk() is None:
         return
-    points = vggt.get_vggt()  # about 2.9 GB more on the GPU, only with NOSEME_SHAPE=vggt
+    points = vggt.get_vggt()  # about 2.9 GB more on the GPU, only when the shape is vggt
     from noseme_ml.fit import Fitter
 
     try:
@@ -75,8 +76,8 @@ def warm_smirk() -> None:
 def smirk_head(rgb: np.ndarray, landmarks_px: np.ndarray) -> np.ndarray | None:
     """SMIRK's neutral head for the front photo, (5023, 3) mm in the FLAME frame.
 
-    ``None`` when ``NOSEME_SHAPE`` is not ``smirk``, when SMIRK is not on this machine or when it fails on
-    this photo: the caller then uses ``fit_head``.
+    ``None`` when the shape is ``fit``, when SMIRK is not on this machine or when it fails on this photo: the
+    caller then uses ``fit_head``.
     """
     import noseme_ml.fit.smirk as smirk
 
@@ -93,7 +94,7 @@ def smirk_head(rgb: np.ndarray, landmarks_px: np.ndarray) -> np.ndarray | None:
 def vggt_head(head_mm: np.ndarray, images: dict, views: list, observations: list) -> np.ndarray | None:
     """SMIRK's head ``head_mm`` refined by VGGT's points of the front and 45 degree photos, (5023, 3) mm.
 
-    ``None`` when ``NOSEME_SHAPE`` is not ``vggt``, when VGGT is not on this machine or when it fails on these
+    ``None`` when the shape is not ``vggt``, when VGGT is not on this machine or when it fails on these
     photos: the caller then uses SMIRK's head as it is.
     """
     import noseme_ml.fit.vggt as vggt

@@ -83,11 +83,12 @@ def test_the_smirk_files_are_listed_as_optional_and_never_count_as_missing(empty
     assert doctor.main([]) == 0
 
     out = capsys.readouterr().out
-    assert "Optional, for NOSEME_SHAPE=smirk (not set: the landmark fit is used)" in out
+    assert "Face shape from SMIRK (used when ready, unless NOSEME_SHAPE=fit)" in out
     assert "absent   smirk/weights/SMIRK_em1.pt" in out
     assert "OK       flame/FLAME2020/generic_model.pkl (1.0 KB)" in out
     assert "SMIRK shape: not available, the landmark fit is used" in out
     assert out.count("MISSING") == len(doctor.ASSETS)  # the required ones only
+    assert "fit (NOSEME_SHAPE unset, the best whose files are here)" in out
 
 
 def test_the_doctor_says_smirk_is_ready_when_its_files_and_timm_are_there(empty_assets, capsys, monkeypatch):
@@ -100,7 +101,7 @@ def test_the_doctor_says_smirk_is_ready_when_its_files_and_timm_are_there(empty_
     assert doctor.check_smirk(empty_assets) is True
 
     out = capsys.readouterr().out
-    assert "Optional, for NOSEME_SHAPE=smirk (set)" in out and "SMIRK shape: ready" in out
+    assert "Face shape from SMIRK (used when ready" in out and "SMIRK shape: ready" in out
 
 
 def test_the_vggt_files_are_listed_as_optional_and_ready_with_einops_read_from_the_pylib_folder(
@@ -113,7 +114,7 @@ def test_the_vggt_files_are_listed_as_optional_and_ready_with_einops_read_from_t
 
     assert doctor.check_vggt(empty_assets) is False
     out = capsys.readouterr().out
-    assert "Optional, for NOSEME_SHAPE=vggt (set; it needs SMIRK's files too)" in out
+    assert "VGGT, refines SMIRK's head (used when it and SMIRK are ready" in out
     assert "absent   vggt/weights/model.safetensors" in out and "absent   einops" in out
     assert "VGGT points: not available, SMIRK's head is used as it is" in out
 
@@ -125,7 +126,33 @@ def test_the_vggt_files_are_listed_as_optional_and_ready_with_einops_read_from_t
     assert doctor.check_vggt(empty_assets) is True
     out = capsys.readouterr().out
     assert "einops, not installed: read from" in out and "VGGT points: ready" in out
-    doctor.check_smirk(empty_assets)
-    assert (
-        "Optional, for NOSEME_SHAPE=smirk (set)" in capsys.readouterr().out
-    )  # vggt starts from SMIRK's head
+    assert doctor.shape_mode() == "vggt"  # asked for; without SMIRK's files the pipeline falls back
+
+
+def test_unset_the_shape_is_vggt_when_its_and_smirks_files_are_here_else_smirk_else_the_landmark_fit(
+    empty_assets, monkeypatch
+):
+    from noseme_ml.fit import smirk, vggt
+
+    monkeypatch.delenv("NOSEME_SHAPE", raising=False)
+    monkeypatch.setattr(doctor, "_installed", lambda name: False)  # timm and einops: the pylib folders
+
+    def put(assets, pylib):
+        for asset in assets:
+            (empty_assets / asset.rel).parent.mkdir(parents=True, exist_ok=True)
+            (empty_assets / asset.rel).write_bytes(b"x")
+        (empty_assets / pylib).mkdir(parents=True)
+
+    assert doctor.shape_mode() == "fit" and not smirk.wanted() and not vggt.wanted()  # CI: no assets
+    put(doctor.VGGT_ASSETS, "vggt/pylib/einops")
+    assert doctor.shape_mode() == "fit"  # VGGT refines SMIRK's head: alone it is nothing
+    put(doctor.SMIRK_ASSETS, "smirk/pylib")
+    assert doctor.shape_mode() == "vggt" and smirk.wanted() and vggt.wanted()
+    assert doctor.shape_said() == "vggt (NOSEME_SHAPE unset, the best whose files are here)"
+    (empty_assets / "vggt" / "weights" / "model.safetensors").unlink()
+    assert doctor.shape_mode() == "smirk" and smirk.wanted() and not vggt.wanted()
+
+    put(doctor.VGGT_ASSETS, "vggt/pylib/einops/again")
+    for asked, mode in (("fit", "fit"), (" Smirk ", "smirk"), ("vggt", "vggt"), ("other", "fit")):
+        monkeypatch.setenv("NOSEME_SHAPE", asked)  # set, it decides, the files or not
+        assert doctor.shape_mode() == mode
