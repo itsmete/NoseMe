@@ -33,7 +33,7 @@ import { chrome, nav, openDelete } from "./chrome";
 import { mountDraft } from "./page";
 import J from "./strings.tr.json";
 
-const EDIT_BODY = `<header class="topbar">
+export const EDIT_BODY = `<header class="topbar">
   <a class="brand" href="home.html">NoseMe</a>
   <ol class="steps" id="steps"></ol>
   <button class="link del" id="delete"></button>
@@ -68,7 +68,7 @@ const EDIT_BODY = `<header class="topbar">
   </aside>
 </div>`;
 
-const COMPARE_BODY = `<header class="topbar">
+export const COMPARE_BODY = `<header class="topbar">
   <a class="brand" href="home.html">NoseMe</a>
   <ol class="steps" id="steps"></ol>
   <span aria-hidden="true"></span>   <!-- "Düzenlemeye dön" moved into the stage -->
@@ -128,6 +128,8 @@ export interface DraftEditorCtx {
   keep?: boolean;
   /** Stops the processing screen; called when this page replaces it. */
   release?: () => void;
+  /** Test hook: a stand-in viewer where the browser has no WebGL. */
+  makeViewer?: typeof createViewer;
 }
 
 /** Parses a draft body into its top-level nodes and a finder over them (both drafts use the same ids). */
@@ -162,7 +164,7 @@ export function editorPage(ctx: DraftEditorCtx): () => void {
     showPage();
     if (r.kind === "error") { E.$('#state').textContent = r.message; return; }
     try {
-      const ed = bind(E, C, r, ctx.job.id, (which) => mount(which), ctx);
+      const ed = bind(E, C, r, ctx.job.id, (which) => mount(which), ctx, ctx.makeViewer);
       stop.free.push(ed.dispose);
     } catch (e) {
       console.error(e);
@@ -227,10 +229,10 @@ function tabs(el, items, current, onPick) {
 }
 
 /* ---------- the app's editor logic (editor.ts) on the drafts' elements ---------- */
-function bind(E, C, r, jobId, mount, ctx) {
+function bind(E, C, r, jobId, mount, ctx, make = createViewer) {
   const { head, tools: toolsFile, views, landmarks } = r;
   const S = { ...J.editor, views: Object.fromEntries(views.views.map((v) => [v.id, v.label.tr])), tools: J.tools };
-  const viewer = createViewer(head, views.fov_deg);
+  const viewer = make(head, views.fov_deg);
   // The draft's #canvas holds the canvas and the overlays; the viewer's own box fills it.
   viewer.el.style.cssText = "position:absolute;inset:0";
   E.$('#state')?.remove(); C.$('#state')?.remove();
@@ -643,7 +645,7 @@ function bind(E, C, r, jobId, mount, ctx) {
   C.$('#t-measures').onchange = (e) => lines?.show(e.target.checked);
   C.$('#t-balance').onchange = (e) => { lines?.balance(e.target.checked); if (e.target.checked && current !== "right90") show("right90"); };
   C.$('#t-diff').onchange = (e) => setDiff(e.target.checked);
-  if (!lines) { C.$('#t-measures').closest('.toggle').hidden = true; C.$('#t-balance').closest('.toggle').hidden = true; }
+  if (!lines) for (const id of ['#t-measures', '#t-balance']) C.$(id).closest('.toggle').style.display = 'none';   // no landmarks.json: nothing to draw
   let mode = "single", split = 0.5;
   tabs(C.$('#mode'), [['side', I_SIDE + J.compare.sideBySide], ['curtain', I_CURTAIN + J.compare.curtain]], mode, (m) => setMode(m));
   const host = () => C.$('#canvas');
