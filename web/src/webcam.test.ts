@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cameraAvailable, lastingRefusal, requestCamera } from "./webcam";
+import { cameraAvailable, largest, lastingRefusal, requestCamera } from "./webcam";
 const withCamera = { mediaDevices: { getUserMedia: async () => new MediaStream() } } as unknown as Navigator;
 
 describe("cameraAvailable", () => {
@@ -27,5 +27,27 @@ describe("cameraAvailable", () => {
     const granting = { mediaDevices: { getUserMedia: async () => ({}) as MediaStream } } as unknown as Navigator;
     await requestCamera({ video: true }, granting, state);
     expect(cameraAvailable(withCamera, true, state)).toBe(true);
+  });
+});
+
+describe("largest", () => {
+  const stream = (caps: object | null) => {
+    const asked: object[] = [];
+    const track = { getCapabilities: caps ? () => caps : undefined, applyConstraints: async (c: object) => { asked.push(c); } };
+    return { s: { getVideoTracks: () => [track] } as unknown as MediaStream, asked };
+  };
+  it("asks the camera for its largest size (TM's phone opened at 478 × 850)", async () => {
+    const { s, asked } = stream({ width: { max: 1920 }, height: { max: 1080 } });
+    await largest(s);
+    expect(asked).toEqual([{ width: { ideal: 1920 }, height: { ideal: 1080 } }]);
+  });
+  it("leaves the camera as it is when the browser cannot tell its sizes", async () => {
+    const { s, asked } = stream(null);
+    await largest(s);
+    expect(asked).toEqual([]);
+  });
+  it("keeps going when the camera refuses", async () => {
+    const track = { getCapabilities: () => ({ width: { max: 4000 }, height: { max: 3000 } }), applyConstraints: () => Promise.reject(new Error("no")) };
+    await expect(largest({ getVideoTracks: () => [track] } as unknown as MediaStream)).resolves.toBeUndefined();
   });
 });
