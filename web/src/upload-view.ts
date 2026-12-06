@@ -247,9 +247,6 @@ export function turnNext(f: number, dir: 1 | -1, n = TURN.length): [number, 1 | 
   return [f + d, d];
 }
 
-/** The tips example shows front, right, left in turn, as the three photos are taken. */
-export const EXAMPLE = [0, 45, -45];
-
 /** Why a dropped photo can still be an extra: no slot took it, or MediaPipe lost the face at a steep angle
  *  (drafts/upload.html DROP, row 25). A photo with no face is often exactly the useful one for the model
  *  (a profile past 80°, a shot from below), so it is offered too, with the angle left unknown (MC, bus #1180). */
@@ -273,3 +270,33 @@ export const busyLabel = (busy: string, progress: number | undefined) =>
 /** An extra on its way up: "uploading" with its share, then "checking" (Açı ölçülüyor) once all of it is sent. */
 export const extraUpState = (done: number): { state: "uploading" | "checking"; progress?: number } =>
   done >= 1 ? { state: "checking" } : { state: "uploading", progress: done };
+
+/** Step by step (drafts/upload.html): a required photo counts as in once QC finds it usable; one it refuses keeps its step open. */
+export const stepDone = (look: SlotLook) => look === "ok" || look === "usable";
+
+/**
+ * The step shown: the one pinned (picked by the person, or held a moment after its photo came in), else the first photo
+ * still missing. The ready card, one past the last step, only once all are in.
+ */
+export function guideStep(done: readonly boolean[], pinned: number | null): number {
+  const n = done.length, first = done.indexOf(false);
+  const at = pinned ?? (first < 0 ? n : first);
+  return at >= n && first < 0 ? n : Math.min(at, n - 1);
+}
+
+/**
+ * The step card's buttons: Sonraki and Değiştir once its photo is in (unless it is being redone), else the ways to add one.
+ * When the video already in can give this pose a frame (the tile's "Videodan kare seç" rule), Videodan al and Kare seç
+ * are one joined control.
+ */
+export function stepActions(done: boolean, redo: boolean, frame: boolean): "next" | "add" | "addPair" {
+  if (done && !redo) return "next";
+  return frame ? "addPair" : "add";
+}
+
+/** The photo limits under the help's tips, in one line: "Fotoğraf: JPEG, PNG, HEIC · Maks 20 MB". */
+export function helpLimits(l: Limits): string {
+  const photo = limitChips(l)[0]!;
+  const kinds = photo.chips.filter((c) => !c.soft).map((c) => c.text).join(", ");
+  return [`${photo.title}: ${kinds}`, ...photo.chips.filter((c) => c.soft).map((c) => c.text)].join(" · ");
+}

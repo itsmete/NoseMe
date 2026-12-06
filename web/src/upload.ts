@@ -18,7 +18,7 @@ import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, video
 import { hasError, warningsFor } from "./qc";
 import { startOutcome } from "./start";
 import { topbar } from "./topbar";
-import { barText, busyIcon, busyLabel, EXAMPLE, extraUpState, fileMeta, finalPlacement, limitChips, menuStep, placeRows, poseSilhouette, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon, stripText, tileEnter, tileKeys, tipIcon, tooBigView, TURN, turnNext, type Work, workView } from "./upload-view";
+import { barText, busyIcon, busyLabel, extraUpState, fileMeta, finalPlacement, guideStep, helpLimits, menuStep, placeRows, poseSilhouette, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon, stepActions, stepDone, stripText, tileEnter, tileKeys, tipIcon, tooBigView, TURN, turnNext, type Work, workView } from "./upload-view";
 import { slotText, t } from "./strings";
 import type { Capture, Job, Limits, QcWarning, Slot } from "./types";
 import { REQUIRED_SLOTS, SLOTS } from "./types";
@@ -84,6 +84,16 @@ function svgIcon(markup: string, viewBox = "0 0 18 18"): SVGElement {
   el.setAttribute("viewBox", viewBox);
   el.setAttribute("aria-hidden", "true");
   el.innerHTML = markup; // fixed markup from this file, never data
+  return el;
+}
+// The step by step view's line icons (drafts/upload.html): back, plus and the pill's tick; drawn with their own stroke.
+const BACK = '<path d="M13.5 8h-10M7 4.5L3.5 8 7 11.5"/>';
+const PLUS = '<path d="M8 2.5v11M2.5 8h11"/>';
+const CHECK = '<path d="M3.5 8.5l3 3 6-7"/>';
+function lineIcon(markup: string, width = "1.6", round = true): SVGElement {
+  const el = svgIcon(markup, "0 0 16 16");
+  for (const [k, v] of Object.entries({ fill: "none", stroke: "currentColor", "stroke-width": width, "stroke-linejoin": "round" })) el.setAttribute(k, v);
+  if (round) el.setAttribute("stroke-linecap", "round");
   return el;
 }
 
@@ -166,10 +176,8 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   let menuOpen: Slot | null = null; // the slot whose "Yönet" menu is open
   // Stills of the demo head (#183), made once after the first render; null keeps the silhouettes (#242).
   let stills: Record<number, string> | null = null, noStills = false; // no demo head (404, no WebGL): the silhouettes stand still
-  let turn: [number, 1 | -1] = [4, 1], shot = 0;
+  let turn: [number, 1 | -1] = [4, 1];
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let tipsIn = true; // the tips rise in on the first render only; later renders leave them still
-  const shownAt = performance.now(); // the example frame keeps its phase across renders
   let topError = ctx.notice ?? "";
 
   // Every change of a slot's state goes through here, so a frame strip that is replaced frees its images.
@@ -594,7 +602,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   const warningList = (ws: QcWarning[]) => ws.map((w) => h("p", { class: `msg ${w.severity}` }, w.message));
   const STATUS = { ok: ["ok", t.ok], usable: ["usable", t.usable], notOk: ["notOk", t.notOk] } as const;
 
-  function slotCard(slot: Slot) {
+  function slotCard(slot: Slot, small = !REQUIRED_SLOTS.includes(slot)) {
     const input = ctx.capture?.inputs[slot] ?? null;
     const st = state[slot];
     const look = slotLook(ctx.capture, slot, !!st.busy);
@@ -613,7 +621,6 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       : chip === "ask" ? h("span", { class: "status" }, statusIcon("warning"), st.ask!.view.label)
       : chip === "busy" ? h("span", { class: "status" }, statusIcon(busyIcon(st.busy!)), busyLabel(st.busy!, st.progress))
       : chip ? h("span", { class: `status${chip === "notOk" ? " failed" : ""}` }, statusIcon(STATUS[chip][0]), STATUS[chip][1]) : null;
-    const small = !REQUIRED_SLOTS.includes(slot);
     const keys = tileKeys(preview, chip, st), enter = tileEnter(tileSeen.get(slot), keys);
     tileSeen.set(slot, keys);
     const card = h("article", { class: ["slot", ...(small ? ["compact"] : []), ...(filled ? ["filled"] : []), ...enter].join(" "), style: `--o:${2 * SLOTS.indexOf(slot)}`,
@@ -650,6 +657,10 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     return card;
   }
 
+  // A frame from the video already in can fill this slot: empty, refused, or with a warning, and not searched in vain.
+  const frameOffer = (slot: Slot, filled: boolean) => !!video && frameWanted(slot, filled, warningsFor(ctx.capture?.qc ?? null, slot).map((w) => w.code),
+    filled && hasError(ctx.capture!.qc, slot), tried.get(slot) === video);
+
   // Empty: choose, take or pull from the video. Asked: the fix or Vazgeç. Filled: type and size, Değiştir, Kaldır.
   function slotActions(slot: Slot, st: SlotState, filled: boolean, input: Capture["inputs"][Slot], choose: () => void) {
     const isVideo = slot === "video";
@@ -666,8 +677,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       h("button", { class: "link", "data-key": `${slot}:remove`, onclick: () => clear(slot) }, t.remove)];
     if (kind === "search") return [h("button", { class: "link", "data-key": `${slot}:cancel`, onclick: () => { set(slot, {}); render(); } }, t.cancel)];
     if (kind === "none") return [];
-    const frame = video && frameWanted(slot, filled, warningsFor(ctx.capture?.qc ?? null, slot).map((w) => w.code),
-      filled && hasError(ctx.capture!.qc, slot), tried.get(slot) === video)
+    const frame = frameOffer(slot, filled)
       ? h("button", { class: "btn btn-small btn-frame", "data-key": `${slot}:frame`, onclick: () => takeFrame(slot as PhotoSlot, video!) }, svgIcon(FILM, "0 0 16 16"), t.fromVideo) : null;
     const cam = !isVideo && cameraAvailable()
       ? h("button", { class: "btn btn-small btn-cam", "data-cam": slot, onclick: () => openCamera(slot as PhotoSlot) }, svgIcon(CAM, "0 0 16 16"), t.takePhoto) : null;
@@ -849,6 +859,243 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   }
 
   const photoAccept = () => [...ctx.limits.photo.types, ".heic", ".heif"].join(",");
+  const fileInput = (accept: string, slot: Slot, pick?: Slot) => h("input", { type: "file", hidden: true, accept, ...(pick ? { "data-pick": pick } : {}),
+    onchange: (e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) picked(slot, f); } }) as HTMLInputElement;
+  const videoInput = () => fileInput(ctx.limits.video.types.join(","), "video");
+
+  // Step by step (drafts/upload.html, MC 6 Dec), the default view: one required photo at a time, then a ready card.
+  // "Teker teker bak" shows the tiles. Unless the person picks a step, the step follows the first photo still missing.
+  let view: "guide" | "list" = "guide";
+  let chosen = 0, auto = true, more = false, redo: Slot | null = null;
+  let hold: number | null = null, holdTimer = 0, shown = -1; // a step kept a moment after its photo came in
+  let wasDone: boolean[] | null = null;
+  let moveKey = "", moveTok = 0;
+  const quiet = (st: SlotState) => Object.values(st).every((v) => v === undefined); // nothing under way, asked or said
+
+  function goTo(step: number, again: Slot | null = null) {
+    clearTimeout(holdTimer);
+    hold = null;
+    chosen = step;
+    auto = false;
+    more = false;
+    redo = again;
+    render();
+  }
+  function showView(next: "guide" | "list") {
+    view = next;
+    if (next === "guide") auto = true;
+    render();
+    scrollTo({ top: 0 });
+  }
+
+  // A photo that just came in moves the steps on once, after a moment with its tick in view.
+  function follow(done: boolean[]) {
+    done.forEach((d, i) => {
+      if (!d || wasDone?.[i] !== false || view !== "guide") return;
+      if (i === shown) hold = i;
+      clearTimeout(holdTimer);
+      holdTimer = window.setTimeout(() => { hold = null; auto = true; more = false; redo = null; render(); }, 650);
+    });
+    wasDone = done;
+  }
+
+  // The tips card's lines and the photo limits, a hover, focus or tap away. The pop hangs under its "?" wherever the
+  // title ends, and slides back only as far as the row's edge needs.
+  function helpPop() {
+    const place = () => {
+      const row = el.parentElement, pop = el.querySelector<HTMLElement>(".pop");
+      if (!row || !pop) return;
+      const x = el.getBoundingClientRect().left - row.getBoundingClientRect().left - 12;
+      el.style.setProperty("--pop-x", `${Math.max(0, Math.min(x, row.clientWidth - pop.offsetWidth))}px`);
+    };
+    const el = h("span", { class: "help", onpointerenter: place, onfocusin: place },
+      h("button", { type: "button", "aria-label": t.guided.help }, "?"),
+      h("span", { class: "pop", role: "tooltip" }, h("b", {}, t.tipsTitle),
+        h("ul", {}, ...t.tips.map((tip, i) => h("li", {}, tipIcon(i), h("span", {}, tip)))),
+        h("span", { class: "lim" }, helpLimits(ctx.limits))));
+    return el;
+  }
+
+  // A step's picture: the photo once there is one, else the pose to take, drawn as the tiles draw it.
+  function stepPicture(slot: Slot): Node {
+    const preview = previews.get(slot);
+    if (preview) return h("img", { class: "photo", src: preview, alt: "", onerror: (e) => unreadable(slot, e.target as HTMLImageElement) });
+    if (heicSlots.has(slot)) return poseSilhouette(YAW[slot], heicSlots.get(slot) === "failed");
+    return stills ? h("img", { class: "face", src: stills[YAW[slot]!]!, alt: "" }) : poseSilhouette(YAW[slot], noStills);
+  }
+
+  // The slot's own handling in the step card: the tile's status, messages, offers and menu, taken from slotCard so both
+  // views say the same. The card has its own title, hint, add buttons and frame button, so the tile's go.
+  function stepManage(slot: Slot, done: boolean) {
+    if (!ctx.capture?.inputs[slot] && quiet(state[slot])) return null;
+    const tile = slotCard(slot), meta = tile.querySelector<HTMLElement>(".meta")!;
+    meta.querySelectorAll(":scope > .name > .h3, :scope > p.small.muted, .btn-frame, .actions > .pair").forEach((el) => el.remove());
+    if (done && redo !== slot) meta.querySelector(`[data-key="${slot}:replace"]`)?.remove(); // Değiştir is the card's own button
+    const actions = meta.querySelector<HTMLElement>(".actions")!;
+    actions.hidden = ![...actions.children].some((el) => el.tagName !== "INPUT"); // its file input stays for Değiştir
+    return h("div", { class: "slot g-manage" }, meta, tile.querySelector(".menu"));
+  }
+
+  const backButton = (step: number) => step > 0
+    ? h("button", { type: "button", class: "btn btn-quiet g-back", "data-key": "g:back", onclick: () => goTo(step - 1) }, lineIcon(BACK, "1.8"), t.guided.back) : null;
+
+  // One required photo: its picture, title and help, its handling, and the ways to add it, or Sonraki once it is in.
+  function stepCard(i: number, done: boolean[]) {
+    const slot = REQUIRED_SLOTS[i]!, st = state[slot];
+    const look = slotLook(ctx.capture, slot, !!st.busy);
+    const busy = look === "busy" || !!st.search || !!st.frames;
+    const kind = stepActions(done[i]!, redo === slot, frameOffer(slot, look !== "empty" && look !== "busy"));
+    const open = kind !== "next" && !busy;
+    const photo = fileInput(photoAccept(), slot, slot), clip = videoInput();
+    const add = (key: string, icon: SVGElement | null, text: string, act: () => void, label?: string) =>
+      h("button", { type: "button", class: "btn", "data-key": key, disabled: busy, onclick: act, ...(label ? { "aria-label": label } : {}) }, icon, text);
+    const fromVideo = add("g:video", lineIcon(FILM, "1.6", false), t.guided.video, () => clip.click());
+    const actions = kind === "next"
+      ? [h("button", { type: "button", class: "btn btn-primary", "data-key": "g:next", onclick: () => goTo(guideStep(done, null)) }, t.guided.next, lineIcon(ARROW, "1.8")),
+        h("button", { type: "button", class: "btn", "data-key": "g:redo", onclick: () => goTo(i, slot) }, lineIcon(CAM, "1.6", false), t.replace)]
+      : [h("button", { type: "button", class: "btn btn-primary", "data-cam": slot, disabled: busy, onclick: () => (cameraAvailable() ? openCamera(slot as PhotoSlot) : photo.click()) },
+          lineIcon(CAM, "1.6", false), t.guided.openCam),
+        add("g:file", lineIcon(FILE, "1.6", false), t.guided.fromFolder, () => photo.click()),
+        kind === "addPair" ? h("span", { class: "g-vpair" }, fromVideo, add("g:frame", null, t.guided.frame, () => takeFrame(slot as PhotoSlot, video!), t.fromVideo)) : fromVideo];
+    return h("section", { class: "g-card", "data-slot": slot },
+      h("div", { class: "g-pose" }, stepPicture(slot), look === "ok" ? h("span", { class: "chip okc" }, statusIcon("ok"), t.ok) : null),
+      h("div", { class: "g-body" },
+        h("span", { class: "kicker" }, t.guided.step(i + 1, REQUIRED_SLOTS.length)),
+        h("div", { class: "g-title" }, h("h1", { class: "h1", tabindex: "-1", "data-head": slot }, t.guided.titles[slot]!), helpPop()),
+        h("p", { class: "lead" }, slotText[slot].hint),
+        stepManage(slot, done[i]!),
+        open ? h("p", { class: "g-ask" }, t.guided.askCam) : null),
+      st.frames ? frameBox(slot as PhotoSlot, st) : null,
+      h("div", { class: "g-actions" }, backButton(i), ...actions, photo, clip),
+      open ? h("p", { class: "small muted g-vhint" }, t.guided.videoHint) : null);
+  }
+
+  // All three in: their thumbnails (each goes back to its step), Modeli oluştur, and more photos on request.
+  function readyCard(canStart: boolean) {
+    const n = REQUIRED_SLOTS.length;
+    const thumb = (slot: Slot, i: number) => h("button", { type: "button", "data-key": `g:thumb${i}`, onclick: () => goTo(i) },
+      stepPicture(slot), h("span", { class: "lbl" }, slotText[slot].label));
+    return [h("section", { class: "g-card" },
+      h("div", { class: "g-thumbs" }, ...REQUIRED_SLOTS.map(thumb)),
+      h("div", { class: "g-body" }, h("div", { class: "g-title" }, h("h1", { class: "h1" }, t.guided.readyTitle)), h("p", { class: "lead" }, t.guided.readyLead)),
+      h("div", { class: "g-actions" }, backButton(n),
+        h("button", { type: "button", class: "btn btn-primary", "data-key": "g:start", disabled: !canStart, onclick: start }, starting ? t.checking : t.start, lineIcon(ARROW, "1.8")),
+        more ? null : h("button", { type: "button", class: "btn", "data-key": "g:more", onclick: () => { more = true; render(); } }, lineIcon(PLUS, "2"), t.guided.more))),
+    more ? h("div", { class: "g-more" }, optionalGroup()) : null];
+  }
+
+  function guideScreen(step: number, done: boolean[], canStart: boolean) {
+    const n = REQUIRED_SLOTS.length;
+    const pills = h("ol", { class: "g-steps still" }, ...REQUIRED_SLOTS.map((s, i) => h("li", {},
+      h("button", { type: "button", class: done[i] ? "done" : "", "aria-current": i === step ? "step" : false, "data-key": `g:step${i}`, onclick: () => goTo(i) },
+        h("span", { class: "n" }, done[i] ? lineIcon(CHECK, "2.2") : String(i + 1)), h("span", {}, slotText[s].label)))));
+    return h("div", { class: "upload guided v-guide" }, h("section", { class: `guide${more && step === n ? " wide" : ""}` },
+      h("div", { class: "g-steps-wrap" }, pills),
+      h("div", { class: "g-main" },
+        topError ? h("p", { class: "notice", role: "status" }, topError) : null,
+        ...warningList(warningsFor(ctx.capture?.qc ?? null, null)),
+        ...(step === n ? readyCard(canStart) : [stepCard(step, done)]),
+        h("p", { class: "g-alt" }, h("button", { type: "button", class: "link", "data-key": "g:list", onclick: () => showView("list") }, t.guided.oneByOne)))));
+  }
+
+  // The grey band sits on the current pill. Each render draws new pills, so it starts where the old ones had it and slides
+  // from there; with none current (the ready card) it narrows away where it was.
+  type Band = { x: number; w: number };
+  function band(): Band | null {
+    const ol = root.querySelector<HTMLElement>(".g-steps");
+    if (!ol) return null;
+    const s = getComputedStyle(ol);
+    return { x: parseFloat(s.getPropertyValue("--gx")) || 0, w: parseFloat(s.getPropertyValue("--gw")) || 0 };
+  }
+  function glide(from: Band | null) {
+    const ol = screen?.querySelector<HTMLElement>(".g-steps");
+    if (!ol) return;
+    ol.querySelectorAll<HTMLElement>("button").forEach((b) => b.style.setProperty("--px", `${b.parentElement!.offsetLeft}px`));
+    const on = ol.querySelector<HTMLElement>("[aria-current]");
+    const to = on ? { x: on.parentElement!.offsetLeft, w: on.offsetWidth } : { x: from?.x ?? 0, w: 0 };
+    const put = (b: Band) => { ol.style.setProperty("--gx", `${b.x}px`); ol.style.setProperty("--gw", `${b.w}px`); };
+    put(from ?? to);
+    getComputedStyle(ol).getPropertyValue("--gx"); // the start is drawn before the band moves
+    ol.classList.remove("still");
+    put(to);
+  }
+  const onResize = () => glide(band());
+  window.addEventListener("resize", onResize);
+
+  // A step, the ready card or the view changing is one soft move (startViewTransition): each part keeps its own name and
+  // slides or fades in place. Redraws inside one state (an upload's progress) stay instant, and a later redraw wins over
+  // a move that has not drawn yet. A tab that draws no frames would hold the move: after 400 ms it simply applies.
+  function swap(key: string, draw: () => void) {
+    const tok = ++moveTok;
+    let did = false;
+    const run = () => { if (did || tok !== moveTok || closed) return; did = true; draw(); };
+    // An open sheet or the camera guide would blink in a page-wide snapshot.
+    const move = !!moveKey && key !== moveKey && typeof document.startViewTransition === "function" && !document.hidden && !calm
+      && !guide && !reading && !drop && !document.querySelector("dialog[open]");
+    const change = move && moveKey.split("|")[0] !== key.split("|")[0]; // steps and tiles: out fast, then each part rises in
+    moveKey = key;
+    if (!move) return run();
+    const html = document.documentElement, clean = () => html.classList.remove("vt-up", "vt-view");
+    html.classList.add("vt-up", ...(change ? ["vt-view"] : []));
+    document.startViewTransition(run).finished.then(clean, clean);
+    setTimeout(run, 400);
+  }
+
+  // İsteğe bağlı is one grid (#331): the profiles, each extra photo, then the add tile. The video sits beside the three.
+  function optionalGroup() {
+    const optional = SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s) && s !== "video");
+    return h("section", { class: "group" }, ...optionalHead(extras.length),
+      h("div", { class: "slots" }, ...optional.map((s) => slotCard(s)), ...pickers(optional),
+        ...(extrasApi() ? extraTiles(extras, extraPics, heicExtras, photoAccept(), { add: addExtras, remove: removeExtra, unreadable: extraUnreadable },
+          (open) => h("button", { class: "btn btn-small btn-cam", "data-key": "extra:pick", onclick: open }, svgIcon(FILE, "0 0 16 16"), t.pick),
+          cameraAvailable() ? h("button", { class: "btn btn-small btn-cam", "data-cam": "extra", onclick: () => openCamera("extra") }, svgIcon(CAM, "0 0 16 16"), t.takePhoto) : null) : [])),
+      ...optionalFoot());
+  }
+
+  // The other way in, beside the three (drafts/upload.html): YA DA, then a dark card to choose a video. Once one is
+  // chosen, the video's own tile stands there, as large as the three.
+  function orVideo() {
+    const sep = h("div", { class: "or-sep", "aria-hidden": "true", style: "--o:6" }, h("span", {}, t.guided.or));
+    return [sep, !ctx.capture?.inputs.video && quiet(state.video) ? videoCard() : slotCard("video", false)];
+  }
+  function videoCard() {
+    const input = videoInput();
+    const card = h("article", { class: "slot add vcard", style: "--o:7",
+      ondragover: (e) => { e.preventDefault(); card.classList.add("over"); },
+      ondragleave: () => card.classList.remove("over"),
+      ondrop: (e) => {
+        e.preventDefault();
+        card.classList.remove("over");
+        const f = (e as DragEvent).dataTransfer?.files?.[0];
+        if (f) picked("video", f);
+      } },
+      h("button", { type: "button", class: "pose", "aria-label": t.guided.video, onclick: () => input.click() }, h("span", { class: "plus" }, lineIcon(FILM, "1.6", false))),
+      h("div", { class: "meta" }, h("div", { class: "name" }, h("h3", { class: "h3" }, t.guided.video)),
+        h("p", { class: "small muted" }, t.guided.videoCard),
+        h("div", { class: "actions" }, h("button", { class: "btn btn-small btn-cam", "data-key": "video:pick", onclick: () => input.click() }, svgIcon(FILM, "0 0 16 16"), t.pickVideo), input)));
+    return card;
+  }
+
+  // "Teker teker bak": the tiles as before, with the way back to the steps first and the help beside the title.
+  function tilesScreen(canStart: boolean) {
+    const c = ctx.capture;
+    return h("div", { class: "upload guided" },
+      h("section", { class: "intro" },
+        h("button", { type: "button", class: "btn btn-small to-guide", "data-key": "g:guide", onclick: () => showView("guide") }, lineIcon(BACK, "1.8"), t.guided.stepByStep),
+        h("div", { class: "t-row" }, h("h1", { class: "h1" }, t.uploadTitle), helpPop()),
+        h("p", { class: "lead" }, t.uploadLead),
+        topError ? h("p", { class: "notice", role: "status" }, topError) : null,
+        ...warningList(warningsFor(c?.qc ?? null, null)),
+        dropBox()),
+      h("div", {},
+        h("section", { class: "group" }, h("p", { class: "kicker" }, t.required),
+          h("div", { class: "slots req" }, ...REQUIRED_SLOTS.map((s) => slotCard(s)), ...orVideo(), ...pickers(REQUIRED_SLOTS))),
+        optionalGroup()),
+      h("footer", { class: "actionbar" }, h("div", { class: "in" },
+        h("div", { class: "state" }, h("span", { class: "h3" }, barText(c))),
+        h("button", { class: "btn btn-primary", "data-key": "start", disabled: !canStart, onclick: start }, starting ? t.checking : t.start))));
+  }
+
   // The control that had the focus can go with a redraw (Kullan, Kaldır): it goes here instead, until the person moves.
   let focusAt: string | null = null;
   function render() {
@@ -859,43 +1106,20 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     const c = ctx.capture;
     // An extra still going up (or waiting its turn) holds "Modeli oluştur" too: the job must get every photo shown (DK G).
     const busy = SLOTS.some((s) => state[s].busy) || extras.some((e) => e.state === "uploading");
-    root.replaceChildren(topbar("photos", ctx.wipe), screen = h("div", { class: "upload" },
-      h("section", { class: "intro" },
-        h("h1", { class: "h1" }, t.uploadTitle),
-        h("p", { class: "lead" }, t.uploadLead),
-        topError ? h("p", { class: "notice", role: "status" }, topError) : null,
-        ...warningList(warningsFor(c?.qc ?? null, null)),
-        dropBox()),
-      h("div", {},
-        h("section", { class: "group" }, h("p", { class: "kicker" }, t.required),
-          h("div", { class: "slots" }, ...REQUIRED_SLOTS.map(slotCard), ...pickers(REQUIRED_SLOTS))),
-        // İsteğe bağlı is one grid (#331): the profiles, the video, each extra photo, then the add tile.
-        h("section", { class: "group" }, ...optionalHead(extras.length),
-          h("div", { class: "slots" }, ...SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s)).map(slotCard),
-            ...pickers(SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s))),
-            ...(extrasApi() ? extraTiles(extras, extraPics, heicExtras, photoAccept(), { add: addExtras, remove: removeExtra, unreadable: extraUnreadable },
-              (open) => h("button", { class: "btn btn-small btn-cam", "data-key": "extra:pick", onclick: open }, svgIcon(FILE, "0 0 16 16"), t.pick),
-              cameraAvailable() ? h("button", { class: "btn btn-small btn-cam", "data-cam": "extra", onclick: () => openCamera("extra") }, svgIcon(CAM, "0 0 16 16"), t.takePhoto) : null) : [])),
-          ...optionalFoot())),
-      h("aside", { class: tipsIn ? "tips intro" : "tips" },
-        h("div", { class: "example", "aria-hidden": "true" },
-          ...(stills ? EXAMPLE.map((y, i) => h("img", { class: i === shot ? "on" : "", src: stills![y]!, alt: "" })) : []), // nothing but the frame and level line until the stills arrive (#242)
-          h("span", { class: "level" }),
-          h("span", { class: "frame", style: `animation-delay: -${Math.round(performance.now() - shownAt)}ms` }, h("i"), h("i"), h("i"), h("i"))),
-        h("h2", { class: "h3" }, t.tipsTitle),
-        h("ul", {}, ...t.tips.map((tip, i) => h("li", { style: `--i:${i}` }, h("span", { class: "ic" }, tipIcon(i)), tip))),
-        h("div", { class: "limits" }, ...limitChips(ctx.limits).map((r) =>
-          h("div", { class: "row-l" }, h("span", {}, r.title), h("div", { class: "chips" },
-            ...r.chips.map((c) => h("span", { class: c.soft ? "chip soft" : "chip" }, c.text))))))),
-      h("footer", { class: "actionbar" }, h("div", { class: "in" },
-        h("div", { class: "state" }, h("span", { class: "h3" }, barText(c))),
-        h("button", { class: "btn btn-primary", "data-key": "start", disabled: !c?.ready || busy || starting || retryPending(SLOTS.map((s) => state[s])), onclick: start },
-          starting ? t.checking : t.start))),
-    ));
-    tipsIn = false;
-    syncSheet();
-    const now = document.activeElement; // an open sheet keeps its own focus
-    if (focusAt && (!now || now === document.body || now.closest(".guide-over"))) root.querySelector<HTMLElement>(focusAt)?.focus({ preventScroll: true });
+    const canStart = !!c?.ready && !busy && !starting && !retryPending(SLOTS.map((s) => state[s]));
+    const done = REQUIRED_SLOTS.map((s) => stepDone(slotLook(c, s, !!state[s].busy)));
+    follow(done);
+    const step = guideStep(done, hold ?? (auto ? null : chosen));
+    if (view === "guide") shown = step;
+    const next = view === "guide" ? guideScreen(step, done, canStart) : tilesScreen(canStart);
+    swap(view === "guide" ? `guide|${step}|${more}` : "list", () => {
+      const from = band();
+      root.replaceChildren(topbar("photos", ctx.wipe), screen = next);
+      glide(from);
+      syncSheet();
+      const now = document.activeElement; // an open sheet keeps its own focus
+      if (focusAt && (!now || now === document.body || now.closest(".guide-over"))) root.querySelector<HTMLElement>(focusAt)?.focus({ preventScroll: true });
+    });
   }
 
   // When the connection comes back, each slot that lost its upload tries once by itself.
@@ -906,8 +1130,8 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   window.addEventListener("online", online);
   render();
   for (const [slot, file] of Object.entries(ctx.shots ?? {})) void picked(slot as Slot, file);
-  // The video tile's head turns about eight frames a second; the tips example changes every 3.2 s. Still with reduced motion.
-  let turnTimer = 0, shotTimer = 0;
+  // The video tile's head turns about eight frames a second. Still with reduced motion.
+  let turnTimer = 0;
   void import("./demo-stills").then((m) => m.demoStills([...new Set([0, 45, -45, 90, -90, ...TURN])])).catch(() => null).then((r) => {
     if (closed || !screen?.isConnected) return;
     if (!r) { noStills = true; render(); return; }
@@ -919,16 +1143,13 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       const img = screen?.querySelector<HTMLImageElement>("img[data-turn]");
       if (img) img.src = stills![TURN[turn[0]]!]!;
     }, 125);
-    shotTimer = window.setInterval(() => {
-      shot = (shot + 1) % EXAMPLE.length;
-      screen?.querySelectorAll(".example img").forEach((img, i) => img.classList.toggle("on", i === shot));
-    }, 3200);
   }, () => {});
   return () => {
     closed = true;
     if (guide) closeGuide(guide);
     clearInterval(turnTimer);
-    clearInterval(shotTimer);
+    clearTimeout(holdTimer);
+    window.removeEventListener("resize", onResize);
     window.removeEventListener("online", online);
     document.removeEventListener("keydown", onKey);
     document.removeEventListener("click", onClick);

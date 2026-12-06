@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Capture, Limits, QcWarning, Slot } from "./types";
-import { barText, busyIcon, busyLabel, extraUpState, fileMeta, fileSize, finalPlacement, limitChips, menuStep, placeRows, removeKind, searchSpent, SIL, silhouetteClass, silhouetteMarkup, silYaw, slotActionKinds, slotLook, slotStatus, stripText, tileEnter, tileKeys, tooBigView, TURN, turnNext, workView } from "./upload-view";
+import { barText, busyIcon, busyLabel, extraUpState, fileMeta, fileSize, finalPlacement, guideStep, helpLimits, limitChips, menuStep, placeRows, removeKind, searchSpent, SIL, silhouetteClass, silhouetteMarkup, silYaw, slotActionKinds, slotLook, slotStatus, stepActions, stepDone, stripText, tileEnter, tileKeys, tooBigView, TURN, turnNext, workView } from "./upload-view";
 
 const input = { type: "image/jpeg", bytes: 2_483_021, uploaded_at: "" };
 function capture(filled: Slot[], warnings: QcWarning[] = [], ready = true): Capture {
@@ -214,4 +214,38 @@ describe("upload progress (#367, drafts/upload.html)", () => {
     expect(extraUpState(0.3)).toEqual({ state: "uploading", progress: 0.3 });
     expect(extraUpState(1)).toEqual({ state: "checking" });
   });
+});
+
+describe("step by step", () => {
+  it("counts a photo QC finds ok or usable as in, and keeps a refused or busy one open", () => {
+    expect(stepDone("ok")).toBe(true);
+    expect(stepDone("usable")).toBe(true);
+    expect(stepDone("notOk")).toBe(false);
+    expect(stepDone("busy")).toBe(false);
+    expect(stepDone("empty")).toBe(false);
+  });
+  it("follows the first photo still missing", () => {
+    expect(guideStep([false, false, false], null)).toBe(0);
+    expect(guideStep([true, false, true], null)).toBe(1);
+    expect(guideStep([true, true, false], null)).toBe(2);
+  });
+  it("shows the ready card once all three are in", () => expect(guideStep([true, true, true], null)).toBe(3));
+  it("keeps a step the person picked, even one already in", () => {
+    expect(guideStep([true, false, false], 0)).toBe(0);
+    expect(guideStep([true, true, true], 1)).toBe(1);
+  });
+  it("never shows the ready card with a photo missing, even when asked for", () => expect(guideStep([true, false, true], 3)).toBe(2));
+  it("offers Sonraki once the photo is in, the ways to add it while open or redone", () => {
+    expect(stepActions(true, false, false)).toBe("next");
+    expect(stepActions(false, false, false)).toBe("add");
+    expect(stepActions(true, true, false)).toBe("add");
+  });
+  it("joins Videodan al and Kare seç only when the video can give this pose a frame", () => {
+    expect(stepActions(false, false, true)).toBe("addPair");
+    expect(stepActions(true, true, true)).toBe("addPair");
+    expect(stepActions(true, false, true)).toBe("next");
+  });
+  it("writes the photo limits under the help in one line", () =>
+    expect(helpLimits({ photo: { types: ["image/jpeg", "image/png", "image/heic"], max_bytes: 20 * 1024 * 1024 },
+      video: { types: ["video/mp4"], max_bytes: 100 * 1024 * 1024, max_seconds: 15 } } as unknown as Limits)).toBe("Fotoğraf: JPEG, PNG, HEIC · Maks 20 MB"));
 });
