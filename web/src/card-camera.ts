@@ -3,6 +3,7 @@
 // checks, the hints and the automatic 1.5 s hold are the capture guide's own (capture.ts, autoshot.ts, webcam.ts);
 // frames are read in this tab and never leave it. Every shot waits for Kullan (row 23). The phone route /cek keeps
 // the full-screen guide.
+import "./dialog-scrim.css"; // its own file: also on the drafted screens, where style.css is off
 import type { Analysis } from "./analysis/analyze";
 import { type Aim, aimState, advice, captureChecks, type Checks, fullProfile, isProfile, recentBest, ringSvg, sharpOk, towardSide, turnCue } from "./capture";
 import { autoStep, IDLE, reading, rearm } from "./autoshot";

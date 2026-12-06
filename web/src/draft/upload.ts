@@ -616,7 +616,7 @@ function gSwap(key, fn) {
   // (MC, 6 Dec: "bir anda geliyorlar"), not a plain cross-fade.
   const view = move && gKey.split('|')[0] !== key.split('|')[0], root = document.documentElement;
   gKey = key;
-  if (move) { if (view) root.classList.add('vt-view'); const vt = document.startViewTransition(run); vt.finished.finally(() => root.classList.remove('vt-view')); setTimeout(run, 400); } else run();
+  if (move) { if (view) root.classList.add('vt-view'); const vt = document.startViewTransition(run); vt.ready.catch(() => {}); vt.finished.catch(() => {}).finally(() => root.classList.remove('vt-view')); setTimeout(run, 400); } else run();   // an aborted move (back, a new move) is not an error (QA, 6 Dec)
 }
 function gFrame() {
   document.body.classList.add('guided');

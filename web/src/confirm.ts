@@ -1,5 +1,6 @@
 // "Verilerimi sil" always opens the same confirm sheet (web/design/drafts/states.html?s=confirm, design README):
 // a modal dialog over a scrim, focus on "Vazgeç", Esc and the scrim cancel, focus goes back to the link after.
+import "./dialog-scrim.css"; // its own file: also on the drafted screens, where style.css is off
 import { h } from "./dom";
 import { t } from "./strings";
 

@@ -2,6 +2,7 @@
 // video, a strip of its own frames to cut the part to keep ("Bu bölümü yükle"), and one card per pose with the frame
 // we picked for it. Picks come from the tile's own frame search (readFrames, nearestFrame); "Bu anı koy" puts the moment
 // under the play head in a pose's place. Everything is read in this tab; only what the person adds is uploaded.
+import "./dialog-scrim.css"; // its own file: also on the drafted screens, where style.css is off
 import type { Analysis } from "./analysis/analyze";
 import { readFrames, videoFrames } from "./analysis/assist";
 import type { PhotoSlot } from "./analysis/pose";
