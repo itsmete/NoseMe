@@ -44,13 +44,9 @@ export function dorsalRise(pos: ArrayLike<number>, nasion: number, tip: number, 
   return Math.max(...dorsum.map((i) => { const p = at(i); return (p[0] - N[0]) * oz + (p[1] - N[1]) * oy; }));
 }
 
-/**
- * The way İyileştir may move a tool from where the person left it. It never raises a hump (MC, 6 Dec; design #1102),
- * and never lengthens the nose, turns the tip down or drops the columella (MC, 6 Dec: "burnu sivriltiyor, aşağı doğru
- * uzatıyor"): chasing the nasolabial and Goode bands that way gave a long, pointed, drooping tip. Nor does it project
- * the tip further: that only looked like a flatter dorsum, since the dorsum is measured from the nasion–tip line, and it
- * made the nose more pointed (main-rev1 on #479: tip_projection 2 → 4, Goode out of band).
- */
+/** The way İyileştir may move a tool from where the person left it: never a higher hump (design #1102), a longer
+ *  nose, a lower tip, a dropped columella or a more projected tip (MC, 6 Dec: "burnu sivriltiyor, aşağı doğru
+ *  uzatıyor"; main-rev1 on #479). */
 export const ONE_WAY: Record<string, "up" | "down"> = { dorsal_hump: "down", nose_length: "down", columella_show: "down", tip_rotation: "up", tip_projection: "down" };
 
 /** Panel measures İyileştir does not aim at: the chin is not the nose's to fix. It is still guarded: radix_height moves
@@ -73,8 +69,7 @@ export function measurer(base: ArrayLike<number>, tools: Tool[], file: Landmarks
   };
 }
 
-/** One click's search from `start`. Its guards (no measure further out, no fewer in band, the one-way limits, the
- *  dorsum's reference line) hold against `origin`, the person's own values, so repeated rounds cannot add up. */
+/** One click's search from `start`; its guards (no fewer in band, the one-way limits) hold against `origin`. */
 function idealOnce(base: ArrayLike<number>, tools: Tool[], file: LandmarksFile, start: Values, band: BandSet, origin: Values = start): Ideal {
   const lh = landmarkHead(base, tools, file), out = new Float64Array(lh.base.length);
   const nasion = file.points.nasion && lh.file.points.nasion!.index, tip = file.points.pronasale && lh.file.points.pronasale!.index;
@@ -83,9 +78,7 @@ function idealOnce(base: ArrayLike<number>, tools: Tool[], file: LandmarksFile, 
   // The chin is not the nose's: no nose tool should chase it (radix_height moves the nasion it is measured from).
   const goal: Goal[] = MEASURES.map((m) => { const [lo, hi] = m.bands[band], pad = (hi - lo) * 0.15; return { id: m.id, lo, hi, a: lo + pad, b: hi - pad, s: hi - lo, tol: SLACK[m.unit], guard: OFF_GOAL.has(m.id) }; });
   const [dlo, dhi] = DORSUM[band];
-  // The dorsum is a goal from above only: İyileştir flattens a hump, it never lifts a scoop. FLAME heads sit about
-  // 1,8 mm below the line, under the band; chasing that up dug the radix in by 2–3 mm and moved the tip (the 21
-  // synthetic heads of ml-orch, bus #1427).
+  // The dorsum counts from above only: a hump is flattened, a scoop (FLAME heads sit ~1,8 mm below the line) is left.
   if (nasion !== undefined && tip !== undefined) goal.push({ id: "dorsum", lo: -Infinity, hi: dhi, a: -Infinity, b: dhi - (dhi - dlo) * 0.15, s: dhi - dlo, tol: 0, own: true });
   const measured = (v: Values): Record<string, number | null> => {
     const pos = applyTools(lh.base, lh.tools, v, out), p = pointsAt(lh.file, pos);
@@ -93,20 +86,14 @@ function idealOnce(base: ArrayLike<number>, tools: Tool[], file: LandmarksFile, 
   };
   const ok = (x: number | null): x is number => x !== null && Number.isFinite(x);
   const inBand = (mv: Record<string, number | null>) => goal.filter((g) => !g.own && !g.guard && ok(mv[g.id]!) && mv[g.id]! >= g.lo - 1e-6 && mv[g.id]! <= g.hi + 1e-6).length;
-  // A measure out of its band costs 1, so the count comes first; then the distance to the goal, capped, so a measure
-  // out of reach does not pull the others along. A small pull keeps idle tools where they are. The dorsum is not a
-  // goal here: the hump is lowered first, by the hump tool alone (see `from`), and then only guarded. Chasing it
-  // through the radix or the tip shifts the nasion–tip line it is read from, which made a hump look lower without
-  // touching it, pushed the chin out and changed again on every click (main-rev1 on #479).
-  // How much further out of its band any measure is than where the person left it (0 when none is): a measure out of
-  // reach may stay where it is, but İyileştir never pushes it further out than a small slack (SLACK, a side effect of
-  // a move made for another measure). Raising the tip by 15° for a Goode ratio opened a nasolabial angle that was
-  // already too open, and the panel said "over-rotated" (synthetic heads, #1427).
+  // A measure out of its band costs 1, then its capped distance to the aim; a small pull keeps idle tools still. The
+  // dorsum is no goal here: the hump step (`from`) lowers it with the hump tool alone, then it is only guarded, since
+  // the radix or the tip shift the line it is read from (main-rev1 on #479). No measure goes further out of its band
+  // than SLACK allows: a 15° tip lift once opened a too open nasolabial angle further (synthetic heads, #1427).
   const outOf = (g: Goal, x: number | null) => (ok(x) ? Math.max(0, g.lo - x, x - g.hi) : 0);
   const mvStart0 = measured(Object.fromEntries(tools.map((t) => [t.id, origin[t.id] ?? 0]))), nFrom = inBand(mvStart0);
-  // The slack is measured from the unedited head (every tool at 0), not from the values of this click, so it is spent
-  // once: a second click gets no fresh slack to push a measure out a little more (main-rev1 on #479). Where the
-  // person's own values are further out already, those are the limit.
+  // Slack counts from the unedited head (all tools at 0), so a second click gets none afresh; the person's own values
+  // are the limit where they are further out.
   const mvZero = measured({});
   const allowed = new Map(goal.filter((g) => !g.own).map((g) => [g.id, Math.max(outOf(g, mvStart0[g.id]!), outOf(g, mvZero[g.id]!) + g.tol)]));
   const worse = (mv: Record<string, number | null>) => goal.reduce((s, g) => {
@@ -160,8 +147,7 @@ function idealOnce(base: ArrayLike<number>, tools: Tool[], file: LandmarksFile, 
   const outside = (x: number | null | undefined, lo: number, hi: number) => (ok(x ?? null) ? Math.max(0, lo - x!, x! - hi) : 0);
   // How far the dorsum rises above its aim (15 % inside the band's top), 0 at or below it.
   const dorsumOff = (mv: Record<string, number | null>) => (dorsumGoal ? outside(mv.dorsum, -Infinity, dorsumGoal.b) : 0);
-  // The hump step: a hump above its aim is lowered by dorsal_hump alone, a grid step at a time, until it reaches the
-  // aim or the tool's end. The rest of the search starts from there and keeps the dorsum at most where it got.
+  // The hump step: dorsal_hump alone, a grid step at a time, down to the aim, its end or the first cost to another measure.
   const from: Values = (() => {
     const v = { ...start0 }, t = tools.find((x) => x.id === "dorsal_hump");
     while (t && dorsumOff(measured(v)) > 1e-9) {
@@ -175,14 +161,11 @@ function idealOnce(base: ArrayLike<number>, tools: Tool[], file: LandmarksFile, 
   })();
   const dA = dorsumOff(measured(from));
   const change = (v: Values) => tools.reduce((s, t) => s + Math.abs((v[t.id]! - from[t.id]!) / (t.max - t.min)), 0);
-  // Pull every moved tool back toward where the person left it, one grid step at a time, while no measure leaves its
-  // band, none that İyileştir brought into its band leaves its aim (15 % inside the edges), and the dorsum gets no
-  // worse. This drops moves made only to creep toward a measure that stays out of reach (radix_height at −3 for a
-  // nasofrontal of 148°), or to push a measure that was in band already deeper into it.
+  // Pull each moved tool back toward the start while every guard holds and no measure it brought in leaves its aim:
+  // this drops moves that only crept toward a measure out of reach (radix_height at −3 for a nasofrontal of 148°).
   const mvFrom = measured(from);
   const wasIn = (g: Goal) => ok(mvFrom[g.id]!) && mvFrom[g.id]! >= g.lo - 1e-6 && mvFrom[g.id]! <= g.hi + 1e-6;
-  // `trade` also tries pairs: one tool back toward the start while another makes up for it, kept when the total change
-  // shrinks (tip_projection a little lower instead of radix_height at −2,8 for the same Goode ratio).
+  // `trade` also tries pairs: one tool back while another makes up for it, kept when the total change shrinks.
   const prune = (v0: Values, trade = false): Values => {
     let v = { ...v0 };
     const mv0 = measured(v);
@@ -232,10 +215,8 @@ function idealOnce(base: ArrayLike<number>, tools: Tool[], file: LandmarksFile, 
     single();
     return v;
   };
-  // Several fixed starts, so the descent is not stuck in the first dip it finds: where the person left the tools,
-  // then a few spread points (a fixed sequence, so every click gives the same answer). The best one wins: no measure
-  // pushed further out of its band, no fewer measures in band than at the start, then the dorsum nearest its band
-  // (never a bigger hump for more counts), then the most measures in band, then the smallest change. The person's own values are the first contender, so the result is never worse.
+  // Fixed starts (the person's values, then a fixed spread) so the descent is not stuck in the first dip. The best
+  // wins: nothing worse, no fewer in band, no higher hump, then the most in band, then the smallest change.
   const starts: Values[] = [from];
   let seed = 7;
   const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648) * 2 - 1;
