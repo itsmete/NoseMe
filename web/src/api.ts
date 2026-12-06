@@ -28,6 +28,24 @@ async function send(method: string, path: string, body?: BodyInit, headers?: Hea
   return res;
 }
 
+/** An upload that reports how much of the body went up (0 to 1); fetch cannot, so this one uses XMLHttpRequest. */
+function sendWithProgress<T>(method: string, path: string, body: FormData, onProgress: (done: number) => void): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open(method, path);
+    x.upload.onprogress = (e) => { if (e.lengthComputable && e.total) onProgress(e.loaded / e.total); };
+    x.onerror = () => reject(new ApiError("network", t.networkError));
+    x.onload = () => {
+      let json: unknown = null;
+      try { json = x.responseText ? JSON.parse(x.responseText) : null; } catch { json = null; }
+      if (x.status >= 200 && x.status < 300) return resolve(json as T);
+      const err = (json as ApiErrorBody | null)?.error;
+      reject(new ApiError(err?.code ?? "internal", err?.message ?? t.unexpectedError, x.status, err?.params ?? {}));
+    };
+    x.send(body);
+  });
+}
+
 async function request<T>(method: string, path: string, body?: BodyInit): Promise<T> {
   const res = await send(method, path, body);
   if (res.status === 204) return undefined as T;
@@ -39,16 +57,18 @@ export const api = {
   limits: () => request<Limits>("GET", "/api/v1/limits"),
   createCapture: () => request<Capture>("POST", "/api/v1/captures"),
   getCapture: (id: string) => request<Capture>("GET", `/api/v1/captures/${id}`),
-  upload(id: string, slot: Slot, file: Blob, name: string) {
+  upload(id: string, slot: Slot, file: Blob, name: string, onProgress?: (done: number) => void) {
     const form = new FormData();
     form.append("file", file, name);
-    return request<Capture>("PUT", `/api/v1/captures/${id}/inputs/${slot}`, form);
+    const path = `/api/v1/captures/${id}/inputs/${slot}`;
+    return onProgress ? sendWithProgress<Capture>("PUT", path, form, onProgress) : request<Capture>("PUT", path, form);
   },
   /** One extra photo from any angle (docs/API.md, #265): 201 with the capture; the new extra is last in `extras`. */
-  addExtra(id: string, file: Blob, name: string) {
+  addExtra(id: string, file: Blob, name: string, onProgress?: (done: number) => void) {
     const form = new FormData();
     form.append("file", file, name);
-    return request<Capture>("POST", `/api/v1/captures/${id}/extras`, form);
+    const path = `/api/v1/captures/${id}/extras`;
+    return onProgress ? sendWithProgress<Capture>("POST", path, form, onProgress) : request<Capture>("POST", path, form);
   },
   removeExtra: (id: string, extraId: string) => request<Capture>("DELETE", `/api/v1/captures/${id}/extras/${extraId}`),
   removeInput: (id: string, slot: Slot) => request<Capture>("DELETE", `/api/v1/captures/${id}/inputs/${slot}`),
