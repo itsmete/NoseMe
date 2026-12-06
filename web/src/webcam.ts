@@ -52,7 +52,9 @@ export async function reading(frame: HTMLCanvasElement, analyze: (image: Blob) =
     small = h("canvas") as HTMLCanvasElement;
     small.width = Math.round(frame.width * scale);
     small.height = Math.round(frame.height * scale);
-    small.getContext("2d")!.drawImage(frame, 0, 0, small.width, small.height);
+    const ctx = small.getContext("2d")!;
+    ctx.imageSmoothingQuality = "high"; // or the copy reads up to 14 % sharper than the frame (main-rev1 on #422)
+    ctx.drawImage(frame, 0, 0, small.width, small.height);
   }
   const image = await jpeg(small);
   return image ? atFullSize(await analyze(image), scale) : null;
