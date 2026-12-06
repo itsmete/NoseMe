@@ -254,10 +254,10 @@ body.cap-open { overflow: hidden; }
 .guided .tips { display: none; }
 .guided .page { grid-template-columns: minmax(0, 1fr); max-width: 1020px; }
 .guided.v-guide .page, .guided.v-guide .actionbar { display: none; }
-.guide { max-width: 760px; margin: 0 auto; padding: var(--s-24) var(--s-24) var(--s-64); display: grid; gap: var(--s-16); }
+.guide { max-width: 760px; margin: 0 auto; padding: var(--s-24) var(--s-24) var(--s-64); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-16); }   /* minmax: the step pills shrink on a phone, never widen the page (QA, 6 Dec) */
 .guide[hidden] { display: none; }
 .v-guide .guide[hidden] { display: grid; }   /* shown from the first paint; empty until the script draws the step */
-.g-main { display: grid; gap: var(--s-16); }
+.g-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-16); }
 /* The pills: one grey band slides from the step left to the next, toward where you go (MC, 6 Dec). It is seen only
    inside the pills, never in the gap between them: each pill draws its own slice of the band (--gx, --gw for the band,
    --px for the pill), clipped to its round shape. */
