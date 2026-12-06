@@ -1,4 +1,7 @@
-"""The face shape from SMIRK and VGGT together: ``NOSEME_SHAPE=vggt`` (DECISIONS row 33).
+"""The face shape from SMIRK and VGGT together (DECISIONS row 33).
+
+It is the default when the files below and SMIRK's are here (``doctor.shape_mode``); ``NOSEME_SHAPE=vggt``
+asks for it, ``smirk`` or ``fit`` turns it off.
 
 SMIRK's head of the front photo (``fit.smirk``) is the centre. VGGT-1B (Wang et al., CVPR 2025) looks at the
 face in the front and both 45 degree photos at once and gives a 3D point with a confidence for every pixel.
@@ -39,7 +42,7 @@ from typing import Any
 
 import numpy as np
 
-from noseme_ml.doctor import assets_dir
+from noseme_ml.doctor import assets_dir, shape_mode, shape_said
 
 ENV = "NOSEME_SHAPE"
 VERSION = "SMIRK em1 refined by VGGT-1B face points (FLAME 2023 offsets)"  # report.json versions.shape
@@ -87,8 +90,9 @@ class VggtUnavailable(RuntimeError):
 
 
 def wanted() -> bool:
-    """``NOSEME_SHAPE=vggt``. Anything else keeps SMIRK's head (``smirk``) or the landmark fit's shape."""
-    return os.environ.get(ENV, "").strip().lower() == "vggt"
+    """The shape is ``vggt``: ``NOSEME_SHAPE=vggt``, or, unset, its files and SMIRK's are here
+    (``doctor.shape_mode``). ``smirk`` keeps SMIRK's head, ``fit`` the landmark fit's shape."""
+    return shape_mode() == "vggt"
 
 
 def nose_wanted() -> bool:
@@ -512,7 +516,11 @@ def get_vggt() -> VggtShape | None:
                 _LOADED["vggt"] = load()
             except Exception as error:  # noqa: BLE001 - whatever is wrong, SMIRK's head still works
                 _LOADED["vggt"] = None
-                log.warning("%s=vggt, but VGGT is unavailable: %s. Using SMIRK's head as it is.", ENV, error)
+                log.warning(
+                    "Face shape %s, but VGGT is unavailable: %s. Using SMIRK's head as it is.",
+                    shape_said(),
+                    error,
+                )
         return _LOADED["vggt"]
 
 

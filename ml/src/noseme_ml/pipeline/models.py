@@ -41,7 +41,7 @@ def load_models() -> Models:
     flame, masks = load_default("cuda" if torch.cuda.is_available() else "cpu")
     fitter = Fitter.load()
     fitter.warmup()  # the first fit pays for CUDA start-up (about 2 s): let it be this one
-    warm_smirk()  # only with NOSEME_SHAPE=smirk: the shape encoder and its fitter
+    warm_smirk()  # only when the shape is smirk or vggt (doctor.shape_mode): their models and the fitter
     mesh = load_uv_mesh()
     texels = build_texel_map(mesh)
     # The texel map onto the GPU and the bake's kernels loaded, the eyes' and ears' too.

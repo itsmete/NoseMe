@@ -1,7 +1,10 @@
 """The face shape from SMIRK: one look at the front photo gives 300 FLAME 2020 shape coefficients.
 
-``NOSEME_SHAPE=smirk`` asks for it (DECISIONS row 32). The default is the landmark fit's own shape, and so
-is the result whenever something SMIRK needs is absent: that is said once, in the log, and never an error.
+It is used (DECISIONS row 32) when its files below are here, unless ``NOSEME_SHAPE=fit``;
+``NOSEME_SHAPE=smirk`` asks for it alone, ``vggt`` (the default when VGGT's files are here too) refines its
+head (``fit.vggt``).
+Without it the shape is the landmark fit's own, and so it is whenever SMIRK fails to load: that is said once,
+in the log, and never an error.
 
 It needs, all outside Git (docs/LICENSES.md; the weights and FLAME 2020 are for non-commercial use only):
 
@@ -20,7 +23,6 @@ of 1.4 times the MediaPipe landmark box, 224 px, RGB in 0..1.
 from __future__ import annotations
 
 import logging
-import os
 import sys
 import threading
 from dataclasses import dataclass
@@ -29,7 +31,7 @@ from typing import Any
 
 import numpy as np
 
-from noseme_ml.doctor import assets_dir
+from noseme_ml.doctor import assets_dir, shape_mode, shape_said
 
 ENV = "NOSEME_SHAPE"
 VERSION = "SMIRK em1 on the front photo (FLAME 2020 shape)"  # report.json versions.shape
@@ -52,9 +54,10 @@ class SmirkUnavailable(RuntimeError):
 
 
 def wanted() -> bool:
-    """``NOSEME_SHAPE=smirk``, or ``vggt`` (SMIRK's head refined by VGGT, ``fit.vggt``). Anything else, or
-    nothing, keeps the landmark fit's shape."""
-    return os.environ.get(ENV, "").strip().lower() in ("smirk", "vggt")
+    """The shape is ``smirk`` or ``vggt`` (SMIRK's head refined by VGGT, ``fit.vggt``): asked for by
+    ``NOSEME_SHAPE``, or, unset, SMIRK's files are here (``doctor.shape_mode``). ``fit`` keeps the landmark
+    fit's shape."""
+    return shape_mode() in ("smirk", "vggt")
 
 
 def crop_face(rgb: np.ndarray, landmarks_px: np.ndarray) -> np.ndarray:
@@ -176,9 +179,10 @@ def get_smirk() -> SmirkShape | None:
                 _LOADED["smirk"] = load()
             except Exception as error:  # noqa: BLE001 - whatever is wrong, the landmark fit still works
                 _LOADED["smirk"] = None
-                asked = os.environ.get(ENV, "").strip().lower()
                 log.warning(
-                    "%s=%s, but SMIRK is unavailable: %s. Using the landmark fit's shape.", ENV, asked, error
+                    "Face shape %s, but SMIRK is unavailable: %s. Using the landmark fit's shape.",
+                    shape_said(),
+                    error,
                 )
         return _LOADED["smirk"]
 

@@ -43,9 +43,8 @@ class VGGT(torch.nn.Module, PyTorchModelHubMixin):
 
 @pytest.fixture(autouse=True)
 def fresh(monkeypatch):
-    """Each test starts with no VGGT loaded, no SMIRK, no switch, and leaves ``sys.path`` and the modules as
-    found."""
-    monkeypatch.delenv(vggt.ENV, raising=False)
+    """Each test starts with no VGGT loaded, no SMIRK, the shape ``fit`` (conftest), and leaves ``sys.path``
+    and the modules as found."""
     monkeypatch.setattr(vggt, "_LOADED", {})
     monkeypatch.setattr(smirk, "_LOADED", {"smirk": None})  # SMIRK counts as absent: never the real one here
     monkeypatch.setattr(sys, "path", list(sys.path))
@@ -112,7 +111,9 @@ def ring_landmarks(cx=300.0, cy=400.0, rx=100.0, ry=130.0) -> np.ndarray:
     return np.stack([cx + rx * radius * np.cos(angle), cy + ry * radius * np.sin(angle), np.zeros(478)], 1)
 
 
-@pytest.mark.parametrize(("value", "on"), [("vggt", True), (" VGGT ", True), ("smirk", False), ("", False)])
+@pytest.mark.parametrize(
+    ("value", "on"), [("vggt", True), (" VGGT ", True), ("smirk", False), ("fit", False)]
+)
 def test_only_noseme_shape_vggt_asks_for_vggt_and_it_asks_for_smirk_too(monkeypatch, value, on):
     monkeypatch.setenv(vggt.ENV, value)
     assert vggt.wanted() is on
