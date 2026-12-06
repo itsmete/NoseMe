@@ -178,3 +178,83 @@ def oblique_offsets(
         agree = agreement(joint, alone)
     capped = np.minimum(1.0, CAP_MM / np.maximum(np.linalg.norm(joint, axis=1), 1e-9))
     return joint * (agree + (1 - agree) * capped)[:, None]
+
+
+# Shape only (oblique_shape_offsets): a turned photo's outline is trusted for its shape, not for its place.
+SHAPE_CAP_MM = 2.0  # the most the dorsum's bulge is changed, anywhere
+SHAPE_EDGE = 0.15  # the change fades to zero over this share of the nasion-tip chord, at each end
+SHAPE_ONE_VIEW = 0.5  # with one usable turned photo its change counts this much
+SHAPE_HIDDEN = 0.25  # a view is left out when its outline starts this share of the chord under the nasion
+SHAPE_GRID = np.linspace(0.0, 1.0, 41)
+
+
+def mesh_outline(camera, vertices: np.ndarray, faces: np.ndarray) -> np.ndarray | None:
+    """The head's own outline beside the nose in ``camera`` (``nose_side`` of its rendered silhouette)."""
+    pixels, _ = project(camera, vertices)
+    low, high = pixels.min(0), pixels.max(0)
+    pad = CROP_MARGIN * float(max(high - low))
+    corner = np.floor(low - pad).astype(int)
+    size = np.ceil(high + pad).astype(int) - corner
+    mask = np.zeros((size[1], size[0]), np.uint8)
+    for triangle in np.round(pixels[faces] - corner).astype(np.int32):
+        cv2.fillConvexPoly(mask, triangle, 1)
+    return nose_side(mask > 0, camera, vertices, tuple(corner))
+
+
+def chord_shape(line: np.ndarray, camera, vertices: np.ndarray, start_y: float):
+    """How an outline bulges off its own chord, from its point at height ``start_y`` to its tip (the most
+    outward point under the nasion): ``(mm at SHAPE_GRID, the outline's points, their chord share, the chord's
+    outward normal, pixels per mm)``, or None."""
+    (nasion, _), cam = project(camera, vertices[[NASION, TIP]])
+    px = camera.focal_px / cam[1, 2]
+    out = line[:, 0] * pointing(camera, vertices)
+    nose = np.flatnonzero(line[:, 1] > nasion[1] + NOSE_FROM_MM * px)
+    if len(nose) == 0:
+        return None
+    tip = int(nose[np.argmax(out[nose])])
+    start = int(np.argmin(np.abs(line[: tip + 1, 1] - start_y)))
+    if tip - start < MIN_POINTS:
+        return None
+    a, chord = line[start], line[tip] - line[start]
+    normal = np.array([chord[1], -chord[0]]) / np.linalg.norm(chord)
+    normal *= np.sign(normal[0] * pointing(camera, vertices)) or 1.0
+    span = line[start : tip + 1]
+    share = (span - a) @ chord / (chord @ chord)
+    bulge = (span - a) @ normal / px
+    order = np.argsort(share)
+    return np.interp(SHAPE_GRID, share[order], bulge[order]), span, share, normal, px
+
+
+def oblique_shape_offsets(
+    vertices: np.ndarray, faces: np.ndarray, nose: np.ndarray, lines: list, config: OffsetConfig = OBLIQUE
+) -> np.ndarray:
+    """(V, 3) mm that give the dorsum the bulge each turned photo's outline has over its own nasion-tip chord
+    (``oblique_lines``), keeping the nasion and the tip where they are: in each view the head's own outline,
+    moved along its chord's normal by the photo's bulge minus its own (faded to zero at both ends, at most
+    ``SHAPE_CAP_MM``), is the line its outline should lie on."""
+    usable = []
+    for camera, line, outward in lines:
+        mesh = mesh_outline(camera, vertices, faces)
+        if mesh is None:
+            continue
+        nasion, tip = project(camera, vertices[[NASION, TIP]])[0]
+        start_y = max(nasion[1], line[0, 1], mesh[0, 1])
+        if start_y - nasion[1] > SHAPE_HIDDEN * (tip[1] - nasion[1]):
+            continue  # hair over the upper dorsum: no chord to compare
+        photo = chord_shape(line, camera, vertices, start_y)
+        own = chord_shape(mesh, camera, vertices, start_y)
+        if photo is None or own is None:
+            continue
+        usable.append((camera, outward, photo[0] - own[0], own))
+    if not usable:
+        return np.zeros_like(vertices)
+    weight = 1.0 if len(usable) > 1 else SHAPE_ONE_VIEW
+    fade = np.clip(np.minimum(SHAPE_GRID, 1 - SHAPE_GRID) / SHAPE_EDGE, 0.0, 1.0)
+    fade = fade * fade * (3 - 2 * fade)
+    targets = []
+    for camera, outward, change, (_, span, share, normal, px) in usable:
+        mm = np.clip(weight * change * fade, -SHAPE_CAP_MM, SHAPE_CAP_MM)
+        targets.append((camera, span + np.interp(share, SHAPE_GRID, mm)[:, None] * px * normal, outward))
+    offsets = region_offsets(vertices, faces, nose, dorsum_rows(vertices, nose), targets, config=config)
+    size = np.linalg.norm(offsets, axis=1)
+    return offsets * np.minimum(1.0, SHAPE_CAP_MM / np.maximum(size, 1e-9))[:, None]
