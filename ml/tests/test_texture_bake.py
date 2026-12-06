@@ -389,6 +389,47 @@ def test_only_rough_and_dark_skin_in_the_beard_zone_counts_as_beard(monkeypatch)
     assert beard_share(0.55, 0.05) < 0.1  # a smooth photo's shadow: darker, but hardly rougher
 
 
+def test_quilted_beard_squares_keep_the_way_the_stubble_grows():
+    import torch
+
+    mesh, points, normals = scene(square(40, 0, 0, 1))
+    baker = TextureBaker(build_texel_map(mesh, 256), mesh, points, normals, "cpu")
+    rows = torch.arange(256, dtype=torch.float32)
+    lines = (0.5 + 0.2 * torch.sin(rows * 2 * torch.pi / 6))[:, None].expand(256, 256)  # across the map
+    color, weight = lines.expand(3, -1, -1).clone(), torch.ones(1, 256, 256)
+
+    def turned(detail):  # share of the detail's change that runs along the map's rows, not down them
+        lum = detail.mean(0)
+        gx, gy = (lum[8:-8, 9:-7] - lum[8:-8, 7:-9]) ** 2, (lum[9:-7, 8:-8] - lum[7:-9, 8:-8]) ** 2
+        return float(gx.sum() / (gx.sum() + gy.sum()))
+
+    assert turned(baker._detail_quilt(color, weight, 0, turn_deg=15.0)) < 0.1
+    assert turned(baker._detail_quilt(color, weight, 0)) > 0.3  # skin and hair: turned any way
+
+
+def test_the_beard_takes_its_grain_from_the_cheeks_not_from_the_chin(monkeypatch):
+    import torch
+
+    # Two squares of the beard zone, both seen in full: a cheek (facing sideways) and the chin (forward).
+    mesh, points, normals = scene(square(20, 0, 0, 0.5), square(20, 0, 0.5, 1))
+    points = points + np.r_[np.zeros((4, 3)), np.tile([50.0, 0, 0], (4, 1))]
+    normals[:4] = [1.0, 0, 0]
+    regions = {"beard": np.ones(8)}
+    baker = TextureBaker(build_texel_map(mesh, 256), mesh, points, normals, "cpu", regions=regions)
+    count, sources = len(baker.index), []
+
+    def quilt(color, weight, seed=0, turn_deg=None):
+        if turn_deg is not None:
+            sources.append(baker._at_texels(weight)[:, 0])
+        return torch.zeros_like(color)
+
+    monkeypatch.setattr(baker, "_detail_quilt", quilt)
+    noise = torch.rand(count, 1, generator=torch.Generator().manual_seed(0)) - 0.5
+    baker._with_fill((0.35 + 0.3 * noise).expand(-1, 3).clone(), torch.ones(count), torch.zeros(count))
+    cheek = baker.normals[:, 0] > 0.5
+    assert sources[0][cheek].min() > 0.99 and sources[0][~cheek].max() < 0.01
+
+
 def test_padding_gives_the_gap_next_to_each_island_that_island_s_own_border_color():
     # Two squares side by side in space (so no outline between them), apart in the UV map.
     left, right = square(45, 0, 0, 0.45), square(45, 0, 0.55, 1)

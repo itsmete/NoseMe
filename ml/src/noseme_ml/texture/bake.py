@@ -134,6 +134,9 @@ class BakeSettings:
     skin_detail: float = 0.8  # strength of the skin detail quilted into filled skin (hair and beard get 1)
     beard_energy: float = 1.8  # in the beard zone, this many times the fine detail of plain skin is beard
     beard_detail: float = 0.02  # and at least this much fine detail (0..1), however smooth the skin is
+    # Quilted beard squares keep their direction within this many degrees: stubble grows one way, and
+    # squares turned at random cross their hairs into swirls.
+    beard_turn_deg: float = 15.0
     shadow_lift: float = 1.8  # at most this much brighter is the seen underside made (1: left as it is)
     has_beard: float = 0.2  # share of the seen beard zone that must be beard to fill the unseen part with it
     # The underside of the nose: the columella, the nostril sills and the alar base (``_nose_underside``).
@@ -1336,8 +1339,8 @@ class TextureBaker:
         tone = skin  # the lit skin's smooth color, before its pores
         image = self._image(color)
 
-        def quilt(where: torch.Tensor, seed: int) -> torch.Tensor:
-            return self._at_texels(self._detail_quilt(image, self._image(where[:, None]), seed))
+        def quilt(where: torch.Tensor, seed: int, turn_deg: float | None = None) -> torch.Tensor:
+            return self._at_texels(self._detail_quilt(image, self._image(where[:, None]), seed, turn_deg))
 
         calm = (well & (is_skin > 0) & ~eyes & ~zone & (energy < level)).float()  # pores, not brows
         skin_quilt = cfg.skin_detail * quilt(calm, 1)
@@ -1350,7 +1353,15 @@ class TextureBaker:
         else:
             skin = skin + skin_quilt
         fill = hairy[:, None] * hair_fill * strands
-        fill = fill + beardy[:, None] * (beard_fill + quilt(seen * is_beard, 2))
+        # The beard's grain comes from the cheeks below the mouth, which the photos show well, also under
+        # the chin, which they hardly show: squares of the cheeks' own texture, kept the way it grows. The
+        # FLAME map has about as many texels per mm there as under the chin, and the cheeks' down is the
+        # map's down, as is the way from the chin to the throat. Its color stays that of the beard beside it.
+        side = ((self.normals[:, 0].abs() - 0.3) / 0.3).clamp(0, 1)  # facing sideways
+        grain = quilt(seen * zone * (1 - under) * side, 2, cfg.beard_turn_deg)
+        if not grain.any():  # no cheek seen whole: any seen beard
+            grain = quilt(seen * is_beard, 2, cfg.beard_turn_deg)
+        fill = fill + beardy[:, None] * (beard_fill + grain)
         fill = fill + (1 - hairy - beardy)[:, None] * skin
         if cfg.shadow_lift > 1 and (seen * under).sum() > 100:
             # What the photos do show of the underside they show in the chin's shadow, darker and yellower
@@ -1644,12 +1655,15 @@ class TextureBaker:
             cover = torch.where(grow, 1.0, cover)
         return push_pull(image, cover)
 
-    def _detail_quilt(self, color: torch.Tensor, weight: torch.Tensor, seed: int = 0) -> torch.Tensor:
+    def _detail_quilt(
+        self, color: torch.Tensor, weight: torch.Tensor, seed: int = 0, turn_deg: float | None = None
+    ) -> torch.Tensor:
         """Fine detail for a filled part. The map is covered with overlapping squares, each the detail of a
         random well-seen square of ``color`` (``weight`` near 1), blended with a soft window. Each square is
-        turned at random; half are mirrored. Random sources, turns and soft edges: no pattern repeats and
-        no seam shows. Blending flattens the detail, so its contrast is set back to the sources'. The
-        colors stay those of the fill."""
+        turned at random, any way, or at most ``turn_deg`` either way if given (stubble keeps the way it
+        grows); half are mirrored across their strands. Random sources, turns and soft edges: no pattern
+        repeats and no seam shows. Blending flattens the detail, so its contrast is set back to the
+        sources'. The colors stay those of the fill."""
         size, dev = color.shape[-1], self.dev
         k = min(self.cfg.swatch_texels, size // 4)
         if k < 16:  # a map too small to hold a square with detail in it
@@ -1678,7 +1692,10 @@ class TextureBaker:
         middle = (torch.arange(n, device=dev) * hop + k // 2).clamp(max=size - 1)
         target_row, target_col = (x.reshape(-1) for x in torch.meshgrid(middle, middle, indexing="ij"))
         turn = torch.rand(n * n, generator=gen).to(dev) * 2 * torch.pi
-        turn = turn + torch.pi * torch.randint(2, (n * n,), generator=gen).to(dev)  # strands have no head
+        if turn_deg is None:
+            turn = turn + torch.pi * torch.randint(2, (n * n,), generator=gen).to(dev)  # strands have no head
+        else:  # the source's direction, near enough
+            turn = (turn / torch.pi - 1) * turn_deg * torch.pi / 180
         mirror = torch.randint(2, (n * n,), generator=gen).to(dev).bool()[:, None, None]
         o = torch.arange(k, device=dev, dtype=torch.float32) - (k - 1) / 2
         oy, ox = torch.meshgrid(o, o, indexing="ij")
