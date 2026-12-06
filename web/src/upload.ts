@@ -474,7 +474,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   }
 
   // Uploads run one after another, so each answer is the newest capture.
-  function run(slot: Slot, busy: string, work: () => Promise<Capture | void>) {
+  function run(slot: Slot, busy: string, work: () => Promise<Capture | void>, lostText = t.netLostText) {
     set(slot, { busy });
     render();
     queue = queue.then(async () => {
@@ -487,7 +487,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       } catch (e) {
         if (closed) return;
         // A lost connection keeps the file: "Tekrar dene" uploads it again, and so does the connection coming back, once.
-        set(slot, retryable(e) ? { error: t.netLostText, lost: true, retry: () => run(slot, busy, work) }
+        set(slot, retryable(e) ? { error: lostText, lost: true, retry: () => run(slot, busy, work, lostText) }
           : e instanceof ApiError && (e.code === "compress" || e.code === "clip") ? { failed: e.message } // nothing was sent
           : { error: e instanceof ApiError ? e.message : t.unexpectedError });
       }
@@ -649,7 +649,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     run(slot, t.checking, async () => {
       remember(slot, null);
       return api.removeInput(ctx.capture!.id, slot);
-    });
+    }, t.netLostRemoveText); // Kaldır lost mid-flight: the file is still on the server, not "could not upload" (DK K)
   }
 
   // A video being compressed or clipped: a bar and "6 / 15 sn · Bu sekmeyi açık tutun." (#199).
