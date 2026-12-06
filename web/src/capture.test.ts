@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Analysis } from "./analysis/analyze";
-import { aimState, allPass, captureChecks, checkRows, guideEnd, nextShot, ringSvg, shotCount, shotList, recentBest, sharpOk, SHOTS, turnCue } from "./capture";
+import { advice, fullProfile, aimState, allPass, captureChecks, checkRows, guideEnd, nextShot, ringSvg, shotCount, shotList, recentBest, sharpOk, SHOTS, turnCue } from "./capture";
 import { slotText, t } from "./strings";
 
 type Extra = Partial<{ faceCount: number; brightness: number; faceFraction: number; facePx: number; centerX: number }>;
@@ -104,7 +104,10 @@ describe("captureChecks", () => {
   it("accepts 5 degrees off the measured target", () => expect(captureChecks(face(-44), "right45").angle).toBe(true));
   it("refuses 6 degrees off the measured target", () => expect(captureChecks(face(-45), "right45").angle).toBe(false));
   it("refuses the other side's angle", () => expect(captureChecks(face(45), "right45").angle).toBe(false));
-  it("shows the angle as a whole number without sign", () => expect(captureChecks(face(-44.6), "right45").yaw).toBe(45));
+  it("shows the real turn without sign, so the target number is a tick", () => expect(captureChecks(face(-39), "right45")).toMatchObject({ yaw: 45, angle: true }));
+  it("shows more than the target past the accepted range", () => expect(captureChecks(face(-45), "right45")).toMatchObject({ yaw: 52, angle: false }));
+  it("asks for the other side instead of showing the target number", () =>
+    expect(checkRows(captureChecks(face(39), "right45"), "right45")[2]).toEqual({ state: "warning", text: t.capOtherSide(45) }));
   it("fails the light check when too dark or too bright", () => {
     expect(captureChecks(face(0, { brightness: 0.2 }), "front").light).toBe(false);
     expect(captureChecks(face(0, { brightness: 0.9 }), "front").light).toBe(false);
@@ -131,4 +134,27 @@ describe("aimState", () => {
     expect(aimState(dark, true, "front")).toEqual({ ready: false, line: t.capGuides.front });
     expect(aimState(dark, false, "front")).toEqual({ ready: false, line: t.capGuides.front });
   });
+});
+
+describe("advice (the one thing to do next)", () => {
+  it("asks to come closer when the face is small", () => expect(advice(face(0, { faceFraction: 0.2 }), "front", 0)).toBe(t.tipCloser));
+  it("moves a face left of the frame's middle to the person's left", () => expect(advice(face(0, { centerX: 0.2 }), "front", 0)).toBe(t.tipMove("sola")));
+  it("turns further left for right 45, back right once past it", () => {
+    expect(advice(face(-20), "right45", 20)).toBe(t.tipTurn("sola"));
+    expect(advice(face(-55), "right45", 55)).toBe(t.tipTurn("sağa"));
+  });
+  it("says the other side when turned the wrong way", () => expect(advice(face(30), "right90", -30)).toBe(t.tipOtherSide("sola")));
+  it("says nothing more on target", () => expect(advice(face(-39), "right45", 39)).toBeNull());
+  it("keeps the guide's own line before any face", () => expect(advice(null, "left90", 0)).toBeNull());
+});
+
+describe("fullProfile", () => {
+  it("is reached when read far enough round", () => expect(fullProfile(face(-63), "right90", 63)).toBe(true));
+  it("is reached when the face is lost while well turned", () => {
+    expect(fullProfile({ faceCount: 0 }, "left90", 50)).toBe(true);
+    expect(advice(null, "left90", 50)).toBe(t.tipFullProfile);
+  });
+  it("is not reached when the face is lost early or on the other side", () =>
+    expect([20, -60].map((turned) => fullProfile(null, "left90", turned))).toEqual([false, false]));
+  it("ticks the profile row", () => expect(checkRows(captureChecks(null, "right90"), "right90", true)).toEqual([{ state: "ok", text: t.capFullProfile }]));
 });

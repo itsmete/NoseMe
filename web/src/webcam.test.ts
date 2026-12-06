@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cameraAvailable, largest, lastingRefusal, requestCamera } from "./webcam";
+import { atFullSize, bigEnough, cameraAvailable, largest, lastingRefusal, readScale, requestCamera } from "./webcam";
 const withCamera = { mediaDevices: { getUserMedia: async () => new MediaStream() } } as unknown as Navigator;
 
 describe("cameraAvailable", () => {
@@ -49,5 +49,22 @@ describe("largest", () => {
   it("keeps going when the camera refuses", async () => {
     const track = { getCapabilities: () => ({ width: { max: 4000 }, height: { max: 3000 } }), applyConstraints: () => Promise.reject(new Error("no")) };
     await expect(largest({ getVideoTracks: () => [track] } as unknown as MediaStream)).resolves.toBeUndefined();
+  });
+});
+
+describe("a reading from a small copy of the frame", () => {
+  it("looks at no more than 1024 px on the longest side", () => {
+    expect(readScale(3000, 4000)).toBe(0.256);
+    expect(readScale(480, 850)).toBe(1);
+  });
+  it("judges the face size in the shot's own pixels", () => {
+    const small = { faceCount: 1, angles: { yaw: 0, pitch: 0, roll: 0 }, slot: null, sharpness: 20, brightness: 0.5, faceFraction: 0.5, facePx: 128, centerX: 0.5 };
+    const full = atFullSize(small, 0.256);
+    expect(full).toMatchObject({ facePx: 500, faceFraction: 0.5 });
+    expect(bigEnough(full as typeof small)).toBe(true);
+  });
+  it("leaves a reading without a face as it is", () => {
+    expect(atFullSize({ faceCount: 0 }, 0.5)).toEqual({ faceCount: 0 });
+    expect(atFullSize(null, 0.5)).toBeNull();
   });
 });
