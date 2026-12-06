@@ -1,8 +1,5 @@
 /* Working styles on MC's design tokens (#139). Screens move to their drafts one PR at a time; until then the
    old names below point at the tokens. The font is bundled (Schibsted Grotesk, OFL), so nothing leaves the LAN. */
-@import "@fontsource/schibsted-grotesk/400.css";
-@import "@fontsource/schibsted-grotesk/500.css";
-@import "@fontsource/schibsted-grotesk/600.css";
 @import "./tokens.css";
 :root {
   --card: var(--panel); --text: var(--ink);

@@ -1,0 +1,488 @@
+/* 1320: three 300 px tiles beside the tips. Before, the tiles spilled 80 px past a 1240 page; this is that width, honest. */
+.page { max-width: 1320px; margin: 0 auto; padding: var(--s-8) var(--s-24) 140px; display: grid; grid-template-columns: 1fr 300px; gap: var(--s-40); }
+.intro { grid-column: 1 / -1; display: grid; gap: var(--s-12); max-width: 720px; padding-top: var(--s-24); }
+.group { display: grid; gap: var(--s-12); }
+.group + .group { margin-top: var(--s-32); }
+/* Three equal tiles, whatever they hold: minmax(0, 1fr) keeps a filled tile as wide as an empty one (MC, 6 Dec). */
+.slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-16); }
+
+/* Slot: a tone tile. The picture sits in a fixed box, so the name, status and actions line up across tiles. */
+.slot { position: relative; display: flex; flex-direction: column; gap: var(--s-16); min-height: 340px; padding: var(--s-12) var(--s-12) var(--s-16); border-radius: var(--r-panel); background: var(--panel); transition: background var(--t-fast);
+  container-type: inline-size; }
+.slot.small { min-height: 0; }
+.slot.drag { background: var(--row-hover); }
+.slot .pose { position: relative; overflow: hidden; height: 216px; display: grid; place-items: center; border-radius: var(--r-row); background: var(--sage); }
+.slot.small .pose { height: 148px; }
+.slot .pose svg { width: min(150px, 70%); height: auto; overflow: visible; }
+.slot.small .pose svg { width: min(110px, 60%); }
+.slot .meta { flex: 1; display: flex; flex-direction: column; gap: var(--s-4); padding: 0 var(--s-8); }
+.slot .name { display: flex; align-items: center; justify-content: space-between; gap: var(--s-12); min-height: 28px; }
+.slot .name .h3 { margin: 0; }
+.slot .actions { display: flex; align-items: center; gap: var(--s-4); margin-top: auto; padding-top: var(--s-8); flex-wrap: wrap; }
+.slot .msg { margin: 0; font: var(--t-small); color: var(--body); }
+.slot.error .msg { color: var(--accent-dark); }
+.slot .bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; margin-top: var(--s-4); }
+.slot .bar i { display: block; height: 100%; background: var(--ink); }
+/* Status: icon in a fixed 16 px box, text after it; the pair keeps to the right edge of the name row. */
+.slot .status { flex: none; padding-right: var(--s-4); }
+.status .up { animation: up-nudge 1.2s var(--ease) infinite; }
+@keyframes up-nudge { 0%, 100% { transform: translateY(1px); } 50% { transform: translateY(-1.5px); } }
+@media (prefers-reduced-motion: reduce) { .status .up { animation: none; } }
+.slot .menu { left: var(--s-12); right: var(--s-12); bottom: 64px; }
+.btn-cam svg, .btn-frame svg { width: 16px; height: 16px; flex: none; }
+/* Choose and take side by side (MC, 5 Dec): two equal buttons in one row, the label shrinks before it wraps. */
+.slot .pair { display: flex; gap: var(--s-8); width: 100%; min-width: 0; }
+.slot .pair .btn { flex: 1 1 0; min-width: 0; justify-content: center; gap: 6px; padding: 0 var(--s-16); }   /* a little air left and right (MC, 6 Dec) */
+/* Icons stay (MC, 6 Dec); a narrow tile tightens the air instead, and a very narrow one stacks the pair. */
+@container (max-width: 340px) { .slot .pair .btn { padding: 0 var(--s-8); gap: 4px; } }
+@container (max-width: 255px) { .slot .pair { flex-direction: column; } .slot .pair .btn { flex: none; width: 100%; } }
+/* A tile whose content changed eases in: the picture fades, the text rises 4 px. Untouched tiles stay still. */
+.slot.enter-pic .pose > * { animation: tile-fade .32s var(--ease) both; }
+.slot.enter-meta .meta { animation: tile-rise .26s var(--ease) both; }
+@keyframes tile-fade { from { opacity: 0; } }
+@keyframes tile-rise { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .slot.enter-pic .pose > *, .slot.enter-meta .meta { animation: none; } }
+
+/* Extra photos (DECISIONS row 25): any angle, any number. Each tile shows the angle the server's QC measured, or why
+   it could not; nothing here asks for an angle. */
+.guided #required { grid-template-columns: repeat(3, minmax(0, 1fr)) auto minmax(0, 1fr); }
+.or-sep { display: grid; grid-template-rows: 1fr auto 1fr; justify-items: center; gap: var(--s-8); font: 600 11px/14px var(--font); letter-spacing: .1em; text-transform: uppercase; color: var(--mid); }
+.or-sep::before, .or-sep::after { content: ""; width: 1px; background: var(--line); }
+.or-sep span { padding: 2px 0; }
+.slot.vcard .plus svg { width: 22px; height: 22px; }
+.slot.vcard .actions .btn svg { width: 14px; height: 14px; }.g-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-12); }
+.x-lead { margin: 0; }
+.x-hint { display: flex; align-items: center; gap: var(--s-8); margin: 0; }
+.x-hint svg { flex: none; width: 16px; height: 16px; }
+/* İsteğe bağlı is one grid (MC, 6 Dec): the profiles and the video are ready poses, the extra photos sit beside them as
+   the same tiles, and the last tile adds more with the same two buttons as an empty slot. */
+.slot .pose .sug { position: absolute; left: 10px; top: 10px; height: 24px; padding: 0 10px; font: var(--t-tiny); letter-spacing: .02em;
+  background: color-mix(in srgb, var(--panel) 82%, transparent); backdrop-filter: blur(8px); color: var(--mid); }
+.slot .pose .pict { color: var(--muted); }
+.slot.add .pose { background: none; box-shadow: inset 0 0 0 1.5px var(--row-hover); transition: background var(--t-fast), box-shadow var(--t-fast); }
+.slot.add.over .pose { background: var(--row); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.slot.add .plus { width: 52px; height: 52px; display: grid; place-items: center; border-radius: 50%; background: var(--sage); color: var(--ink); }
+.slot.add .plus svg { width: 18px; height: 18px; }
+button.pose { width: 100%; cursor: pointer; }
+.slot.add button.pose:hover { background: var(--row); }
+.slot.add button.pose .plus { transition: transform .18s var(--ease), background var(--t-fast); }
+.slot.add button.pose:hover .plus { background: var(--row-hover); transform: scale(1.06); }
+.slot.add button.pose:active .plus { transform: scale(.97); }
+.slot.add button.pose:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The add tile in the one dark tone (MC, 6 Dec: it must not read as another preset), inverted with the theme like the
+   primary button: its words in the panel tone, its buttons a step lighter than the tile. */
+.slot.add { --add: var(--deep); --add-ink: var(--panel); background: var(--add); color: var(--add-ink); }
+/* Dark mode: not the inverted near white (it glared, and a darker grey still looked odd, MC 6 Dec) but a dark tile a
+   touch lighter than the others, with the page's own light words. */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .slot.add { --add: color-mix(in srgb, var(--panel) 88%, #fff); --add-ink: var(--ink); } }
+:root[data-theme="dark"] .slot.add { --add: color-mix(in srgb, var(--panel) 88%, #fff); --add-ink: var(--ink); }
+.slot.add .h3 { color: var(--add-ink); }
+.slot.add .muted { color: color-mix(in srgb, var(--add-ink) 68%, var(--add)); }
+.slot.add .pose { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--add-ink) 22%, var(--add)); }
+.slot.add button.pose:hover, .slot.add.over .pose { background: color-mix(in srgb, var(--add-ink) 10%, var(--add)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--add-ink) 40%, var(--add)); }
+.slot.add .plus, .slot.add button.pose:hover .plus { background: var(--add-ink); color: var(--add); }
+.slot.add .btn { background: color-mix(in srgb, var(--add-ink) 12%, var(--add)); color: var(--add-ink); --fill: color-mix(in srgb, var(--add-ink) 22%, var(--add)); }
+/* The capture guide drawn over this page (MC, 6 Dec): no page change, it fades in on top and fades out on Vazgeç or
+   Kullan. Its own dark ground shows only while the guide's first frame loads. */
+body.cap-open { overflow: hidden; }
+.x-video { display: flex; align-items: center; gap: var(--s-8); margin: 0; }
+.x-video svg { flex: none; width: 16px; height: 16px; }
+.slot .pose .ang { position: absolute; left: 10px; bottom: 10px; height: 26px; padding: 0 10px; background: color-mix(in srgb, var(--panel) 82%, transparent); backdrop-filter: blur(8px); color: var(--ink); }
+
+/* Several photos at once: a quiet strip above the tiles; while files are dragged over the page it turns dark. */
+.many { display: flex; align-items: center; gap: var(--s-16); padding: var(--s-12) var(--s-12) var(--s-12) var(--s-16); margin-bottom: var(--s-24);
+  border-radius: var(--r-row); background: var(--sage); transition: background var(--t-fast), color var(--t-fast); }
+.many .ic { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--panel); display: grid; place-items: center; color: var(--ink); }
+.many .ic svg { width: 22px; height: 22px; }
+.many p { flex: 1; margin: 0; font: var(--t-small); color: var(--body); }
+.many .btn { background: var(--panel); }
+.many.over { background: var(--deep); color: var(--panel); }
+.many.over p { color: var(--panel); }
+.many.over .btn { visibility: hidden; }
+
+/* A photo that looks like another slot: a suggestion inside the tile, never a silent change. */
+.suggest { margin-top: var(--s-8); padding: var(--s-12); border-radius: 16px; background: var(--lav); display: grid; gap: var(--s-8); }
+.suggest p { margin: 0; display: flex; gap: var(--s-8); font: var(--t-small); color: var(--ink); }
+.suggest p svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.suggest .row { display: flex; align-items: center; gap: var(--s-12); flex-wrap: wrap; }
+.suggest .btn { background: var(--panel); }
+.slot.moving .pose img { transition: transform .5s var(--ease), opacity .5s var(--ease); transform: translateX(40%) scale(.9); opacity: 0; }
+
+/* Picker sheets (placement and frame from video): rows on the panel, the dark button in the foot. */
+.pick .sheet { width: min(620px, 100%); padding: var(--s-24); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-16); }
+.pick .head { display: grid; gap: var(--s-4); }
+.pick .foot { display: flex; flex-wrap: wrap; gap: var(--s-8); justify-content: flex-end; align-items: center; }
+.pick .foot .note { flex: 1; font: var(--t-tiny); color: var(--muted); }
+/* Several photos (MC, 6 Dec): cards in three columns, not a long list. The photo on top, the place in bold, the file
+   name shortened with "…", the place menu at the bottom. The cards scroll inside the sheet; the foot stays. */
+.pick.camera .sheet { width: min(620px, 100%); max-height: calc(100dvh - 32px); overflow: auto; }
+.pick.camera .cs-finder { height: min(58vh, 520px); }
+.pick.camera .g-hint { min-height: 22px; margin: 0; }
+.pick.placement .sheet { width: min(780px, 100%); max-height: calc(100dvh - 48px); grid-template-rows: auto minmax(0, 1fr) auto; }
+.place { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-12); overflow-y: auto; align-content: start; padding: 2px; margin: 0 -2px; }
+.place .item { display: grid; gap: var(--s-8); align-content: start; padding: var(--s-8) var(--s-8) var(--s-12); border-radius: 18px; background: var(--sage); transition: background var(--t-fast); min-width: 0; }
+.place .item:hover { background: var(--row); }
+.place .th svg.sil { width: 100%; height: 86%; align-self: end; animation: none; fill: var(--row-hover); }
+.place .th { width: 100%; aspect-ratio: 1 / 1; border-radius: 12px; background: var(--row) center / cover no-repeat; display: grid; place-items: center; color: var(--muted); overflow: hidden; }
+.place .th.wait svg.sil { fill: color-mix(in srgb, var(--row-hover) 70%, transparent); }
+.place .item.waiting .txt span { color: var(--mid); }
+.place .item.read .th, .place .item.read .txt b { animation: place-in .32s var(--ease) both; }
+.place.settle .item { animation: place-in .3s var(--ease) both; }
+@keyframes place-in { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .place .item.read .th, .place .item.read .txt b, .place.settle .item { animation: none; } }
+.place .th.wait { background-image: linear-gradient(100deg, var(--sage) 30%, var(--row) 50%, var(--sage) 70%) !important; background-size: 300% 100%; animation: shimmer 1.2s linear infinite; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.place .txt { display: grid; gap: 2px; min-width: 0; padding: 0 var(--s-4); }
+.place .txt b { font: var(--t-label); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.place .txt span { font: var(--t-tiny); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.place select { height: 36px; padding: 0 32px 0 var(--s-12); border: 0; border-radius: 18px; background: var(--row) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%23363636' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 12px center / 12px no-repeat;
+  font: var(--t-small); color: var(--ink); appearance: none; cursor: pointer; }
+.place select { width: 100%; }
+.place .skip { opacity: .6; }
+.place .skip .txt b { white-space: normal; font: var(--t-small); }   /* the reason reads in full */
+.place h3 { grid-column: 1 / -1; margin: var(--s-8) var(--s-4) 0; }
+@media (max-width: 600px) { .place { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.frames { display: grid; gap: var(--s-12); }
+.frames .big { position: relative; aspect-ratio: 4 / 3; border-radius: var(--r-row); background: var(--sage); overflow: hidden; }
+.frames .big img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.frames .big svg.sil { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 88%; animation: none; fill: var(--row-hover); }
+.frames .strip button { overflow: hidden; }
+.frames .strip button svg.sil { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 86%; animation: none; fill: var(--row-hover); }
+.frames .big .chip { position: absolute; left: var(--s-12); bottom: var(--s-12); background: color-mix(in srgb, var(--panel) 80%, transparent); backdrop-filter: blur(8px); }
+.frames .strip { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--s-4); }
+.frames .strip button { position: relative; padding: 0; border: 0; aspect-ratio: 3 / 4; border-radius: 10px; background: var(--sage) center / cover no-repeat; outline-offset: 2px; }
+.frames .strip button[aria-pressed="true"] { outline: 2px solid var(--ink); }
+.frames .strip button.near::after { content: ""; position: absolute; left: 50%; bottom: -8px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--ink); }
+.frames .legend { display: flex; justify-content: space-between; font: var(--t-tiny); color: var(--muted); }
+
+/* Loading silhouette: the demo head's own outline, colourless and breathing until its picture replaces it. It sits
+   where the picture will (same box, same contain fit). */
+.slot .pose svg.sil { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sil { fill: var(--row-hover); animation: breathe 1.4s var(--ease) infinite; }
+@keyframes breathe { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .sil { animation: none; } }
+/* Rendered FLAME demo head (never a real person): grey and faint as the guide in an empty slot, in colour once filled. */
+.slot .pose img.face { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: grayscale(1) contrast(.9); opacity: .4; }
+.slot.filled .pose img.face { object-fit: cover; object-position: 50% 30%; filter: none; opacity: 1; }
+/* Video: the head turns right to left in the tile (rendered frames), behind a solid arrow that says the same. */
+/* An orbit seen from a little above (isometric): the near half, toward the viewer (+z), carries the arrow, right to
+   left like the head; the far half is faint behind. */
+.slot .pose .turn { position: absolute; left: 50%; top: 50%; width: 148px; height: 48px; transform: translate(-50%, -50%); overflow: visible; }
+.slot .pose .turn { opacity: .42; }   /* faint, like the grey guide heads beside it (MC, 6 Dec) */
+.slot .pose .turn .top { fill: var(--ink); }
+.slot .pose .turn .side { fill: var(--muted); }
+.slot .pose .len { position: absolute; right: 10px; bottom: 10px; }
+/* "Uygun": a chip on the picture's top right, 10 px in, its tick green (MC, 6 Dec). */
+.pose .okc, .g-pose .okc { position: absolute; z-index: 1; right: 10px; top: 10px; height: 26px; gap: 4px; padding: 0 10px 0 8px; font: var(--t-tiny); color: var(--ink);
+  background: color-mix(in srgb, var(--panel) 86%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.g-pose .okc { right: 12px; top: 12px; height: 30px; font: var(--t-small); }
+.okc svg, .slot .pose .okc svg, .g-pose .okc svg { position: static; flex: none; width: 14px; height: 14px; color: #2F8A5B; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .okc svg, :root:not([data-theme="light"]) .slot .pose .okc svg { color: #6FC596; } }
+:root[data-theme="dark"] .okc svg, :root[data-theme="dark"] .slot .pose .okc svg { color: #6FC596; }
+
+/* Tips: a framed example on top (the face fills the frame, eyes on the level line), then one icon per tip. */
+.tips { align-self: start; position: sticky; top: var(--s-24); display: grid; gap: var(--s-16); padding: var(--s-12) var(--s-12) var(--s-20); border-radius: var(--r-panel); background: var(--panel); }
+.tips .h3 { margin: var(--s-4) var(--s-8) 0; }
+.example { position: relative; height: 188px; border-radius: var(--r-row); background: var(--sage); overflow: hidden; }
+.example img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 32%; opacity: 0; transition: opacity .6s var(--ease); }
+.example img.on { opacity: 1; }
+.example .frame { position: absolute; inset: 18px 52px 10px; animation: frame 4.8s var(--ease) infinite; }
+.example .frame i { position: absolute; width: 18px; height: 18px; border: 2px solid var(--panel); }
+.example .frame i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; border-radius: 6px 0 0 0; }
+.example .frame i:nth-child(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; border-radius: 0 6px 0 0; }
+.example .frame i:nth-child(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; border-radius: 0 0 0 6px; }
+.example .frame i:nth-child(4) { right: 0; bottom: 0; border-left: 0; border-top: 0; border-radius: 0 0 6px 0; }
+.example .level { position: absolute; left: 22px; right: 22px; top: 41%; height: 0; border-top: 1.5px dashed color-mix(in srgb, var(--panel) 80%, transparent); }
+@keyframes frame { 0%, 100% { transform: scale(1.04); opacity: .7; } 50% { transform: scale(1); opacity: 1; } }
+.tips ul { margin: 0; padding: 0 var(--s-4); list-style: none; display: grid; gap: 2px; }
+.tips li { display: grid; grid-template-columns: 32px 1fr; align-items: center; gap: var(--s-12); min-height: 40px; font: var(--t-small); color: var(--body);
+  opacity: 0; animation: rise .6s var(--ease) both; animation-delay: calc(200ms + var(--i) * 70ms); }
+.tips li .ic { width: 32px; height: 32px; border-radius: 50%; background: var(--sage); display: grid; place-items: center; color: var(--ink); }
+.tips li .ic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.tips .limits { display: grid; gap: var(--s-8); padding: var(--s-12) var(--s-8) 0; border-top: 1px solid var(--line); }
+.tips .limits .row-l { display: grid; gap: var(--s-4); }
+.tips .limits .row-l > span { font: var(--t-tiny); color: var(--mid); }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .tips li { animation: none; opacity: 1; } .example .frame { animation: none; } }
+
+/* Action bar: what is missing, then the one dark button */
+.actionbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; background: var(--panel); box-shadow: 0 -1px 0 var(--row), 0 -10px 28px rgba(var(--shadow), .05); }   /* lighter than the page (MC, 5 Dec) */
+.actionbar .in { max-width: 1320px; margin: 0 auto; display: flex; align-items: center; gap: var(--s-16); padding: var(--s-16) var(--s-24) var(--s-20); }
+.actionbar .state { display: grid; gap: 2px; }
+.actionbar .btn-primary { margin-left: auto; height: 56px; padding: 0 var(--s-32); }
+
+@media (max-width: 1100px) {
+  .page { grid-template-columns: 1fr; }
+  .tips { position: static; order: 3; }
+  .example { width: 100%; max-width: 300px; justify-self: center; }
+  .many { margin-bottom: var(--s-16); }
+  .pick .foot .note { flex-basis: 100%; }
+}
+/* Phone: tiles become rows */
+@media (max-width: 760px) {
+  .page { padding: 0 var(--s-16) 150px; gap: var(--s-24); }
+  .intro { padding-top: var(--s-8); }
+  .many { flex-wrap: wrap; row-gap: var(--s-8); }
+  .many p { flex: 1 1 calc(100% - 56px); }
+  .many .btn { margin-left: 56px; }
+  .intro .h1 { font-size: 24px; line-height: 30px; }
+  .slots { grid-template-columns: 1fr; gap: var(--s-8); }
+  .slot, .slot.small { min-height: 0; flex-direction: row; gap: var(--s-16); padding: var(--s-12); border-radius: var(--r-row); align-items: center; }
+  .slot .pose, .slot.small .pose { flex: none; width: 76px; height: 92px; border-radius: var(--r-chip); }
+  .slot .pose svg, .slot.small .pose svg { width: 56px; }
+  .slot .pose .turn { width: 72px; height: 24px; }
+  .slot .pose .len, .slot .pose .ang, .slot .pose .sug { display: none; }
+  .slot .pose .okc { right: 4px; top: 4px; width: 22px; height: 22px; padding: 0; gap: 0; font-size: 0; justify-content: center; }   /* the small picture keeps the tick alone */
+  .slot.add .plus { width: 36px; height: 36px; }
+  .slot .meta { padding: 0; min-width: 0; }
+  .slot .pair { gap: var(--s-4); flex-direction: column; }   /* phone: the tile is a row; the buttons stack beside the picture */
+  .slot .pair .btn { flex: none; width: 100%; height: 36px; padding: 0 var(--s-12); gap: 6px; font-size: 13px; }
+  .slot .pair .btn svg { display: block; }
+  .guided #required { grid-template-columns: minmax(0, 1fr); }
+  .or-sep { grid-template-rows: none; grid-template-columns: 1fr auto 1fr; align-items: center; }
+  .or-sep::before, .or-sep::after { width: auto; height: 1px; }
+  .slot .pair .btn svg { width: 14px; height: 14px; }
+  .slot .actions { padding-top: var(--s-4); }
+  .slot .menu { left: var(--s-8); right: var(--s-8); bottom: calc(100% - 8px); }
+  .actionbar .in { flex-wrap: wrap; padding: var(--s-12) var(--s-16) var(--s-16); gap: var(--s-8); }
+  .actionbar .btn-primary { width: 100%; margin: 0; }
+}
+
+/* ---------- Step by step (MC 6 Dec; the default since): one photo at a time, front, right, left. The camera
+   opens only when asked. "Teker teker bak" shows the tiles as before. No tips card: its lines sit in a hover help. ---------- */
+.guided .tips { display: none; }
+.guided .page { grid-template-columns: minmax(0, 1fr); max-width: 1020px; }
+.guided.v-guide .page, .guided.v-guide .actionbar { display: none; }
+.guide { max-width: 760px; margin: 0 auto; padding: var(--s-24) var(--s-24) var(--s-64); display: grid; gap: var(--s-16); }
+.guide[hidden] { display: none; }
+.v-guide .guide[hidden] { display: grid; }   /* shown from the first paint; empty until the script draws the step */
+.g-main { display: grid; gap: var(--s-16); }
+/* The pills: one grey band slides from the step left to the next, toward where you go (MC, 6 Dec). It is seen only
+   inside the pills, never in the gap between them: each pill draws its own slice of the band (--gx, --gw for the band,
+   --px for the pill), clipped to its round shape. */
+@property --gx { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --gw { syntax: '<length>'; inherits: true; initial-value: 0px; }
+.g-steps-wrap { position: relative; }
+.g-steps { position: relative; display: flex; gap: var(--s-8); margin: 0; padding: 0; list-style: none; transition: --gx .4s var(--ease), --gw .4s var(--ease); }
+.g-steps.still { transition: none; }
+.g-steps button { position: relative; isolation: isolate; overflow: hidden; }
+.g-steps button::before { content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: calc(var(--gx) - var(--px, 0px)); width: var(--gw); border-radius: var(--r-pill); background: var(--panel); }
+@media (prefers-reduced-motion: reduce) { .g-steps { transition: none; } }
+.g-steps button { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: var(--s-8); height: 44px; padding: 0 var(--s-12); border-radius: var(--r-pill);
+  font: var(--t-label); color: var(--mid); background: transparent; box-shadow: inset 0 0 0 1px var(--line); transition: background var(--t-fast), color var(--t-fast); }
+.g-steps button .n { width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: 50%; font: 500 12px/1 var(--font); background: var(--sage); color: var(--ink); }
+.g-steps button .n svg { width: 12px; height: 12px; }
+.g-steps button span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-steps button:hover { background: var(--row-hover); }
+.g-steps button[aria-current="step"] { color: var(--ink); background: transparent; box-shadow: none; }
+.g-steps button[aria-current="step"]:hover { background: transparent; }
+.g-steps button.done .n { background: var(--deep); color: var(--panel); }
+.g-card { display: grid; gap: var(--s-16); padding: var(--s-12) var(--s-12) var(--s-24); border-radius: var(--r-panel); background: var(--panel); }
+/* The picture area keeps one size through every step, the camera and the end (MC, 6 Dec: no jump after the third shot).
+   clip-path holds the round corners even while a layer above (a button's hover, the video) repaints. */
+.g-pose, .g-thumbs { height: min(560px, 62vh); min-height: 340px; }
+.g-pose { position: relative; display: grid; place-items: center; overflow: hidden; border-radius: var(--r-row); clip-path: inset(0 round var(--r-row)); isolation: isolate; background: var(--sage); }
+.g-pose .photo { position: absolute; inset: 0; background: center / cover no-repeat; }
+/* The pose to take as a flat silhouette (MC, 6 Dec: 2D, not the 3D head), standing on the bottom edge. */
+.g-pose > svg.sil { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 88%; animation: none; fill: var(--row-hover); }
+/* The camera in place (MC, 6 Dec): Kamerayı aç turns this very area into the finder; nothing slides over the page.
+   Ring, dim and colours are the app's capture finder (web/src/style.css .capture .finder, design #342, TM 6 Dec). */
+.g-pose.cam { background: radial-gradient(120% 80% at 50% 38%, #38383C 0%, #1D1D1F 60%, #121212 100%); }
+.g-finder { position: absolute; inset: 0; }
+.g-finder video, .g-finder .still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }   /* a mirror, as people expect */
+.g-finder .still[hidden] { display: none; }
+.g-finder svg.ring { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.g-finder .dim { fill: #121212; fill-opacity: .55; transition: fill-opacity var(--t-med) var(--ease); }
+.g-finder .tk { stroke: #F6F6F4; stroke-opacity: .22; stroke-width: 3; stroke-linecap: round;   /* thicker (MC, 6 Dec) */
+   transition: stroke-opacity .25s var(--ease); }
+.g-finder .tk.cue { stroke-opacity: 1; stroke-width: 4.5; animation: g-breathe 1.2s var(--ease) infinite; }
+.g-finder.ready .tk { stroke-opacity: .6; animation: none; }
+.g-finder.sweep .tk { animation: g-fill 1ms linear calc(var(--i) * 25ms) forwards, g-hue 1.5s linear forwards; }   /* 60 × 25 ms = the 1.5 s hold */
+@keyframes g-fill { to { stroke-opacity: 1; } }
+@keyframes g-hue { 0% { stroke: #CF7A74; } 50% { stroke: #D9C07A; } 100% { stroke: #6FAE8C; } }
+@keyframes g-breathe { 50% { stroke-opacity: .55; } }
+.g-finder.review .dim { fill-opacity: 0; }
+.g-finder.review .tk { stroke-opacity: 0; }
+.g-finder .flash { position: absolute; inset: 0; background: #F6F6F4; opacity: 0; pointer-events: none; }
+.g-finder .flash.go { animation: g-flash .38s var(--ease); }
+@keyframes g-flash { from { opacity: .85; } to { opacity: 0; } }
+.g-finder .wait { position: absolute; inset: 0; display: grid; place-items: center; color: #F6F6F4; font: var(--t-label); opacity: .7; }
+/* The slot's handling in the card: the tile's own lines, without the tile. */
+.g-manage.slot { min-height: 0; padding: var(--s-4) 0 0; background: none; gap: 0; container-type: normal; }
+.g-manage .meta { padding: 0; }
+.g-manage .name { justify-content: flex-start; min-height: 24px; }
+.g-manage .actions:empty { display: none; }
+.g-hint { margin: 0; min-height: 22px; font: var(--t-label); color: var(--ink); }
+/* The two profile steps (MC, 6 Dec): their pills a step quieter, the why under the hint, and Atla + Modeli oluştur
+   in a row of their own under the photo buttons. */
+.g-steps button.opt { box-shadow: inset 0 0 0 1px var(--line); }
+.g-steps button.opt:not(.done) .n { background: none; box-shadow: inset 0 0 0 1px var(--line); }
+.g-steps button.skipped { color: var(--muted); }
+.g-why { margin: 0; font: var(--t-small); color: var(--mid); }
+.g-skiprow { display: flex; gap: var(--s-8); justify-content: flex-end; flex-wrap: wrap; padding: var(--s-12) var(--s-12) 0; border-top: 1px solid var(--line); margin: 0 var(--s-12); }
+.g-skiprow .btn { height: 44px; padding: 0 var(--s-20); gap: var(--s-8); }
+.g-skiprow .btn svg { width: 16px; height: 16px; }
+.g-actions .link { align-self: center; margin-left: auto; }
+.g-vhint { margin: 0; padding: 0 var(--s-12); }
+/* Back one step: a quiet button with a left arrow, first in the row. */
+.g-actions .g-back { padding: 0 var(--s-16) 0 var(--s-12); }
+.g-actions .g-back svg { width: 16px; height: 16px; }
+@media (prefers-reduced-motion: reduce) { .g-finder .tk.cue { animation: none; } .g-finder.sweep .tk { animation: none; stroke-opacity: 1; stroke: #6FAE8C; } .g-finder .flash.go { animation: none; } }
+.g-pose .ok { position: absolute; top: var(--s-12); right: var(--s-12); width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--deep); color: var(--panel); }
+.g-pose .ok svg { width: 16px; height: 16px; }
+.g-body { display: grid; gap: var(--s-8); padding: 0 var(--s-12); }
+.g-title { display: flex; align-items: center; gap: var(--s-8); }
+.g-title .h1 { margin: 0; font-size: 28px; line-height: 34px; }
+.g-ask { margin-top: var(--s-8); font: var(--t-label); color: var(--ink); }
+.g-msg { font: var(--t-small); color: var(--error); }
+.g-msg.wait { color: var(--mid); }
+.g-actions { display: flex; gap: var(--s-8); flex-wrap: wrap; padding: 0 var(--s-12); }
+.g-actions .btn { height: 52px; padding: 0 var(--s-24); gap: var(--s-8); }
+.g-actions .btn svg { width: 18px; height: 18px; flex: none; }
+/* With a video already in, its two actions are one joined control (MC, 6 Dec: "videodan kare seç" beside "Videodan al"),
+   so the row keeps its proportions instead of wrapping one odd button. */
+.g-vpair { display: inline-flex; gap: 2px; }
+.g-vpair .btn, .g-actions:has(.g-vpair) .btn:not(.g-back) { padding: 0 var(--s-20); }   /* fits beside Geri too */
+.g-vpair .btn:first-child { border-radius: 26px 8px 8px 26px; }
+.g-vpair .btn:last-child { border-radius: 8px 26px 26px 8px; }
+.g-alt { display: flex; justify-content: center; }
+.g-thumbs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s-8); }   /* the three and the two profiles */
+@media (max-width: 760px) { .g-thumbs { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.g-thumbs button { position: relative; height: 100%; border-radius: var(--r-row); overflow: hidden; clip-path: inset(0 round var(--r-row)); isolation: isolate; background: var(--sage) center / cover no-repeat; display: grid; place-items: center; }
+.g-thumbs button img { position: absolute; inset: 0; height: 100%; width: 100%; object-fit: contain; }
+.g-thumbs button > svg.sil { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 70%; animation: none; fill: var(--row-hover); }
+.g-thumbs button .lbl { position: absolute; left: var(--s-8); bottom: var(--s-8); padding: 2px var(--s-8); border-radius: 10px; font: var(--t-tiny); color: var(--ink);
+  background: color-mix(in srgb, var(--panel) 80%, transparent); }
+.g-more { display: grid; gap: var(--s-12); }
+/* More open: the whole column widens evenly round the centre, so the card and the optional tiles share one edge (MC, 6 Dec). */
+.guide.wide { max-width: 1068px; }
+.guide .group { margin-top: var(--s-8); }
+/* Hover help: a small "?" that opens the tips and limits; hover, focus or a tap. */
+/* The soft moves between states (gSwap): each part keeps its own name, so it slides and fades in place. */
+.guide .g-steps-wrap { view-transition-name: g-steps; }
+/* The pills stay live through a move, so the glider is seen sliding rather than cross-faded. */
+::view-transition-old(g-steps) { animation: none; opacity: 0; }
+::view-transition-new(g-steps) { animation: none; }
+.guide .g-card { view-transition-name: g-card; }
+.guide .g-pose, .guide .g-thumbs { view-transition-name: g-pic; }
+.guide .g-body { view-transition-name: g-body; position: relative; z-index: 2; }   /* above the buttons, so the help pop is never under them */
+.guide .g-actions { view-transition-name: g-actions; }
+.guide .g-alt { view-transition-name: g-alt; }
+.guided .page > .intro { view-transition-name: g-intro; }
+.guided .page > div { view-transition-name: g-tiles; }
+/* The bottom bar moves as its own layer (MC, 6 Dec: on "Teker teker bak" the tiles rose over it). Named last, it is drawn
+   above the tiles while they move, and it slides up from the bottom edge instead of fading in. */
+.guided .actionbar { view-transition-name: g-bar; }
+/* A change of view (steps ↔ tiles, vt-view): out fast, then each part rises in, a beat apart. */
+html.vt-view::view-transition-old(*) { animation: vt-out .18s var(--ease) both; }
+html.vt-view::view-transition-new(*) { animation: vt-rise .42s var(--ease) both; }
+html.vt-view::view-transition-new(root) { animation: vt-fade .3s var(--ease) both; }
+html.vt-view::view-transition-new(g-steps), html.vt-view::view-transition-new(g-intro) { animation-delay: .06s; }
+html.vt-view::view-transition-new(g-card), html.vt-view::view-transition-new(g-tiles) { animation-delay: .12s; }
+html.vt-view::view-transition-new(g-pic), html.vt-view::view-transition-new(g-body), html.vt-view::view-transition-new(g-actions) { animation-delay: .16s; }
+html.vt-view::view-transition-new(g-alt) { animation-delay: .22s; }
+html.vt-view::view-transition-new(g-bar) { animation: vt-bar-in .38s var(--ease) both; }
+html.vt-view::view-transition-old(g-bar) { animation: vt-bar-out .2s var(--ease) both; }
+::view-transition-group(g-bar) { z-index: 1; }
+@keyframes vt-out { to { opacity: 0; transform: translateY(-6px); } }
+@keyframes vt-rise { from { opacity: 0; transform: translateY(16px); } }
+@keyframes vt-fade { from { opacity: 0; } }
+@keyframes vt-bar-in { from { transform: translateY(100%); } }
+@keyframes vt-bar-out { to { transform: translateY(100%); } }
+::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: .32s; animation-timing-function: var(--ease); }
+.help { display: inline-grid; }   /* the pop hangs from the title row under its "?", kept inside the row (placeHelp) */
+.g-title, .intro .t-row { position: relative; z-index: 3; }
+.help > button { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: var(--mid); box-shadow: inset 0 0 0 1.5px currentColor; font: 600 14px/1 var(--font); }
+.help > button:hover, .help:focus-within > button { color: var(--ink); }
+.help .pop { position: absolute; z-index: 30; top: calc(100% + 8px); left: var(--pop-x, 0px); width: min(300px, 100%); padding: var(--s-12) var(--s-16) var(--s-16); border-radius: var(--r-row);
+  background: var(--pop); color: var(--pop-ink); box-shadow: 0 18px 48px rgba(var(--shadow), .22); display: grid; gap: var(--s-8);
+  opacity: 0; visibility: hidden; transform: translateY(4px); transition: opacity .16s var(--ease), transform .16s var(--ease), visibility 0s .16s; }
+.help:hover .pop, .help:focus-within .pop { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+.help .pop b { font: var(--t-label); }
+.help .pop ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.help .pop li { display: grid; grid-template-columns: 18px 1fr; gap: var(--s-8); align-items: center; font: var(--t-small); color: var(--pop-ink); }
+.help .pop li svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.help .pop .lim { padding-top: var(--s-8); border-top: 1px solid color-mix(in srgb, var(--pop-ink) 16%, transparent); font: var(--t-tiny); color: var(--pop-muted); }
+.intro .to-guide { justify-self: start; gap: 6px; padding: 0 var(--s-16) 0 var(--s-12); }
+.intro .to-guide svg { width: 16px; height: 16px; }
+.intro .t-row { display: flex; align-items: center; gap: var(--s-12); }
+@media (max-width: 760px) {
+  .guide { padding: var(--s-8) var(--s-16) var(--s-40); gap: var(--s-12); }
+  .g-steps { gap: var(--s-4); }
+  .g-steps button { height: 40px; padding: 0 var(--s-8); font-size: 12px; gap: 6px; }
+  .g-steps button .n { width: 20px; height: 20px; }
+  .g-pose, .g-thumbs { height: 58vh; min-height: 300px; }
+  .g-actions .link { margin: 0 auto; }
+  .g-title .h1 { font-size: 24px; line-height: 30px; }
+  .g-actions .btn { flex: 1 1 100%; justify-content: center; }
+  .g-vpair { flex: 1 1 100%; } .g-vpair .btn { flex: 1 1 0; }
+}
+@media (prefers-reduced-motion: reduce) { .help .pop { transition: none; } }
+
+
+/* ---------- the video editor (MC, 6 Dec: "videoyu düzenleme gelsin"): trim, frames found by themselves, a frame by hand ---------- */
+.pick.video-edit .sheet { width: min(880px, 100%); max-height: calc(100dvh - 32px); overflow: auto; }
+.ve-view { position: relative; height: min(44vh, 420px); min-height: 220px; border-radius: var(--r-row); overflow: hidden; background: #121212; }
+.ve-view video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.ve-view .ve-mock { position: absolute; inset: 0; background: var(--sage); }
+.ve-view .ve-mock svg.sil, .ve-thumbs span svg.sil, .ve-res .th svg.sil { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 88%; animation: none; fill: var(--row-hover); }
+.ve-view { cursor: pointer; }
+.ve-pp { position: absolute; left: 50%; top: 50%; width: 76px; height: 76px; margin: -38px 0 0 -38px; border-radius: 50%; display: grid; place-items: center; pointer-events: none;
+  background: rgba(18,18,18,.5); color: #F6F6F4; opacity: 0; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.ve-pp svg { width: 30px; height: 30px; }
+.ve-pp.go { animation: ve-pp .7s var(--ease) both; }
+@keyframes ve-pp { 0% { opacity: 0; transform: scale(.7); } 25% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.2); } }
+@media (prefers-reduced-motion: reduce) { .ve-pp.go { animation: none; } }
+.ve-view .ve-t { position: absolute; left: 12px; bottom: 12px; background: color-mix(in srgb, var(--panel) 82%, transparent); backdrop-filter: blur(8px); color: var(--ink); font-variant-numeric: tabular-nums; }
+.ve-time { display: grid; gap: var(--s-8); }
+.ve-strip { position: relative; height: 64px; border-radius: 12px; overflow: hidden; touch-action: none; cursor: pointer; background: var(--sage); user-select: none; }
+.ve-thumbs { position: absolute; inset: 0; display: flex; }
+.ve-thumbs span { position: relative; flex: 1 1 0; overflow: hidden; background: center / cover no-repeat; }
+.ve-thumbs span + span { box-shadow: inset 1px 0 0 rgba(0,0,0,.25); }
+/* The kept part: a white frame; the rest dims. */
+.ve-sel { position: absolute; top: 0; bottom: 0; border: 3px solid #F6F6F4; border-radius: 12px; box-shadow: 0 0 0 999px rgba(18,18,18,.55); cursor: grab; }
+.ve-sel .h { position: absolute; top: -3px; bottom: -3px; width: 16px; background: #F6F6F4; cursor: ew-resize; display: grid; place-items: center; }
+.ve-sel .h::after { content: ""; width: 2px; height: 22px; border-radius: 1px; background: #121212; opacity: .5; }
+.ve-sel .h.l { left: -3px; border-radius: 10px 0 0 10px; }
+.ve-sel .h.r { right: -3px; border-radius: 0 10px 10px 0; }
+.ve-sel.over { border-color: var(--accent); }
+.ve-sel.over .h { background: var(--accent); }
+.ve-meta { display: flex; align-items: center; gap: var(--s-12); flex-wrap: wrap; }
+.ve-meta .ve-range { font: var(--t-label); color: var(--ink); font-variant-numeric: tabular-nums; }
+.ve-meta .ve-play { gap: 6px; }
+.ve-meta .ve-play svg { width: 14px; height: 14px; }
+.ve-meta .ve-limit { margin-left: auto; }
+.ve-meta .btn[hidden] { display: none; }   /* .btn's own display would show it */
+.ve-meta .ve-limit.over { color: var(--accent-dark); }
+.ve-pane { display: grid; gap: var(--s-12); min-height: 96px; align-content: start; }
+.ve-pane p { margin: 0; }
+.ve-pane .row { display: flex; gap: var(--s-8); flex-wrap: wrap; align-items: center; }
+.ve-res { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }   /* a little air between frames (MC, 6 Dec) */
+.ve-res { padding: 5px; margin: -5px; }   /* room for the ring */
+.ve-card { display: grid; gap: 4px; align-content: start; min-width: 0; }
+.ve-card .th { display: block; cursor: pointer; transition: box-shadow var(--t-fast), opacity var(--t-fast); }
+/* A chosen frame (MC, 6 Dec): a dark ring that keeps the corners, a hair of the panel between. */
+.ve-card .th:has(input:checked) { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4.5px var(--deep); }
+.ve-card.wait .th { cursor: default; background-image: linear-gradient(100deg, var(--sage) 30%, var(--row) 50%, var(--sage) 70%); background-size: 300% 100%; animation: shimmer 1.2s linear infinite; }
+.ve-card.wait .th svg.sil { fill: color-mix(in srgb, var(--row-hover) 70%, transparent); }
+.ve-card .ve-now { justify-self: start; padding: 2px 0; font: var(--t-tiny); }
+.ve-card .an:empty { display: none; }
+.ve-res .th { position: relative; aspect-ratio: 3 / 4; border-radius: 12px; overflow: hidden; background: var(--sage) center / cover no-repeat; }
+.ve-res input { position: absolute; top: 8px; right: 8px; appearance: none; -webkit-appearance: none; margin: 0; width: 26px; height: 26px; border-radius: 50%; cursor: pointer;
+  background: color-mix(in srgb, var(--panel) 72%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 30%, transparent);
+  display: grid; place-items: center; transition: background var(--t-fast), box-shadow var(--t-fast), transform .15s var(--ease); }
+.ve-res input::after { content: ""; width: 14px; height: 14px; background: var(--panel); transform: scale(0); transition: transform .18s var(--ease);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.8 7.4l2.7 2.7L11.3 4'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.8 7.4l2.7 2.7L11.3 4'/%3E%3C/svg%3E") center / contain no-repeat; }
+.ve-res input:checked { background: var(--deep); box-shadow: none; }
+.ve-res input:checked::after { transform: scale(1); }
+.ve-res input:hover { transform: scale(1.06); }
+.ve-res input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ve-res input:disabled { cursor: default; opacity: .55; transform: none; }
+.ve-res .nm { font: var(--t-label); color: var(--ink); }
+.ve-res .an { font: var(--t-tiny); color: var(--mid); }
+.ve-card.none .th { opacity: .45; cursor: default; }
+.ve-pane .bar { height: 4px; border-radius: 2px; background: var(--row); overflow: hidden; }
+.ve-pane .bar i { display: block; height: 100%; background: var(--deep); }
+.ve-note { font: var(--t-small); color: var(--ink); }
+@media (max-width: 760px) { .ve-res { grid-template-columns: repeat(3, minmax(0, 1fr)); } .ve-view { height: 36vh; } }
