@@ -41,6 +41,16 @@ export function dorsalRise(pos: ArrayLike<number>, nasion: number, tip: number, 
   return Math.max(...dorsum.map((i) => { const p = at(i); return (p[0] - N[0]) * oz + (p[1] - N[1]) * oy; }));
 }
 
+/**
+ * The way İyileştir may move a tool from where the person left it. It never raises a hump (MC, 6 Dec; design #1102),
+ * and never lengthens the nose, turns the tip down or drops the columella (MC, 6 Dec: "burnu sivriltiyor, aşağı doğru
+ * uzatıyor"): chasing the nasolabial and Goode bands that way gave a long, pointed, drooping tip.
+ */
+export const ONE_WAY: Record<string, "up" | "down"> = { dorsal_hump: "down", nose_length: "down", columella_show: "down", tip_rotation: "up" };
+
+/** Panel measures İyileştir does not aim at: the chin is not the nose's to fix. */
+const OFF_GOAL = new Set(["chin"]);
+
 export interface Ideal { values: Values; before: number; after: number; total: number; changed: boolean }
 
 /** The values nearest to `start` with every measure inside its band, aiming 15 % inside the edges; see the file head. */
@@ -62,7 +72,8 @@ export function idealValues(base: ArrayLike<number>, tools: Tool[], file: Landma
   const nasion = file.points.nasion && lh.file.points.nasion!.index, tip = file.points.pronasale && lh.file.points.pronasale!.index;
   const ears = (["tragion_left", "tragion_right"] as const).flatMap((k) => (lh.file.points[k] ? [lh.file.points[k]!.index] : []));
   type Goal = { id: string; lo: number; hi: number; a: number; b: number; s: number; own?: boolean };
-  const goal: Goal[] = MEASURES.map((m) => { const [lo, hi] = m.bands[band], pad = (hi - lo) * 0.15; return { id: m.id, lo, hi, a: lo + pad, b: hi - pad, s: hi - lo }; });
+  // The chin is not the nose's: no nose tool should chase it (radix_height moves the nasion it is measured from).
+  const goal: Goal[] = MEASURES.filter((m) => !OFF_GOAL.has(m.id)).map((m) => { const [lo, hi] = m.bands[band], pad = (hi - lo) * 0.15; return { id: m.id, lo, hi, a: lo + pad, b: hi - pad, s: hi - lo }; });
   const [dlo, dhi] = DORSUM[band];
   if (nasion !== undefined && tip !== undefined) goal.push({ id: "dorsum", lo: dlo, hi: dhi, a: dlo + (dhi - dlo) * 0.15, b: dhi - (dhi - dlo) * 0.15, s: dhi - dlo, own: true });
   const measured = (v: Values): Record<string, number | null> => {
@@ -87,10 +98,11 @@ export function idealValues(base: ArrayLike<number>, tools: Tool[], file: Landma
     for (const t of tools) c += 0.02 * (((v[t.id] ?? 0) - (start[t.id] ?? 0)) / (t.max - t.min)) ** 2;
     return c;
   };
-  // The hump tool never goes above where the person left it: İyileştir only lowers a hump (MC, 6 Dec; design #1102).
-  const top = (t: Tool) => (t.id === "dorsal_hump" ? Math.min(t.max, start[t.id] ?? 0) : t.max);
+  // Each tool moves only the way a nose is corrected, never past where the person left it (see ONE_WAY).
+  const top = (t: Tool) => (ONE_WAY[t.id] === "down" ? Math.min(t.max, start[t.id] ?? 0) : t.max);
+  const bottom = (t: Tool) => (ONE_WAY[t.id] === "up" ? Math.max(t.min, start[t.id] ?? 0) : t.min);
   // Clamped after rounding, so an off-grid start (−0,04) never rounds up past its own cap (#427 review).
-  const snap = (t: Tool, x: number) => Math.min(top(t), +(Math.round(Math.min(t.max, Math.max(t.min, x)) / t.step) * t.step).toFixed(2));
+  const snap = (t: Tool, x: number) => Math.max(bottom(t), Math.min(top(t), +(Math.round(Math.min(t.max, Math.max(t.min, x)) / t.step) * t.step).toFixed(2)));
   const v: Values = Object.fromEntries(tools.map((t) => [t.id, start[t.id] ?? 0]));
   let best = cost(v);
   for (let frac = 1 / 4; frac >= 1 / 128; frac /= 2) {

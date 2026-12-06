@@ -50,6 +50,24 @@ describe("İyileştir: the values that bring the measures into a band (#332)", (
     expect(lowered.values.dorsal_hump).toBeLessThanOrEqual(-1);
   });
 
+  it("never lengthens the nose or drops the columella, even when Kadın's angle would like it (MC, 6 Dec)", () => {
+    for (const id of ["nose_length", "columella_show"]) {
+      const r = idealValues(base, [{ ...lift, id }, cheek], file, { [id]: 0, cheek: 0 }, "female"); // lifting would bring it into band
+      expect(r.values[id]).toBeLessThanOrEqual(0);
+      expect(r.changed).toBe(false);
+    }
+  });
+
+  it("never turns the tip down, even when Erkek's angle would like it (MC, 6 Dec)", () => {
+    const r = idealValues(base, [{ ...lift, id: "tip_rotation" }, cheek], file, { tip_rotation: 0, cheek: 0 }, "male");
+    expect(r.values.tip_rotation).toBeGreaterThanOrEqual(0);
+  });
+
+  it("does not aim at the chin, which is not the nose's to fix", () => {
+    const withChin: LandmarksFile = { ...file, points: { ...file.points, nasion: { index: 3, position: [50, 0, 0] }, pogonion: { index: 0, position: [0, 0, 0] } } };
+    expect(idealValues(base, [lift, cheek], withChin, { lift: 0, cheek: 0 }, "general").total).toBe(1); // the nasolabial angle only
+  });
+
   it("does not round an off-grid start up past it (#427 review)", () => {
     const hump = { ...lift, id: "dorsal_hump" };
     for (const band of ["female", "male", "general"] as const)
