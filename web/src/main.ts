@@ -1,7 +1,7 @@
 // Start: read the limits once, resume a capture from this tab's session, then show the right screen.
 import { api, ApiError } from "./api";
 import { captureScreen, type Shots } from "./capture";
-import { confirmDelete, confirmRestart } from "./confirm";
+import { confirmRestart } from "./confirm";
 import { h } from "./dom";
 import { homePage } from "./draft/home";
 import { processingPage } from "./draft/processing";
@@ -47,11 +47,6 @@ function clearEdits() {
     const k = sessionStorage.key(i);
     if (k?.startsWith("noseme.edits.")) sessionStorage.removeItem(k);
   }
-}
-
-async function wipe() {
-  if (!(await confirmDelete())) return; // the same sheet every time, also before anything was uploaded (states.html)
-  await wipeNow();
 }
 
 /** "Verilerimi sil" once asked (the drafted screens ask in their own sheet, draft/chrome.ts openDelete). */
@@ -174,11 +169,13 @@ function showProgress(job: Job) {
 function showEditor(job: Job) {
   at("editor");
   lastJob = job;
-  legacy();
+  const keep = !!document.querySelector("body > #page"); // the drafted model screen is still up (src/draft/processing.ts)
   stop = openEditor({
-    prev: stop, keep: !!root.querySelector(".processing"), load: loadEditorModule,
-    notice: () => root.replaceChildren(h("p", { class: "notice", role: "status" }, t.opening)),
-    open: (mod, release) => mod.editorScreen(root, { job, wipe, keep: !!root.querySelector(".processing"), release }), // no blink after the hand-off
+    prev: stop, keep, load: loadEditorModule,
+    notice: () => { legacy(); root.replaceChildren(h("p", { class: "notice", role: "status" }, t.opening)); },
+    // MC's approved drafts as they are (src/draft/editor.ts); the drafts' sheets ask before deleting or starting over.
+    open: (mod, release) => mod.editorPage({ job, keep, release, wipe: () => void wipeNow(), restartAll: () => void restartNow(),
+      go: (href) => { history.pushState(null, "", href); dispatchEvent(new PopStateEvent("popstate")); } }), // no blink after the hand-off
     failed: () => showOffline(() => showEditor(job)),
   });
 }
