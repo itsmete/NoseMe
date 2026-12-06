@@ -174,7 +174,7 @@ export const t = {
     supratip_break: { min: "Azalt", max: "Derinleştir" },
   } as Record<string, { min: string; max: string }>,
   views: "Standart görünümler",
-  sheetTitle: "Pafta: öncesi ve sonrası",
+  sheetTitle: "Pafta: orijinal ve sonrası",
   sheetNoChanges: "Değişiklik yok.",
   sheetPageTitle: "Orijinal ve sonrası", // strings.tr.json sheet.*
   sheetCase: "Vaka",
@@ -204,12 +204,12 @@ export const t = {
   exportHint: "Düzenlenmemiş model dokusuyla birlikte ve yaptığınız değişikliklerin listesi bir zip dosyasında iner.",
   exporting: "Dosya hazırlanıyor…",
   exported: "İndirme başladı.",
-  compare: "Öncesi ve sonrası",
+  compare: "Orijinal ve sonrası",
   sideBySide: "Yan yana",
   curtainMode: "Perde",
   before: "Orijinal",
   after: "Sonrası",
-  curtain: "Perde çizgisi: solda öncesi, sağda sonrası",
+  curtain: "Perde çizgisi: solda orijinal, sağda sonrası",
   toolsEmpty: "Bu model için burun aracı yok. Modeli yine de döndürüp inceleyebilirsiniz.",
   toolsMismatch: "Burun araçları bu modele uymuyor, bu yüzden kapalı. Modeli yine de döndürüp inceleyebilirsiniz.",
   // Several photos at once and the wrong-slot suggestion (upload.many, upload.relocate in strings.tr.json, #196).
