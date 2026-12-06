@@ -216,7 +216,6 @@ function staticCompare({ $ }) {
   $('#caveat').textContent = S.analysis.caveatShort;
   $('#open-sheet').innerHTML = IC_SHEET + S.compare.sheet;
   $('#open-export').innerHTML = IC_EXPORT + S.compare.export;
-  chrome($('.topbar'));
 }
 
 /** compare.html tabs(): a tab bar with the gliding ghost. */
@@ -698,6 +697,7 @@ function bind(E, C, r, jobId, mount, ctx, make = createViewer) {
   }
   // The compare draft's top bar: "Düzenle" goes back to editing.
   nav(C.$('.topbar'), { photos: "/fotograflar", edit: location.pathname }, (href) => href === "/fotograflar" ? ctx.go(href) : setMode('single'), ctx.restartAll);
+  chrome(C.$('.topbar'));   // after nav.js, as on the other drafted screens
 
   function setMode(next) {
     mode = next;
