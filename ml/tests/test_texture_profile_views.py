@@ -65,6 +65,22 @@ def test_an_extra_in_profile_is_found_on_whichever_side_it_shows(scene):
     assert found is not None and turned_by(found[0], view.rotation) < 6
 
 
+def test_a_search_seeded_by_the_profile_camera_finds_the_pose_near_that_camera(scene):
+    from noseme_ml.texture.profile_views import SEED_MM
+    from noseme_ml.texture.views import rotation_of
+
+    vertices, faces, colors, trusted = scene
+    view = camera(-84, 6, 4, shift=(10.0, -8.0))
+    image, classes = photo(vertices, faces, colors, view)
+    seed = rotation_of(-90.0, 0.0, 0.0), view.translation + [8.0, -6.0, 0.0]  # at 90 degrees, a little off
+    found = pose_from_side(trusted, np.zeros(len(vertices), bool), image, classes, FOCAL, (-1.0,), seed)
+    assert found is not None
+    rotation, translation, _ = found
+    assert turned_by(rotation, view.rotation) < 6
+    assert np.abs(translation - view.translation).max() < 0.05 * DISTANCE
+    assert np.abs(translation - seed[1])[:2].max() <= SEED_MM + 1e-6
+
+
 def test_a_profile_photo_of_something_else_gets_no_pose(scene):
     vertices, faces, _, trusted = scene
     other = np.random.default_rng(1).random((len(vertices), 3))  # the same ball painted otherwise
