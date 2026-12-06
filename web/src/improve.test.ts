@@ -50,6 +50,97 @@ describe("İyileştir: the values that bring the measures into a band (#332)", (
     expect(lowered.values.dorsal_hump).toBeLessThanOrEqual(-1);
   });
 
+  it("never lengthens the nose or drops the columella, even when Kadın's angle would like it (MC, 6 Dec)", () => {
+    for (const id of ["nose_length", "columella_show"]) {
+      const r = idealValues(base, [{ ...lift, id }, cheek], file, { [id]: 0, cheek: 0 }, "female"); // lifting would bring it into band
+      expect(r.values[id]).toBeLessThanOrEqual(0);
+      expect(r.changed).toBe(false);
+    }
+  });
+
+  it("never turns the tip down, even when Erkek's angle would like it (MC, 6 Dec)", () => {
+    const r = idealValues(base, [{ ...lift, id: "tip_rotation" }, cheek], file, { tip_rotation: 0, cheek: 0 }, "male");
+    expect(r.values.tip_rotation).toBeGreaterThanOrEqual(0);
+  });
+
+  it("does not aim at the chin, which is not the nose's to fix", () => {
+    const withChin: LandmarksFile = { ...file, points: { ...file.points, nasion: { index: 3, position: [50, 0, 0] }, pogonion: { index: 0, position: [0, 0, 0] } } };
+    expect(idealValues(base, [lift, cheek], withChin, { lift: 0, cheek: 0 }, "general").total).toBe(1); // the nasolabial angle only
+  });
+
+  // Nasofrontal out of reach: nasion (0,30,0), glabella (0,60,4), tip (0,0,20): 138,7°, and 132,4° at radix +2 (115–130).
+  const far = [...base, 0, 30, 0, 0, 60, 4, 0, 0, 20];
+  const farFile: LandmarksFile = { ...file, points: { ...file.points,
+    nasion: { index: 4, position: [0, 30, 0] }, glabella: { index: 5, position: [0, 60, 4] }, pronasale: { index: 6, position: [0, 0, 20] } } };
+  const radix = { ...tool("radix", [4], [[0, 0, -1]]), min: -2, max: 2 };
+  const nasofrontal = (v: Record<string, number>) => MEASURES.find((m) => m.id === "nasofrontal")!.value(pointsAt(farFile, applyTools(far, [lift, radix, cheek], v)))!;
+
+  it("leaves a tool where it was when its measure stays out of band anyway", () => {
+    expect(nasofrontal({})).toBeCloseTo(138.7, 1);
+    expect(nasofrontal({ radix: 2 })).toBeCloseTo(132.4, 1); // the most it can do: still out of band
+    const r = idealValues(far, [lift, radix, cheek], farFile, { lift: 0, radix: 0, cheek: 0 }, "female");
+    expect(r.values.radix).toBe(0);
+    expect(angle(r.values)).toBeGreaterThanOrEqual(100); // the columella still goes into Kadın's band
+  });
+
+  it("changes nothing when the only measure out of band is out of reach", () => {
+    const r = idealValues(far, [lift, radix, cheek], farFile, { lift: 0, radix: 0, cheek: 0 }, "general"); // 95,6° is in Genel
+    expect(r.changed).toBe(false);
+    expect(r.after).toBe(r.before);
+  });
+
+
+  it("never pushes a measure further out of its band, even to bring another one in", () => {
+    // Lifting the columella (Kadın wants it) also moves the nasion forward, opening a nasofrontal already above band.
+    const both: Tool = { ...tool("both", [1, 4], [[0, 1, 0], [0, 0, 1]]) };
+    const nf = (v: Record<string, number>) => MEASURES.find((m) => m.id === "nasofrontal")!.value(pointsAt(farFile, applyTools(far, [both, cheek], v)))!;
+    expect(nf({ both: 1 })).toBeGreaterThan(nf({})); // a lift would open it further
+    const r = idealValues(far, [both, cheek], farFile, { both: 0, cheek: 0 }, "female");
+    expect(nf(r.values)).toBeLessThanOrEqual(nf({}) + 1e-6);
+  });
+
+  it("never ends with fewer in band, answers the same every time, and changes nothing on a second click (main-rev1 on #479)", () => {
+    for (const band of ["female", "male", "general"] as const)
+      for (const at of [-2, 0, 0.7, 2]) {
+        const r = idealValues(far, [lift, radix, cheek], farFile, { lift: at, radix: at, cheek: 0 }, band);
+        expect(r.after).toBeGreaterThanOrEqual(r.before);
+        expect(idealValues(far, [lift, radix, cheek], farFile, { lift: at, radix: at, cheek: 0 }, band)).toEqual(r);
+        expect(idealValues(far, [lift, radix, cheek], farFile, r.values, band).changed).toBe(false);
+      }
+  });
+
+  it("never projects the tip further while Goode is not below its band (main #1436)", () =>
+    expect(idealValues(base, [{ ...lift, id: "tip_projection" }, cheek], file, { tip_projection: 0, cheek: 0 }, "female").values.tip_projection).toBeLessThanOrEqual(0));
+
+  it("projects an under-projected tip only as far as Goode's band needs (main #1436)", () => {
+    // nasion (0,30,0), tip (0,0,20), alar creases at z 2: Goode 18 / √1300 = 0,50 (band 0,55–0,60); tip +3: 0,556.
+    const g = [0, 30, 0, 0, 0, 20, -10, 0, 2, 10, 0, 2];
+    const gFile: LandmarksFile = { version: "1.0", units: "mm", points: { nasion: { index: 0, position: [0, 30, 0] },
+      pronasale: { index: 1, position: [0, 0, 20] }, alar_crease_left: { index: 2, position: [-10, 0, 2] }, alar_crease_right: { index: 3, position: [10, 0, 2] } } };
+    const proj = { ...tool("tip_projection", [1], [[0, 0, 1]]), min: -4, max: 4 };
+    const goode = (v: Record<string, number>) => MEASURES.find((m) => m.id === "goode")!.value(pointsAt(gFile, applyTools(g, [proj], v)))!;
+    expect(goode({})).toBeCloseTo(0.499, 3);
+    const r = idealValues(g, [proj], gFile, { tip_projection: 0 }, "general");
+    expect(goode(r.values)).toBeGreaterThanOrEqual(0.55);
+    expect(r.values.tip_projection).toBeLessThanOrEqual(3.5); // just into the band, not to the tool's end
+    expect(idealValues(g, [proj], gFile, r.values, "general").changed).toBe(false);
+  });
+
+  // A dorsum point 3 mm in front of the nasion (0,30,0) – tip (0,0,20) line; dorsal_hump pushes it back 1 mm per mm,
+  // radix_height moves the nasion forward, which only makes the rise read lower.
+  const L = Math.hypot(20, 30), nz = 30 / L, ny = 20 / L;
+  const humpBase = [0, 30, 0, 0, 0, 20, 0, 15 + 3 * ny, 10 + 3 * nz];
+  const humpFile: LandmarksFile = { version: "1.0", units: "mm", points: { nasion: { index: 0, position: [0, 30, 0] }, pronasale: { index: 1, position: [0, 0, 20] } } };
+  const humpTool: Tool = { ...tool("dorsal_hump", [2], [[0, ny, nz]]), weights: [1] };
+  const radixFwd: Tool = { ...tool("radix_height", [0], [[0, 0, -1]]) };
+
+  it("lowers a hump with the hump tool, not by moving the line it is read from", () => {
+    const r = idealValues(humpBase, [humpTool, radixFwd], humpFile, { dorsal_hump: 0, radix_height: 0 }, "general");
+    expect(r.values.dorsal_hump).toBeLessThanOrEqual(-2.7); // the rise ends at or below Genel's aim (0,275 mm)
+    expect(r.values.radix_height).toBe(0);
+    expect(idealValues(humpBase, [humpTool, radixFwd], humpFile, r.values, "general").changed).toBe(false);
+  });
+
   it("does not round an off-grid start up past it (#427 review)", () => {
     const hump = { ...lift, id: "dorsal_hump" };
     for (const band of ["female", "male", "general"] as const)
