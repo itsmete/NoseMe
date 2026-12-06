@@ -112,9 +112,13 @@ function idealOnce(base: ArrayLike<number>, tools: Tool[], file: LandmarksFile, 
   // one out of its band goes no further out. No slack: a slack is spent afresh on every click and adds up over the
   // rounds of a click (main-rev1 on #479).
   const allowed = new Map(goal.filter((g) => !g.own).map((g) => [g.id, outOf(g, mvStart0[g.id]!)]));
-  const worse = (mv: Record<string, number | null>, slack?: Record<string, number>) => goal.reduce((s, g) => {
+  // The hump step's budget for a measure out of band is anchored to the unedited head (all tools at 0), so a second
+  // click finds none left (main #1483); a measure in its band stays in it.
+  const mvZero = measured({});
+  const humpAllowed = new Map(goal.filter((g) => !g.own).map((g) => [g.id, allowed.get(g.id)! > 0 ? Math.max(allowed.get(g.id)!, outOf(g, mvZero[g.id]!) + (HUMP_SLACK[g.unit] ?? 0)) : 0]));
+  const worse = (mv: Record<string, number | null>, hump = false) => goal.reduce((s, g) => {
     if (g.own) return s;
-    const more = outOf(g, mv[g.id]!) - allowed.get(g.id)! - (slack && allowed.get(g.id)! > 0 ? slack[g.unit] ?? 0 : 0);
+    const more = outOf(g, mv[g.id]!) - (hump ? humpAllowed : allowed).get(g.id)!;
     return more > 1e-6 ? s + 100 + (10 * more) / g.s : s;
   }, 0);
   const cost = (v: Values) => {
@@ -176,7 +180,7 @@ function idealOnce(base: ArrayLike<number>, tools: Tool[], file: LandmarksFile, 
         const x = snap(t, v[t.id]! + (ONE_WAY[t.id] === "up" ? 1 : -1) * t.step);
         if (x === v[t.id]) continue;
         const mv = measured({ ...v, [t.id]: x }), next = dorsumOff(mv);
-        if (next >= off - 1e-9 || worse(mv, HUMP_SLACK) > 0 || inBand(mv) < nFrom) continue; // must help, cost nothing seen
+        if (next >= off - 1e-9 || worse(mv, true) > 0 || inBand(mv) < nFrom) continue; // must help, cost nothing seen
         v[t.id] = x; off = next; took = true;
         break;
       }
@@ -275,10 +279,9 @@ export function idealValues(base: ArrayLike<number>, tools: Tool[], file: Landma
 }
 
 
-/** The hump step's only slack, for a measure already out of its band, from the click's start: the dorsum tools nudge the
- *  tip a little, which moved a nasofrontal of 148° by 0,01° and kept a 0,8 mm supratip bump. Big enough that the step
- *  reaches its aim or the tools' ends in one click, so a second click has nothing left (smaller ones left 5–10 of 189). */
-const HUMP_SLACK: Record<string, number> = { deg: 2, mm: 1, ratio: 0.02 };
+/** The hump step's only slack, for a measure already out of its band, counted from the unedited head: the dorsum tools
+ *  nudge the tip a little, which moved a nasofrontal of 148° by 0,01° and kept a 0,8 mm supratip bump. Too small to see. */
+const HUMP_SLACK: Record<string, number> = { deg: 0.5, mm: 0.2, ratio: 0.005 };
 
 /** Spread starts beside the person's own values (see idealValues). */
 const SPREAD_STARTS = 6;
