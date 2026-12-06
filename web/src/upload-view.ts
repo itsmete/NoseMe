@@ -249,3 +249,11 @@ export function turnNext(f: number, dir: 1 | -1, n = TURN.length): [number, 1 | 
 
 /** The tips example shows front, right, left in turn, as the three photos are taken. */
 export const EXAMPLE = [0, 45, -45];
+
+/** The busy line: "Yükleniyor %62" while a file goes up with a known share, else the busy word as it is (#367). */
+export const busyLabel = (busy: string, progress: number | undefined) =>
+  busy === t.uploading && progress !== undefined ? `${t.uploading} %${Math.round(Math.min(1, Math.max(0, progress)) * 100)}` : busy;
+
+/** An extra on its way up: "uploading" with its share, then "checking" (Açı ölçülüyor) once all of it is sent. */
+export const extraUpState = (done: number): { state: "uploading" | "checking"; progress?: number } =>
+  done >= 1 ? { state: "checking" } : { state: "uploading", progress: done };

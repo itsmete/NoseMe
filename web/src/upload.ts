@@ -16,7 +16,7 @@ import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, video
 import { hasError, warningsFor } from "./qc";
 import { startOutcome } from "./start";
 import { topbar } from "./topbar";
-import { barText, busyIcon, EXAMPLE, fileMeta, finalPlacement, limitChips, menuStep, poseSilhouette, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon, stripText, tileEnter, tileKeys, tipIcon, tooBigView, TURN, turnNext, type Work, workView } from "./upload-view";
+import { barText, busyIcon, busyLabel, EXAMPLE, extraUpState, fileMeta, finalPlacement, limitChips, menuStep, poseSilhouette, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon, stripText, tileEnter, tileKeys, tipIcon, tooBigView, TURN, turnNext, type Work, workView } from "./upload-view";
 import { slotText, t } from "./strings";
 import type { Capture, Job, Limits, QcWarning, Slot } from "./types";
 import { REQUIRED_SLOTS, SLOTS } from "./types";
@@ -74,7 +74,7 @@ interface Frame { url: string; file: File; yaw: number }
 // A frame search reads `n` of `total` frames; it ends in the strip or in `none` (no fitting frame) or `unreadable`.
 interface Search { n: number; total: number }
 interface SlotState {
-  busy?: string; work?: Work; error?: string; failed?: string; lost?: boolean; ask?: Ask; retry?: () => void;
+  busy?: string; progress?: number; work?: Work; error?: string; failed?: string; lost?: boolean; ask?: Ask; retry?: () => void;
   search?: Search; noFrame?: "none" | "unreadable"; frames?: { list: Frame[]; pick: number; best: number };
 }
 
@@ -101,7 +101,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   const extraPics = new Map<string, string>(); // row 25: any number, from any angle (#249)
   let extraKeys = 0;
   setExtrasApi({ // docs/API.md (#265): one photo per request, on this screen's capture
-    add: async (file) => api.addExtra((await capture()).id, file, file.name),
+    add: async (file, onProgress) => api.addExtra((await capture()).id, file, file.name, onProgress),
     remove: async (id) => api.removeExtra((await capture()).id, id),
   });
   const previewFiles = new Map<Slot, File>(); // the file behind each preview, so a HEIC one can be decoded (#139)
@@ -426,9 +426,14 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     });
   }
 
+  // "Yükleniyor %62" and a bar while the file goes up (drafts/upload.html, #367); at most one redraw per 50 ms, also in
+  // a background tab (an animation frame would wait for the tab to show).
+  let progressTimer = 0;
+  const redrawSoon = () => { progressTimer ||= window.setTimeout(() => { progressTimer = 0; render(); }, 50); };
+  const progressOf = (slot: Slot) => (done: number) => { if (state[slot].busy) { state[slot].progress = done; redrawSoon(); } };
   const upload = (slot: Slot, file: File) =>
     run(slot, t.uploading, async () => {
-      const c = await api.upload((await capture()).id, slot, file, file.name);
+      const c = await api.upload((await capture()).id, slot, file, file.name, progressOf(slot));
       remember(slot, file);
       return c;
     });
@@ -470,7 +475,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       if (closed) return;
       set(slot, { busy: t.uploading });
       render();
-      const c = await api.upload((await capture()).id, slot, file, file.name);
+      const c = await api.upload((await capture()).id, slot, file, file.name, progressOf(slot));
       remember(slot, file);
       return c;
     });
@@ -498,7 +503,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       : chip === "noFrame" ? h("span", { class: "status mid" }, statusIcon("warning"), st.noFrame === "none" ? t.noFrameTitle : t.videoUnreadableTitle)
       : chip === "failed" ? h("span", { class: "status failed" }, statusIcon("notOk"), t.notSent)
       : chip === "ask" ? h("span", { class: "status" }, statusIcon("warning"), st.ask!.view.label)
-      : chip === "busy" ? h("span", { class: "status" }, statusIcon(busyIcon(st.busy!)), st.busy!)
+      : chip === "busy" ? h("span", { class: "status" }, statusIcon(busyIcon(st.busy!)), busyLabel(st.busy!, st.progress))
       : chip ? h("span", { class: `status${chip === "notOk" ? " failed" : ""}` }, statusIcon(STATUS[chip][0]), STATUS[chip][1]) : null;
     const small = !REQUIRED_SLOTS.includes(slot);
     const keys = tileKeys(preview, chip, st), enter = tileEnter(tileSeen.get(slot), keys);
@@ -528,6 +533,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         st.failed ? h("p", { class: "msg" }, st.failed) : null,
         ...(st.work?.total ? workLines(st.work) : []),
         st.noFrame ? h("p", { class: "msg" }, st.noFrame === "none" ? t.noFrame(slotText[slot].label) : t.videoUnreadable) : null,
+        st.busy === t.uploading && st.progress !== undefined ? h("div", { class: "meter" }, h("i", { style: `width:${Math.round(st.progress * 100)}%` })) : null,
         st.search ? h("div", { class: "meter" }, h("i", { style: `width:${st.search.total ? (st.search.n / st.search.total) * 100 : 0}%` })) : null,
         st.search?.total ? h("p", { class: "small mid num" }, t.searchCount(st.search.n, st.search.total)) : null,
         filled ? moveBox(slot) : null,
@@ -693,9 +699,9 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
           render();
         }, () => { if (!closed && heicExtras.has(key)) { heicExtras.set(key, "failed"); render(); } });
       }
-      extras.push({ key, file, state: "checking" }); // the answer carries QC, so the tile says "Açı ölçülüyor"
+      extras.push({ key, file, state: "uploading", progress: 0 }); // "Yükleniyor %n", then "Açı ölçülüyor" until QC answers
       extraCall(key, async (x) => {
-        const c = await extrasApi()!.add(file);
+        const c = await extrasApi()!.add(file, (done) => { Object.assign(x, extraUpState(done)); redrawSoon(); });
         x.id = newExtraId(c, extras.map((e) => e.id)) ?? undefined;
         if (!extras.includes(x) && x.id) return extrasApi()!.remove(x.id); // removed while it went up
         return c;
