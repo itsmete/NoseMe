@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import os
 from dataclasses import dataclass, replace
 from functools import lru_cache
@@ -20,6 +21,9 @@ from noseme_ml.fit.result import FitResult, finish
 from noseme_ml.fit.synthetic import render_scene
 from noseme_ml.flame import Flame, load_flame, load_masks
 
+# The stages of the default schedule with no shape component opened: cameras, focal and expression only.
+GIVEN_SHAPE_SCHEDULE = ((0, 10), (0, 10), (0, 10))
+
 
 @dataclass
 class Fitter:
@@ -35,6 +39,7 @@ class Fitter:
     anchors: Anchors = DEFAULT_ANCHORS
     config: FitConfig = FitConfig()
     landmark_weights: np.ndarray | None = None  # trust per landmark row; None trusts all alike
+    rest_mm: np.ndarray | None = None  # only on a ``for_given_shape`` fitter: the template it started with
 
     @classmethod
     def load(
@@ -63,8 +68,45 @@ class Fitter:
             raise
 
     @classmethod
+    def load_for_given_shape(cls, device: str | None = None, assets: str | Path | None = None) -> Fitter:
+        """The loaded fitter's ``for_given_shape`` twin, built once per device like the fitter itself."""
+        device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+        return _load_for_given_shape(device, str(assets) if assets else None)
+
+    def for_given_shape(self) -> Fitter:
+        """A fitter for heads whose shape comes from elsewhere (SMIRK): see ``fit_given``.
+
+        It has its own copy of the head model, because every ``fit_given`` writes that head into the template,
+        and a config that opens no shape component. The landmark layer and the other settings are shared.
+        """
+        flame = copy.deepcopy(self.model.flame)
+        model = LandmarkFlame(flame, self.model.layer, self.model.dtype)
+        config = replace(self.config, shape_schedule=GIVEN_SHAPE_SCHEDULE)
+        return replace(self, model=model, config=config, rest_mm=flame.template.cpu().numpy().astype(float))
+
+    def fit_given(self, views: list[ViewObservation], vertices_mm: np.ndarray) -> FitResult:
+        """Fit the cameras, the focal length and the expression to a neutral head that is given.
+
+        ``vertices_mm`` is (V, 3) in the model's vertex order, anywhere in space: it is moved rigidly onto the
+        model's own template first. The result is a ``FitResult`` like any other (iris scale, contract head
+        frame); its ``shape`` is all zero, since the identity is in the vertices. Only on a
+        ``for_given_shape`` fitter.
+        """
+        if self.rest_mm is None:
+            raise ValueError("fit_given needs a fitter made by for_given_shape")
+        if np.shape(vertices_mm) != self.rest_mm.shape:
+            raise ValueError(f"the head must be {self.rest_mm.shape}, got {np.shape(vertices_mm)}")
+        flame = self.model.flame
+        placed = _moved_onto(np.asarray(vertices_mm, dtype=np.float64), self.rest_mm)
+        with torch.no_grad():  # in place: the fit's CUDA graphs read these two buffers at fixed addresses
+            flame.template.copy_(torch.as_tensor(placed, dtype=flame.template.dtype))
+            self.model.mean.copy_(self.model.layer(flame.template[None])[0].to(self.model.dtype))
+        return self.fit(views)
+
+    @classmethod
     def unload(cls) -> None:
         """Drop the loaded models and give the GPU memory back."""
+        _load_for_given_shape.cache_clear()
         _load.cache_clear()
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
@@ -100,3 +142,16 @@ def _load(device: str, assets: str | None) -> Fitter:
     masks = load_masks(folder / "FLAME_masks.pkl")
     eyeballs = {"left": masks["left_eyeball"], "right": masks["right_eyeball"]}
     return Fitter(LandmarkFlame(flame, layer), embedding.landmark_indices, eyeballs)
+
+
+@lru_cache(maxsize=2)
+def _load_for_given_shape(device: str, assets: str | None) -> Fitter:
+    return Fitter.load(device, assets).for_given_shape()
+
+
+def _moved_onto(points: np.ndarray, target: np.ndarray) -> np.ndarray:
+    """``points`` turned and shifted (not scaled) to lie on ``target`` as well as they can (Kabsch)."""
+    a, b = points - points.mean(0), target - target.mean(0)
+    u, _, vt = np.linalg.svd(a.T @ b)
+    flip = np.sign(np.linalg.det(u @ vt))
+    return a @ ((u * [1.0, 1.0, flip]) @ vt) + target.mean(0)

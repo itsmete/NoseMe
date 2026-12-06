@@ -18,7 +18,7 @@ from typing import Any
 
 import numpy as np
 
-from noseme_ml.pipeline.fit import fit_head
+from noseme_ml.pipeline.fit import SHAPE_FROM_FIT, fit_given_head, fit_head, smirk_head
 from noseme_ml.pipeline.messages import FIT_PHOTO_UNUSABLE, STAGE_FAILED, STAGES
 from noseme_ml.pipeline.models import Models, get_models
 from noseme_ml.pipeline.report import write_report
@@ -38,6 +38,7 @@ class Job:
     views: list = field(default_factory=list)  # the view of each observation
     images: dict = field(default_factory=dict)  # view -> the decoded photo (H, W, 3), for the texture
     fit: Any = None  # pipeline.fit.HeadFit, or #7's FitResult
+    shape_source: str = SHAPE_FROM_FIT  # where the face shape came from: report.json versions.shape
     texture: np.ndarray | None = None
     vertices_mm: np.ndarray | None = None  # the head as exported: the fit plus hair volume
     tools: list = field(default_factory=list)  # the nose tools of tools.json, built on that head
@@ -80,8 +81,16 @@ def _fit(job: Job) -> None:
     from noseme_ml.fit.observation import FitError
     from noseme_ml.qc.messages import VIEW_LABEL
 
+    head = None  # SMIRK's head from the front photo: only with NOSEME_SHAPE=smirk and SMIRK on this machine
+    if "front" in job.views and "front" in job.images:
+        head = smirk_head(job.images["front"], job.observations[job.views.index("front")].landmarks_px)
     try:
-        job.fit = fit_head(job.observations, job.models)
+        if head is None:
+            job.fit = fit_head(job.observations, job.models)
+        else:
+            from noseme_ml.fit.smirk import VERSION
+
+            job.fit, job.shape_source = fit_given_head(job.observations, head), VERSION
     except FitError as error:  # the real fit says which photo is no face: the user retakes that one
         label = VIEW_LABEL[job.views[error.view]]
         raise ReconstructionError(

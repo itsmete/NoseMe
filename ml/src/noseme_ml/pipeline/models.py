@@ -34,12 +34,14 @@ def load_models() -> Models:
     from noseme_ml.fit import Fitter
     from noseme_ml.flame import load_default
     from noseme_ml.landmarks import get_detector
+    from noseme_ml.pipeline.fit import warm_smirk
     from noseme_ml.texture import bake, build_texel_map
     from noseme_ml.texture.segment import Segmenter
 
     flame, masks = load_default("cuda" if torch.cuda.is_available() else "cpu")
     fitter = Fitter.load()
     fitter.warmup()  # the first fit pays for CUDA start-up (about 2 s): let it be this one
+    warm_smirk()  # only with NOSEME_SHAPE=smirk: the shape encoder and its fitter
     mesh = load_uv_mesh()
     texels = build_texel_map(mesh)
     # The texel map onto the GPU and the bake's kernels loaded, the eyes' and ears' too.

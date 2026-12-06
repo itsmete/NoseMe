@@ -58,6 +58,17 @@ Python 3.12, uv, and an NVIDIA GPU with a current driver (CUDA 13.0 wheels, RTX 
    and OpenCV, and lists each asset as OK or MISSING with where to get it. Missing assets do not fail it.
 7. Tests: `uv run pytest -q -m "not gpu and not assets"` (what CI runs). Locally also run
    `uv run pytest -q -m "gpu or assets"`.
+8. Optional, the face shape from SMIRK (`NOSEME_SHAPE=smirk`, off by default; non-commercial, see
+   `docs/LICENSES.md`). Place by hand `assets/smirk/weights/SMIRK_em1.pt` (the Google Drive link in the
+   SMIRK README) and `assets/flame/FLAME2020/generic_model.pkl` (FLAME 2020 from the FLAME site), and put
+   `timm` next to them, outside the environment and `uv.lock`:
+
+   ```bash
+   uv pip install --no-deps --target assets/smirk/pylib timm==0.9.16 huggingface_hub safetensors pyyaml
+   ```
+
+   The doctor lists the three under "Optional". If any is absent the pipeline says so once and uses the
+   landmark fit's shape. `report.json` names the source in `versions.shape`.
 
 ## Hardware
 
