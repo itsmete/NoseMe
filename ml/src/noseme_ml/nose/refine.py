@@ -26,6 +26,10 @@ class OffsetConfig:
     sigma_mm: float = 0.5  # how well a profile line is trusted
     outlier_mm: float = 6.0  # a midline point farther than this from the line is not on it (hidden, hair)
     smooth: float = 1.0  # weight of the Laplacian of the offsets
+    # The Laplacian's weight along the face's midplane (up-down, front-back), as a share of ``smooth``; across
+    # (side to side) it keeps ``smooth``. Under 1 a ridge's profile can bend (a hump, a tip) while it still
+    # moves as one piece across.
+    along: float = 1.0
     small: float = 0.01  # weight of the offsets themselves
     landmark_sigma_mm: float = 0.7  # how well a MediaPipe landmark is trusted, at the wings
     # Landmark trust ramps from 0 to 1 over this distance from the midline (None: full everywhere). On the
@@ -42,6 +46,27 @@ class OffsetConfig:
 def _neighbors(faces: np.ndarray, n: int) -> sparse.csr_matrix:
     a, b = faces[:, [0, 1, 2]].ravel(), faces[:, [1, 2, 0]].ravel()
     return sparse.csr_matrix((np.ones(2 * len(a)), (np.r_[a, b], np.r_[b, a])), shape=(n, n)).sign()
+
+
+def _directed(vertices: np.ndarray, faces: np.ndarray) -> tuple[sparse.csr_matrix, sparse.csr_matrix]:
+    """The neighbor matrix split by each edge's direction: (along the midplane, across), weights summing to 1
+    per edge (the squared share of the edge's length in y and z, and in x)."""
+    near = _neighbors(faces, len(vertices)).tocoo()
+    step = vertices[near.col] - vertices[near.row]
+    across = step[:, 0] ** 2 / np.maximum((step * step).sum(1), 1e-12)
+    shape = near.shape
+    return (
+        sparse.csr_matrix((1 - across, (near.row, near.col)), shape),
+        sparse.csr_matrix((across, (near.row, near.col)), shape),
+    )
+
+
+def _laplace(near: sparse.csr_matrix, region: np.ndarray) -> sparse.csr_matrix:
+    """``I - D^-1 W`` of a (weighted) neighbor matrix, on the region's rows and columns."""
+    degree = np.asarray(near.sum(1)).ravel()
+    inverse = np.divide(1.0, degree, out=np.zeros_like(degree), where=degree > 1e-9)
+    full = sparse.identity(near.shape[0], format="csr") - sparse.diags(inverse) @ near
+    return full[region][:, region]
 
 
 def region_of(mask: np.ndarray, faces: np.ndarray, config: OffsetConfig) -> tuple[np.ndarray, np.ndarray]:
@@ -80,10 +105,12 @@ def region_offsets(
 ) -> np.ndarray:
     """Offsets ``(V, 3)`` mm to add to ``vertices`` (head frame).
 
-    ``mask`` is the region's vertex mask ``(V,)``, ``midline`` the midline vertex numbers, ``profiles`` pairs
-    of (camera, profile line in pixels). ``landmarks`` is (corners ``(N, 3)``, weights ``(N, 3)``, views): a
-    landmark is a weighted mix of three vertices, and ``views`` pairs a camera with the landmarks' pixels. A
-    third item in a view, ``(N, 2)``, weighs each landmark's x and y pixel on its own (0 leaves that one out).
+    ``mask`` is the region's vertex mask ``(V,)``, ``midline`` the midline vertex numbers (or any vertices
+    whose outline should lie on the lines), ``profiles`` pairs of (camera, profile line in pixels), with
+    the line's outward side ``(2,)`` as a third item if known. ``landmarks`` is (corners ``(N, 3)``, weights
+    ``(N, 3)``, views): a landmark is a weighted mix of three vertices, and ``views`` pairs a camera with the
+    landmarks' pixels. A third item in a view, ``(N, 2)``, weighs each landmark's x and y pixel on its own
+    (0 leaves that one out).
     ``contact(points)`` may give, for the landmarks' points, a unit direction, how far each is from a surface
     it should touch along it, and which ones to hold there (the lid margins on the eyeballs).
     """
@@ -93,13 +120,14 @@ def region_offsets(
     slot = np.full(len(vertices), -1)
     slot[region] = np.arange(n)
     rows = midline[slot[midline] >= 0]
-    near = _neighbors(faces, len(vertices))
-    degree = np.asarray(near.sum(1)).ravel()
     # Rows of the region only: a neighbor outside it has offset zero, which pulls the border to zero.
-    laplace = (sparse.identity(len(vertices), format="csr") - sparse.diags(1 / degree) @ near)[region][
-        :, region
-    ]
-    prior = cfg.smooth * (laplace.T @ laplace) + cfg.small * sparse.identity(n)
+    if cfg.along == 1.0:
+        laplace = _laplace(_neighbors(faces, len(vertices)), region)
+        prior = cfg.smooth * (laplace.T @ laplace)
+    else:
+        along, across = (_laplace(near, region) for near in _directed(vertices, faces))
+        prior = cfg.smooth * (cfg.along * (along.T @ along) + across.T @ across)
+    prior = prior + cfg.small * sparse.identity(n)
     prior = sparse.kron(prior, sparse.identity(3), format="csr")  # unknowns: x, y, z of each region vertex
     corners, weights, views = landmarks or (np.zeros((0, 3), int), np.zeros((0, 3)), [])
     inside = (slot[corners] >= 0).all(1)  # landmarks that move with the region
@@ -113,9 +141,9 @@ def region_offsets(
         moved = vertices.copy()
         moved[region] += offsets
         equations = []  # (vertex slots (M, C), d residual / d offset (M, C, 3), residual (M,)) in sigmas
-        for camera, line in profiles:
+        for camera, line, *outward in profiles:  # a third item: the side of the line the face is not on
             everything, cam = project(camera, moved)
-            distance, normal, inner = line_distance(everything[rows], line)
+            distance, normal, inner = line_distance(everything[rows], line, *outward)
             mm = cam[rows, 2] / camera.focal_px  # of one pixel, at each point
             keep = inner & (np.abs(distance) * mm < cfg.outlier_mm)
             keep &= on_outline(everything, rows, normal, 2.0 / float(mm.mean()))

@@ -31,15 +31,19 @@ def project(camera, points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return cam[:, :2] / cam[:, 2:3] * camera.focal_px + camera.center_px, cam
 
 
-def line_distance(pixels: np.ndarray, line: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def line_distance(
+    pixels: np.ndarray, line: np.ndarray, outward: np.ndarray | None = None
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Distance (px) of each pixel to the line, positive outside the face; the line's outward normal there;
     and whether the nearest line point is an inner one. A pixel past the line's end gets its plain distance
-    to that end, and is not inner: it has nothing to be compared with."""
+    to that end, and is not inner: it has nothing to be compared with. ``outward`` (2,), if given, is the
+    side of the line the face is not on; else the side the line bulges to."""
     tangent = np.gradient(line, axis=0)
     normal = np.stack([tangent[:, 1], -tangent[:, 0]], 1)
     normal /= np.linalg.norm(normal, axis=1, keepdims=True).clip(1e-9)
     bulge = line.mean(0) - (line[0] + line[-1]) / 2  # the nose is outside the brow-to-chin chord
-    normal *= np.sign((normal * bulge).sum(1).mean()) or 1.0
+    outward = bulge if outward is None else np.asarray(outward, float)
+    normal *= np.sign((normal * outward).sum(1).mean()) or 1.0
     nearest = cKDTree(line).query(pixels)[1]
     gap = pixels - line[nearest]
     inner = (nearest > 1) & (nearest < len(line) - 2)

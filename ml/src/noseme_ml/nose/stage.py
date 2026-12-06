@@ -8,8 +8,11 @@ offsets are added to the fit, each from what measures it best:
 - the nose's profile (dorsum, tip, columella) from the outline of each 90 degree photo, when there is one;
 - the eyelids from the front photo's lid points (``nose.eyelids``).
 
-Then the crease under each wing goes onto the photos' (``nose.alar``); a photo from below gives the nostrils
-its outline; and the nostrils' tubes become shallow dishes, so the app shows them dark (``nose.nostrils``).
+The nose can also go onto its outline in the turned slot photos (``nose.oblique``), switched by
+``OBLIQUE``: off, as on NoW and against real 90 degree profiles it moved the nose away from them, and with
+a 90 degree photo it is left out (the profile leads). The crease under each wing goes onto the photos'
+(``nose.alar``), and the nostrils' tubes become shallow dishes, so the app shows them dark
+(``nose.nostrils``).
 """
 
 from __future__ import annotations
@@ -20,7 +23,8 @@ from noseme_ml.nose.alar import alar_base_offsets
 from noseme_ml.nose.eyeballs import eyeball_offsets
 from noseme_ml.nose.eyelids import eyelid_offsets
 from noseme_ml.nose.lateral import lateral_targets
-from noseme_ml.nose.nostrils import nostril_insides, nostril_offsets, nostril_shape_offsets
+from noseme_ml.nose.nostrils import nostril_insides, nostril_offsets
+from noseme_ml.nose.oblique import oblique_lines, oblique_offsets
 from noseme_ml.nose.profile import midline, profile_camera
 from noseme_ml.nose.refine import OffsetConfig, region_offsets
 
@@ -30,6 +34,9 @@ PROFILE = OffsetConfig(smooth=30.0)  # profile lines alone: measured on real pro
 PROFILE_DEG = 75.0  # a fitted view turned at least this far is a profile: its outline is the midline
 MAX_LEFT_MM = 1.5  # a profile line that stays farther than this from the midline is not this head's profile
 BROW_MM, CHIN_MM = 6.0, 2.0  # the midline is matched from this far above the glabella to below the pogonion
+# The nose onto its outline in the turned photos (nose.oblique). Off: it matches those outlines, but on NoW's
+# nose (1.131 -> 1.141 mm) and against the dev heads' 90 degree profiles it made the nose worse.
+OBLIQUE = False
 
 
 def _numpy(array) -> np.ndarray:
@@ -106,6 +113,9 @@ def refine_head(fit, observations: list, models, views: list, images: dict | Non
             break
     outline = region_offsets(vertices, faces, masks["nose"], line_of, profiles, config=PROFILE)
     head = vertices + eyes + sideways + outline
+    if OBLIQUE and not profiles:  # a 90 degree profile leads: the turned photos' outlines disagree with it
+        turned = oblique_lines(head, fit.cameras, views, images or {}, models.segmenter)
+        head = head + oblique_offsets(head, faces, masks["nose"], turned)
     photos = [
         (camera, images[view])
         for view, camera in zip(views, fit.cameras, strict=True)
@@ -113,5 +123,4 @@ def refine_head(fit, observations: list, models, views: list, images: dict | Non
     ]
     head = head + alar_base_offsets(head, faces, photos)
     inside = nostril_insides(template, faces, masks["nose"])
-    head = head + nostril_shape_offsets(head, faces, masks["nose"], inside, photos)
     return head + nostril_offsets(head, faces, inside) + lids
