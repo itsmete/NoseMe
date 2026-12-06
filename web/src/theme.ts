@@ -63,6 +63,7 @@ export function themeButton(labels: { toDark: string; toLight: string }): HTMLBu
   const b = document.createElement("button");
   b.type = "button";
   b.className = "theme-btn";
+  b.dataset.key = "theme";
   b.dataset.toDark = labels.toDark;
   b.dataset.toLight = labels.toLight;
   b.onclick = () => {
