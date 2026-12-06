@@ -1,7 +1,8 @@
 // Capture guide (web/design/drafts/capture.html, #139, #342): the one dark screen. The three required shots one after
-// another, or one slot or extra, with the Face ID style finder, the on-device checks of webcam.ts and a shutter that
-// always works. Shown only where the browser gives a camera (DECISIONS row 20); frames are measured in this tab and
-// never leave it. The kept shots go to the upload screen, which uploads them as if they were picked there.
+// another, then both profiles, suggested and skippable (DECISIONS row 35), or one slot or extra, with the Face ID style
+// finder, the on-device checks of webcam.ts and a shutter that always works. Shown only where the browser gives a
+// camera (DECISIONS row 20); frames are measured in this tab and never leave it. The kept shots go to the upload
+// screen, which uploads them as if they were picked there.
 import { analyzePhoto, type Analysis } from "./analysis/analyze";
 import { MEASURED_YAW, otherSide, shownDegrees, type PhotoSlot } from "./analysis/pose";
 import { autoStep, IDLE, reading, rearm } from "./autoshot";
@@ -10,10 +11,17 @@ import { heicPreview, isHeic } from "./heic";
 import { playShutter, playTick, unlockSound } from "./shutter";
 import { slotText, t } from "./strings";
 import { REQUIRED_SLOTS } from "./types";
-import { statusIcon } from "./upload-view";
+import { poseSilhouette, statusIcon } from "./upload-view";
 import { bigEnough, CAMERA, freeze, jpeg, largest, lightOk, MIN_SHARPNESS, reading as readFrame, requestCamera, TARGET } from "./webcam";
 
-export const SHOTS = REQUIRED_SLOTS as readonly PhotoSlot[];
+/** The two profiles after the required three: the nose's own outline, asked for strongly but never required (row 35). */
+export const PROFILES = ["right90", "left90"] as const satisfies readonly PhotoSlot[];
+/** The guide's shots without a slot: the three required ones, then both profiles. */
+export const SHOTS: readonly PhotoSlot[] = [...(REQUIRED_SLOTS as readonly PhotoSlot[]), ...PROFILES];
+/** A shot the guide may skip (Atla): a profile in the full run; a single slot from upload is never skipped, only Vazgeç. */
+export const skippable = (aim: Aim, only?: Aim) => !only && isProfile(aim);
+/** The yaw the silhouette uses for a profile, as on upload's profile tiles: the nose to the right for the right profile. */
+const SIL_YAW: Record<(typeof PROFILES)[number], number> = { right90: 90, left90: -90 };
 /** What the guide aims at: a photo slot, or an extra photo from any angle (row 25). */
 export type Aim = PhotoSlot | "extra";
 export type Shots = Partial<Record<Aim, File>>;
@@ -95,7 +103,7 @@ export function recentBest(recent: { at: number; s: number }[], now: number, s: 
 /** The shot after `i` of `total`, or null after the last one (then the upload screen opens). */
 export const nextShot = (i: number, total = SHOTS.length) => (i + 1 < total ? i + 1 : null);
 
-/** The shots to take: the three required ones, or one slot or extra from upload's Çek (designs #336, #342). */
+/** The shots to take: the three required ones and both profiles, or one slot or extra from upload's Çek (designs #336, #342). */
 export const shotList = (only?: Aim): readonly Aim[] => (only ? [only] : SHOTS);
 
 /** What upload does once a slot's guide closes: upload the kept shot, show the refusal at the top, or give focus back
@@ -109,8 +117,9 @@ export function guideEnd(shots: Shots, aim: Aim, notice?: string): GuideEnd {
 /** The name of one slot or of an extra. */
 export const aimName = (aim: Aim) => (aim === "extra" ? t.extras.asExtra : slotText[aim].label);
 
-/** The top line: "1 / 3" through the three, or the name for a single one. */
-export const shotCount = (only: Aim | undefined, i: number) => (only ? aimName(only) : t.capShot(i + 1, SHOTS.length));
+/** The top line: "1 / 5" through the run, "4 / 5 · Önerilir" on a profile, or the name for a single one. */
+export const shotCount = (only: Aim | undefined, i: number) => (only ? aimName(only)
+  : `${t.capShot(i + 1, SHOTS.length)}${isProfile(SHOTS[i]!) ? ` · ${t.capSuggested}` : ""}`);
 
 // MediaPipe reads a full profile as about 70, and usually loses the face on the way there.
 const PROFILE_READ = 62, PROFILE_LOST = 45;
@@ -177,7 +186,14 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
   const bars = h("span", { class: "shots", "aria-hidden": "true" });
   const guideText = h("p", { class: "guide", "aria-live": "polite" });
   const list = h("ul", { class: "checks" });
-  const note = h("p", { class: "pnote", hidden: true }, t.camProfile);
+  // On a profile: how to turn; in the full run also why it matters, beside the profile's silhouette (row 35).
+  const sil = h("span", { class: "psil", "aria-hidden": "true" });
+  const why = h("b", {}, t.capProfileWhy, " ");
+  const note = h("p", { class: "pnote", hidden: true }, sil, h("span", {}, why, t.camProfile));
+  const skip = h("button", { type: "button", class: "link skip", hidden: true, onclick: () => next() }, t.capSkip);
+  let silFor = "";
+  // Vazgeç, Esc and the end of the run: the kept shots go to upload. A missing profile is said there, from its slots.
+  const finish = () => done(shots);
   const last = h("span", { class: "last", "aria-hidden": "true" });
   const file = h("input", { type: "file", accept: "image/*", hidden: true, onchange: () => {
     const f = file.files?.[0];
@@ -189,9 +205,9 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
   const use = h("button", { type: "button", class: "btn btn-primary", onclick: () => keep() }, t.useShot);
   const choose = h("div", { class: "choose", hidden: true }, h("button", { type: "button", class: "btn", onclick: () => { turned = 0; review(null); } }, t.retake), use);
   root.replaceChildren(h("div", { class: "capture" }, h("div", { class: "cam" },
-    h("div", { class: "top" }, h("button", { type: "button", class: "link", onclick: () => done(shots) }, t.cancel), count, bars),
+    h("div", { class: "top" }, h("button", { type: "button", class: "link", onclick: finish }, t.cancel), count, bars, skip),
     finder, guideText, list, note, aim, choose)));
-  const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !stopped) done(shots); }; // desktop: Esc is Vazgeç
+  const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !stopped) finish(); }; // desktop: Esc is Vazgeç
   document.addEventListener("keydown", onKey);
   const sized = new ResizeObserver(() => drawRing());
   sized.observe(finder);
@@ -231,6 +247,12 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
       return li;
     }));
     note.hidden = !isProfile(slot) || !!shot;
+    const suggest = skippable(slot, only) && slot !== "extra"; // the full run's profile: why, silhouette and Atla
+    note.classList.toggle("why", suggest);
+    why.hidden = sil.hidden = !suggest;
+    if (suggest && silFor !== slot) { silFor = slot; sil.replaceChildren(poseSilhouette(SIL_YAW[slot as keyof typeof SIL_YAW], true)); }
+    skip.hidden = !suggest || !!shot;
+    bars.hidden = !skip.hidden; // one item in the top row's right cell
     shutter.classList.toggle("ready", ready || isProfile(slot)); // on a profile only the shutter takes it
     last.replaceChildren(lastUrl ? h("img", { src: lastUrl, alt: "" }) : "");
     aim.hidden = !!shot; choose.hidden = !shot; video.hidden = !!shot; still.hidden = !shot;
@@ -268,11 +290,18 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
 
   function keep() {
     shots[slots[i]!] = shot!;
-    const next = nextShot(i, slots.length);
-    if (next === null) return done(shots);
-    if (lastUrl) URL.revokeObjectURL(lastUrl);
-    lastUrl = drawable ? URL.createObjectURL(drawable) : "";
-    i = next;
+    if (nextShot(i, slots.length) !== null) {
+      if (lastUrl) URL.revokeObjectURL(lastUrl);
+      lastUrl = drawable ? URL.createObjectURL(drawable) : "";
+    }
+    next();
+  }
+
+  // On to the next shot after Kullan or Atla; after the last one the run ends.
+  function next() {
+    const n = nextShot(i, slots.length);
+    if (n === null) return finish();
+    i = n;
     checks = captureChecks(null, slots[i]!);
     sharp = false;
     seen = null;

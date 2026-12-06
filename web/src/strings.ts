@@ -274,7 +274,11 @@ export const t = {
     right90: "Başınızı tam sola çevirin, sağ yanınız görünsün.",
     left90: "Başınızı tam sağa çevirin, sol yanınız görünsün.",
     extra: "Başınızı biraz çevirin, sonra çekin. Her açı işe yarar." } as Record<string, string>,
-  capViews: { front: "Ön", right45: "Sağ 45°", left45: "Sol 45°" } as Record<string, string>, // strings.tr.json views
+  capViews: { front: "Ön", right45: "Sağ 45°", left45: "Sol 45°", right90: "Sağ profil", left90: "Sol profil" } as Record<string, string>, // strings.tr.json views
+  // The two profiles after the required three: suggested, skippable (DECISIONS row 35).
+  capSuggested: "Önerilir",
+  capSkip: "Atla",
+  capProfileWhy: "Burun için en önemli fotoğraflar: sağ ve sol profil.",
   capLight: "Işık eşit",
   capCenter: "Yüz ortada",
   capAngle: (now: string, target: number) => `Açı ${now}°, hedef ${target}°`,
