@@ -49,6 +49,7 @@ class Job:
     fit: Any = None  # pipeline.fit.HeadFit, or #7's FitResult
     shape_source: str = SHAPE_FROM_FIT  # where the face shape came from: report.json versions.shape
     texture: np.ndarray | None = None
+    normal_map: np.ndarray | None = None  # the skin's relief for the GLB (texture.skin_normals), if any
     vertices_mm: np.ndarray | None = None  # the head as exported: the fit plus hair volume
     tools: list = field(default_factory=list)  # the nose tools of tools.json, built on that head
     shell: tuple | None = None  # the mesh as exported when the hair has relief (texture.relief)
@@ -317,6 +318,11 @@ def _texture(job: Job):
         )
     yield (steps - 1) / steps
     job.texture = baker.finish()
+    if masks:  # the skin's pores and fine lines as relief, from the texture's finest detail
+        from noseme_ml.texture.skin_normals import skin_normal_map, skin_weights
+
+        weights = skin_weights(vertices, masks, named["scalp"])
+        job.normal_map = skin_normal_map(job.texture, models.texels, mesh, vertices, weights, device)
 
 
 _EMBEDDINGS: dict = {}  # the landmark embedding file, read once
@@ -348,7 +354,7 @@ def _export(job: Job):
     from noseme_ml.export import write_json_files, write_mesh_files
 
     vertices = job.vertices_mm if job.vertices_mm is not None else job.fit.vertices_mm
-    write_mesh_files(job.out_dir, job.models.mesh, vertices, job.texture, job.shell)
+    write_mesh_files(job.out_dir, job.models.mesh, vertices, job.texture, job.shell, job.normal_map)
     yield 0.5
     count = len(job.shell[0]) if job.shell is not None else None  # the hair's extra vertices count too
     write_json_files(job.out_dir, job.models.mesh, vertices, job.tools, count)
