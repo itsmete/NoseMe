@@ -368,6 +368,65 @@ def test_the_centre_is_smirks_head_of_its_mean_shape_over_the_photos_vggt_sees(m
 VIEWS3 = ("front", "right45", "left45")
 
 
+def capped_sphere():
+    """A 50 mm sphere whose cap facing +z (z > 35 mm) stands for the nose mask, and a denser sphere's
+    vertices on that cap as the points."""
+    import trimesh
+
+    head = trimesh.creation.icosphere(subdivisions=3, radius=50.0)
+    dense = trimesh.creation.icosphere(subdivisions=5, radius=1.0).vertices
+    nose = np.flatnonzero(head.vertices[:, 2] > 35.0)
+    cap = dense[dense[:, 2] > 0.8]
+    return np.asarray(head.vertices), np.asarray(head.faces), nose, cap
+
+
+def test_points_on_the_head_leave_it_as_it_is():
+    head, faces, nose, cap = capped_sphere()
+    np.testing.assert_allclose(vggt.refine_nose(head, head[nose], faces, nose), head, atol=1e-9)
+    curved = vggt.refine_nose(
+        head, cap * 50.0, faces, nose
+    )  # the sphere between the vertices: below their planes
+    assert np.abs(np.linalg.norm(curved, axis=1) - 50.0).max() < 0.1
+
+
+def test_the_nose_follows_points_above_it_along_its_normals_and_nothing_else_moves(monkeypatch):
+    monkeypatch.setattr(vggt, "NOSE_SMOOTH", 1.0)
+    head, faces, nose, cap = capped_sphere()
+
+    out = vggt.refine_nose(head, cap * 51.5, faces, nose)  # 1.5 mm above the cap
+
+    moved = np.linalg.norm(out, axis=1) - 50.0
+    others = np.setdiff1d(np.arange(len(head)), nose)
+    np.testing.assert_allclose(out[others], head[others])
+    core = nose[head[nose, 2] > 48.0]
+    assert np.all(moved[core] > 1.2) and np.all(
+        moved[core] < 1.55
+    )  # out along the normal, nearly all the way
+    edge = nose[head[nose, 2] < 38.0]
+    assert moved[edge].max() < moved[core].min()  # faded toward the mask's edge: no step there
+    step = out[core] - head[core]
+    cosine = np.sum(step * head[core], 1) / np.linalg.norm(step, axis=1) / np.linalg.norm(head[core], axis=1)
+    assert cosine.min() > 0.999  # along the vertex normals, which on this sphere are nearly radial
+
+
+def test_the_nose_moves_at_most_the_clamp_and_far_points_are_not_its_own(monkeypatch):
+    head, faces, nose, cap = capped_sphere()
+    monkeypatch.setattr(vggt, "NOSE_ROBUST_MM", 100.0)  # no down-weighting: the clamp is what holds
+    monkeypatch.setattr(vggt, "NOSE_NEAR_MM", 4.5)
+
+    out = vggt.refine_nose(head, cap * 54.0, faces, nose)  # 4 mm above
+
+    assert np.linalg.norm(out, axis=1).max() - 50.0 == pytest.approx(vggt.NOSE_MAX_MM)
+    far = vggt.refine_nose(head, cap * 60.0, faces, nose)  # 10 mm away: nothing to follow
+    np.testing.assert_allclose(far, head)
+
+
+def test_the_nose_refinement_is_off_unless_asked_for(monkeypatch):
+    assert vggt.nose_wanted() is False
+    monkeypatch.setenv(vggt.NOSE_ENV, "1")
+    assert vggt.nose_wanted() is True
+
+
 @pytest.mark.assets
 @pytest.mark.gpu
 def test_the_real_vggt_refines_smirks_head_for_a_dev_photo_set():

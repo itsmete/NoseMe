@@ -58,9 +58,26 @@ LANDMARK_WEIGHT = 2.0  # a landmark point counts as much as two face points
 ROUNDS, WIDE_ROUNDS = 12, 3  # pairing rounds; the first ones pair points up to WIDE_MM apart
 WIDE_MM, NEAR_MM = 15.0, 6.0
 
-# The head after the iris scale is still a little small on NoW: the scans want it this much larger on average,
-# the same factor for everyone (issue #438, calibrated leave-one-out). Change it if another camera disagrees.
+# A fixed factor on the iris scale, the same for everyone (issue #438). Calibrated on NoW (18 people) with the
+# exported head of this pipeline: the scans want it x1.018 larger on average, but the spread is wider (sd
+# 0.043), and that factor, taken leave-one-out, makes the metric error worse (1.124 -> 1.130 mm). So none is
+# applied. Change it if another camera disagrees.
 SIZE_FACTOR = 1.0
+
+# The nose's own refinement to VGGT's points (``refine_nose``), after the offsets. Off by default; on with
+# NOSEME_VGGT_NOSE=1. Each nose-mask vertex moves along its normal; the move fades to zero over NOSE_RINGS
+# rings of vertices at the mask's edge, a Laplacian term keeps neighbours together (no folds), and a weak
+# prior and a clamp keep it small. Measured on NoW (18 people, nose-only, scaled): 0.913 mm with the best
+# setting taken leave-one-out, against 0.900 off; VGGT's nose points lie behind the scans' noses, so it stays
+# off.
+NOSE_ENV = "NOSEME_VGGT_NOSE"
+NOSE_NEAR_MM = 4.0  # points farther than this from the head are not the nose's
+NOSE_RINGS = 3
+NOSE_SMOOTH = 8.0  # weight of the Laplacian term, per edge (a point counts 1 at most)
+NOSE_PRIOR = 0.5  # 1/mm^2 per vertex in the nose core; grows toward the edge as the fade shrinks
+NOSE_ROBUST_MM = 1.0  # Geman-McClure scale of the point-to-plane residuals
+NOSE_MAX_MM = 2.5
+NOSE_ROUNDS = 4
 
 log = logging.getLogger(__name__)
 
@@ -72,6 +89,11 @@ class VggtUnavailable(RuntimeError):
 def wanted() -> bool:
     """``NOSEME_SHAPE=vggt``. Anything else keeps SMIRK's head (``smirk``) or the landmark fit's shape."""
     return os.environ.get(ENV, "").strip().lower() == "vggt"
+
+
+def nose_wanted() -> bool:
+    """``NOSEME_VGGT_NOSE=1``: the nose's own refinement to VGGT's points (``refine_nose``)."""
+    return os.environ.get(NOSE_ENV, "").strip() == "1"
 
 
 def crop_face(rgb: np.ndarray, landmarks_px: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -191,6 +213,13 @@ def fit_offsets(
     vertex with its nearest point, keeps the pairs closer than WIDE_MM (first rounds) or NEAR_MM, solves the
     offsets in closed form (landmark points twice as heavy, a Gaussian prior), then fits the similarity anew.
     """
+    return fit_offsets_and_points(seen, base_mm, flame, device)[0]
+
+
+def fit_offsets_and_points(
+    seen: FacePoints, base_mm: np.ndarray, flame: FlameOffsets, device: str = "cpu"
+) -> tuple[np.ndarray, np.ndarray]:
+    """``fit_offsets``, and VGGT's points moved by the final similarity into the head's frame (P, 3) mm."""
     import torch
 
     f64 = dict(dtype=torch.float64, device=device)
@@ -226,7 +255,77 @@ def fit_offsets(
         s, rot, t = _similarity(torch.cat([cloud[j[keep]], marks_seen]), on_head)
     shape = coef[:N_SHAPE]
     head = base + torch.einsum("k,knc->nc", shape, flame.vertex_dirs[:N_SHAPE].to(device))
-    return head.cpu().numpy()
+    return head.cpu().numpy(), (s * cloud @ rot.T + t).cpu().numpy()
+
+
+def _smoothstep(t: np.ndarray) -> np.ndarray:
+    t = np.clip(t, 0.0, 1.0)
+    return t * t * (3 - 2 * t)
+
+
+def refine_nose(head_mm: np.ndarray, points: np.ndarray, faces: np.ndarray, nose: np.ndarray) -> np.ndarray:
+    """``head_mm`` (V, 3) with its nose moved onto ``points`` (P, 3, the head's frame): (V, 3) mm.
+
+    Only the vertices ``nose`` (FLAME's nose mask) move, each along its own normal by ``s``. Every point
+    within NOSE_NEAR_MM of a nose vertex (its nearest vertex) asks for ``s`` = its height over that vertex's
+    tangent plane, with a Geman-McClure weight (NOSE_ROBUST_MM) that IRLS updates NOSE_ROUNDS times. Against
+    it: a Laplacian term over the mesh edges (NOSE_SMOOTH; the vertices outside the mask hold ``s`` = 0, so no
+    fold and no step at the edge) and a prior NOSE_PRIOR / w^2, where w fades from 1 to 0 over NOSE_RINGS
+    rings at the mask's edge. ``s`` is clamped to NOSE_MAX_MM. A closed-form solve per round, milliseconds.
+    """
+    from scipy import sparse
+    from scipy.spatial import cKDTree
+
+    head = np.asarray(head_mm, dtype=np.float64)
+    faces = np.asarray(faces, dtype=np.int64)
+    nose = np.unique(np.asarray(nose, dtype=np.int64))
+    n_vert = len(head)
+    # area-weighted vertex normals, turned to face out of the nose
+    cross = np.cross(head[faces[:, 1]] - head[faces[:, 0]], head[faces[:, 2]] - head[faces[:, 0]])
+    normals = np.zeros_like(head)
+    for k in range(3):
+        np.add.at(normals, faces[:, k], cross)
+    normals /= np.linalg.norm(normals, axis=1, keepdims=True).clip(1e-12)
+    if np.sum(normals[nose] * (head[nose] - head.mean(0))) < 0:
+        normals = -normals
+    # rings of the mask from its edge: 1 next to an outside vertex, then 2, 3 ...
+    a, b = np.r_[faces[:, 0], faces[:, 1], faces[:, 2]], np.r_[faces[:, 1], faces[:, 2], faces[:, 0]]
+    adjacent = sparse.csr_matrix((np.ones(len(a)), (a, b)), shape=(n_vert, n_vert))
+    adjacent = ((adjacent + adjacent.T) > 0).astype(np.float64)
+    inside = np.zeros(n_vert, bool)
+    inside[nose] = True
+    ring = np.where(inside, 0, -1)
+    reached = ~inside
+    for r in range(1, NOSE_RINGS + 1):
+        near = (adjacent @ reached.astype(np.float64)) > 0
+        new = inside & near & (ring == 0)
+        ring[new] = r
+        reached = reached | new
+    ring[inside & (ring == 0)] = NOSE_RINGS
+    fade = _smoothstep(ring[nose] / NOSE_RINGS)
+    # the points each nose vertex owns, and their heights over its tangent plane
+    dist, owner = cKDTree(head).query(np.asarray(points, dtype=np.float64), distance_upper_bound=NOSE_NEAR_MM)
+    position = np.full(n_vert, -1)
+    position[nose] = np.arange(len(nose))
+    ok = np.isfinite(dist)
+    ok[ok] &= inside[owner[ok]]
+    rows = position[owner[ok]]
+    heights = np.sum((points[ok] - head[owner[ok]]) * normals[owner[ok]], axis=1)
+    # the Laplacian over the mask's edges; an edge to an outside vertex pins s toward 0
+    sub = adjacent[nose][:, nose].tocoo()
+    degree = np.asarray(adjacent[nose].sum(1)).ravel()
+    laplace = np.diag(degree) - sub.toarray()
+    prior = NOSE_PRIOR / np.maximum(fade, 1e-3) ** 2
+    s = np.zeros(len(nose))
+    for _ in range(NOSE_ROUNDS):
+        residual = heights - s[rows]
+        weight = 1.0 / (1.0 + (residual / NOSE_ROBUST_MM) ** 2) ** 2
+        lhs = NOSE_SMOOTH * laplace + np.diag(prior + np.bincount(rows, weight, len(nose)))
+        s = np.linalg.solve(lhs, np.bincount(rows, weight * heights, len(nose)))
+    s = np.clip(s, -NOSE_MAX_MM, NOSE_MAX_MM)
+    out = head.copy()
+    out[nose] += s[:, None] * normals[nose]
+    return out
 
 
 def read_safetensors(path: str | Path) -> dict[str, Any]:
@@ -269,6 +368,7 @@ class VggtShape:
     network: Any  # (S, 3, 518, 518) in 0..1 -> {"world_points", "world_points_conf"}
     face: np.ndarray
     device: str = "cuda"
+    nose: np.ndarray | None = None  # FLAME's nose mask, for refine_nose (NOSEME_VGGT_NOSE=1)
 
     def see(self, photos: list[tuple[np.ndarray, np.ndarray]]) -> FacePoints:
         """VGGT on the face crops of ``(rgb, landmarks_px)`` photos, the front first."""
@@ -300,7 +400,10 @@ class VggtShape:
         base = _moved_onto(np.asarray(head_mm, dtype=np.float64), template)  # SMIRK's head in the 2023 frame
         seen = self.see(photos)
         start = time.perf_counter()
-        head = fit_offsets(seen, base, FlameOffsets.of(fitter, self.face), self.device)
+        head, points = fit_offsets_and_points(seen, base, FlameOffsets.of(fitter, self.face), self.device)
+        if nose_wanted() and self.nose is not None:
+            faces = fitter.model.flame.faces.cpu().numpy()
+            head = refine_nose(head, points, faces, self.nose)
         log.info(
             "VGGT %.0f ms, its points fitted in %.0f ms",
             seen.seconds * 1e3,
@@ -383,13 +486,14 @@ def load(device: str | None = None, assets: str | Path | None = None) -> VggtSha
     network_class = _vggt_class(root)
     from noseme_ml.flame import load_masks
 
-    face = load_masks(root / "flame" / "FLAME_masks.pkl")["face"]
+    masks = load_masks(root / "flame" / "FLAME_masks.pkl")
+    face, nose = masks["face"], masks.get("nose")
     network = network_class(enable_camera=False, enable_depth=False, enable_track=False)
     missing = network.load_state_dict(read_safetensors(weights), strict=False).missing_keys
     if missing:
         raise VggtUnavailable(f"{weights} lacks {len(missing)} of VGGT's weights, for example {missing[0]}")
     network.aggregator.to(torch.bfloat16)  # the 1B transformer in bfloat16 (2.4 GB), the point head in fp32
-    vggt = VggtShape(network.to(device).eval(), face, device)
+    vggt = VggtShape(network.to(device).eval(), face, device, nose)
     vggt.see([_blank_photo()] * len(VIEWS))
     return vggt
 
