@@ -2,7 +2,7 @@
 import { within } from "../media";
 import type { Slot } from "../types";
 import type { Analysis } from "./analyze";
-import { MEASURED_YAW, shownDegrees, type PhotoSlot } from "./pose";
+import { MEASURED_YAW, otherSide, shownDegrees, type PhotoSlot } from "./pose";
 
 /** Codes that a frame from the video can fix: the slot is empty, or its photo is blurry. */
 /**
@@ -35,8 +35,9 @@ export function nearestFrame(frames: (Analysis | null)[], slot: PhotoSlot): numb
 
 /** "Baş açısı 41°, hedef 45°" in whole degrees, and whether it is within 5° of the measured target (the tick), as the
  * capture guide judges it; the label keeps the real target. */
-export function frameAngle(yaw: number, slot: PhotoSlot): { deg: number; target: number; close: boolean } {
-  return { deg: shownDegrees(yaw, slot), target: Math.abs(TARGET_YAW[slot]), close: Math.abs(yaw - MEASURED_YAW[slot]) <= 5 };
+export function frameAngle(yaw: number, slot: PhotoSlot): { deg: number; target: number; close: boolean; otherSide?: true } {
+  return { deg: shownDegrees(yaw, slot), target: Math.abs(TARGET_YAW[slot]), close: Math.abs(yaw - MEASURED_YAW[slot]) <= 5,
+    ...(otherSide(yaw, slot) ? { otherSide: true as const } : {}) };
 }
 
 /** "Modeli oluştur" stays off while any slot waits for a retry. */

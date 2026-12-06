@@ -4,7 +4,7 @@
 // never leave it. The kept shots go to the upload screen, which uploads them as if they were picked there.
 import { pinLight } from "./theme";
 import { analyzePhoto, type Analysis } from "./analysis/analyze";
-import { MEASURED_YAW, shownDegrees, type PhotoSlot } from "./analysis/pose";
+import { MEASURED_YAW, otherSide, shownDegrees, type PhotoSlot } from "./analysis/pose";
 import { autoStep, IDLE, reading, rearm } from "./autoshot";
 import { h } from "./dom";
 import { playShutter, playTick, unlockSound } from "./shutter";
@@ -31,7 +31,7 @@ export function captureChecks(a: Analysis | null, aim: Aim): Checks {
   return { light: lightOk(a.brightness), center: bigEnough(a) && Math.abs(a.centerX - 0.5) <= 0.15,
     angle: aim === "extra" || Math.abs(a.angles.yaw - MEASURED_TARGET[aim]) <= 5, one: a.faceCount === 1,
     yaw: aim === "extra" ? Math.round(Math.abs(a.angles.yaw)) : shownDegrees(a.angles.yaw, aim),
-    ...(aim !== "extra" && a.angles.yaw * MEASURED_TARGET[aim] < 0 && Math.abs(a.angles.yaw) > 10 ? { otherSide: true } : {}) };
+    ...(aim !== "extra" && otherSide(a.angles.yaw, aim) ? { otherSide: true } : {}) };
 }
 
 /**

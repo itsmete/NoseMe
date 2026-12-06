@@ -15,6 +15,9 @@ export function shownDegrees(yaw: number, slot: PhotoSlot): number {
   return Math.round(Math.abs(yaw) * (real ? real / Math.abs(MEASURED_YAW[slot]) : 1));
 }
 
+/** Turned clearly (over 10) to the side opposite the slot's; never for the front. */
+export const otherSide = (yaw: number, slot: PhotoSlot) => yaw * MEASURED_YAW[slot] < 0 && Math.abs(yaw) > 10;
+
 const deg = (rad: number) => (rad * 180) / Math.PI + 0; // + 0 turns -0 into 0
 
 /** Angles from MediaPipe's 4x4 facial transform (16 numbers, column or row major, any uniform scale). */
