@@ -80,7 +80,10 @@ class BakeSettings:
     # Lining each photo up with the head by its landmarks.
     shift_facing: tuple[float, float] = (-0.05, 0.2)  # a landmark counts from this facing, fully from that
     shift_limit_mm: float = 8.0  # a landmark further than this from its place on the head is not believed
-    shift_hold: float = 1.0  # how hard a landmark's offset holds against its neighbors' (0..1)
+    # How hard a landmark's offset holds against its neighbors' (0..1). Softly: the landmarks are a mm or
+    # two off each, and held hard, two of them 3 mm apart that disagree squeeze the photo between them
+    # (smeared streaks and wavy hairs at the eyebrows' outer ends, steps in the lid's crease).
+    shift_hold: float = 0.03
     shift_reach_mm: float = 20.0  # the offsets fade to nothing this far beyond the landmarks
     match_views: bool = True  # line each photo up with the ones before it by what both show
     match_seen: float = 0.12  # the weight both sides need on a texel to compare them
