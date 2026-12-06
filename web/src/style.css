@@ -462,6 +462,7 @@ main:has(.upload) > :not(.topbar) { max-width: 1320px; } /* three 300 px tiles b
 .place { display: grid; gap: 2px; padding: var(--s-12); border-radius: var(--r-panel); background: var(--panel); }
 .place > h2 { margin: var(--s-4) var(--s-8) 0; }
 .place > h2:focus { outline: none; }
+.slot h3[data-head]:focus { outline: none; } /* after Kullan: a place to be, not a control */
 .place > p { margin: 0 var(--s-8) var(--s-8); }
 .place .item { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: var(--s-12); padding: var(--s-8); border-radius: 16px; transition: background var(--t-fast); }
 .place .item:hover { background: var(--sage); }
