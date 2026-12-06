@@ -145,6 +145,7 @@ def _fit(job: Job) -> None:
     placed = [None] * len(job.waiting)
     if cameras and job.waiting:
         placed = place_views(job.fit, [seen for _, seen, _ in job.waiting])
+        placed = _believed(job, cameras, placed)
     posed = [(*view, camera) for view, camera in zip(job.waiting, placed, strict=True) if camera is not None]
     angles = [camera_angles(camera.rotation)[:2] for *_, camera in posed]
     taken = [camera_angles(camera.rotation)[:2] for camera in cameras]
@@ -162,6 +163,23 @@ def _fit(job: Job) -> None:
             del job.images[name]
     if picked:
         job.fit = replace(job.fit, cameras=cameras)
+
+
+def _believed(job: Job, cameras: list, placed: list) -> list:
+    """``placed`` with ``None`` for every camera its photo does not bear out (texture/views.py): landmarks
+    found on a throat or a collar pose the head anywhere, and such a photo must reach neither the nose's
+    outline, nor the hair, nor the texture."""
+    if job.models.flame is None:  # a stand-in fit: its cameras are not real ones
+        return placed
+    from noseme_ml.texture.views import Trusted
+
+    photos = [job.images[view] for view in job.views]
+    trusted = Trusted(job.fit.vertices_mm, job.models.mesh.flame_faces, photos, cameras)
+    waiting = zip(job.waiting, placed, strict=True)
+    return [
+        camera if camera is not None and trusted.fits(job.images[name], camera) else None
+        for (name, _, _), camera in waiting
+    ]
 
 
 def _nose(job: Job):
