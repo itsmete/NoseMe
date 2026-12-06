@@ -192,12 +192,14 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     if (!landmarks) return;
     improveBtn.classList.add("busy");
     const mine = ++glide;
+    presetGliding = false; // this glide replaces any preset's glide, which never lands now (#431 review)
+    syncPresets();
     setTimeout(() => { // let the sparkle start before the search
       improveBtn.classList.remove("busy");
       if (mine !== glide) return;
       const r = idealValues(head.base, tools, landmarks, state.values, band);
       if (!r.changed) return; // nothing to move: no line under the title (MC via design #394)
-      glideTo(r.values, 650, undefined, mine);
+      glideTo(r.values, 650, syncPresets, mine);
     }, 30);
   }
   /** The tools glide to `to` in `total` ms, one undo step at the end; a change by hand stops it where it is. */
