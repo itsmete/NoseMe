@@ -28,13 +28,16 @@ export function landmarkHead(base: ArrayLike<number>, tools: Tool[], file: Landm
   return { base: sub, tools: small, file: { ...file, points } as LandmarksFile, dorsum: dorsum.map((g) => at.get(g)!) };
 }
 
-/** How far the dorsum rises above the nasion–tip line in the profile (YZ), in mm; 0 without a dorsum. */
-export function dorsalRise(pos: ArrayLike<number>, nasion: number, tip: number, dorsum: number[]): number {
+/** How far the dorsum rises above the nasion–tip line in the profile (YZ), in mm; 0 without a dorsum. "Front" is
+ *  away from `back` (the ears, tragion) when given, so a head facing −z measures the same; else +z is the front. */
+export function dorsalRise(pos: ArrayLike<number>, nasion: number, tip: number, dorsum: number[], back: number[] = []): number {
   if (!dorsum.length) return 0;
   const at = (i: number) => [pos[3 * i + 2]!, pos[3 * i + 1]!] as const; // (z, y)
   const N = at(nasion), T = at(tip), dz = T[0] - N[0], dy = T[1] - N[1], len = Math.hypot(dz, dy) || 1;
   let oz = -dy / len, oy = dz / len;
-  if (oz < 0) { oz = -oz; oy = -oy; } // toward the front
+  const B = back.length ? back.map(at).reduce((s, p) => [s[0] + p[0] / back.length, s[1] + p[1] / back.length], [0, 0]) : null;
+  const behind = B ? (B[0] - N[0]) * oz + (B[1] - N[1]) * oy > 0 : oz < 0; // the ears lie behind the line
+  if (behind) { oz = -oz; oy = -oy; } // toward the front
   return Math.max(...dorsum.map((i) => { const p = at(i); return (p[0] - N[0]) * oz + (p[1] - N[1]) * oy; }));
 }
 
@@ -44,18 +47,21 @@ export interface Ideal { values: Values; before: number; after: number; total: n
 export function idealValues(base: ArrayLike<number>, tools: Tool[], file: LandmarksFile, start: Values, band: BandSet): Ideal {
   const lh = landmarkHead(base, tools, file), out = new Float64Array(lh.base.length);
   const nasion = file.points.nasion && lh.file.points.nasion!.index, tip = file.points.pronasale && lh.file.points.pronasale!.index;
+  const ears = (["tragion_left", "tragion_right"] as const).flatMap((k) => (lh.file.points[k] ? [lh.file.points[k]!.index] : []));
   type Goal = { id: string; lo: number; hi: number; a: number; b: number; s: number; own?: boolean };
   const goal: Goal[] = MEASURES.map((m) => { const [lo, hi] = m.bands[band], pad = (hi - lo) * 0.15; return { id: m.id, lo, hi, a: lo + pad, b: hi - pad, s: hi - lo }; });
   const [dlo, dhi] = DORSUM[band];
   if (nasion !== undefined && tip !== undefined) goal.push({ id: "dorsum", lo: dlo, hi: dhi, a: dlo + (dhi - dlo) * 0.15, b: dhi - (dhi - dlo) * 0.15, s: dhi - dlo, own: true });
   const measured = (v: Values): Record<string, number | null> => {
     const pos = applyTools(lh.base, lh.tools, v, out), p = pointsAt(lh.file, pos);
-    return { ...Object.fromEntries(MEASURES.map((m) => [m.id, m.value(p)])), dorsum: nasion !== undefined && tip !== undefined ? dorsalRise(pos, nasion, tip, lh.dorsum) : null };
+    return { ...Object.fromEntries(MEASURES.map((m) => [m.id, m.value(p)])), dorsum: nasion !== undefined && tip !== undefined ? dorsalRise(pos, nasion, tip, lh.dorsum, ears) : null };
   };
   const ok = (x: number | null): x is number => x !== null && Number.isFinite(x);
   const inBand = (mv: Record<string, number | null>) => goal.filter((g) => !g.own && ok(mv[g.id]!) && mv[g.id]! >= g.lo - 1e-6 && mv[g.id]! <= g.hi + 1e-6).length;
   // A measure out of its band costs 1, so the count comes first; then the distance to the goal, capped, so a measure
   // no nose tool can reach (the chin) does not pull the others along. A small pull keeps idle tools where they are.
+  // The dorsum outranks every measure together (MC, 6 Dec: İyileştir flattens the dorsum; it never trades a bigger
+  // hump for other counts).
   const cost = (v: Values) => {
     const mv = measured(v);
     let c = 0;
@@ -63,12 +69,14 @@ export function idealValues(base: ArrayLike<number>, tools: Tool[], file: Landma
       const x = mv[g.id]!;
       if (!ok(x)) continue;
       const d = x < g.a ? g.a - x : x > g.b ? x - g.b : 0;
-      c += (x < g.lo || x > g.hi ? 1 : 0) + Math.min((d / g.s) ** 2, 1);
+      c += ((x < g.lo || x > g.hi ? 1 : 0) + Math.min((d / g.s) ** 2, 1)) * (g.own ? goal.length + 1 : 1);
     }
     for (const t of tools) c += 0.02 * (((v[t.id] ?? 0) - (start[t.id] ?? 0)) / (t.max - t.min)) ** 2;
     return c;
   };
-  const snap = (t: Tool, x: number) => +(Math.round(Math.min(t.max, Math.max(t.min, x)) / t.step) * t.step).toFixed(2);
+  // The hump tool never goes above where the person left it: İyileştir only lowers a hump (MC, 6 Dec; design #1102).
+  const top = (t: Tool) => (t.id === "dorsal_hump" ? Math.min(t.max, start[t.id] ?? 0) : t.max);
+  const snap = (t: Tool, x: number) => +(Math.round(Math.min(top(t), Math.max(t.min, x)) / t.step) * t.step).toFixed(2);
   const v: Values = Object.fromEntries(tools.map((t) => [t.id, start[t.id] ?? 0]));
   let best = cost(v);
   for (let frac = 1 / 4; frac >= 1 / 128; frac /= 2) {
