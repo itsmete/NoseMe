@@ -232,7 +232,8 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       const hash = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
       const key = Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
       // HEIC is decoded first, so the angle can be read outside Apple (#408); the original still uploads.
-      const readable = photo && isHeic(file) ? await heicPreview(file).catch(() => file) : file;
+      const readable = photo && model && isHeic(file) ? await heicPreview(file).catch(() => file) : file; // no model: no decode either
+      if (readable !== file) { const old = thumbs.get(file); if (old) URL.revokeObjectURL(old); thumbs.set(file, URL.createObjectURL(readable)); } // the card shows the JPEG (#411 review)
       items.push({ key, photo, noModel: photo && !model, analysis: photo && model ? await analyze(readable) : null });
       if (reading !== mine) return; // Vazgeç while reading
       mine.done++;
