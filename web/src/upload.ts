@@ -18,7 +18,7 @@ import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, video
 import { hasError, warningsFor } from "./qc";
 import { startOutcome } from "./start";
 import { topbar } from "./topbar";
-import { barText, busyIcon, busyLabel, extraUpState, fileMeta, finalPlacement, guideStep, helpLimits, menuStep, nextStep, placeRows, poseSilhouette, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon, stepActions, stepDone, STEPS, type StepState, stripText, tileEnter, tileKeys, tipIcon, tooBigView, TURN, turnNext, type Work, workView } from "./upload-view";
+import { barText, busyIcon, busyLabel, extraUpState, fileMeta, finalPlacement, guideStep, helpLimits, menuStep, nextStep, placeRows, profileMissing, poseSilhouette, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon, stepActions, stepDone, STEPS, type StepState, stripText, tileEnter, tileKeys, tipIcon, tooBigView, TURN, turnNext, type Work, workView } from "./upload-view";
 import { slotText, t } from "./strings";
 import type { Capture, Job, Limits, QcWarning, Slot } from "./types";
 import { REQUIRED_SLOTS, SLOTS } from "./types";
@@ -987,13 +987,15 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   }
 
   // The photos in: their thumbnails (each goes back to its step), Modeli oluştur, and more photos on request.
-  function readyCard(canStart: boolean) {
+  function readyCard(canStart: boolean, steps: StepState[]) {
     const n = STEPS.length;
     const thumb = (slot: Slot, i: number) => h("button", { type: "button", "data-key": `g:thumb${i}`, onclick: () => goTo(i) },
       stepPicture(slot), h("span", { class: "lbl" }, slotText[slot].label));
     return [h("section", { class: "g-card" },
       h("div", { class: "g-thumbs" }, ...STEPS.map(thumb)),
-      h("div", { class: "g-body" }, h("div", { class: "g-title" }, h("h1", { class: "h1" }, t.guided.readyTitle)), h("p", { class: "lead" }, t.guided.readyLead)),
+      h("div", { class: "g-body" }, h("div", { class: "g-title" }, h("h1", { class: "h1" }, t.guided.readyTitle)), h("p", { class: "lead" }, t.guided.readyLead),
+        // Its own line, not topError: the DK Q clearing after each upload must never wipe it. It goes when both are in.
+        profileMissing(steps) ? h("p", { class: "g-why g-noprofile", "data-key": "g:noprofile" }, t.guided.noProfile) : null),
       h("div", { class: "g-actions" }, backButton(n),
         h("button", { type: "button", class: "btn btn-primary", "data-key": "g:start", disabled: !canStart, onclick: start }, starting ? t.checking : t.start, lineIcon(ARROW, "1.8")),
         more ? null : h("button", { type: "button", class: "btn", "data-key": "g:more", onclick: () => { more = true; render(); } }, lineIcon(PLUS, "2"), t.guided.more))),
@@ -1012,7 +1014,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       h("div", { class: "g-main" },
         topError ? h("p", { class: "notice", role: "status" }, topError) : null,
         ...warningList(warningsFor(ctx.capture?.qc ?? null, null)),
-        ...(step === n ? readyCard(canStart) : [stepCard(step, steps, canStart)]),
+        ...(step === n ? readyCard(canStart, steps) : [stepCard(step, steps, canStart)]),
         h("p", { class: "g-alt" }, h("button", { type: "button", class: "link", "data-key": "g:list", onclick: () => showView("list") }, t.guided.oneByOne)))));
   }
 

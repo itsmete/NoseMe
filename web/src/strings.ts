@@ -58,6 +58,7 @@ export const t = {
     fromFolder: "Klasörden seç",
     next: "Sonraki",
     readyTitle: "Fotoğraflar hazır",
+    noProfile: "Profil yok: burun profili daha az doğru olur.", // while a 90° profile is empty (DECISIONS 35)
     readyLead: "Modeli şimdi oluşturabilir ya da isteğe bağlı fotoğraf ekleyebilirsiniz.",
     more: "Daha fazlasını ekle",
     oneByOne: "Teker teker bak",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Capture, Limits, QcWarning, Slot } from "./types";
-import { barText, busyIcon, busyLabel, extraUpState, fileMeta, fileSize, finalPlacement, guideStep, helpLimits, limitChips, menuStep, nextStep, placeRows, removeKind, searchSpent, SIL, silhouetteClass, silhouetteMarkup, silYaw, slotActionKinds, slotLook, slotStatus, stepActions, stepDone, stripText, tileEnter, tileKeys, tooBigView, TURN, turnNext, workView } from "./upload-view";
+import { barText, busyIcon, busyLabel, extraUpState, fileMeta, fileSize, finalPlacement, guideStep, helpLimits, limitChips, menuStep, nextStep, placeRows, profileMissing, removeKind, searchSpent, SIL, silhouetteClass, silhouetteMarkup, silYaw, slotActionKinds, slotLook, slotStatus, stepActions, stepDone, stripText, tileEnter, tileKeys, tooBigView, TURN, turnNext, workView } from "./upload-view";
 
 const input = { type: "image/jpeg", bytes: 2_483_021, uploaded_at: "" };
 function capture(filled: Slot[], warnings: QcWarning[] = [], ready = true): Capture {
@@ -235,6 +235,12 @@ describe("step by step", () => {
   it("goes on to the profiles once the three are in", () => {
     expect(guideStep(steps("ddd.."), null)).toBe(3);
     expect(guideStep(steps("dddd."), null)).toBe(4);
+  });
+  it("says a profile is missing while either 90° is empty, skipped or not (hub on #470)", () => {
+    expect(profileMissing(steps("ddd.."))).toBe(true);
+    expect(profileMissing(steps("dddsd"))).toBe(true);
+    expect(profileMissing(steps("dddd."))).toBe(true);
+    expect(profileMissing(steps("ddddd"))).toBe(false);
   });
   it("passes over a skipped profile", () => {
     expect(guideStep(steps("ddds."), null)).toBe(4);

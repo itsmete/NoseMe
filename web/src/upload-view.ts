@@ -280,6 +280,9 @@ export const stepDone = (look: SlotLook) => look === "ok" || look === "usable";
 export const STEPS: readonly PhotoSlot[] = ["front", "right45", "left45", "right90", "left90"];
 export interface StepState { done: boolean; required: boolean; skipped: boolean }
 
+/** A profile (90°) is still empty, skipped or not: the ready card says what that costs (DECISIONS 35, hub on #470). */
+export const profileMissing = (steps: readonly StepState[]): boolean => steps.some((s) => !s.required && !s.done);
+
 /** Where the steps go next: the first required photo missing, else the first profile neither in nor skipped, else the
  *  ready card (one past the last step). */
 export function nextStep(steps: readonly StepState[]): number {
