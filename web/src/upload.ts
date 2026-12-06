@@ -91,6 +91,8 @@ export interface UploadCtx {
   shots?: Partial<Record<PhotoSlot, File>>;
   /** Replaced in tests; the default measures the head angle in the browser. */
   analyze?: typeof analyzePhoto;
+  /** The capture is gone on the server (deleted or expired): forget it and say so (DK code check E). */
+  gone?(): void;
 }
 
 /** Draws the upload screen into `root`. Returns a cleanup: late answers then change nothing, and the previews are freed. */
@@ -463,8 +465,10 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         if (closed) return;
         if (c) ctx.setCapture(c);
         set(slot, {});
+        topError = ""; // an older line at the top (a failed extra, a refused camera) is out of date now (DK Q)
       } catch (e) {
         if (closed) return;
+        if (e instanceof ApiError && e.code === "not_found" && ctx.gone) return ctx.gone(); // the capture is gone (DK E)
         // A lost connection keeps the file: "Tekrar dene" uploads it again, and so does the connection coming back, once.
         set(slot, retryable(e) ? { error: t.netLostText, lost: true, retry: () => run(slot, busy, work) }
           : e instanceof ApiError && (e.code === "compress" || e.code === "clip") ? { failed: e.message } // nothing was sent
@@ -703,6 +707,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     const result = await startOutcome(ctx.capture!.id, api);
     if (closed) return;
     if (result.kind === "job") return ctx.startJob(result.job);
+    if (result.kind === "gone") return ctx.gone?.();
     topError = result.message; // the button works again: a failed start never leaves it locked
     starting = false;
     render();
@@ -718,6 +723,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         const c = await call(x);
         if (closed || !c) return;
         ctx.setCapture(c);
+        topError = ""; // DK Q, as for the slots
         extras = applyCapture(extras, c);
         for (const k of [...extraPics.keys()]) if (!extras.some((e) => e.key === k)) { URL.revokeObjectURL(extraPics.get(k)!); extraPics.delete(k); } // gone on the server
       } catch (e) {
@@ -768,7 +774,8 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   function render() {
     if (closed) return;
     const c = ctx.capture;
-    const busy = SLOTS.some((s) => state[s].busy);
+    // An extra still going up (or waiting its turn) holds "Modeli oluştur" too: the job must get every photo shown (DK G).
+    const busy = SLOTS.some((s) => state[s].busy) || extras.some((e) => e.state === "uploading");
     root.replaceChildren(topbar("photos", ctx.wipe), screen = h("div", { class: "upload" },
       h("section", { class: "intro" },
         h("h1", { class: "h1" }, t.uploadTitle),

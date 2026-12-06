@@ -4,7 +4,7 @@ import { api } from "./api";
 import { h } from "./dom";
 import type { Forming } from "./forming";
 import { pollJob } from "./poll";
-import { startOutcome } from "./start";
+import { startOutcome, type StartResult } from "./start";
 import { t } from "./strings";
 import { topbar } from "./topbar";
 import type { Job } from "./types";
@@ -77,7 +77,9 @@ export function openEditor<M>(d: OpenDeps<M>): () => void {
 }
 
 export interface RetryDeps {
-  start(): Promise<{ kind: "job"; job: Job } | { kind: "error"; message: string }>;
+  start(): Promise<StartResult>;
+  /** The capture is gone (404): the screen forgets it (DK code check E). */
+  gone(): void;
   /** True once the screen is gone (Fotoğraflara dön, Verilerimi sil, a reload): then nothing may follow. */
   closed(): boolean;
   restart(job: Job): void;
@@ -89,6 +91,7 @@ export async function retryJob(d: RetryDeps): Promise<void> {
   const r = await d.start();
   if (d.closed()) return;
   if (r.kind === "job") d.restart(r.job);
+  else if (r.kind === "gone") d.gone();
   else d.showError(r.message);
 }
 
@@ -139,7 +142,7 @@ export function progressScreen(root: HTMLElement, ctx: ProgressCtx): () => void 
     const retry = h("button", { type: "button", class: "btn btn-primary", onclick: () => {
       retry.setAttribute("disabled", "");
       return retryJob({
-        start: () => startOutcome(j.capture_id, api), closed: () => closed, restart: ctx.restart,
+        start: () => startOutcome(j.capture_id, api), closed: () => closed, restart: ctx.restart, gone: () => ctx.back(t.states.notFound.title),
         showError: (m) => { msg.lastChild!.textContent = m; retry.removeAttribute("disabled"); },
       });
     } }, t.tryAgain) as HTMLButtonElement;
