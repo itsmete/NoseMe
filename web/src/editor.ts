@@ -14,6 +14,7 @@ import { drawSheet, type SheetChange, sheetChanges } from "./sheet";
 import { t } from "./strings";
 import { toolRegion } from "./region";
 import { type End, hoverDelay, shownRow, toolRow } from "./tool-row";
+import { usablePresets, presetOn, presetTarget, type PresetId } from "./presets";
 import { glideAt, glideEase, idealValues, menuKey, snapValues } from "./improve";
 import { applyTools, computeNormals, weldGroups } from "./tools";
 import type { Tool, ToolsFile, Vec3, View, ViewId, ViewsFile } from "./types";
@@ -156,7 +157,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   // undo step. Only with landmarks.json.
   let glide = 0, gliding = false;
   const byHand = () => { // any change by hand stops a glide where it is, on the tools' grid (#345 review)
-    glide++;
+    glide++; presetGliding = false;
     if (gliding) { gliding = false; state = { ...state, values: snapValues(tools, state.values) }; }
   };
   const improveMenu = h("div", { class: "menu improve-menu", role: "menu", id: "improve-menu", hidden: true,
@@ -192,22 +193,49 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     if (!landmarks) return;
     improveBtn.classList.add("busy");
     const mine = ++glide;
+    presetGliding = false; // this glide replaces any preset's glide, which never lands now (#431 review)
+    syncPresets();
     setTimeout(() => { // let the sparkle start before the search
       improveBtn.classList.remove("busy");
       if (mine !== glide) return;
       const r = idealValues(head.base, tools, landmarks, state.values, band);
       if (!r.changed) return; // nothing to move: no line under the title (MC via design #394)
-      const from = state.values, t0 = performance.now(), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      gliding = true;
-      const tick = (now: number) => {
-        if (mine !== glide) return; // stopped by hand: the values stay where the glide was
-        const e = glideEase(now - t0, calm);
-        if (e < 1) { set({ ...state, values: glideAt(from, r.values, e) }); requestAnimationFrame(tick); return; }
-        gliding = false;
-        set(commit({ ...state, values: r.values })); // one undo step
-      };
-      requestAnimationFrame(tick);
+      glideTo(r.values, 650, syncPresets, mine);
     }, 30);
+  }
+  /** The tools glide to `to` in `total` ms, one undo step at the end; a change by hand stops it where it is. */
+  function glideTo(to: Record<string, number>, total: number, after?: () => void, mine = ++glide) {
+    const from = state.values, t0 = performance.now(), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    gliding = true;
+    const tick = (now: number) => {
+      if (mine !== glide) return; // stopped by hand: the values stay where the glide was
+      const e = glideEase(now - t0, calm, total);
+      if (e < 1) { set({ ...state, values: glideAt(from, to, e) }); requestAnimationFrame(tick); return; }
+      gliding = false;
+      set(commit({ ...state, values: to })); // one undo step
+      after?.();
+    };
+    requestAnimationFrame(tick);
+  }
+
+  // Hazır stiller (design #394): a press darkens the chip at once and glides its tools in 380 ms; pressed again, they
+  // glide back to where they were. While a preset glides, the chips keep what the click set.
+  let presetGliding = false;
+  const presetFrom = new Map<PresetId, Record<string, number>>();
+  const presetBtns = usablePresets(tools).map(([id, vals]) => {
+    const b = h("button", { type: "button", "aria-pressed": "false", onclick: () => {
+      const on = b.getAttribute("aria-pressed") === "true", go = presetTarget(state.values, vals, on, presetFrom.get(id));
+      byHand();
+      if (go.from) presetFrom.set(id, go.from); else presetFrom.delete(id);
+      b.setAttribute("aria-pressed", String(!on));
+      presetGliding = true;
+      glideTo(go.to, 380, () => { presetGliding = false; syncPresets(); });
+    } }, t.presets[id]) as HTMLButtonElement;
+    return { b, vals };
+  });
+  function syncPresets() {
+    if (presetGliding) return;
+    for (const { b, vals } of presetBtns) b.setAttribute("aria-pressed", String(presetOn(state.values, vals)));
   }
   const compareBtn = h("button", { type: "button", class: "primary compare-btn", onclick: () => setMode("side") }, icon(COMPARE_ICON), t.toCompare);
 
@@ -227,6 +255,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     undoBtn.disabled = !canUndo(state);
     resetBtn.disabled = n === 0;
     peekBtn.disabled = peekDisabled(n);
+    syncPresets();
     if (peekBtn.disabled) peekEvent("disabled"); // back to no change: the original is all there is
   }
 
@@ -256,7 +285,8 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   const body = check === "ok"
     ? [
       h("header", { class: "panel-head" },
-        h("div", { class: "title-row" }, h("h2", {}, t.toolsTitle), landmarks ? h("div", { class: "improve-wrap" }, improveBtn, improveMenu) : null)),
+        h("div", { class: "title-row" }, h("h2", {}, t.toolsTitle), landmarks ? h("div", { class: "improve-wrap" }, improveBtn, improveMenu) : null),
+        presetBtns.length ? h("div", { class: "presets", role: "group", "aria-label": t.presetsTitle }, ...presetBtns.map((p) => p.b)) : null),
       h("div", { class: "tool-list", onpointerleave: (e) => { if ((e as PointerEvent).pointerType === "mouse") hover(null); } },
         h("p", { class: "kicker" }, t.coreTools), ...core.map(row),
         ...(extra.length ? [h("p", { class: "kicker" }, t.extraTools), ...extra.map(row)] : [])),
