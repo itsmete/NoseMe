@@ -727,8 +727,8 @@ main > .capture, .guide-over > .capture { position: fixed; inset: 0; z-index: 10
    fills them clockwise from the top during the 1.5 s hold (row 23). */
 .capture .finder svg.ring { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .capture .finder .dim { fill: var(--ink); fill-opacity: .55; transition: fill-opacity var(--t-med) var(--ease); }
-.capture .finder .tk { stroke: var(--panel); stroke-opacity: .22; stroke-width: 2; stroke-linecap: round; transition: stroke-opacity .25s var(--ease); }
-.capture .finder .tk.cue { stroke-opacity: 1; stroke-width: 3; animation: tick-breathe 1.2s var(--ease) infinite; }
+.capture .finder .tk { stroke: var(--panel); stroke-opacity: .22; stroke-width: 3; stroke-linecap: round; transition: stroke-opacity .25s var(--ease); }
+.capture .finder .tk.cue { stroke-opacity: 1; stroke-width: 4.5; animation: tick-breathe 1.2s var(--ease) infinite; }
 .capture .finder.ready .tk { stroke-opacity: .6; animation: none; }
 /* The sweep fills the ticks one by one, and the ring's colour runs a soft red, yellow, green as the hold completes
    (TM, MC OK 6 Dec). */
