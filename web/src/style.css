@@ -949,3 +949,10 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
   body.printing-sheet .sheet-fit { padding: 0; display: block; }
   body.printing-sheet .sheet-page { width: 297mm; height: 210mm; max-width: none; max-height: none; box-shadow: none; }
 }
+
+/* Hazır stiller (design #394): one row of named shapes under the panel title; each glides like İyileştir. */
+.presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.presets button { height: 32px; min-height: 0; padding: 0 12px; border-radius: var(--r-pill); background: var(--sage); font: 500 13px/18px var(--font); color: var(--body);
+  transition: background .15s, color .15s; }
+.presets button:hover { background: var(--row-hover); color: var(--ink); }
+.presets button[aria-pressed="true"] { background: var(--deep); color: var(--panel); }

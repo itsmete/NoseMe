@@ -138,6 +138,8 @@ export const t = {
   retry: "Fotoğraflara dön",
   queuedLine: (n: number) => `Sırada bekliyor. Sıranız: ${n}.`,
   tryAgain: "Tekrar dene",
+  presetsTitle: "Hazır stiller",
+  presets: { straight: "Düz sırt", lifted: "Kalkık uç", refined: "İnce uç", smaller: "Küçük burun" },
   editorTitle: "Burnunuzu düzenleyin",
   modelLoadFailed: "Model açılamadı. Lütfen tekrar deneyin.",
   undo: "Geri al",
