@@ -5,10 +5,11 @@
 // straight in <body> with the draft's body classes, as in the draft file.
 import components from "./components.css?raw";
 import home from "./home.css?raw";
+import processing from "./processing.css?raw";
 import tokens from "./tokens.css?raw";
 import upload from "./upload.css?raw";
 
-const PAGES = { upload: [tokens, components, upload], home: [tokens, components, home] } as const;
+const PAGES = { upload: [tokens, components, upload], home: [tokens, components, home], processing: [tokens, components, processing] } as const;
 export type DraftPage = keyof typeof PAGES;
 
 export interface DraftMount {

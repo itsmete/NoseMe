@@ -4,9 +4,10 @@ import { captureScreen, type Shots } from "./capture";
 import { confirmDelete, confirmRestart } from "./confirm";
 import { h } from "./dom";
 import { homePage } from "./draft/home";
+import { processingPage } from "./draft/processing";
 import { leaveDraft } from "./draft/page";
 import { loadEditorModule } from "./prefetch";
-import { openEditor, progressScreen } from "./progress";
+import { openEditor } from "./progress";
 import { landing, resumeTarget, startScreen } from "./resume";
 import { mark, pageOf, type Page } from "./router";
 import { retryQuietly, stateScreen } from "./state-screen";
@@ -49,6 +50,11 @@ function clearEdits() {
 
 async function wipe() {
   if (!(await confirmDelete())) return; // the same sheet every time, also before anything was uploaded (states.html)
+  await wipeNow();
+}
+
+/** "Verilerimi sil" once asked (the drafted screens ask in their own sheet, draft/chrome.ts openDelete). */
+async function wipeNow() {
   if (capture) {
     const result = await wipeOutcome(capture.id, api);
     if (result.kind === "error") return showWipeError(result.message); // keep the id: the photos may still be there
@@ -64,6 +70,11 @@ async function wipe() {
  * does (hub on #472: once this tab forgets its id, nothing could reach it), then the upload screen opens empty. */
 setRestart(async () => {
   if (!(await confirmRestart())) return;
+  await restartNow();
+});
+
+/** "Baştan başla" once asked (the drafted screens ask in their own sheet, draft/chrome.ts openRestart). */
+async function restartNow() {
   if (capture) {
     const result = await wipeOutcome(capture.id, api);
     if (result.kind === "error") return showWipeError(result.message); // keep the id: the photos may still be there
@@ -73,7 +84,7 @@ setRestart(async () => {
   clearEdits();
   showUpload();
   scrollTo({ top: 0 });
-});
+}
 
 /** Shown above the current screen; the next screen replaces it. The button can be pressed again. */
 function showWipeError(message: string) {
@@ -150,10 +161,11 @@ function showProgress(job: Job) {
   at("progress");
   lastJob = job;
   stop();
-  legacy();
   loadEditorModule().catch(() => {}); // #115: three.js loads while the job runs; a failure is retried on open
   // back(message) comes only from a 404 on the job: its capture is gone, so forget it (DK code check E); "" is the button.
-  stop = progressScreen(root, { pollMs: limits.poll_ms, job, done: showEditor, back: (m) => (m ? gone() : showUpload()), restart: showProgress, wipe });
+  // MC's approved draft as it is (src/draft/processing.ts).
+  stop = processingPage({ pollMs: limits.poll_ms, job, done: showEditor, back: (m) => (m ? gone() : showUpload()), restart: showProgress,
+    wipe: () => void wipeNow(), restartAll: () => void restartNow(), go: (href) => { history.pushState(null, "", href); dispatchEvent(new PopStateEvent("popstate")); } });
 }
 
 // The model is ready: the editor opens by itself (#115). three.js comes with the editor module. Until it can draw,

@@ -11,5 +11,5 @@ const style = (html: string) => html.slice(html.indexOf("<style>\n") + 8, html.i
 describe.runIf(!!design && existsSync(new URL("drafts/upload.html", design!)))("draft copies", () => {
   const from = (f: string) => readFileSync(new URL(f, design!), "utf8");
   it.each(["tokens.css", "components.css", "strings.tr.json"])("%s is web/design's", (f) => expect(here(f)).toBe(from(f)));
-  it.each(["upload", "home"])("%s.css is the draft page's <style>", (p) => expect(here(`${p}.css`)).toBe(style(from(`drafts/${p}.html`))));
+  it.each(["upload", "home", "processing"])("%s.css is the draft page's <style>", (p) => expect(here(`${p}.css`)).toBe(style(from(`drafts/${p}.html`))));
 });
