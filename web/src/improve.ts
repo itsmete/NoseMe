@@ -16,13 +16,21 @@ type Values = Record<string, number>;
 /** The dorsal line's band per set, in mm above the nasion–tip line (negative: a slight scoop). Not a panel measure. */
 export const DORSUM: Record<BandSet, [number, number]> = { general: [-1, 0.5], female: [-1.5, 0], male: [-0.5, 1] };
 
+/** İyileştir's aim for the supratip, mm above the nasion–tip line: a slight break just above the tip, more marked for
+ *  Kadın (MC, 6 Dec, via main #1481: "kökten uç üstüne düz sırt, uçtan hemen önce hafif kırılma, kadında daha belirgin"). */
+export const SUPRATIP_BREAK: Record<BandSet, number> = { female: -1, general: -0.5, male: -0.3 };
+
 /** A copy of the head with only the landmark vertices and the dorsum midline, so the search can run thousands of times. */
 export function landmarkHead(base: ArrayLike<number>, tools: Tool[], file: LandmarksFile) {
   // The dorsum: the midline vertices that dorsal_hump and supratip_break move most, so the supratip, just above the tip,
   // counts too (a bump there stayed after İyileştir). The midline is the nasion's x: heads are not centred on x = 0.
-  const mid = file.points.nasion ? base[3 * file.points.nasion.index]! : 0, dorsum: number[] = [];
+  const mid = file.points.nasion ? base[3 * file.points.nasion.index]! : 0, dorsum: number[] = [], supratip: number[] = [];
   for (const t of tools) if (DORSUM_TOOLS.includes(t.id))
-    t.indices.forEach((g, k) => { if (t.weights[k]! > 0.6 && Math.abs(base[3 * g]! - mid) < 2 && !dorsum.includes(g)) dorsum.push(g); });
+    t.indices.forEach((g, k) => {
+      if (t.weights[k]! <= 0.6 || Math.abs(base[3 * g]! - mid) >= 2) return;
+      if (!dorsum.includes(g)) dorsum.push(g);
+      if (t.id === "supratip_break") supratip.push(g);
+    });
   const ids = [...new Set([...Object.values(file.points).map((p) => p!.index), ...dorsum])], at = new Map(ids.map((g, j) => [g, j]));
   const sub = new Float64Array(3 * ids.length);
   ids.forEach((g, j) => { sub[3 * j] = base[3 * g]!; sub[3 * j + 1] = base[3 * g + 1]!; sub[3 * j + 2] = base[3 * g + 2]!; });
@@ -31,7 +39,7 @@ export function landmarkHead(base: ArrayLike<number>, tools: Tool[], file: Landm
     return { ...t, indices: keep.map((k) => at.get(t.indices[k]!)!), weights: keep.map((k) => t.weights[k]!), vectors: t.vectors && keep.map((k) => t.vectors![k]!) };
   });
   const points = Object.fromEntries(Object.entries(file.points).map(([k, p]) => [k, { ...p!, index: at.get(p!.index)! }]));
-  return { base: sub, tools: small, file: { ...file, points } as LandmarksFile, dorsum: dorsum.map((g) => at.get(g)!) };
+  return { base: sub, tools: small, file: { ...file, points } as LandmarksFile, dorsum: dorsum.map((g) => at.get(g)!), supratip: supratip.map((g) => at.get(g)!) };
 }
 
 /** How far the dorsum rises above the nasion–tip line in the profile (YZ), in mm; 0 without a dorsum. "Front" is
@@ -88,7 +96,9 @@ function idealOnce(base: ArrayLike<number>, tools: Tool[], file: LandmarksFile, 
   if (nasion !== undefined && tip !== undefined) goal.push({ id: "dorsum", lo: -Infinity, hi: dhi, a: -Infinity, b: dhi - (dhi - dlo) * 0.15, s: dhi - dlo, unit: "mm", own: true });
   const measured = (v: Values): Record<string, number | null> => {
     const pos = applyTools(lh.base, lh.tools, v, out), p = pointsAt(lh.file, pos);
-    return { ...Object.fromEntries(MEASURES.map((m) => [m.id, m.value(p)])), dorsum: nasion !== undefined && tip !== undefined ? dorsalRise(pos, nasion, tip, lh.dorsum, ears) : null };
+    const line = nasion !== undefined && tip !== undefined;
+    return { ...Object.fromEntries(MEASURES.map((m) => [m.id, m.value(p)])), dorsum: line ? dorsalRise(pos, nasion, tip, lh.dorsum, ears) : null,
+      supratip: line && lh.supratip.length ? dorsalRise(pos, nasion, tip, lh.supratip, ears) : null };
   };
   const ok = (x: number | null): x is number => x !== null && Number.isFinite(x);
   const inBand = (mv: Record<string, number | null>) => goal.filter((g) => !g.own && !g.guard && ok(mv[g.id]!) && mv[g.id]! >= g.lo - 1e-6 && mv[g.id]! <= g.hi + 1e-6).length;
@@ -153,8 +163,9 @@ function idealOnce(base: ArrayLike<number>, tools: Tool[], file: LandmarksFile, 
   };
   const dorsumGoal = goal.find((g) => g.own);
   const outside = (x: number | null | undefined, lo: number, hi: number) => (ok(x ?? null) ? Math.max(0, lo - x!, x! - hi) : 0);
-  // How far the dorsum rises above its aim (15 % inside the band's top), 0 at or below it.
-  const dorsumOff = (mv: Record<string, number | null>) => (dorsumGoal ? outside(mv.dorsum, -Infinity, dorsumGoal.b) : 0);
+  // How far the dorsum rises above its aim (15 % inside the band's top) plus how far the supratip sits above its break.
+  const dorsumOff = (mv: Record<string, number | null>) =>
+    dorsumGoal ? outside(mv.dorsum, -Infinity, dorsumGoal.b) + outside(mv.supratip, -Infinity, SUPRATIP_BREAK[band]) : 0;
   // The hump step: only the dorsum tools (the hump, then the supratip), a grid step at a time, each step taken by the
   // tool that lowers the highest dorsum point, down to the aim, the tools' ends or the first cost to another measure.
   const from: Values = (() => {
@@ -265,9 +276,9 @@ export function idealValues(base: ArrayLike<number>, tools: Tool[], file: Landma
 
 
 /** The hump step's only slack, for a measure already out of its band, from the click's start: the dorsum tools nudge the
- *  tip a little, which moved a nasofrontal of 148° by 0,01° and kept a 0,8 mm supratip bump. Too small to see, and the
- *  step ends at the aim or the tools' ends, so a second click has nothing left to do. */
-const HUMP_SLACK: Record<string, number> = { deg: 0.5, mm: 0.2, ratio: 0.005 };
+ *  tip a little, which moved a nasofrontal of 148° by 0,01° and kept a 0,8 mm supratip bump. Big enough that the step
+ *  reaches its aim or the tools' ends in one click, so a second click has nothing left (smaller ones left 5–10 of 189). */
+const HUMP_SLACK: Record<string, number> = { deg: 2, mm: 1, ratio: 0.02 };
 
 /** Spread starts beside the person's own values (see idealValues). */
 const SPREAD_STARTS = 6;

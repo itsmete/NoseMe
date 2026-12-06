@@ -155,7 +155,7 @@ describe("İyileştir: the values that bring the measures into a band (#332)", (
 
   it("lowers a bump just above the tip with supratip_break, which İyileştir never turns the other way", () => {
     const r = idealValues(supBase, [flatHump, supTool], humpFile, { dorsal_hump: 0, supratip_break: 0 }, "general");
-    expect(r.values.supratip_break).toBeGreaterThanOrEqual(0.7); // 1 mm down to Genel's aim (0,275 mm) or below
+    expect(r.values.supratip_break).toBeGreaterThanOrEqual(1.5); // from 1 mm above the line to Genel's slight break (−0,5 mm)
     expect(r.values.dorsal_hump).toBe(0); // the hump was flat already
     expect(idealValues(supBase, [flatHump, supTool], humpFile, r.values, "general").changed).toBe(false);
   });
