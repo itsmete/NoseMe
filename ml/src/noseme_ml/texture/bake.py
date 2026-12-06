@@ -359,11 +359,12 @@ class TextureBaker:
             label = labels[pixel]
             px_mm = focal_px / float(z.median())  # photo pixels per mm on the head
             if own_ear.any():  # an ear reads skin only, fading out within about 1 mm of its outline
-                outline = _soft_mask(skin, u, v, 0.5 * px_mm, (0.6, 0.97))
+                outline = self._by_ears(skin, u, v, own_ear, 0.5 * px_mm, (0.6, 0.97))
                 weight = weight * torch.where(own_ear, outline, _at_cells(away, u, v, cs))
             else:
                 weight = weight * _at_cells(away, u, v, cs)
-            clean, hair, skin_at = self._ear_labels(labels, label, u, v, px_mm, own_ear)
+            used = (weight > 0) | (ear_weight > 0) | (plain > 0 if plain is not None else False)
+            clean, hair, skin_at = self._ear_labels(labels, label, u, v, px_mm, own_ear, used)
             weight = weight * clean
             self.shown[len(self.colors)] = (labels, away)
             ear_weight = ear_weight * skin_at
@@ -520,24 +521,34 @@ class TextureBaker:
         move = torch.tensor([(col - reach) * step, (row - reach) * step], device=dev, dtype=torch.float32)
         return move[None] * (self.near_ear * side)[:, None]
 
-    def _ear_labels(self, labels, label, u, v, px_mm: float, own_ear) -> tuple[torch.Tensor, ...]:
+    def _ear_labels(self, labels, label, u, v, px_mm: float, own_ear, used) -> tuple[torch.Tensor, ...]:
         """(T,) each: how clear a texel's place in the photo is of background, clothes and accessories,
         how much it is hair, and how much skin. Pixel by pixel (``label``: the label at each place), but on
         and around the ears (``near_ear``) read softly between the pixels (``_soft_mask``): a small photo's
         pixels are several texels each there, and their edges came out as stair steps on the ear, the neck
         under it and the scalp above it. The ear that reads the photo's own ear (``own_ear``) is kept clear
-        by the skin's outline instead."""
+        by the skin's outline instead. Only the texels ``used`` (that take any weight) are read softly."""
         bad = (labels == BACKGROUND) | (labels == CLOTHES) | (labels == OTHER)
         clean = (~((label == BACKGROUND) | (label == CLOTHES) | (label == OTHER))).float()
         hair, skin = (label == HAIR).float(), ((label == FACE_SKIN) | (label == BODY_SKIN)).float()
-        near = self.near_ear > 0
+        near = (self.near_ear > 0) & used
         if near.any():
-            at = u[near], v[near]
             sigma = 0.3 * px_mm
-            clean[near] = _soft_mask(~bad, *at, sigma, (0.5, 0.9))
-            hair[near] = _soft_mask(labels == HAIR, *at, sigma, (0.1, 0.9))
-            skin[near] = _soft_mask((labels == FACE_SKIN) | (labels == BODY_SKIN), *at, sigma, (0.5, 0.9))
+            clean = torch.where(near, self._by_ears(~bad, u, v, near, sigma, (0.5, 0.9)), clean)
+            hair = torch.where(near, self._by_ears(labels == HAIR, u, v, near, sigma, (0.1, 0.9)), hair)
+            skin_px = (labels == FACE_SKIN) | (labels == BODY_SKIN)
+            skin = torch.where(near, self._by_ears(skin_px, u, v, near, sigma, (0.5, 0.9)), skin)
         return torch.where(own_ear, 1.0, clean), hair, skin
+
+    def _by_ears(self, mask, u, v, which, sigma_px: float, ramp) -> torch.Tensor:
+        """(T,) ``_soft_mask`` of a photo mask at the texels ``which``, one side of the head at a time, so
+        that only the photo around each ear is blurred; 0 elsewhere."""
+        out = torch.zeros_like(u)
+        for sign in (1.0, -1.0):
+            these = which & (sign * self.points[:, 0] > 0)
+            if these.any():
+                out[these] = _soft_mask(mask, u[these], v[these], sigma_px, ramp)
+        return out
 
     def _hair_by_ears(self, weight: torch.Tensor, plain: torch.Tensor, hair: torch.Tensor) -> torch.Tensor:
         """(T,) ``weight`` with the photo's hair right around the ears taken in. In a photo the head beside

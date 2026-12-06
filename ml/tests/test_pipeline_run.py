@@ -447,3 +447,57 @@ def test_the_real_flame_head_is_written_with_the_tragion_midpoint_at_the_origin(
     assert gltf.accessors[0].count == 5118
     for name in ("landmarks", "report", "tools", "views"):
         validate(name, tmp_path / "out" / f"{name}.json")
+
+
+def test_a_90_degree_slot_photo_without_a_face_waits_to_be_posed_by_its_outline(capture, tmp_path):
+    Image.fromarray(textured(420, H)).save(tmp_path / "right90.png")  # the stand-in detector finds no face
+    capture = capture.model_copy(update={"right90": tmp_path / "right90.png"})
+    job = run.Job(capture=capture, out_dir=tmp_path / "out")
+    run._qc(job)
+    list(run._landmarks(job))
+    assert job.waiting == []  # without a segmenter there is no outline to pose it by
+    job = run.Job(capture=capture, out_dir=tmp_path / "out")
+    run._qc(job)
+    job.models = dataclasses.replace(job.models, segmenter=SimpleNamespace())
+    list(run._landmarks(job))
+    assert job.views == ["front", "right45", "left45"]
+    assert job.waiting == [("right90", None, 0.0)] and job.faceless["right90"][0] == (420, H)
+    assert job.images["right90"].shape == (H, 420, 3) and job.inputs[3]["view"] == "right90"
+
+
+def test_a_photo_without_landmarks_takes_the_pose_its_photo_bears_out_best(monkeypatch):
+    def pose(tag, depth):
+        return SimpleNamespace(
+            tag=tag,
+            rotation=np.eye(3),
+            translation=np.array([0.0, 0.0, depth]),
+            focal_px=500.0,
+            center_px=(32, 32),
+        )
+
+    asked = []
+
+    def below(job, trusted, name, seen):
+        asked.append("below")
+        return pose("below", 400.0)
+
+    def side(job, trusted, name, seen):
+        asked.append("side")
+        return pose("side", 401.0)
+
+    monkeypatch.setattr(run, "_from_below", below)
+    monkeypatch.setattr(run, "_from_side", side)
+    monkeypatch.setattr(run, "below_the_jaw", lambda vertices, masks: np.zeros(len(vertices), bool))
+    scores = {"below": 0.5, "side": 0.7}
+    trusted = SimpleNamespace(agreement=lambda picture, scale, camera, counted: scores[camera.tag])
+    photo = np.zeros((64, 64, 3), np.uint8)
+    job = SimpleNamespace(
+        images={"extra_0": photo, "right90": photo},
+        models=SimpleNamespace(masks={}),
+        fit=SimpleNamespace(vertices_mm=np.zeros((10, 3))),
+    )
+    assert run._without_landmarks(job, trusted, "extra_0", None).tag == "side" and asked == ["below", "side"]
+    scores["below"] = 0.9
+    assert run._without_landmarks(job, trusted, "extra_0", None).tag == "below"
+    asked.clear()
+    assert run._without_landmarks(job, trusted, "right90", None).tag == "side" and asked == ["side"]

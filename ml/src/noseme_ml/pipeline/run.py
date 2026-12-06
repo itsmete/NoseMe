@@ -25,6 +25,9 @@ from noseme_ml.pipeline.report import write_report
 from noseme_ml.types import CaptureSet, PhotoRejected, ReconstructionError, ReconstructionResult
 
 SKIN_GREY = (190, 172, 163)  # the flat texture when there is nothing to bake from (a stand-in fit)
+# The side of the head each 90 degree slot shows (-1 the person's right). No landmark model finds a face in
+# a full profile: such a slot photo is posed without landmarks, from its side (texture/profile_views.py).
+PROFILE_SIDES = {"right90": (-1.0,), "left90": (1.0,)}
 FLAT_SIZE = 256
 
 
@@ -95,6 +98,10 @@ def _landmarks(job: Job):
             job.observations.append(ViewObservation(landmarks, seen.size, seen.focal_35mm, *hints))
             job.views.append(view)
             shown.append(seen.detection.transform)
+        elif view in PROFILE_SIDES and seen.size is not None and job.models.segmenter is not None:
+            job.faceless[view] = (seen.size, seen.focal_35mm)  # posed after the fit, by its outline
+            job.waiting.append((view, None, 0.0))
+            job.inputs[-1]["view"] = view
     for i, (path, extra) in enumerate(extras):  # placed by the angle QC measured, whatever the list order
         yield (len(photos) + i) / steps
         seen, name = extra.found, None if extra.reason else f"extra_{i}"
@@ -179,7 +186,7 @@ def _fit(job: Job):
         if record["view"] in covered:
             record["reason"] = "duplicate"
     for name, _, _ in job.waiting:
-        if name not in job.views:
+        if name not in job.views and name not in PROFILE_SIDES:  # the nose stage reads every slot photo
             del job.images[name]
     if picked:
         job.fit = replace(job.fit, cameras=cameras)
@@ -201,9 +208,27 @@ def _believed(job: Job, cameras: list, placed: list):
     for i, ((name, seen, _), camera) in enumerate(zip(job.waiting, placed, strict=True)):
         if camera is None or not trusted.fits(job.images[name], camera):
             yield 0.5 + 0.5 * i / len(placed)  # the search takes about a second
-            camera = _from_below(job, trusted, name, seen)
+            camera = _without_landmarks(job, trusted, name, seen)
         believed.append(camera)
     return believed
+
+
+def _without_landmarks(job: Job, trusted, name: str, seen):
+    """The camera of a photo that landmarks did not pose, or ``None``: from below (a steep shot under the
+    chin) or from the side (a profile), whichever the photo bears out better (``Trusted.agreement`` on the
+    head without the neck). A 90 degree slot photo is only tried from its own side."""
+    from noseme_ml.texture.views import _scale, coarse
+
+    found = [] if name in PROFILE_SIDES else [_from_below(job, trusted, name, seen)]
+    found.append(_from_side(job, trusted, name, seen))
+    found = [camera for camera in found if camera is not None]
+    if len(found) < 2:
+        return found[0] if found else None
+    masks = {k: np.asarray(v.cpu() if hasattr(v, "cpu") else v) for k, v in job.models.masks.items()}
+    head = ~below_the_jaw(job.fit.vertices_mm, masks)
+    image = job.images[name]
+    scores = [trusted.agreement(*coarse(image, _scale(c)), c, head) or 0.0 for c in found]
+    return found[int(np.argmax(scores))]
 
 
 def below_the_jaw(vertices_mm: np.ndarray, masks: dict) -> np.ndarray:
@@ -229,6 +254,32 @@ def _from_below(job: Job, trusted, name: str, seen):
     image = job.images[name]
     below = below_the_jaw(job.fit.vertices_mm, masks)
     found = pose_from_below(trusted, below, image, models.segmenter.classes(image), focal)
+    if found is None:
+        return None
+    rotation, translation, _ = found
+    job.unmarked.add(name)
+    center = (size[0] / 2, size[1] / 2)
+    azimuth = azimuth_of(rotation, translation)
+    return ViewCamera(rotation, translation, focal, center, tuple(size), azimuth, float("nan"))
+
+
+def _from_side(job: Job, trusted, name: str, seen):
+    """The camera of a photo of the head in profile, found without landmarks, or ``None``."""
+    from noseme_ml.fit.camera import focal_px
+    from noseme_ml.fit.init import azimuth_of
+    from noseme_ml.fit.result import ViewCamera
+    from noseme_ml.texture.profile_views import pose_from_side
+
+    models = job.models
+    if models.segmenter is None or not models.masks:
+        return None
+    size, focal_35mm = (seen.image_size, seen.focal_35mm) if seen is not None else job.faceless[name]
+    focal = focal_px(focal_35mm, *size) * getattr(job.fit, "focal_factor", 1.0)
+    masks = {k: np.asarray(v.cpu() if hasattr(v, "cpu") else v) for k, v in models.masks.items()}
+    image = job.images[name]
+    below = below_the_jaw(job.fit.vertices_mm, masks)
+    sides = PROFILE_SIDES.get(name, (-1.0, 1.0))
+    found = pose_from_side(trusted, below, image, models.segmenter.classes(image), focal, sides)
     if found is None:
         return None
     rotation, translation, _ = found
