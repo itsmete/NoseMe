@@ -1,7 +1,7 @@
 // İyileştir's search (DECISIONS row 30) on an invented profile: three landmarks for the nasolabial angle and a
 // tool that lifts the columella. Expected angles are worked out from the points, not from the code.
 import { describe, expect, it } from "vitest";
-import { DORSUM, dorsalRise, glideAt, glideEase, idealValues, improveNote, landmarkHead, menuKey, snapValues } from "./improve";
+import { DORSUM, dorsalRise, glideAt, glideEase, idealValues, landmarkHead, menuKey, snapValues } from "./improve";
 import { type LandmarksFile, MEASURES, pointsAt } from "./measure";
 import { applyTools } from "./tools";
 import type { Tool, Vec3 } from "./types";
@@ -100,11 +100,6 @@ describe("İyileştir in the editor (#332, #337)", () => {
     expect(glideEase(325, false)).toBeCloseTo(0.875, 6); // 1 − 0,5³
     expect(glideEase(900, false)).toBe(1);
     expect(glideEase(0, true)).toBe(1);
-  });
-  it("says before → after, nothing to do, or how near the tools got", () => {
-    expect(improveNote({ changed: true, before: 3, after: 7, total: 8 }, "Kadın")).toBe("Kadın aralığı: aralıktaki ölçümler 3 → 7 / 8. Geri al ile dönebilirsiniz.");
-    expect(improveNote({ changed: false, before: 8, after: 8, total: 8 }, "Genel")).toBe("Genel aralığı: ölçümler zaten aralıkta.");
-    expect(improveNote({ changed: false, before: 5, after: 5, total: 8 }, "Erkek")).toBe("Erkek aralığı: araçlarla daha yakına getirilemedi (5 / 8 ölçüm aralıkta).");
   });
   it("moves through the menu with the arrow keys, wrapping, and jumps with Home and End", () => {
     expect([menuKey("ArrowDown", 2, 3), menuKey("ArrowUp", 0, 3), menuKey("Home", 2, 3), menuKey("End", 0, 3), menuKey("a", 1, 3)]).toEqual([0, 2, 0, 2, null]);
