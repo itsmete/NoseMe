@@ -128,3 +128,25 @@ def test_fit_given_needs_a_given_shape_fitter_and_a_head_of_the_models_size():
         fitter.fit_given(scene.views, neutral)
     with pytest.raises(ValueError, match=r"\(642, 3\)"):
         fitter.for_given_shape().fit_given(scene.views, neutral[:100])
+
+
+def test_a_neutral_given_fit_leaves_the_expression_out_and_a_size_factor_scales_head_and_cameras():
+    fitter, scene, neutral = given_scene()
+    given = fitter.for_given_shape()
+    plain = given.fit_given(scene.views, neutral)
+
+    result = given.fit_given(scene.views, neutral, neutral=True, size=1.03)
+
+    assert result.expression.any() and result.scale == pytest.approx(1.03 * plain.scale)
+    scale, rot, shift = similarity_transform(result.vertices_mm, neutral)
+    assert scale == pytest.approx(1 / result.scale, rel=1e-6)
+    assert (
+        np.abs(scale * result.vertices_mm @ rot.T + shift - neutral).max() < 1e-3
+    )  # the given head, neutral
+    expressed = np.linalg.norm(plain.vertices_mm - result.vertices_mm / 1.03, axis=1)
+    assert expressed.max() > 0.1  # the plain fit keeps the expression (mm)
+    for a, b in zip(
+        result.cameras, plain.cameras, strict=True
+    ):  # the same photos: pixels stay where they were
+        np.testing.assert_allclose(a.rotation, b.rotation, atol=1e-9)
+        np.testing.assert_allclose(a.translation, 1.03 * b.translation, rtol=1e-9)

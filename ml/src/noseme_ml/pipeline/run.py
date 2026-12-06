@@ -18,7 +18,14 @@ from typing import Any
 
 import numpy as np
 
-from noseme_ml.pipeline.fit import SHAPE_FROM_FIT, fit_given_head, fit_head, place_views, smirk_head
+from noseme_ml.pipeline.fit import (
+    SHAPE_FROM_FIT,
+    fit_given_head,
+    fit_head,
+    place_views,
+    smirk_head,
+    vggt_head,
+)
 from noseme_ml.pipeline.messages import FIT_PHOTO_UNUSABLE, STAGE_FAILED, STAGES
 from noseme_ml.pipeline.models import Models, get_models
 from noseme_ml.pipeline.report import write_report
@@ -137,12 +144,17 @@ def _fit(job: Job):
     from noseme_ml.fit.observation import FitError
     from noseme_ml.qc.messages import VIEW_LABEL
 
-    head = None  # SMIRK's head from the front photo: only with NOSEME_SHAPE=smirk and SMIRK on this machine
+    head = None  # SMIRK's head from the front photo: only with NOSEME_SHAPE=smirk or vggt and SMIRK here
     if "front" in job.views and "front" in job.images:
         head = smirk_head(job.images["front"], job.observations[job.views.index("front")].landmarks_px)
+    refined = None if head is None else vggt_head(head, job.images, job.views, job.observations)
     try:
         if head is None:
             job.fit = fit_head(job.observations, job.models)
+        elif refined is not None:  # NOSEME_SHAPE=vggt: SMIRK's head refined by VGGT's points of the face
+            from noseme_ml.fit.vggt import VERSION
+
+            job.fit, job.shape_source = fit_given_head(job.observations, refined, vggt=True), VERSION
         else:
             from noseme_ml.fit.smirk import VERSION
 

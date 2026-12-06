@@ -18,7 +18,7 @@ import noseme_ml.export
 from noseme_ml import CaptureSet, PhotoRejected, ReconstructionError, reconstruct
 from noseme_ml.doctor import assets_dir
 from noseme_ml.export import UVMesh
-from noseme_ml.fit import smirk
+from noseme_ml.fit import smirk, vggt
 from noseme_ml.fit.frame import DEFAULT_ANCHORS
 from noseme_ml.fit.observation import FitError
 from noseme_ml.pipeline import run
@@ -259,6 +259,49 @@ def test_a_fit_error_on_a_smirk_head_names_the_photo_too(capture, tmp_path, monk
         reconstruct(capture, tmp_path / "out")
 
     assert raised.value.stage == "fit" and raised.value.message.startswith("Sol çapraz (45°) fotoğrafındaki")
+
+
+def test_with_vggt_the_fit_gets_smirks_head_refined_by_vggt_and_the_report_names_the_source(
+    capture, tmp_path, monkeypatch, models
+):
+    smirks, refined, seen, fitted = models.mean_head_mm * 1.1, models.mean_head_mm * 1.2, [], []
+
+    def vggt_head(head_mm, images, views, observations):
+        seen.append((head_mm is smirks, sorted(images), list(views), len(observations)))
+        return refined
+
+    def fit_given_head(views, head_mm, vggt=False):
+        fitted.append((head_mm is refined, vggt))
+        return HeadFit(head_mm)
+
+    monkeypatch.setattr(run, "smirk_head", lambda rgb, landmarks_px: smirks)
+    monkeypatch.setattr(run, "vggt_head", vggt_head)
+    monkeypatch.setattr(run, "fit_given_head", fit_given_head)
+
+    reconstruct(capture, tmp_path / "out")
+
+    assert seen == [(True, ["front", "left45", "right45"], ["front", "right45", "left45"], 3)]
+    assert fitted == [(True, True)]  # the refined head, neutral and with the size factor
+    assert read_report(tmp_path / "out")["versions"]["shape"] == vggt.VERSION
+
+
+def test_vggt_asked_for_but_absent_keeps_smirks_head(capture, tmp_path, monkeypatch, models):
+    monkeypatch.setenv("NOSEME_SHAPE", "vggt")
+    monkeypatch.setenv("NOSEME_ASSETS", str(tmp_path / "no assets"))
+    monkeypatch.setattr(vggt, "_LOADED", {})
+    fitted = []
+
+    def fit_given_head(views, head_mm, vggt=False):
+        fitted.append(vggt)
+        return HeadFit(head_mm)
+
+    monkeypatch.setattr(run, "smirk_head", lambda rgb, landmarks_px: models.mean_head_mm)
+    monkeypatch.setattr(run, "fit_given_head", fit_given_head)
+
+    reconstruct(capture, tmp_path / "out")
+
+    assert fitted == [False]
+    assert read_report(tmp_path / "out")["versions"]["shape"] == smirk.VERSION
 
 
 def camera(azimuth_deg: float, elevation_deg: float = 0.0) -> SimpleNamespace:

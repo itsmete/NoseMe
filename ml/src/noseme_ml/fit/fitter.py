@@ -55,13 +55,24 @@ class Fitter:
             return replace(fitter, config=config, landmark_weights=weights)
         return fitter
 
-    def fit(self, views: list[ViewObservation], config: FitConfig | None = None) -> FitResult:
-        """Fit the views. Raises ``FitError`` for a view that is no face. Any error frees the GPU cache."""
+    def fit(
+        self,
+        views: list[ViewObservation],
+        config: FitConfig | None = None,
+        neutral: bool = False,
+        size: float = 1.0,
+    ) -> FitResult:
+        """Fit the views. Raises ``FitError`` for a view that is no face. Any error frees the GPU cache.
+
+        ``neutral`` and ``size`` are those of ``finish``: the head without its expression, a fixed size
+        factor.
+        """
         try:
             raw = fit_views(
                 views, self.model, self.landmark_ids, config or self.config, self.landmark_weights
             )
-            return finish(raw, views, self.model, self.landmark_ids, self.eyeballs, self.anchors)
+            parts = (self.model, self.landmark_ids, self.eyeballs, self.anchors)
+            return finish(raw, views, *parts, neutral=neutral, size=size)
         except BaseException:
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
@@ -93,13 +104,16 @@ class Fitter:
         config = replace(self.config, shape_schedule=GIVEN_SHAPE_SCHEDULE)
         return replace(self, model=model, config=config, rest_mm=flame.template.cpu().numpy().astype(float))
 
-    def fit_given(self, views: list[ViewObservation], vertices_mm: np.ndarray) -> FitResult:
+    def fit_given(
+        self, views: list[ViewObservation], vertices_mm: np.ndarray, neutral: bool = False, size: float = 1.0
+    ) -> FitResult:
         """Fit the cameras, the focal length and the expression to a neutral head that is given.
 
         ``vertices_mm`` is (V, 3) in the model's vertex order, anywhere in space: it is moved rigidly onto the
         model's own template first. The result is a ``FitResult`` like any other (iris scale, contract head
         frame); its ``shape`` is all zero, since the identity is in the vertices. Only on a
-        ``for_given_shape`` fitter.
+        ``for_given_shape`` fitter. ``neutral``: the result's vertices leave the fitted expression out.
+        ``size``: a fixed factor on the iris scale.
         """
         if self.rest_mm is None:
             raise ValueError("fit_given needs a fitter made by for_given_shape")
@@ -110,7 +124,7 @@ class Fitter:
         with torch.no_grad():  # in place: the fit's CUDA graphs read these two buffers at fixed addresses
             flame.template.copy_(torch.as_tensor(placed, dtype=flame.template.dtype))
             self.model.mean.copy_(self.model.layer(flame.template[None])[0].to(self.model.dtype))
-        return self.fit(views)
+        return self.fit(views, neutral=neutral, size=size)
 
     @classmethod
     def unload(cls) -> None:

@@ -67,6 +67,18 @@ SMIRK_ASSETS = (
     Asset("flame/FLAME2020/generic_model.pkl", "by hand: log in at https://flame.is.tue.mpg.de/, FLAME 2020"),
 )
 
+# Only for NOSEME_SHAPE=vggt (DECISIONS row 33), besides SMIRK's. Without them SMIRK's head is used as it is.
+VGGT_ASSETS = (
+    Asset(
+        "vggt/weights/model.safetensors",
+        "by hand: https://huggingface.co/facebook/VGGT-1B (model.safetensors)",
+    ),
+    Asset(
+        "vggt/repo/vggt/models/vggt.py",
+        "git clone https://github.com/facebookresearch/vggt <assets>/vggt/repo",
+    ),
+)
+
 
 def assets_dir() -> Path:
     return Path(os.environ.get("NOSEME_ASSETS") or REPO_ROOT / "assets")
@@ -172,12 +184,13 @@ def check_assets() -> int:
             print(f"  MISSING  {asset.rel}\n           get it: {asset.where}")
     print(f"{len(ASSETS) - missing} of {len(ASSETS)} assets present")
     check_smirk(root)
+    check_vggt(root)
     return missing
 
 
 def check_smirk(root: Path) -> bool:
     """List what ``NOSEME_SHAPE=smirk`` needs. Nothing here is required, so nothing counts as missing."""
-    asked = os.environ.get("NOSEME_SHAPE", "").strip().lower() == "smirk"
+    asked = os.environ.get("NOSEME_SHAPE", "").strip().lower() in ("smirk", "vggt")  # vggt starts from SMIRK
     print(f"\nOptional, for NOSEME_SHAPE=smirk ({'set' if asked else 'not set: the landmark fit is used'})")
     ready = True
     for asset in SMIRK_ASSETS:
@@ -200,6 +213,32 @@ def check_smirk(root: Path) -> bool:
                 "timm==0.9.16 huggingface_hub safetensors pyyaml"
             )
     print("SMIRK shape: ready" if ready else "SMIRK shape: not available, the landmark fit is used")
+    return ready
+
+
+def check_vggt(root: Path) -> bool:
+    """List what ``NOSEME_SHAPE=vggt`` needs besides SMIRK. Optional, like SMIRK's files."""
+    asked = os.environ.get("NOSEME_SHAPE", "").strip().lower() == "vggt"
+    print(f"\nOptional, for NOSEME_SHAPE=vggt ({'set' if asked else 'not set'}; it needs SMIRK's files too)")
+    ready = True
+    for asset in VGGT_ASSETS:
+        path = root / asset.rel
+        if path.is_file():
+            print(f"  OK       {asset.rel} ({human_size(path.stat().st_size)})")
+        else:
+            ready = False
+            print(f"  absent   {asset.rel}\n           get it: {asset.where}")
+    pylib = root / "vggt" / "pylib"
+    try:
+        print(f"  OK       einops {md.version('einops')}")
+    except md.PackageNotFoundError:
+        if (pylib / "einops").is_dir():
+            print(f"  OK       einops, not installed: read from {pylib}")
+        else:
+            ready = False
+            how = "uv pip install --no-deps --target <assets>/vggt/pylib einops"
+            print(f"  absent   einops\n           get it: {how}")
+    print("VGGT points: ready" if ready else "VGGT points: not available, SMIRK's head is used as it is")
     return ready
 
 
