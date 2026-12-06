@@ -6,6 +6,7 @@ import { h } from "./dom";
 import { homePage } from "./draft/home";
 import { processingPage } from "./draft/processing";
 import { statePage } from "./draft/states";
+import { uploadPage } from "./draft/upload";
 import { leaveDraft } from "./draft/page";
 import { loadEditorModule } from "./prefetch";
 import { openEditor } from "./progress";
@@ -17,7 +18,6 @@ import { applySavedTheme } from "./theme";
 import { setRestart } from "./topbar";
 import { wipeOutcome } from "./wipe";
 import type { Capture, Job, Limits } from "./types";
-import { uploadScreen } from "./upload";
 import { cameraAvailable } from "./webcam";
 
 const root = document.getElementById("app")!;
@@ -153,7 +153,9 @@ function showCapture() {
 function showUpload(notice?: string, shots?: Shots) {
   at("upload");
   stop();
-  stop = uploadScreen(root, { limits, setCapture, startJob: showProgress, wipe, notice, shots, gone, get capture() { return capture; } });
+  // MC's approved draft as it is (src/draft/upload.ts); its own sheets ask before deleting or starting over.
+  stop = uploadPage({ limits, setCapture, startJob: showProgress, notice, shots, gone, get capture() { return capture; },
+    wipe: () => void wipeNow(), restartAll: () => void restartNow(), go: (href) => { history.pushState(null, "", href); dispatchEvent(new PopStateEvent("popstate")); } });
 }
 
 function showProgress(job: Job) {
