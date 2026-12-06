@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from noseme_ml.nose.eyeballs import eyeball_offsets
 from noseme_ml.nose.eyelids import eyelid_offsets
 from noseme_ml.nose.lateral import lateral_targets
 from noseme_ml.nose.profile import midline, profile_camera
@@ -81,8 +82,10 @@ def refine_head(fit, observations: list, models, views: list, images: dict | Non
     balls = [np.flatnonzero(masks[name]) for name in ("left_eyeball", "right_eyeball")]
     template = _numpy(models.flame.template).astype(np.float64)
     embedding = (corners, bary, numbers)
+    # First the eyeballs: the lids then rest on them where they are.
+    eyes = eyeball_offsets(vertices, faces, masks["eye_region"], balls, camera, seen)
     lids = eyelid_offsets(
-        vertices, faces, masks["eye_region"], balls, embedding, camera, seen, template=template
+        vertices + eyes, faces, masks["eye_region"], balls, embedding, camera, seen, template=template
     )
     yield 0.3
     pixels, each = lateral_targets(seen, numbers)
@@ -97,4 +100,4 @@ def refine_head(fit, observations: list, models, views: list, images: dict | Non
             profiles = done.value
             break
     outline = region_offsets(vertices, faces, masks["nose"], line_of, profiles, config=PROFILE)
-    return vertices + lids + sideways + outline
+    return vertices + eyes + lids + sideways + outline
