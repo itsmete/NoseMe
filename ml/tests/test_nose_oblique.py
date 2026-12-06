@@ -103,3 +103,19 @@ def test_an_offset_over_the_cap_is_kept_only_where_both_turned_photos_ask_for_it
     one_asks = oblique.oblique_offsets(vertices, None, nose, ["left", "right"])
     assert np.allclose(np.linalg.norm(one_asks, axis=1), oblique.CAP_MM)
     assert np.allclose(oblique.oblique_offsets(vertices, None, nose, ["left"]), forward / 2)  # one photo
+
+
+def test_an_outline_s_bulge_is_measured_over_its_own_chord_from_the_nasion_to_its_tip():
+    y = np.linspace(440.0, 560.0, 121)  # from over the nasion (y 460) past the tip (y 540)
+    x = 540 + 70 * np.clip((y - 460) / 80, 0, 1) + 8 * np.sin(np.pi * np.clip((y - 460) / 80, 0, 1))
+    x[y > 540] -= 2 * (y[y > 540] - 540)  # under the tip the outline runs back
+    shape = oblique.chord_shape(np.stack([x, y], 1), CAMERA, head(), 460.0)
+    assert shape is not None
+    bulge = shape[0]
+    assert abs(bulge[0]) < 0.5 and abs(bulge[-1]) < 0.5  # nothing at the chord's ends
+    assert 2.7 < bulge[len(bulge) // 2] < 3.3  # 8 px out in x: 6 px along the chord's normal, at 2 px/mm
+
+
+def test_without_a_turned_photo_the_shape_step_moves_nothing():
+    vertices = head()
+    assert not oblique.oblique_shape_offsets(vertices, np.zeros((0, 3), int), np.ones(5023, bool), []).any()

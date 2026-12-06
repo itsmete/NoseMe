@@ -24,7 +24,7 @@ from noseme_ml.nose.eyeballs import eyeball_offsets
 from noseme_ml.nose.eyelids import eyelid_offsets
 from noseme_ml.nose.lateral import lateral_targets
 from noseme_ml.nose.nostrils import nostril_insides, nostril_offsets
-from noseme_ml.nose.oblique import oblique_lines, oblique_offsets
+from noseme_ml.nose.oblique import oblique_lines, oblique_offsets, oblique_shape_offsets
 from noseme_ml.nose.profile import midline, profile_camera
 from noseme_ml.nose.refine import OffsetConfig, region_offsets
 
@@ -42,6 +42,9 @@ BROW_MM, CHIN_MM = 6.0, 2.0  # the midline is matched from this far above the gl
 # The nose onto its outline in the turned photos (nose.oblique). Off: it matches those outlines, but on NoW's
 # nose (1.131 -> 1.141 mm) and against the dev heads' 90 degree profiles it made the nose worse.
 OBLIQUE = False
+# Only the outline's shape (its bulge over its own nasion-tip chord), not its place. Off: NoW's nose 1.131 ->
+# 1.142 mm, and against the dev heads' 90 degree profiles 0.47/0.97/0.35 -> 0.49/0.94/0.56 mm.
+OBLIQUE_SHAPE = False
 
 
 def _numpy(array) -> np.ndarray:
@@ -118,9 +121,12 @@ def refine_head(fit, observations: list, models, views: list, images: dict | Non
             break
     outline = region_offsets(vertices, faces, masks["nose"], line_of, profiles, config=PROFILE)
     head = vertices + eyes + sideways + outline
-    if OBLIQUE and not profiles:  # a 90 degree profile leads: the turned photos' outlines disagree with it
+    if (OBLIQUE or OBLIQUE_SHAPE) and not profiles:  # a 90 degree profile leads
         turned = oblique_lines(head, fit.cameras, views, images or {}, models.segmenter)
-        head = head + oblique_offsets(head, faces, masks["nose"], turned)
+        if OBLIQUE:
+            head = head + oblique_offsets(head, faces, masks["nose"], turned)
+        else:
+            head = head + oblique_shape_offsets(head, faces, masks["nose"], turned)
     photos = [
         (camera, images[view])
         for view, camera in zip(views, fit.cameras, strict=True)
