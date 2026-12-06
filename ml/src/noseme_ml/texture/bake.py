@@ -77,7 +77,12 @@ class BakeSettings:
     ear_photo: bool = True  # the ears take the photos' own ears, moved onto the fitted ones (``_ear_move``)
     ear_reach_mm: float = 14.0  # the photo's ear is looked for at most this far from the fitted one
     ear_sure: float = 0.72  # skin share on the moved ear minus that right outside it, to believe the move
-    ear_shade: float = 0.65  # the fill in an ear's hollows is never darker than this: the app lights it too
+    ear_shade: float = 0.8  # the fill in an ear's hollows is never darker than this: the app lights it too
+    # How much darker or lighter the photos' light makes the filled ear where it faces away from it or
+    # toward it. The app lights the ear itself: at 0.6 the ear's back, which no photo sees, was baked
+    # half dark, a brown band beside the skin the photos show.
+    ear_relief: tuple[float, float] = (0.85, 1.15)
+    ear_detail: float = 0.04  # the photo's own ear keeps its finest detail up to about this much (0..1)
     # Lining each photo up with the head by its landmarks.
     shift_facing: tuple[float, float] = (-0.05, 0.2)  # a landmark counts from this facing, fully from that
     shift_limit_mm: float = 8.0  # a landmark further than this from its place on the head is not believed
@@ -227,8 +232,14 @@ class TextureBaker:
             ears = self.vertex_regions["ears"]
             near = self._solve(ears, np.ones((n, 1)), 0.0, self.cfg.ear_margin_mm)
             self.near_ear = ((self._on_texels(near)[:, 0] - 0.1) / 0.9).clamp(0, 1)
+            # The whole ear is ear: on its rim and back the spread value falls to 0.7, and a part-moved,
+            # part-filled rim read the photo a few mm off and took the scalp's fill.
+            self.near_ear = torch.maximum(self.near_ear, self.regions["ears"].float())
             lobe = float(self.vertices[ears > 0.5, 1].min())
-            self.below_ears = ((self.points[:, 1] < lobe + 5.0) & ~self.regions["ears"]).float()
+            # Softly, from 8 mm above the lobe's lowest point to 2 mm above it: a cut at one height drew a
+            # level line across the cheek and the neck beside the lobe.
+            below = ((lobe + 8.0 - self.points[:, 1]) / 6.0).clamp(0, 1)
+            self.below_ears = below * ~self.regions["ears"]
 
         self.near_eyes = torch.zeros_like(self.near_ear)  # (T,) 1 around the eyes, fading out beyond
         if "eyes" in self.regions:
@@ -269,6 +280,7 @@ class TextureBaker:
         self.weights: list[torch.Tensor] = []  # (T,)
         self.hair: list[torch.Tensor] = []  # (T,) 1 where the photo shows hair
         self.ear_weights: list[torch.Tensor] = []  # (T,) skin the photo shows where the fitted ear lands
+        self.ear_found: list[torch.Tensor] = []  # (T,) the side of the head whose ear the photo showed
         self.eye_view: dict | None = None  # the front photo, its camera, eye openings and irises
         self.anchors = None
         if anchors is not None:
@@ -324,6 +336,7 @@ class TextureBaker:
             weight = weight * ~self.regions[leave_out]
         weight = weight * self._nose_facing(facing)
         in_sight = inside & (z <= _min_pool(nearest).view(-1)[cell] + cfg.depth_tolerance_mm)
+        at = u, v  # where the fitted head puts each texel in the photo
         if landmarks_px is not None and self.anchors is not None:
             # The fit is never exact. From here on (u, v) is where the photo shows the texel's point, not
             # where the fitted head puts it: the photo's features land on the head's own.
@@ -340,6 +353,7 @@ class TextureBaker:
             weight = weight * (1 - self.nose_near * (1 - (2 * self.nose_under).clamp(max=1)))
         own_ear = torch.zeros_like(inside)  # ear texels that read the photo's own ear
         moved = torch.zeros_like(inside)  # the side of the head whose ear was found in the photo
+        plain = None  # the weight of a texel by its facing and whether the photo sees it, and nothing else
         if classes is not None and "ears" in self.regions and cfg.ear_photo:
             skin = torch.as_tensor((classes == FACE_SKIN) | (classes == BODY_SKIN), device=dev).float()
             for sign in (1.0, -1.0):
@@ -350,10 +364,7 @@ class TextureBaker:
             own_ear = moved & self.regions["ears"]
             # An ear is thin and stands off the head: the fades toward outlines and edges would leave
             # little of it. Its own outline is the skin's in the photo (below).
-            clear = self._low(in_sight.float()[:, None], torch.ones_like(facing))[
-                :, 0
-            ]  # soft at hidden parts
-            plain = (2 * clear - 1).clamp(0, 1) * in_sight * facing.clamp_min(0) ** 2 * ramp
+            plain = self._ear_sight(nearest, at, z, cs) * facing.clamp_min(0) ** 2 * ramp
             plain = plain * ((u >= 0) & (u < w) & (v >= 0) & (v < h))
             weight = torch.where(own_ear, plain, weight)
         cell = (v.clamp(0, h - 1) // cs).long() * cols + (u.clamp(0, w - 1) // cs).long()
@@ -377,19 +388,25 @@ class TextureBaker:
             away = _ramp((share < 0.5).float(), *cfg.mask_cells)
             pixel = v.long().clamp(0, h - 1), u.long().clamp(0, w - 1)
             label = labels[pixel]
-            if own_ear.any():  # an ear reads skin only, fading out within 2 pixels of its outline
-                near = F.avg_pool2d(skin[None, None], 5, 1, 2)[0, 0][pixel]
-                weight = weight * torch.where(own_ear, (2 * near - 1).clamp(0, 1), _at_cells(away, u, v, cs))
+            px_mm = focal_px / float(z.median())  # photo pixels per mm on the head
+            if own_ear.any():  # an ear reads skin only, fading out within about 1 mm of its outline
+                outline = self._by_ears(skin, u, v, own_ear, 0.5 * px_mm, (0.6, 0.97))
+                weight = weight * torch.where(own_ear, outline, _at_cells(away, u, v, cs))
             else:
                 weight = weight * _at_cells(away, u, v, cs)
-            weight = weight * ~bad[pixel]
+            used = (weight > 0) | (ear_weight > 0) | (plain > 0 if plain is not None else False)
+            clean, hair, skin_at = self._ear_labels(labels, label, u, v, px_mm, own_ear, used)
+            weight = weight * clean
             self.shown[len(self.colors)] = (labels, away)
-            hair = (label == HAIR).float()
-            ear_weight = ear_weight * ((label == FACE_SKIN) | (label == BODY_SKIN))
+            ear_weight = ear_weight * skin_at
             if "scalp" in self.regions:  # skin on the scalp right around the ear is the real ear, off the fit
-                off = self.regions["scalp"] & (self.near_ear > 0) & (label != HAIR) & ~moved
-                weight = weight * ~off
-        weight = weight * (1 - self.near_ear * self.below_ears * ~moved)  # and the real lobe on the neck
+                off = self.regions["scalp"] & (self.near_ear > 0) & ~moved
+                weight = weight * torch.where(off, hair, 1.0)
+            if plain is not None:
+                weight = self._hair_by_ears(weight, plain, hair)
+        # And the real lobe on the neck: a fitted ear is often shorter than the real one, so even where the
+        # photo's ear was found its lobe, or the shadow it casts on the neck, lands under the fitted lobe.
+        weight = weight * (1 - self.near_ear * self.below_ears)
         if landmarks_px is not None and "eyeballs" in self.regions:
             # The fitted lids never match the real ones: where the eyeball lands on the real lid or lashes,
             # it takes nothing, and is filled from the eye around it instead.
@@ -440,6 +457,7 @@ class TextureBaker:
         self.places.append(torch.stack([u, v], 1))
         self.hair.append(hair)
         self.ear_weights.append(ear_weight)
+        self.ear_found.append(moved)
         return float((weight > 0).float().mean())
 
     def _landmark_shift(self, landmarks_px, rot, translation, focal_px, center_px) -> torch.Tensor:
@@ -534,6 +552,79 @@ class TextureBaker:
         move = torch.tensor([(col - reach) * step, (row - reach) * step], device=dev, dtype=torch.float32)
         return move[None] * (self.near_ear * side)[:, None]
 
+    def _ear_labels(self, labels, label, u, v, px_mm: float, own_ear, used) -> tuple[torch.Tensor, ...]:
+        """(T,) each: how clear a texel's place in the photo is of background, clothes and accessories,
+        how much it is hair, and how much skin. Pixel by pixel (``label``: the label at each place), but on
+        and around the ears (``near_ear``) read softly between the pixels (``_soft_mask``): a small photo's
+        pixels are several texels each there, and their edges came out as stair steps on the ear, the neck
+        under it and the scalp above it. The ear that reads the photo's own ear (``own_ear``) is kept clear
+        by the skin's outline instead. Only the texels ``used`` (that take any weight) are read softly."""
+        bad = (labels == BACKGROUND) | (labels == CLOTHES) | (labels == OTHER)
+        clean = (~((label == BACKGROUND) | (label == CLOTHES) | (label == OTHER))).float()
+        hair, skin = (label == HAIR).float(), ((label == FACE_SKIN) | (label == BODY_SKIN)).float()
+        near = (self.near_ear > 0) & used
+        if near.any():
+            sigma = 0.3 * px_mm
+            clean = torch.where(near, self._by_ears(~bad, u, v, near, sigma, (0.5, 0.9)), clean)
+            hair = torch.where(near, self._by_ears(labels == HAIR, u, v, near, sigma, (0.1, 0.9)), hair)
+            skin_px = (labels == FACE_SKIN) | (labels == BODY_SKIN)
+            skin = torch.where(near, self._by_ears(skin_px, u, v, near, sigma, (0.5, 0.9)), skin)
+        return torch.where(own_ear, 1.0, clean), hair, skin
+
+    def _by_ears(self, mask, u, v, which, sigma_px: float, ramp) -> torch.Tensor:
+        """(T,) ``_soft_mask`` of a photo mask at the texels ``which``, one side of the head at a time, so
+        that only the photo around each ear is blurred; 0 elsewhere."""
+        out = torch.zeros_like(u)
+        for sign in (1.0, -1.0):
+            these = which & (sign * self.points[:, 0] > 0)
+            if these.any():
+                out[these] = _soft_mask(mask, u[these], v[these], sigma_px, ramp)
+        return out
+
+    def _hair_by_ears(self, weight: torch.Tensor, plain: torch.Tensor, hair: torch.Tensor) -> torch.Tensor:
+        """(T,) ``weight`` with the photo's hair right around the ears taken in. In a photo the head beside
+        an ear lies close behind a nearer surface, the ear, and the fade toward such edges left it unseen:
+        it was filled as skin, a pale patch between the ear and the hair. Where the photo shows hair there
+        (``hair``, 0..1), it is read as plainly as the ear itself (``plain``)."""
+        around = (self.near_ear > 0) & ~self.regions["ears"]
+        return torch.where(around, torch.maximum(weight, plain * hair), weight)
+
+    def _ear_detail(self, colors: torch.Tensor, weights: torch.Tensor) -> torch.Tensor:
+        """(V, T, 3) ``colors`` with the fine detail (below 1.5 mm) of each photo's own ear softly limited to
+        ``ear_detail``. A skin's pores stay; what stands out far more is not the ear's skin: hair strands
+        across it, the shine on its rim, stubble behind it. Its folds, a few mm wide, are coarser."""
+        limit = self.cfg.ear_detail
+        if "ears" not in self.regions or limit <= 0 or not self.ear_found:
+            return colors
+        out = colors.clone()
+        for i, found in enumerate(self.ear_found):
+            own = found & self.regions["ears"]
+            if own.any():
+                low = self._low(colors[i], weights[i] * own)
+                fine = limit * torch.tanh((colors[i] - low) / limit)
+                out[i] = torch.where(own[:, None], (low + fine).clamp(0, 1), colors[i])
+        return out
+
+    def _ear_samples(self) -> torch.Tensor:
+        """(V, T) the weights of each photo's skin on the fitted ears, for their tone and finest texture. An
+        ear that some photos showed (``_ear_move`` found it there) takes them from those photos only: the
+        others see it edge on from in front, where the fitted ear lands on the sideburn or the hair beside
+        the real one, and gave the ear's rim a strip of stubble."""
+        weights, found = torch.stack(self.ear_weights), torch.stack(self.ear_found)
+        return torch.where(found.any(0) & ~found, 0.0, weights)
+
+    def _ear_sight(self, nearest, at, depth, cell_px: int) -> torch.Tensor:
+        """(T,) 0..1 how well the photo sees each ear texel's point, soft at the parts it hides. The nearest
+        depth around (``nearest``, cells of ``cell_px``) is read between the cells' centers at the texel's
+        place ``at`` (u, v), and a point fades from seen to hidden over 2 mm around ``depth_tolerance_mm``
+        behind it. Read cell by cell, a hidden fold's edge was a staircase of the cells, a mm wide each."""
+        near = _min_pool(nearest)
+        near = torch.where(torch.isfinite(near), near, torch.full_like(near, 1e4))  # nothing there
+        front = _at_cells(near, at[0], at[1], cell_px)
+        sight = ((front + self.cfg.depth_tolerance_mm - depth) / 2 + 0.5).clamp(0, 1)
+        clear = self._low(sight[:, None], torch.ones_like(sight))[:, 0]
+        return (2 * clear - 1).clamp(0, 1) * sight
+
     def _clear_of_edges(self, nearest, cell, depth, slack) -> torch.Tensor:
         """0 where a nearer part of the head hides the point (the nearest depth in the 3 x 3 cells around),
         rising to 1 away from any much nearer surface and from the head's outline in the photo. ``slack``
@@ -580,10 +671,11 @@ class TextureBaker:
         hair = (weights * torch.stack(self.hair)).sum(0) / total.clamp_min(1e-8)
         seen = (total / cfg.full_weight).clamp(0, 1)
 
+        colors = self._ear_detail(colors, weights)
         color = self._two_bands(colors, weights, detail)
         if "eyeballs" in self.regions:
             color = self._without_reflections(color, self.regions["eyeballs"] & (total > 0))
-        ear_weights = torch.stack(self.ear_weights)
+        ear_weights = self._ear_samples()
         ear_known = ear_weights.sum(0)
         ear_color = (ear_weights[..., None] * colors).sum(0) / ear_known.clamp_min(1e-8)[:, None]
         out = self._with_fill(color, seen, hair, (ear_color, (ear_known / cfg.full_weight).clamp(0, 1)))
@@ -1210,7 +1302,7 @@ class TextureBaker:
             sampled = side & self.regions["ears"] & (ear_known > 0.2)
             if sampled.sum() >= 200:
                 tone = _median(albedo[sampled], fallback=(0.75, 0.6, 0.5))
-                relief = (lit[side] / lit[sampled].median().clamp_min(1e-3)).clamp(0.6, 1.3)
+                relief = (lit[side] / lit[sampled].median().clamp_min(1e-3)).clamp(*self.cfg.ear_relief)
                 out[side] = tone * relief[:, None] + fine[side]
         return out
 
@@ -1664,6 +1756,28 @@ def _at_cells(cells: torch.Tensor, u: torch.Tensor, v: torch.Tensor, cell_px: in
     rows, cols = cells.shape[-2:]
     grid = torch.stack([u / (cols * cell_px) * 2 - 1, v / (rows * cell_px) * 2 - 1], 1)[None, :, None]
     return F.grid_sample(cells, grid, mode="bilinear", padding_mode="border", align_corners=False)[0, 0, :, 0]
+
+
+def _soft_mask(
+    mask: torch.Tensor, u: torch.Tensor, v: torch.Tensor, sigma_px: float, ramp: tuple[float, float]
+) -> torch.Tensor:
+    """(N,) how surely a photo's 0 / 1 ``mask`` (H, W) is 1 at pixels (u, v): the mask blurred by
+    ``sigma_px`` (at least 0.7 px) and read between the pixels' centers, 0 up to ``ramp[0]`` and 1 from
+    ``ramp[1]``. Read pixel by pixel, a small photo's mask edge was a staircase of its pixels on the texture,
+    several texels each. Only the part of the photo around the points is blurred."""
+    h, w = mask.shape
+    if len(u) == 0:
+        return torch.zeros_like(u)
+    sigma = max(0.7, sigma_px)
+    pad = int(3 * sigma) + 2
+    x0, x1 = max(int(u.min()) - pad, 0), min(int(u.max()) + pad + 1, w)
+    y0, y1 = max(int(v.min()) - pad, 0), min(int(v.max()) + pad + 1, h)
+    if x1 <= x0 or y1 <= y0:
+        return torch.zeros_like(u)
+    soft = _gauss(mask[y0:y1, x0:x1].float()[None, None], sigma)
+    grid = torch.stack([(u - x0) / (x1 - x0) * 2 - 1, (v - y0) / (y1 - y0) * 2 - 1], 1)[None, :, None]
+    share = F.grid_sample(soft, grid, mode="bilinear", align_corners=False)[0, 0, :, 0]
+    return ((share - ramp[0]) / (ramp[1] - ramp[0])).clamp(0, 1)
 
 
 def _ramp(good: torch.Tensor, start: int, end: int) -> torch.Tensor:
