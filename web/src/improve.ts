@@ -41,21 +41,29 @@ export function dorsalRise(pos: ArrayLike<number>, nasion: number, tip: number, 
   return Math.max(...dorsum.map((i) => { const p = at(i); return (p[0] - N[0]) * oz + (p[1] - N[1]) * oy; }));
 }
 
+export type Measured = Record<string, number | null>;
+
+/** The panel's measures and the dorsal rise for any tool values, on the landmark-only copy: cheap enough for every
+ *  change (the editor's Ölçümler rows, design #394, and İyileştir's search). */
+export function measurer(base: ArrayLike<number>, tools: Tool[], file: LandmarksFile): (v: Values) => Measured {
+  const lh = landmarkHead(base, tools, file), out = new Float64Array(lh.base.length);
+  const nasion = file.points.nasion && lh.file.points.nasion!.index, tip = file.points.pronasale && lh.file.points.pronasale!.index;
+  const ears = (["tragion_left", "tragion_right"] as const).flatMap((k) => (lh.file.points[k] ? [lh.file.points[k]!.index] : []));
+  return (v) => {
+    const pos = applyTools(lh.base, lh.tools, v, out), p = pointsAt(lh.file, pos);
+    return { ...Object.fromEntries(MEASURES.map((m) => [m.id, m.value(p)])), dorsum: nasion !== undefined && tip !== undefined ? dorsalRise(pos, nasion, tip, lh.dorsum, ears) : null };
+  };
+}
+
 export interface Ideal { values: Values; before: number; after: number; total: number; changed: boolean }
 
 /** The values nearest to `start` with every measure inside its band, aiming 15 % inside the edges; see the file head. */
 export function idealValues(base: ArrayLike<number>, tools: Tool[], file: LandmarksFile, start: Values, band: BandSet): Ideal {
-  const lh = landmarkHead(base, tools, file), out = new Float64Array(lh.base.length);
-  const nasion = file.points.nasion && lh.file.points.nasion!.index, tip = file.points.pronasale && lh.file.points.pronasale!.index;
-  const ears = (["tragion_left", "tragion_right"] as const).flatMap((k) => (lh.file.points[k] ? [lh.file.points[k]!.index] : []));
+  const measured = measurer(base, tools, file), dorsumKnown = !!file.points.nasion && !!file.points.pronasale;
   type Goal = { id: string; lo: number; hi: number; a: number; b: number; s: number; own?: boolean };
   const goal: Goal[] = MEASURES.map((m) => { const [lo, hi] = m.bands[band], pad = (hi - lo) * 0.15; return { id: m.id, lo, hi, a: lo + pad, b: hi - pad, s: hi - lo }; });
   const [dlo, dhi] = DORSUM[band];
-  if (nasion !== undefined && tip !== undefined) goal.push({ id: "dorsum", lo: dlo, hi: dhi, a: dlo + (dhi - dlo) * 0.15, b: dhi - (dhi - dlo) * 0.15, s: dhi - dlo, own: true });
-  const measured = (v: Values): Record<string, number | null> => {
-    const pos = applyTools(lh.base, lh.tools, v, out), p = pointsAt(lh.file, pos);
-    return { ...Object.fromEntries(MEASURES.map((m) => [m.id, m.value(p)])), dorsum: nasion !== undefined && tip !== undefined ? dorsalRise(pos, nasion, tip, lh.dorsum, ears) : null };
-  };
+  if (dorsumKnown) goal.push({ id: "dorsum", lo: dlo, hi: dhi, a: dlo + (dhi - dlo) * 0.15, b: dhi - (dhi - dlo) * 0.15, s: dhi - dlo, own: true });
   const ok = (x: number | null): x is number => x !== null && Number.isFinite(x);
   const inBand = (mv: Record<string, number | null>) => goal.filter((g) => !g.own && ok(mv[g.id]!) && mv[g.id]! >= g.lo - 1e-6 && mv[g.id]! <= g.hi + 1e-6).length;
   // A measure out of its band costs 1, so the count comes first; then the distance to the goal, capped, so a measure

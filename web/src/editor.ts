@@ -14,7 +14,8 @@ import { drawSheet, type SheetChange, sheetChanges } from "./sheet";
 import { t } from "./strings";
 import { toolRegion } from "./region";
 import { type End, hoverDelay, shownRow, toolRow } from "./tool-row";
-import { glideAt, glideEase, idealValues, improveNote, menuKey, snapValues } from "./improve";
+import { glideAt, glideEase, idealValues, improveNote, measurer, menuKey, snapValues } from "./improve";
+import { ROW_IDS, type RowId, rowInBand, rowRange, rowValue, rowView } from "./measure-rows";
 import { applyTools, computeNormals, weldGroups } from "./tools";
 import type { Tool, ToolsFile, Vec3, View, ViewId, ViewsFile } from "./types";
 import { createViewer, type Head } from "./viewer";
@@ -189,6 +190,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   }
   const closeOutside = (e: Event) => { if (!improveMenu.hidden && !(e.target as Element).closest?.(".improve-wrap")) openImprove(false); };
   function improve(band: BandSet) {
+    rowBand = band; // the Ölçümler dots follow the set last asked for
     openImprove(false);
     if (!landmarks) return;
     improveBtn.classList.add("busy");
@@ -230,6 +232,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     undoBtn.disabled = !canUndo(state);
     resetBtn.disabled = n === 0;
     peekBtn.disabled = peekDisabled(n);
+    syncRows();
     if (peekBtn.disabled) peekEvent("disabled"); // back to no change: the original is all there is
   }
 
@@ -238,6 +241,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
       // Opening a tool shows it from its reference view (F7), once, not on every move.
       open() {
         openId = openId === tool.id && hoverId === null ? null : tool.id;
+        if (picked) { picked = null; lines?.pick(null); } // a tool takes the camera: the measure's lines go
         if (openId && current !== tool.reference_view) show(tool.reference_view);
         sync();
       },
@@ -253,6 +257,35 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     return r.el;
   }
 
+  // Ölçümler (design #394): a row per measure and the dorsal line, at the end of the tool list. A click turns the
+  // camera to it and draws its lines and value on the head; a second click, or opening a tool, takes them off.
+  const measureOf = landmarks ? measurer(head.base, tools, landmarks) : null;
+  let rowBand: BandSet = "general", picked: RowId | null = null, rowValues: Record<string, number | null> = {};
+  const mrows = new Map<RowId, HTMLButtonElement>();
+  function pickMeasure(id: RowId | null) {
+    picked = id;
+    lines?.pick(id);
+    if (id && current !== rowView(id)) show(rowView(id));
+    syncRows();
+  }
+  const mrowList = measureOf ? h("div", { class: "mrows" }, h("p", { class: "kicker" }, t.measuresTitle), ...ROW_IDS.map((id) => {
+    const b = h("button", { type: "button", class: "mrow", "aria-pressed": "false", onclick: () => pickMeasure(picked === id ? null : id) },
+      h("span", { class: "dot", "aria-hidden": "true" }), h("span", { class: "n" }, id === "dorsum" ? t.dorsumLine : t.measures[id]), h("span", { class: "v" })) as HTMLButtonElement;
+    mrows.set(id, b);
+    return b;
+  })) : null;
+  function syncRows() {
+    if (!measureOf) return;
+    rowValues = measureOf(state.values);
+    for (const [id, b] of mrows) {
+      const x = rowValues[id] ?? null;
+      b.classList.toggle("in", rowInBand(id, x, rowBand));
+      b.setAttribute("aria-pressed", String(picked === id));
+      b.querySelector(".v")!.textContent = rowValue(id, x);
+      b.title = t.idealRange(rowRange(id, rowBand));
+    }
+  }
+
   const { core, extra } = splitLevels(tools);
   // The panel per mode (#367): editing shows the tools, comparing shows the analysis and its blocks (Pafta, export).
   const editOnly: HTMLElement[] = [], compareBlocks: HTMLElement[] = [];
@@ -263,7 +296,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
         note),
       h("div", { class: "tool-list", onpointerleave: (e) => { if ((e as PointerEvent).pointerType === "mouse") hover(null); } },
         h("p", { class: "kicker" }, t.coreTools), ...core.map(row),
-        ...(extra.length ? [h("p", { class: "kicker" }, t.extraTools), ...extra.map(row)] : [])),
+        ...(extra.length ? [h("p", { class: "kicker" }, t.extraTools), ...extra.map(row)] : []), mrowList),
       h("footer", { class: "panel-foot" }, undoBtn, resetBtn, compareBtn),
     ]
     : [h("p", { class: "status warning", role: "status" }, check === "empty" ? t.toolsEmpty : t.toolsMismatch)];
@@ -272,7 +305,8 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
 
   // Aesthetic analysis (F15): only while comparing, and only with landmarks.json.
   const analysis = landmarks && measurePanel(landmarks, () => setMode("single"), focusMeasure);
-  const lines = landmarks && measureLines(viewer, head.mesh, landmarks, views.fov_deg, () => ({ before: head.base, after: out }));
+  const lines = landmarks && measureLines(viewer, head.mesh, landmarks, views.fov_deg, () => ({ before: head.base, after: out }),
+    () => rowValue("dorsum", rowValues.dorsum ?? null));
   // The toggles over the stage (drafts/compare.html): lines and balance only while comparing, the diff map always.
   const compareOnly = analysis && lines ? [
     toggle(t.measureLines, true, (on) => lines.show(on)),

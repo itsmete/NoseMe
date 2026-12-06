@@ -24,7 +24,8 @@ const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b
 const along = (a: Vec3, b: Vec3, t: number): Vec3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
 /** Which marks a panel row lights up. */
-export const FOCUS: Record<MeasureId, string[]> = {
+export const FOCUS: Record<MeasureId | "dorsum", string[]> = {
+  dorsum: ["dorsum"],
   nasofrontal: ["nasofrontal"], nasolabial: ["nasolabial"], nasofacial: ["nasofacial"], nasomental: ["nasomental"],
   goode: ["goode"], eline: ["eline"], chin: ["chin"], alarIntercanthal: ["alar", "intercanthal"],
 };
@@ -34,7 +35,7 @@ export const FOCUS: Record<MeasureId, string[]> = {
  * focus, and the E-line and zero meridian with "Profil dengesi". From the front: the two widths. With a focus,
  * only that measure's lines. A missing point drops its line.
  */
-export function marks(p: Points, f: Facing, focus: MeasureId | null = null, balance = false): Mark[] {
+export function marks(p: Points, f: Facing, focus: MeasureId | "dorsum" | null = null, balance = false): Mark[] {
   const out: Mark[] = [];
   const value = (id: MeasureId) => {
     const m = MEASURES.find((x) => x.id === id)!;
@@ -49,6 +50,8 @@ export function marks(p: Points, f: Facing, focus: MeasureId | null = null, bala
   const width = ([a, b]: Vec3[]) => ({ paths: [[a, b]], label: { at: mid(a, b), text: formatMeasure(dist(a, b), "mm") } });
   const extra = (id: MeasureId) => focus === id || (balance && (id === "eline" || id === "chin"));
   if (f === "profile") {
+    // The dorsal line (Ölçümler row, design #394): nasion to tip; its label is the rise, given by the editor.
+    if (focus === "dorsum") add("dorsum", ["nasion", "pronasale"], ([n, t]) => ({ paths: [[n, t]], label: { at: mid(n, t), text: "" } }));
     add("nasofrontal", ["glabella", "nasion", "pronasale"], angle("nasofrontal", -8));
     add("nasolabial", ["columella", "subnasale", "labrale_superius"], angle("nasolabial", 16));
     if (extra("nasofacial")) add("nasofacial", ["glabella", "pogonion", "nasion", "pronasale"], ([g, pg, n, t]) =>
@@ -90,13 +93,14 @@ function svg(tag: string, attrs: Record<string, string | number>, ...kids: SVGEl
  * scene (both heads share its transform). Call `set` before the viewer redraws for a new mode or curtain.
  */
 export function measureLines(viewer: Viewer, mesh: THREE.Object3D, landmarks: LandmarksFile, fovDeg: number,
-  heads: () => { before: ArrayLike<number>; after: ArrayLike<number> }) {
+  heads: () => { before: ArrayLike<number>; after: ArrayLike<number> }, dorsumText: () => string = () => "") {
   const el = svg("svg", { class: "lines", "aria-hidden": "true" });
   viewer.el.append(el);
   let mode: CompareMode = "single";
   let split = 0.5;
   let on = true;
   let focus: MeasureId | null = null;
+  let pick: MeasureId | "dorsum" | null = null; // an Ölçümler row while editing: its lines on the edited head
   let balance = false;
   const cam = new THREE.PerspectiveCamera();
   const v = new THREE.Vector3();
@@ -104,7 +108,9 @@ export function measureLines(viewer: Viewer, mesh: THREE.Object3D, landmarks: La
   function draw(camera: THREE.PerspectiveCamera) {
     el.replaceChildren();
     const w = viewer.el.clientWidth, h = viewer.el.clientHeight;
-    if ((!on && !focus && !balance) || mode === "single" || !w || !h) return;
+    if (mode === "single" ? !pick : !on && !focus && !balance) return;
+    if (!w || !h) return;
+    const shown = mode === "single" ? pick : focus;
     el.setAttribute("viewBox", `0 0 ${w} ${h}`);
     const f = facing(camera.getWorldDirection(v));
     const flip = camera.position.x > viewer.controls.target.x ? -1 : 1; // which way the face looks on screen
@@ -122,13 +128,13 @@ export function measureLines(viewer: Viewer, mesh: THREE.Object3D, landmarks: La
       const s = pass.scissor; // GL rects count y from the bottom
       const pane = svg("svg", { class: pass.side, x: s.x, y: h - s.y - s.h, width: s.w, height: s.h,
         viewBox: `${s.x} ${h - s.y - s.h} ${s.w} ${s.h}`, overflow: "hidden" });
-      const all = marks(pointsAt(landmarks, mm[pass.side]), f, focus, balance);
-      for (const m of on || focus ? all : all.filter((x) => x.kind === "balance")) {
+      const all = marks(pointsAt(landmarks, mm[pass.side]), f, shown, mode === "single" ? false : balance);
+      for (const m of on || shown ? all : all.filter((x) => x.kind === "balance")) {
         const [lx, ly] = xy(m.label.at);
-        const g = svg("g", { class: `${m.kind}${focus ? " focus" : ""}` },
+        const g = svg("g", { class: `${m.kind}${shown ? " focus" : ""}` },
           ...m.paths.map((path) => svg("polyline", { points: path.map((p) => xy(p).join(",")).join(" ") })),
           svg("text", labelAt(lx, ly, m.label.open, flip)));
-        g.lastChild!.textContent = m.label.text;
+        g.lastChild!.textContent = m.id === "dorsum" ? dorsumText() : m.label.text;
         pane.append(g);
       }
       el.append(pane);
@@ -143,6 +149,8 @@ export function measureLines(viewer: Viewer, mesh: THREE.Object3D, landmarks: La
     show(next: boolean) { on = next; viewer.render(); },
     /** Only this measure's lines, thicker (a hovered or tapped panel row), or all again with null. */
     focus(id: MeasureId | null) { focus = id; viewer.render(); },
+    /** While editing: one Ölçümler row's lines and value on the edited head, or none with null (design #394). */
+    pick(id: MeasureId | "dorsum" | null) { pick = id; viewer.render(); },
     /** "Profil dengesi": the E-line and the zero meridian, dashed. */
     balance(next: boolean) { balance = next; viewer.render(); },
     dispose() { off(); el.remove(); },

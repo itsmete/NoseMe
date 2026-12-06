@@ -954,3 +954,15 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
   body.printing-sheet .sheet-fit { padding: 0; display: block; }
   body.printing-sheet .sheet-page { width: 297mm; height: 210mm; max-width: none; max-height: none; box-shadow: none; }
 }
+
+/* Ölçümler rows at the end of the tool list (design #394): a click turns the camera to that measure and draws it. */
+.mrows { display: grid; gap: 2px; }
+.mrow { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 16px; border-radius: var(--r-row); text-align: left; background: none;
+  color: var(--body); transition: background .15s; }
+.mrow:hover { background: var(--sage); }
+.mrow[aria-pressed="true"] { background: var(--deep); color: var(--panel); }
+.mrow .n { flex: 1; font: 500 14px/18px var(--font); }
+.mrow .v { font: 600 15px/20px var(--font); font-variant-numeric: tabular-nums; }
+.mrow .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+.mrow.in .dot { background: var(--ink); }
+.mrow[aria-pressed="true"] .dot { outline: 2px solid var(--panel); }
