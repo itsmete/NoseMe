@@ -14,9 +14,21 @@ export const TARGET: Record<PhotoSlot, number> = { front: 0, right45: -45, left4
 export const bigEnough = (a: { faceFraction: number; facePx: number }) => a.faceFraction >= MIN_FACE_FRACTION && a.facePx >= MIN_FACE_PX;
 const DARK = 0.25, BRIGHT = 0.85;
 export const lightOk = (brightness: number) => brightness >= DARK && brightness <= BRIGHT;
-export const CAMERA: MediaStreamConstraints = { video: { facingMode: "user", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false };
+export const CAMERA: MediaStreamConstraints = { video: { facingMode: "user", width: { ideal: 2560 }, height: { ideal: 1920 } }, audio: false };
 
-/** One preview frame as a JPEG, measured and kept in this tab only. */
+/**
+ * Asks the open camera for the largest size it has. Phones answer the first request with far less than they can
+ * (TM's phone gave 478 × 850, about a tenth of ML's 1536 × 2048 test photos, #376), and a small photo makes a poor
+ * head. Kept as is when the browser cannot tell or refuses.
+ */
+export async function largest(stream: MediaStream): Promise<void> {
+  const track = stream.getVideoTracks()[0];
+  const caps = track?.getCapabilities?.() as { width?: { max?: number }; height?: { max?: number } } | undefined;
+  if (!track || !caps?.width?.max || !caps.height?.max) return;
+  await track.applyConstraints({ width: { ideal: caps.width.max }, height: { ideal: caps.height.max } }).catch(() => {});
+}
+
+/** One preview frame as a full-size JPEG (quality 0.92), measured and kept in this tab only. */
 export function grab(video: HTMLVideoElement): Promise<Blob | null> {
   const canvas = h("canvas") as HTMLCanvasElement;
   canvas.width = video.videoWidth;
