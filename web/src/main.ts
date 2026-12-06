@@ -8,6 +8,7 @@ import { homeScreen } from "./home";
 import { loadEditorModule } from "./prefetch";
 import { openEditor, progressScreen } from "./progress";
 import { landing, resumeTarget, startScreen } from "./resume";
+import { mark, pageOf, type Page } from "./router";
 import { retryQuietly, stateScreen } from "./state-screen";
 import { t } from "./strings";
 import { applySavedTheme } from "./theme";
@@ -22,6 +23,14 @@ const KEY = "noseme.capture"; // sessionStorage: gone when the tab closes, so a 
 let limits: Limits;
 let capture: Capture | null = null;
 let stop = () => {};
+let lastJob: Job | null = null; // the job the progress or editor screen shows, for the back button
+let starting = true; // the first screen replaces the address the page opened with; later moves add entries
+
+/** Every screen says where it is in the address bar (router.ts). */
+function at(page: Page) {
+  mark(page, starting);
+  starting = false;
+}
 
 function setCapture(c: Capture | null) {
   capture = c;
@@ -62,6 +71,7 @@ function showWipeError(message: string) {
  * browser gives a camera, otherwise the upload screen.
  */
 function showHome() {
+  at("home");
   stop();
   stop = homeScreen(root, begin);
 }
@@ -101,16 +111,20 @@ function showNotFound() {
 }
 
 function showCapture() {
+  at("capture");
   stop();
   stop = captureScreen(root, (shots, notice) => showUpload(notice, shots));
 }
 
 function showUpload(notice?: string, shots?: Shots) {
+  at("upload");
   stop();
   stop = uploadScreen(root, { limits, setCapture, startJob: showProgress, wipe, notice, shots, gone, get capture() { return capture; } });
 }
 
 function showProgress(job: Job) {
+  at("progress");
+  lastJob = job;
   stop();
   loadEditorModule().catch(() => {}); // #115: three.js loads while the job runs; a failure is retried on open
   // back(message) comes only from a 404 on the job: its capture is gone, so forget it (DK code check E); "" is the button.
@@ -120,6 +134,8 @@ function showProgress(job: Job) {
 // The model is ready: the editor opens by itself (#115). three.js comes with the editor module. Until it can draw,
 // the processing screen stays as it is (title, "Model açılıyor", the head); with no such screen, "Model açılıyor".
 function showEditor(job: Job) {
+  at("editor");
+  lastJob = job;
   stop = openEditor({
     prev: stop, keep: !!root.querySelector(".processing"), load: loadEditorModule,
     notice: () => root.replaceChildren(h("p", { class: "notice", role: "status" }, t.opening)),
@@ -141,11 +157,30 @@ async function boot() {
   if (r.screen === "upload") {
     if (r.forget) { setCapture(null); return showNotFound(); }
     else if (r.capture) setCapture(r.capture);
-    return landing(r) === "upload" ? showUpload(r.notice) : showHome();
+    const want = pageOf(location.pathname); // an address typed or kept: its screen, where nothing says otherwise
+    if (want === "capture") return showCapture();
+    return landing(r) === "upload" || want === "upload" ? showUpload(r.notice) : showHome();
   }
   setCapture(r.capture);
   if (r.screen === "progress") showProgress(r.job);
   else showEditor(r.job);
 }
+
+// Back and forward: the screen of that address. The model and the editor follow the job as it is now (a finished job
+// opens the editor, so the back button cannot reopen a forming head that is already done).
+addEventListener("popstate", () => {
+  const p = pageOf(location.pathname);
+  starting = true; // the address is already there; a redirect from here must not add another entry
+  if (p === "home") showHome();
+  else if (p === "capture") showCapture();
+  else if (p === "upload") showUpload();
+  else if (p && lastJob && capture) {
+    void api.getJob(lastJob.id).then((j) => {
+      if (j.status === "done") showEditor(j);
+      else if (j.status === "failed") showUpload(j.error?.message);
+      else showProgress(j);
+    }, () => boot());
+  } else void boot();
+});
 
 boot();

@@ -35,10 +35,16 @@ async def log_request(request, call_next):
         LOG.info("%s %s %d %d ms", request.method, request.url.path, status, ms)
 
 
+# The web app's screen addresses (web/src/router.ts PATHS): each one answers with the app's page.
+APP_PAGES = frozenset({"cek", "fotograflar", "model", "duzenle"})
+
+
 class WebFiles(StaticFiles):
     """The built web app. An unknown path ends in our JSON `not_found`, never in a page of the web app."""
 
     async def get_response(self, path, scope):
+        if path.strip("/") in APP_PAGES:  # CASE: a screen's address (a reload, a link): the app's own page
+            path = "index.html"
         response = await super().get_response(path, scope)
         # CASE: a `404.html` in the folder: `html=True` would serve it as the page
         if response.status_code == 404:

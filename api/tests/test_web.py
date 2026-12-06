@@ -107,6 +107,13 @@ def test_a_404_html_in_the_web_app_never_answers_an_unknown_path(tmp_path, web, 
     assert client.get("/").text == "<h1>invented page</h1>"  # the page of the web app is still served
 
 
+@pytest.mark.parametrize("path", ["/cek", "/fotograflar", "/model", "/duzenle", "/fotograflar/"])
+def test_each_screen_address_answers_with_the_page_of_the_web_app(tmp_path, web, path):
+    answer = build(tmp_path, web_dist=web).get(path)
+    assert (answer.status_code, answer.text) == (200, "<h1>invented page</h1>")
+    assert answer.headers["content-type"].startswith("text/html")
+
+
 def test_without_a_web_dist_folder_the_root_is_the_json_404(tmp_path):
     answer = build(tmp_path, web_dist=tmp_path / "not-built").get("/")
     assert (answer.status_code, answer.json()) == (404, NOT_FOUND)
