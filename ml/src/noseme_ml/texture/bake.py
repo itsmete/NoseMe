@@ -1369,12 +1369,17 @@ class TextureBaker:
             hairy = ragged + on_ear * (hairy - ragged)
         else:
             hairy = ragged
-        # Where it is beard: the beard zone, if the person has a beard there.
-        # The beard under the chin goes by the jaw's underside where the photos show it, not by the cheeks.
-        rim = seen * under if (seen * under * zone).sum() > 0.02 * zone.sum() else seen
-        beard_prior = self._prior("beard", rim, is_beard, cfg.has_beard)
-        # What little the photos show of the underside is too flat and too dim to tell stubble from skin.
-        beardy = self._material(is_beard, seen * zone * (1 - under), beard_prior) * (1 - hairy)
+        # Where it is beard: the beard zone, if the person has a beard there. The beard under the chin goes
+        # by the jaw's underside where the photos show it well (a photo from below), else by the jaw and the
+        # cheeks: the stubble they show goes on under the chin, down to the neck, as dense as theirs. What
+        # the front and side photos show of the underside is too flat and too dim to tell stubble from skin.
+        from_below = (under * (seen > 0.5) * zone).sum() > 0.02 * zone.sum()
+        beard_prior = self._prior("beard", seen * under if from_below else lit, is_beard, cfg.has_beard)
+        stubble = not from_below and bool(beard_prior.any())  # the jaw's look, stubble and skin, goes on
+        if stubble:
+            beard_fill = self._mesh_fill(albedo, lit * zone, beard_ref, cfg.fill_reach_mm)
+        material = torch.ones_like(is_beard) if stubble else is_beard
+        beardy = self._material(material, seen * zone * (1 - under), beard_prior) * (1 - hairy)
 
         tone = skin  # the lit skin's smooth color, before its pores
         image = self._image(color)
@@ -1412,7 +1417,7 @@ class TextureBaker:
             there = seen * under
             lift = self._low(tone * shade[:, None], there) / self._low(color, there).clamp_min(0.02)
             near_beard = self._low(is_beard[:, None], there, 4 * cfg.smooth_texels)[:, 0]  # within 6 mm
-            bare = under * (1 - 2 * near_beard).clamp(0, 1)
+            bare = under * (1 - 2 * near_beard).clamp(0, 1) * (1 - beardy)
             color = color * (1 + bare[:, None] * (lift.clamp(1, cfg.shadow_lift) - 1))
         fill = fill * shade[:, None]
         if ear is not None and "ears" in self.regions:
