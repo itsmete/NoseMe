@@ -34,6 +34,7 @@ describe("nearestFrame", () => {
     expect(nearestFrame([atYaw(-20), atYaw(-41), atYaw(-60)], "right45")).toBe(1));
   it("reads the sign: a left turn is far from right45", () => expect(nearestFrame([atYaw(44), atYaw(-30)], "right45")).toBe(1));
   it("skips frames whose angle cannot be read", () => expect(nearestFrame([null, { faceCount: 0 }, atYaw(3)], "front")).toBe(2));
+  it("aims at the measured 39, not 45: -36 beats -49 for right45", () => expect(nearestFrame([atYaw(-49), atYaw(-36)], "right45")).toBe(1));
   it("gives nothing when no angle can be read", () => expect(nearestFrame([null, { faceCount: 0 }], "front")).toBeNull());
 });
 
@@ -42,9 +43,12 @@ describe("readableFrames", () => {
 });
 
 describe("frameAngle", () => {
-  it("shows whole degrees and ticks within 5 degrees", () => expect(frameAngle(-41.4, "right45")).toEqual({ deg: 41, target: 45, close: true }));
-  it("does not tick at 6 degrees off", () => expect(frameAngle(-39, "right45").close).toBe(false));
+  it("shows the real turn in whole degrees and ticks within 5 degrees", () => expect(frameAngle(-41.4, "right45")).toEqual({ deg: 48, target: 45, close: true }));
+  it("does not tick at 6 degrees off the measured 39", () => expect(frameAngle(-33, "right45").close).toBe(false));
+  it("ticks the measured 39 for right45, as the capture guide does", () => expect(frameAngle(-39, "right45")).toEqual({ deg: 45, target: 45, close: true }));
   it("does not tick the wrong side", () => expect(frameAngle(45, "right45").close).toBe(false));
+  it("marks a frame turned the other way, so it never reads as the target", () => expect(frameAngle(39, "right45").otherSide).toBe(true));
+  it("marks no side on the front or near the middle", () => expect([frameAngle(30, "front"), frameAngle(8, "right45")].map((a) => a.otherSide)).toEqual([undefined, undefined]));
 });
 
 describe("retryPending", () => {

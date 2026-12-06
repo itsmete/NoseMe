@@ -139,6 +139,7 @@ export const t = {
   queuedLine: (n: number) => `Sırada bekliyor. Sıranız: ${n}.`,
   tryAgain: "Tekrar dene",
   theme: { toDark: "Koyu tema", toLight: "Açık tema" },
+  noWebgl: "Bu tarayıcı 3B modeli gösteremiyor. WebGL açık bir tarayıcıda (Chrome, Edge ya da Safari) açın.",
   editorTitle: "Burnunuzu düzenleyin",
   modelLoadFailed: "Model açılamadı. Lütfen tekrar deneyin.",
   undo: "Geri al",
@@ -149,9 +150,6 @@ export const t = {
   improveLead: "Araçları en az değişiklikle seçtiğiniz aralığa getirir, burun sırtını düzleştirir.",
   improveBand: (lo: number, hi: number) => `Nazolabial açı ${lo}–${hi}°`,
   improveGeneral: "Cinsiyetten bağımsız aralıklar",
-  improveDone: (band: string, before: number, n: number, total: number) => `${band} aralığı: aralıktaki ölçümler ${before} → ${n} / ${total}. Geri al ile dönebilirsiniz.`,
-  improveNone: (band: string) => `${band} aralığı: ölçümler zaten aralıkta.`,
-  improveStuck: (band: string, n: number, total: number) => `${band} aralığı: araçlarla daha yakına getirilemedi (${n} / ${total} ölçüm aralıkta).`,
   coreTools: "Temel araçlar",
   extraTools: "Ek araçlar",
   resetAll: "Tümünü sıfırla",
@@ -243,7 +241,7 @@ export const t = {
   } satisfies Record<DropReason, string>,
   fromVideo: "Videodan kare seç", // strings.tr.json assist.*
   fromVideoTitle: (slot: string) => `Videodan kare seç: ${slot}`,
-  fromVideoLead: (slot: string) => `Videoda ${midSentence(slot)} açısına en yakın kare seçildi. Başka bir kareye dokunarak değiştirebilirsiniz.`,
+  fromVideoLead: (slot: string) => `Videoda ${midSentence(slot)} açısına en yakın kare seçildi. Kaydırarak başka bir kare seçebilirsiniz.`,
   frameAngle: (deg: number, target: number) => `Baş açısı ${deg}°, hedef ${target}°`,
   frameScrub: "Videodaki kare", // the frame slider's name for screen readers (#388)
   videoStays: "Video olduğu gibi yüklenir, bu kare ayrıca eklenir.",
@@ -275,9 +273,19 @@ export const t = {
   capLight: "Işık eşit",
   capCenter: "Yüz ortada",
   capAngle: (now: string, target: number) => `Açı ${now}°, hedef ${target}°`,
+  capOtherSide: (target: number) => `Diğer yöne dönün, hedef ${target}°`,
   capOne: "Tek kişi", // capture.checks.oneFace
   capAnyAngle: "Her açı olur", // capture.checks.anyAngle: an extra takes any angle
   capFullProfile: "Tam profil", // capture.checks.fullProfile: said, never failed (design #342)
+  // The guide line says the one thing to do next (TM's phone test, 6 Dec).
+  tipOne: "Karede yalnız siz olun.",
+  tipDark: "Daha aydınlık bir yere geçin.",
+  tipBright: "Çok parlak, biraz gölgeye geçin.",
+  tipCloser: "Ekrana biraz yaklaşın.",
+  tipMove: (side: "sola" | "sağa") => `Biraz ${side} kayın.`,
+  tipTurn: (side: "sola" | "sağa") => `Başınızı biraz daha ${side} çevirin.`,
+  tipOtherSide: (side: "sola" | "sağa") => `Diğer yöne, ${side} dönün.`,
+  tipFullProfile: "Tam profildesiniz. Sabit durun ve “Çek”e basın.",
   capShutter: "Çek",
   capGallery: "Galeriden seç",
   capCamera: "Kamera görüntüsü",

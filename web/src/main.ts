@@ -59,7 +59,9 @@ function showHome() {
 
 /** "Başla": the capture guide on a phone with a camera; a laptop, the demo machine too, goes to upload (design README). */
 function begin() {
-  return startScreen(matchMedia("(pointer: coarse)").matches, cameraAvailable()) === "capture" ? showCapture() : showUpload();
+  if (location.hash) history.replaceState(null, "", location.pathname + location.search); // "#how" belongs to home
+  if (startScreen(matchMedia("(pointer: coarse)").matches, cameraAvailable()) === "capture") showCapture(); else showUpload();
+  scrollTo({ top: 0 }); // Başla sits at the bottom of home; the next screen starts at its top
 }
 
 /**
