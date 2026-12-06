@@ -26,6 +26,13 @@ def head_angles(transform: np.ndarray) -> tuple[float, float, float]:
     return float(-ry), float(-rx), float(rz)
 
 
+def turn_between(first: np.ndarray, second: np.ndarray) -> float:
+    """Degrees between the head rotations of two 4x4 transforms: 0 when both show the same view."""
+    a, b = (np.asarray(t, dtype=np.float64)[:3, :3] for t in (first, second))
+    a, b = (r / np.cbrt(abs(np.linalg.det(r))) for r in (a, b))
+    return float(np.degrees(np.arccos(np.clip((np.trace(a.T @ b) - 1) / 2, -1.0, 1.0))))
+
+
 def camera_angles(rotation: np.ndarray) -> tuple[float, float, float]:
     """``(yaw_deg, pitch_deg, roll_deg)`` of a fitted camera: where it stands around the head.
 

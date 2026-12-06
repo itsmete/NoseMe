@@ -77,6 +77,25 @@ def test_a_profile_line_moves_the_crest_onto_it_smoothly_and_only_inside_the_reg
     assert steps.max() < 0.5 * np.linalg.norm(offsets, axis=1).max()
 
 
+def test_smoothing_mostly_across_lets_the_crest_s_profile_bend_and_keeps_the_ridge_whole():
+    flat, faces, mask, crest = ridge()
+    line = project(SIDE, ridge(bump=3.0)[0][crest])[0]
+    inner = crest[np.abs(flat[crest, 1]) < 16]
+    top = crest[np.argmin(np.abs(flat[crest, 1] - 6))]  # the hump's top
+    beside = np.flatnonzero((flat[:, 1] == flat[top, 1]) & (np.abs(flat[:, 0]) == 2 * STEP))
+
+    def solved(along):
+        offsets = region_offsets(
+            flat, faces, mask, crest, [(SIDE, line)], config=OffsetConfig(smooth=30.0, along=along)
+        )
+        distance, _, ok = line_distance(project(SIDE, (flat + offsets)[inner])[0], line)
+        return np.abs(distance[ok]).mean(), offsets[beside, 2] / offsets[top, 2]
+
+    (stiff, stiff_beside), (bent, bent_beside) = solved(1.0), solved(0.1)
+    assert bent < 0.7 * stiff  # the crest follows the hump closer
+    assert (bent_beside > 0.7).all() and (stiff_beside > 0.7).all()  # and its flanks still go with it
+
+
 def test_landmarks_widen_the_flanks_and_leave_the_crest_to_the_profile():
     flat, faces, mask, crest = ridge()
     truth = ridge(wide=2.0)[0]

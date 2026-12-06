@@ -55,6 +55,13 @@ result = reconstruct(capture, out_dir, on_progress=None)      # ReconstructionRe
 | `views.json` | The 6 standard cameras | `views.schema.json` |
 | `report.json` | Times per stage, warnings, fit numbers, versions | `report.schema.json` |
 
+Skin relief (additive): the GLB's material may also have a `normalTexture` (scale 1), a second PNG of
+the same size or smaller with the skin's pores and fine lines; flat (128, 128, 255) off the skin (hair, eyes,
+lips mostly). glTF convention: +Y up the image. The mesh has no TANGENT attribute: three.js derives the
+tangents, and its GLTFLoader then sets `normalScale.y` to `-scale`; a material made by the app copies
+`normalMap` and that `normalScale` as they are. An app that ignores the normal map sees the same head as
+before. The OBJ, MTL and `texture.png` have no normal map.
+
 `check_photos` returns the QC report (`qc.schema.json`). The web app writes the changes list
 (`changes.schema.json`). The export is `head.glb` (unedited) plus the changes list, as the report asks.
 

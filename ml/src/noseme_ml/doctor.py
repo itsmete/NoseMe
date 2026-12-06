@@ -58,9 +58,77 @@ ASSETS = (
     ),
 )
 
+# The face shape from SMIRK (DECISIONS row 32), used by default when they are here (``shape_mode``). Without
+# them the pipeline uses the landmark fit's shape.
+SMIRK_ASSETS = (
+    Asset(
+        "smirk/weights/SMIRK_em1.pt",
+        "by hand: the Google Drive link in the README of https://github.com/georgeretsi/smirk",
+    ),
+    Asset("flame/FLAME2020/generic_model.pkl", "by hand: log in at https://flame.is.tue.mpg.de/, FLAME 2020"),
+)
+
+# VGGT's refinement of SMIRK's head (DECISIONS row 33), used by default when they and SMIRK's are here.
+# Without them SMIRK's head is used as it is.
+VGGT_ASSETS = (
+    Asset(
+        "vggt/weights/model.safetensors",
+        "by hand: https://huggingface.co/facebook/VGGT-1B (model.safetensors)",
+    ),
+    Asset(
+        "vggt/repo/vggt/models/vggt.py",
+        "git clone https://github.com/facebookresearch/vggt <assets>/vggt/repo",
+    ),
+)
+
+
+SHAPE_ENV = "NOSEME_SHAPE"
+SHAPES = ("fit", "smirk", "vggt")
+
 
 def assets_dir() -> Path:
     return Path(os.environ.get("NOSEME_ASSETS") or REPO_ROOT / "assets")
+
+
+def _installed(name: str) -> bool:
+    try:
+        md.version(name)
+    except md.PackageNotFoundError:
+        return False
+    return True
+
+
+def smirk_ready(root: Path) -> bool:
+    """SMIRK's files are in ``root`` and timm is installed or in ``smirk/pylib`` (``check_smirk``)."""
+    files = all((root / asset.rel).is_file() for asset in SMIRK_ASSETS)
+    return files and (_installed("timm") or (root / "smirk" / "pylib").is_dir())
+
+
+def vggt_ready(root: Path) -> bool:
+    """VGGT's files are in ``root`` and einops is installed or in ``vggt/pylib`` (``check_vggt``)."""
+    files = all((root / asset.rel).is_file() for asset in VGGT_ASSETS)
+    return files and (_installed("einops") or (root / "vggt" / "pylib" / "einops").is_dir())
+
+
+def shape_mode() -> str:
+    """Where the face shape comes from: ``fit`` (the landmark fit), ``smirk`` or ``vggt`` (SMIRK's head
+    refined by VGGT's points). ``NOSEME_SHAPE`` decides when it is set (another value means ``fit``). Unset,
+    it is the best one whose files are here: ``vggt``, else ``smirk``, else ``fit``. Whatever then fails to
+    load falls back the same way, in the log, never as an error (``fit.smirk``, ``fit.vggt``)."""
+    asked = os.environ.get(SHAPE_ENV, "").strip().lower()
+    if asked:
+        return asked if asked in SHAPES else "fit"
+    root = assets_dir()
+    if not smirk_ready(root):
+        return "fit"
+    return "vggt" if vggt_ready(root) else "smirk"
+
+
+def shape_said() -> str:
+    """``shape_mode`` and why, for the log and the doctor."""
+    asked = os.environ.get(SHAPE_ENV, "").strip()
+    why = f"{SHAPE_ENV}={asked}" if asked else f"{SHAPE_ENV} unset, the best whose files are here"
+    return f"{shape_mode()} ({why})"
 
 
 def human_size(n: int) -> str:
@@ -162,7 +230,63 @@ def check_assets() -> int:
             missing += 1
             print(f"  MISSING  {asset.rel}\n           get it: {asset.where}")
     print(f"{len(ASSETS) - missing} of {len(ASSETS)} assets present")
+    check_smirk(root)
+    check_vggt(root)
+    print()
+    line("Face shape", shape_said())
     return missing
+
+
+def check_smirk(root: Path) -> bool:
+    """List what SMIRK's face shape needs. Nothing here is required, so nothing counts as missing."""
+    print("\nFace shape from SMIRK (used when ready, unless NOSEME_SHAPE=fit)")
+    ready = True
+    for asset in SMIRK_ASSETS:
+        path = root / asset.rel
+        if path.is_file():
+            print(f"  OK       {asset.rel} ({human_size(path.stat().st_size)})")
+        else:
+            ready = False
+            print(f"  absent   {asset.rel}\n           get it: {asset.where}")
+    pylib = root / "smirk" / "pylib"
+    try:
+        print(f"  OK       timm {md.version('timm')}")
+    except md.PackageNotFoundError:
+        if pylib.is_dir():
+            print(f"  OK       timm, not installed: read from {pylib}")
+        else:
+            ready = False
+            print(
+                "  absent   timm\n           get it: uv pip install --no-deps --target <assets>/smirk/pylib "
+                "timm==0.9.16 huggingface_hub safetensors pyyaml"
+            )
+    print("SMIRK shape: ready" if ready else "SMIRK shape: not available, the landmark fit is used")
+    return ready
+
+
+def check_vggt(root: Path) -> bool:
+    """List what VGGT's refinement of SMIRK's head needs besides SMIRK. Not required either."""
+    print("\nVGGT, refines SMIRK's head (used when it and SMIRK are ready, unless NOSEME_SHAPE=fit or smirk)")
+    ready = True
+    for asset in VGGT_ASSETS:
+        path = root / asset.rel
+        if path.is_file():
+            print(f"  OK       {asset.rel} ({human_size(path.stat().st_size)})")
+        else:
+            ready = False
+            print(f"  absent   {asset.rel}\n           get it: {asset.where}")
+    pylib = root / "vggt" / "pylib"
+    try:
+        print(f"  OK       einops {md.version('einops')}")
+    except md.PackageNotFoundError:
+        if (pylib / "einops").is_dir():
+            print(f"  OK       einops, not installed: read from {pylib}")
+        else:
+            ready = False
+            how = "uv pip install --no-deps --target <assets>/vggt/pylib einops"
+            print(f"  absent   einops\n           get it: {how}")
+    print("VGGT points: ready" if ready else "VGGT points: not available, SMIRK's head is used as it is")
+    return ready
 
 
 def main(argv: list[str] | None = None) -> int:

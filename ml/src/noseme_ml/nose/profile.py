@@ -17,6 +17,11 @@ from scipy.spatial import cKDTree
 
 MIDLINE_MM = 1.0  # a template vertex this close to x = 0 is on the midline (the next ones are 1.5 mm out)
 STARTS_RAD = (0.0, -0.25, 0.25)  # in-plane turns the camera search starts from
+# A fit that leaves more than RETRY_MM is tried again from each of these turns, every start followed through
+# on its own, and the closest kept: a profile photo of a head tilted far back or down sits in another basin.
+RETRY_MM = 1.0
+WIDE_STARTS_RAD = (-0.6, -0.45, -0.3, -0.15, 0.15, 0.3, 0.45, 0.6)
+RETRY_LIMITS = (0.7, 0.25)  # a retried camera turns at most this far in-plane (rad), and in log distance
 ROBUST_MM = 2.0  # where the camera search stops trusting a midline point (the nose may be wrong)
 
 
@@ -31,15 +36,19 @@ def project(camera, points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return cam[:, :2] / cam[:, 2:3] * camera.focal_px + camera.center_px, cam
 
 
-def line_distance(pixels: np.ndarray, line: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def line_distance(
+    pixels: np.ndarray, line: np.ndarray, outward: np.ndarray | None = None
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Distance (px) of each pixel to the line, positive outside the face; the line's outward normal there;
     and whether the nearest line point is an inner one. A pixel past the line's end gets its plain distance
-    to that end, and is not inner: it has nothing to be compared with."""
+    to that end, and is not inner: it has nothing to be compared with. ``outward`` (2,), if given, is the
+    side of the line the face is not on; else the side the line bulges to."""
     tangent = np.gradient(line, axis=0)
     normal = np.stack([tangent[:, 1], -tangent[:, 0]], 1)
     normal /= np.linalg.norm(normal, axis=1, keepdims=True).clip(1e-9)
     bulge = line.mean(0) - (line[0] + line[-1]) / 2  # the nose is outside the brow-to-chin chord
-    normal *= np.sign((normal * bulge).sum(1).mean()) or 1.0
+    outward = bulge if outward is None else np.asarray(outward, float)
+    normal *= np.sign((normal * outward).sum(1).mean()) or 1.0
     nearest = cKDTree(line).query(pixels)[1]
     gap = pixels - line[nearest]
     inner = (nearest > 1) & (nearest < len(line) - 2)
@@ -93,25 +102,37 @@ def profile_camera(vertices: np.ndarray, rows: np.ndarray, line: np.ndarray, ref
         distance = line_distance(project(camera(p), points[use])[0], line)[0]
         return np.r_[distance * mm_per_px / ROBUST_MM, p[3] / 0.1]  # the fit's distance is a prior
 
+    def begin(turn):
+        start = np.array([turn, 0.0, 0.0, 0.0])
+        start[1:3] = (tip_px - project(camera(start), tip[None])[0][0]) * mm_per_px
+        return start
+
+    def fit(start, use):
+        return least_squares(
+            residual, start, loss="soft_l1", x_scale=(0.05, 2.0, 2.0, 0.02), max_nfev=60, args=(use,)
+        )
+
     def search(use):
-        best = None
-        for turn in STARTS_RAD:
-            start = np.array([turn, 0.0, 0.0, 0.0])
-            start[1:3] = (tip_px - project(camera(start), tip[None])[0][0]) * mm_per_px
-            found = least_squares(
-                residual, start, loss="soft_l1", x_scale=(0.05, 2.0, 2.0, 0.02), max_nfev=60, args=(use,)
-            )
-            if best is None or found.cost < best.cost:
-                best = found
-        return best.x
+        return min((fit(begin(turn), use) for turn in STARTS_RAD), key=lambda found: found.cost).x
 
     def outline(p):  # the rows that are on the head's outline from this camera, and their distances
         pixels = project(camera(p), vertices)[0]
         distance, normal, inner = line_distance(pixels[rows], line)
         return inner & on_outline(pixels, rows, normal, 2.0 / mm_per_px), distance
 
+    def left_of(p):  # the robust distance left, mm
+        use, distance = outline(p)
+        return float(np.median(np.abs(distance[use]))) * mm_per_px if use.any() else np.inf
+
     everything = np.ones(len(rows), bool)
     found = search(outline(search(everything))[0])  # again, without the lips' insides and the like
-    use, distance = outline(found)
-    left = float(np.median(np.abs(distance[use]))) * mm_per_px if use.any() else np.inf
+    left = left_of(found)
+    if left > RETRY_MM:
+        for turn in WIDE_STARTS_RAD:
+            first = fit(begin(turn), everything).x
+            again = fit(first, outline(first)[0]).x
+            if abs(again[0]) > RETRY_LIMITS[0] or abs(again[3]) > RETRY_LIMITS[1]:
+                continue  # turned or moved too far to be this photo's camera
+            if left_of(again) < left:
+                found, left = again, left_of(again)
     return replace(camera(found), azimuth_deg=azimuth, rmse_px=left / mm_per_px), left

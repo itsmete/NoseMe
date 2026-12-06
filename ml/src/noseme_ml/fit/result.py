@@ -6,6 +6,7 @@ import time
 from dataclasses import dataclass, field
 
 import numpy as np
+import torch
 
 from noseme_ml.fit.frame import DEFAULT_ANCHORS, Anchors, head_frame
 from noseme_ml.fit.landmark_model import LandmarkFlame
@@ -36,6 +37,9 @@ class FitResult:
     iris: IrisScale
     cameras: list[ViewCamera]
     pitch_deg: float  # how far the head frame is tilted from the FLAME rest frame (about X)
+    focal_factor: float = (
+        1.0  # the fitted focal length over the EXIF (or default) one, the same in every view
+    )
     timings: dict[str, float] = field(default_factory=dict)
 
     @property
@@ -50,8 +54,14 @@ def finish(
     landmark_ids: np.ndarray,
     eyeballs: dict[str, np.ndarray],
     anchors: Anchors = DEFAULT_ANCHORS,
+    neutral: bool = False,
+    size: float = 1.0,
 ) -> FitResult:
-    """``eyeballs`` maps ``"left"`` and ``"right"`` to the FLAME eyeball vertex numbers (the masks)."""
+    """``eyeballs`` maps ``"left"`` and ``"right"`` to the FLAME eyeball vertex numbers (the masks).
+
+    ``neutral``: the vertices are the head without the fitted expression (which still placed the cameras), in
+    the same frame. ``size``: a fixed factor on the iris scale (on ``scale``, the vertices and the cameras).
+    """
     t0 = time.perf_counter()
     dev = model.mean.device
     shape, expr = raw.shape.to(dev), raw.expression.to(dev)
@@ -72,10 +82,11 @@ def finish(
         centers,
         radius,
     )
-    scale = head_scale(iris)
+    scale = head_scale(iris) * size
 
     frame_rot, origin = head_frame(verts, pts[row[anchors.lid_left]], pts[row[anchors.lid_right]], anchors)
-    framed = scale * (verts - origin) @ frame_rot.T
+    shown = model.vertices(shape, torch.zeros_like(expr)).cpu().numpy() if neutral else verts
+    framed = scale * (shown - origin) @ frame_rot.T
     cameras = [
         ViewCamera(
             rotation=raw.rotation[i] @ frame_rot.T,
@@ -97,5 +108,6 @@ def finish(
         iris=iris,
         cameras=cameras,
         pitch_deg=pitch,
+        focal_factor=float(np.exp(raw.log_focal)),
         timings={**raw.timings, "finish": time.perf_counter() - t0},
     )
