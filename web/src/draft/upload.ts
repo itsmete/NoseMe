@@ -85,6 +85,11 @@ export interface UploadCtx {
   notice?: string;
   /** Shots kept on the phone's capture guide (/cek): uploaded as the screen opens, as if picked here. */
   shots?: Shots;
+  /** No connection, or a full queue, while a photo went up: states.html's offline / queueFull screen waits quietly, then
+   *  this page opens again and sends `pending` (hub, 6 Dec: the approved states, the app's quiet retry behind them). */
+  paused(kind: "offline" | "queueFull", pending: Shots): void;
+  /** A full queue when starting the model: the queueFull state, which starts it by itself once there is room. */
+  queueFull(): void;
 }
 
 export function uploadPage(ctx: UploadCtx): () => void {
@@ -792,6 +797,7 @@ async function send(id, file) {
   } catch (e) {
     if (!life.on) return;
     if (e.status === 404) return ctx.gone();
+    if (e.code === 'network' || e.code === 'queue_full') return ctx.paused(e.code === 'network' ? 'offline' : 'queueFull', { [id]: file });
     local[id] = { state: 'error', message: e.message, type: local[id].type, bytes: 0, preview: local[id].preview };
   }
   redraw();
@@ -870,6 +876,7 @@ function choose(id) {
     starting = false; if (!life.on) return;
     if (r.kind === 'job') return ctx.startJob(r.job);
     if (r.kind === 'gone') return ctx.gone();
+    if (r.kind === 'full') return ctx.queueFull();
     liveNote = r.message; redraw();
   };
   $('#delete').onclick = () => openDelete($('#delete'), ctx.wipe);   // in place, as in the app (sheets.js)

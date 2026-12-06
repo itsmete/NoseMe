@@ -122,6 +122,19 @@ function showOffline(again: () => void, e?: unknown) {
   stop = () => { quiet(); page(); };
 }
 
+/**
+ * The queue is full (states.html "queueFull", 429 `queue_full`): the half circle, "Yer bekleniyor", Şimdi dene. The
+ * app tries again quietly every 30 s (the server's Retry-After) and carries on by itself once there is room.
+ */
+function showQueueFull(probe: () => Promise<unknown>, go: () => void) {
+  stop();
+  const now = () => probe().then(go, (e) => (e instanceof ApiError && e.code === "queue_full" ? undefined : showOffline(() => showQueueFull(probe, go), e)));
+  const page = statePage("queueFull", { onDelete: capture ? () => wipeNow() : undefined,
+    actions: [{ label: t.states.queueFull.action, run: now, primary: true }] }); // MC's approved draft (src/draft/states.ts)
+  const quiet = retryQuietly(probe, go, 30000);
+  stop = () => { quiet(); page(); };
+}
+
 /** The capture went away while a screen used it (deleted or expired): forget its id, then the notFound state. */
 function gone() {
   setCapture(null);
@@ -145,7 +158,16 @@ function showUpload(notice?: string, shots?: Shots) {
   at("upload");
   stop();
   // MC's approved draft as it is (src/draft/upload.ts); its own sheets ask before deleting or starting over.
-  stop = uploadPage({ limits, setCapture, startJob: showProgress, notice, shots, gone, get capture() { return capture; },
+  // No connection or a full queue while a photo went up, or a full queue at Modeli oluştur: the approved states, the
+  // app's quiet retry behind them (hub, 6 Dec); the page then opens again and sends the photos that waited.
+  const again = (pending?: Shots) => () => showUpload(undefined, pending);
+  const paused = (kind: "offline" | "queueFull", pending: Shots) =>
+    kind === "offline" ? showOffline(again(pending)) : showQueueFull(() => api.limits(), again(pending));
+  const queueFull = () => {
+    let job: Job | null = null;
+    showQueueFull(async () => { if (capture) job = await api.startJob(capture.id); }, () => (job ? showProgress(job) : showUpload()));
+  };
+  stop = uploadPage({ limits, setCapture, startJob: showProgress, notice, shots, gone, paused, queueFull, get capture() { return capture; },
     wipe: () => wipeNow(), restartAll: () => restartNow(), go: (href) => { history.pushState(null, "", href); dispatchEvent(new PopStateEvent("popstate")); } });
 }
 
