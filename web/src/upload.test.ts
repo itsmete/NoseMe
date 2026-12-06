@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { checkFile, fileType } from "./media";
 import { warningsFor } from "./qc";
+import { routineFocus } from "./upload";
 import type { Limits, QcReport } from "./types";
+
+/** A minimal stand-in for the one button `routineFocus` ever sees: no DOM harness here (as for `extraCall`). */
+function fakeButton(cls: string, attrs: Record<string, string> = {}, actParent?: string): Element {
+  return {
+    tagName: "BUTTON",
+    className: cls,
+    getAttribute: (k: string) => attrs[k] ?? null,
+    closest: () => (actParent === undefined ? null : { dataset: { act: actParent } }),
+  } as unknown as Element;
+}
 
 const MB = 1024 * 1024;
 const limits: Limits = {
@@ -55,5 +66,21 @@ describe("warningsFor", () => {
   it("gives the warnings without a view when slot is null", () =>
     expect(warningsFor(qc, null).map((w) => w.code)).toEqual(["video_unusable"]));
   it("gives nothing before the first upload", () => expect(warningsFor(null, "front")).toEqual([]));
+});
+
+describe("routineFocus (DK I): the control to keep after a routine redraw", () => {
+  it("keys Değiştir and Kaldır apart, even though both are button.link in the same slot", () => {
+    const replace = fakeButton("link", { "data-key": "front:replace" }, "front");
+    const remove = fakeButton("link", { "data-key": "front:remove" }, "front");
+    expect(routineFocus(replace)).toBe('[data-key="front:replace"]');
+    expect(routineFocus(remove)).toBe('[data-key="front:remove"]');
+    expect(routineFocus(replace)).not.toBe(routineFocus(remove));
+  });
+  it("falls back to data-head, data-cam or data-menu when there is no key", () =>
+    expect(routineFocus(fakeButton("", { "data-head": "front" }))).toBe('[data-head="front"]'));
+  it("without a key or a marker attribute, falls back to its class within its data-act group", () =>
+    expect(routineFocus(fakeButton("link", {}, "front"))).toBe('[data-act="front"] button.link'));
+  it("gives nothing for a control with no key and no data-act ancestor (Modeli oluştur, before this fix)", () =>
+    expect(routineFocus(fakeButton("btn btn-primary"))).toBeNull());
 });
 

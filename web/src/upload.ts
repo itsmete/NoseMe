@@ -94,6 +94,19 @@ export interface UploadCtx {
   analyze?: typeof analyzePhoto;
 }
 
+/**
+ * Whatever already has one of these keeps its place across the plain redraws that progress ticks every 50 ms
+ * force (DK I): no destructive action chose a different target, so the same kind of control in the same slot
+ * does. A key is tried first since two controls can otherwise share a class (Değiştir and Kaldır are both
+ * `button.link`): without one, the first match wins and focus silently lands on the wrong control.
+ */
+export function routineFocus(el: Element): string | null {
+  for (const attr of ["data-key", "data-head", "data-cam", "data-menu"]) { const v = el.getAttribute(attr); if (v !== null) return `[${attr}="${v}"]`; }
+  const act = el.closest<HTMLElement>("[data-act]")?.dataset.act;
+  const cls = el.className.trim().split(/\s+/).filter(Boolean).join(".");
+  return act && el.tagName === "BUTTON" && cls ? `[data-act="${act}"] button.${cls}` : null;
+}
+
 /** Draws the upload screen into `root`. Returns a cleanup: late answers then change nothing, and the previews are freed. */
 export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   const state = Object.fromEntries(SLOTS.map((s) => [s, {}])) as Record<Slot, SlotState>;
@@ -617,29 +630,29 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   function slotActions(slot: Slot, st: SlotState, filled: boolean, input: Capture["inputs"][Slot], choose: () => void) {
     const isVideo = slot === "video";
     const kind = slotActionKinds(st, filled);
-    if (kind === "retry") return [h("button", { class: "btn btn-small", onclick: st.retry! }, t.tryAgain),
-      h("button", { class: "link", onclick: () => { set(slot, {}); render(); } }, t.remove)];
+    if (kind === "retry") return [h("button", { class: "btn btn-small", "data-key": `${slot}:retry`, onclick: st.retry! }, t.tryAgain),
+      h("button", { class: "link", "data-key": `${slot}:remove`, onclick: () => { set(slot, {}); render(); } }, t.remove)];
     if (kind === "ask") return [h("button", { class: "btn btn-small", "aria-haspopup": "menu", "aria-expanded": String(menuOpen === slot),
       "data-menu": slot, onclick: () => {
         menuOpen = menuOpen === slot ? null : slot;
         render();
         screen?.querySelector<HTMLElement>(".menu:not([hidden]) [role=menuitem]")?.focus();
       } }, t.manage)];
-    if (kind === "failed") return [h("button", { class: "btn btn-small", onclick: choose }, isVideo ? t.chooseOtherVideo : t.chooseOther),
-      h("button", { class: "link", onclick: () => clear(slot) }, t.remove)];
-    if (kind === "search") return [h("button", { class: "link", onclick: () => { set(slot, {}); render(); } }, t.cancel)];
+    if (kind === "failed") return [h("button", { class: "btn btn-small", "data-key": `${slot}:chooseOther`, onclick: choose }, isVideo ? t.chooseOtherVideo : t.chooseOther),
+      h("button", { class: "link", "data-key": `${slot}:remove`, onclick: () => clear(slot) }, t.remove)];
+    if (kind === "search") return [h("button", { class: "link", "data-key": `${slot}:cancel`, onclick: () => { set(slot, {}); render(); } }, t.cancel)];
     if (kind === "none") return [];
     const frame = video && frameWanted(slot, filled, warningsFor(ctx.capture?.qc ?? null, slot).map((w) => w.code),
       filled && hasError(ctx.capture!.qc, slot), tried.get(slot) === video)
-      ? h("button", { class: "btn btn-small btn-frame", onclick: () => takeFrame(slot as PhotoSlot, video!) }, svgIcon(FILM, "0 0 16 16"), t.fromVideo) : null;
+      ? h("button", { class: "btn btn-small btn-frame", "data-key": `${slot}:frame`, onclick: () => takeFrame(slot as PhotoSlot, video!) }, svgIcon(FILM, "0 0 16 16"), t.fromVideo) : null;
     const cam = !isVideo && cameraAvailable()
       ? h("button", { class: "btn btn-small btn-cam", "data-cam": slot, onclick: () => openCamera(slot as PhotoSlot) }, svgIcon(CAM, "0 0 16 16"), t.takePhoto) : null;
     // Choose and take side by side (design #269): two equal buttons in one row.
-    if (kind === "empty") return [h("span", { class: "pair" }, h("button", { class: "btn btn-small btn-cam", onclick: choose },
+    if (kind === "empty") return [h("span", { class: "pair" }, h("button", { class: "btn btn-small btn-cam", "data-key": `${slot}:pick`, onclick: choose },
       svgIcon(FILE, "0 0 16 16"), isVideo ? t.pickVideo : t.pick), cam), frame];
     return [input ? h("span", { class: "tiny muted" }, fileMeta(input)) : null, h("span", { class: "grow" }),
-      h("button", { class: "link", onclick: choose }, t.replace),
-      h("button", { class: "link", onclick: () => clear(slot) }, t.remove), frame];
+      h("button", { class: "link", "data-key": `${slot}:replace`, onclick: choose }, t.replace),
+      h("button", { class: "link", "data-key": `${slot}:remove`, onclick: () => clear(slot) }, t.remove), frame];
   }
 
   // "Kaldır" everywhere (filled, failed, the "Yönet" menu): a photo already on the server is deleted there too,
@@ -792,14 +805,6 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   const photoAccept = () => [...ctx.limits.photo.types, ".heic", ".heif"].join(",");
   // The control that had the focus can go with a redraw (Kullan, Kaldır): it goes here instead, until the person moves.
   let focusAt: string | null = null;
-  // Whatever already has one of these keeps its place across the plain redraws that progress ticks every 50 ms force
-  // (DK I): no destructive action chose a different target, so the same kind of control in the same slot does.
-  function routineFocus(el: Element): string | null {
-    for (const attr of ["data-head", "data-cam", "data-menu"]) { const v = el.getAttribute(attr); if (v !== null) return `[${attr}="${v}"]`; }
-    const act = el.closest<HTMLElement>("[data-act]")?.dataset.act;
-    const cls = el.className.trim().split(/\s+/).filter(Boolean).join(".");
-    return act && el.tagName === "BUTTON" && cls ? `[data-act="${act}"] button.${cls}` : null;
-  }
   function render() {
     if (closed) return;
     const was = document.activeElement;
@@ -822,7 +827,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
           h("div", { class: "slots" }, ...SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s)).map(slotCard),
             ...pickers(SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s))),
             ...(extrasApi() ? extraTiles(extras, extraPics, heicExtras, photoAccept(), { add: addExtras, remove: removeExtra, unreadable: extraUnreadable },
-              (open) => h("button", { class: "btn btn-small btn-cam", onclick: open }, svgIcon(FILE, "0 0 16 16"), t.pick),
+              (open) => h("button", { class: "btn btn-small btn-cam", "data-key": "extra:pick", onclick: open }, svgIcon(FILE, "0 0 16 16"), t.pick),
               cameraAvailable() ? h("button", { class: "btn btn-small btn-cam", "data-cam": "extra", onclick: () => openCamera("extra") }, svgIcon(CAM, "0 0 16 16"), t.takePhoto) : null) : [])),
           ...optionalFoot())),
       h("aside", { class: tipsIn ? "tips intro" : "tips" },
@@ -837,13 +842,13 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
             ...r.chips.map((c) => h("span", { class: c.soft ? "chip soft" : "chip" }, c.text))))))),
       h("footer", { class: "actionbar" }, h("div", { class: "in" },
         h("div", { class: "state" }, h("span", { class: "h3" }, barText(c))),
-        h("button", { class: "btn btn-primary", disabled: !c?.ready || busy || starting || retryPending(SLOTS.map((s) => state[s])), onclick: start },
+        h("button", { class: "btn btn-primary", "data-key": "start", disabled: !c?.ready || busy || starting || retryPending(SLOTS.map((s) => state[s])), onclick: start },
           starting ? t.checking : t.start))),
     ));
     tipsIn = false;
     syncSheet();
     const now = document.activeElement; // an open sheet keeps its own focus
-    if (focusAt && (!now || now === document.body || now.closest(".guide-over"))) screen.querySelector<HTMLElement>(focusAt)?.focus({ preventScroll: true });
+    if (focusAt && (!now || now === document.body || now.closest(".guide-over"))) root.querySelector<HTMLElement>(focusAt)?.focus({ preventScroll: true });
   }
 
   // When the connection comes back, each slot that lost its upload tries once by itself.
