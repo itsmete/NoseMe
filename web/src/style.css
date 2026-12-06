@@ -1039,7 +1039,7 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .upload.v-guide { display: block; padding: 0; }
 main:has(.upload) > .upload.guided:not(.v-guide) { grid-template-columns: minmax(0, 1fr); max-width: 1020px; }
 /* No padding of its own on a wide screen: the draft's rule names a --s-64 the tokens lack, so it draws with none. */
-.upload > .guide { max-width: 760px; margin: 0 auto; display: grid; gap: var(--s-16); }
+.upload > .guide { max-width: 760px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-16); }   /* minmax: never wider than a 375 px phone (main-rev1) */
 .g-main { display: grid; gap: var(--s-16); }
 /* The pills: one grey band slides from the step left to the next, toward where you go. It is seen only inside the
    pills, never in the gap between them: each pill draws its own slice of the band (--gx, --gw for the band, --px for
