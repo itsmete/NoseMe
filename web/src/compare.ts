@@ -16,6 +16,13 @@ export interface Pass { side: Side; viewport: Rect; scissor: Rect; aspect: numbe
 export function layout(mode: CompareMode, w: number, h: number, split = 0.5): Pass[] {
   const full: Rect = { x: 0, y: 0, w, h };
   if (mode === "single") return [{ side: "after", viewport: full, scissor: full, aspect: w / h }];
+  if (mode === "side" && stacked(w, h)) { // a tall stage (drafts/compare.html): before on top, after below
+    const top = Math.floor(h / 2), t: Rect = { x: 0, y: h - top, w, h: top }, b: Rect = { x: 0, y: 0, w, h: h - top }; // GL y counts from the bottom
+    return [
+      { side: "before", viewport: t, scissor: t, aspect: w / top },
+      { side: "after", viewport: b, scissor: b, aspect: w / (h - top) },
+    ];
+  }
   if (mode === "side") {
     const left = Math.floor(w / 2);
     const l: Rect = { x: 0, y: 0, w: left, h };
@@ -31,6 +38,9 @@ export function layout(mode: CompareMode, w: number, h: number, split = 0.5): Pa
     { side: "after", viewport: full, scissor: { x: line, y: 0, w: w - line, h }, aspect: w / h },
   ];
 }
+
+/** Side by side stacks on a tall stage, as the draft does under 1,1 : 1 (README: "stacks on tall screens"). */
+export const stacked = (w: number, h: number) => h > 0 && w / h < 1.1;
 
 export const clampSplit = (s: number) => (Number.isFinite(s) ? Math.min(1, Math.max(0, s)) : 0.5);
 

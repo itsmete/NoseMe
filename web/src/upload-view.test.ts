@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Capture, Limits, QcWarning, Slot } from "./types";
-import { barText, busyIcon, fileMeta, fileSize, finalPlacement, limitChips, menuStep, removeKind, searchSpent, SIL, silhouetteClass, silhouetteMarkup, silYaw, slotActionKinds, slotLook, slotStatus, stripText, tileEnter, tileKeys, tooBigView, TURN, turnNext, workView, placeRows } from "./upload-view";
+import { barText, busyIcon, busyLabel, extraUpState, fileMeta, fileSize, finalPlacement, limitChips, menuStep, placeRows, removeKind, searchSpent, SIL, silhouetteClass, silhouetteMarkup, silYaw, slotActionKinds, slotLook, slotStatus, stripText, tileEnter, tileKeys, tooBigView, TURN, turnNext, workView } from "./upload-view";
 
 const input = { type: "image/jpeg", bytes: 2_483_021, uploaded_at: "" };
 function capture(filled: Slot[], warnings: QcWarning[] = [], ready = true): Capture {
@@ -197,5 +197,20 @@ describe("placement rows: a photo no slot takes becomes an extra (#367, drafts/u
     const rows = [{ slot: "front", index: 0 }, { slot: "extra", index: 1 }, { slot: "extra", index: 3 }];
     expect(finalPlacement(rows, ["extra", "extra", "front"])).toEqual([{ slot: "extra", index: 0 }, { slot: "extra", index: 1 }, { slot: "front", index: 3 }]);
     expect(finalPlacement(rows, ["front", "front", null])).toEqual([{ slot: "front", index: 0 }]);
+  });
+});
+
+describe("upload progress (#367, drafts/upload.html)", () => {
+  it("says how much went up while uploading", () => {
+    expect(busyLabel("Yükleniyor", 0.62)).toBe("Yükleniyor %62");
+    expect(busyLabel("Yükleniyor", 1.4)).toBe("Yükleniyor %100");
+  });
+  it("keeps the word alone with no share yet, and other busy words as they are", () => {
+    expect(busyLabel("Yükleniyor", undefined)).toBe("Yükleniyor");
+    expect(busyLabel("Küçültülüyor", 0.5)).toBe("Küçültülüyor");
+  });
+  it("moves an extra from uploading with its share to Açı ölçülüyor once all of it is sent", () => {
+    expect(extraUpState(0.3)).toEqual({ state: "uploading", progress: 0.3 });
+    expect(extraUpState(1)).toEqual({ state: "checking" });
   });
 });
