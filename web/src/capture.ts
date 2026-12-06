@@ -6,6 +6,7 @@ import { analyzePhoto, type Analysis } from "./analysis/analyze";
 import { MEASURED_YAW, otherSide, shownDegrees, type PhotoSlot } from "./analysis/pose";
 import { autoStep, IDLE, reading, rearm } from "./autoshot";
 import { h } from "./dom";
+import { heicPreview, isHeic } from "./heic";
 import { playShutter, playTick, unlockSound } from "./shutter";
 import { slotText, t } from "./strings";
 import { REQUIRED_SLOTS } from "./types";
@@ -163,6 +164,7 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
   let auto = IDLE, holding = false;
   const recent: { at: number; s: number }[] = []; // sharpness of the last 2 s of readings
   let i = 0, shot: File | null = null, checks = captureChecks(null, slots[0]!), sharp = false, stopped = false, stream: MediaStream | null = null;
+  let drawable: Blob | null = null; // the shot under review, as an <img> can draw it
   let lastUrl = "", stillUrl = "", seen: Analysis | null = null, drawn = "", turned = 0;
   const video = h("video", { autoplay: true, muted: true, playsinline: true }) as HTMLVideoElement;
   const still = h("img", { alt: "", hidden: true }) as HTMLImageElement;
@@ -234,12 +236,18 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
     aim.hidden = !!shot; choose.hidden = !shot; video.hidden = !!shot; still.hidden = !shot;
   }
 
+  function draw(image: Blob | null) {
+    drawable = image;
+    if (stillUrl) URL.revokeObjectURL(stillUrl);
+    stillUrl = image ? URL.createObjectURL(image) : "";
+    if (image) still.src = stillUrl; else still.removeAttribute("src");
+  }
+
   // A shot from the camera or the file picker waits for Kullan; null goes back to aiming (Yeniden çek).
   function review(f: File | null) {
-    if (stillUrl) URL.revokeObjectURL(stillUrl);
-    stillUrl = f ? URL.createObjectURL(f) : "";
-    if (f) still.src = stillUrl; else still.removeAttribute("src");
     shot = f;
+    draw(f && !isHeic(f) ? f : null); // a HEIC from the gallery goes into <img> only once decoded (#811)
+    if (f && isHeic(f)) heicPreview(f).then((jpeg) => { if (!stopped && shot === f) draw(jpeg); }, () => {}); // Kullan still sends it
     auto = rearm(performance.now()); // a new aim never shoots at once
     holding = false;
     render();
@@ -263,7 +271,7 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
     const next = nextShot(i, slots.length);
     if (next === null) return done(shots);
     if (lastUrl) URL.revokeObjectURL(lastUrl);
-    lastUrl = URL.createObjectURL(shot!);
+    lastUrl = drawable ? URL.createObjectURL(drawable) : "";
     i = next;
     checks = captureChecks(null, slots[i]!);
     sharp = false;

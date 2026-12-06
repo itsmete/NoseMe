@@ -377,6 +377,8 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     const chosen = list[pick]!;
     const done = (use: boolean) => {
       const file = list[st.frames!.pick]!.file;
+      focusAt = `[data-head="${slot}"]`; // the box and its buttons go
+      screen?.querySelector<HTMLElement>(focusAt)?.focus({ preventScroll: true }); // before the box goes
       set(slot, {});
       if (use) upload(slot, file); else render();
     };
@@ -406,7 +408,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
           e.preventDefault();
           slider.value = String(Number(slider.value) + (key === "ArrowLeft" ? -1 : 1));
           show(Number(slider.value));
-        } else if (key === "Enter") done(true);
+        } else if (key === "Enter" && !(e.target instanceof HTMLButtonElement)) done(true); // a button does its own
         else if (key === "Escape") done(false);
       } },
       h("div", {}, h("h3", { class: "h2", tabindex: "-1" }, t.fromVideoTitle(slotText[slot].label)),
@@ -431,6 +433,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       closeGuide(g);
       const end = guideEnd(shots, aim, notice);
       if (end.kind === "notice") topError = end.text;
+      if (end.kind === "keep") focusAt = aim === "extra" ? '[data-cam="extra"]' : `[data-head="${aim}"]`; // its Çek goes
       render();
       if (end.kind === "keep") void (aim === "extra" ? addExtras([end.file]) : picked(aim, end.file));
       else if (end.kind === "notice") scrollTo({ top: 0 }); // the refusal sits at the top of the page
@@ -593,7 +596,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         preview && filled && slotAngle(ctx.capture?.qc ?? null, slot) ? h("span", { class: "chip ang" }, slotAngle(ctx.capture!.qc, slot)!) : null,
         look === "empty" && (slot === "right90" || slot === "left90") ? h("span", { class: "chip sug" }, t.suggested) : null), // a ready pose (#331)
       h("div", { class: "meta" },
-        h("div", { class: "name" }, h("h3", { class: "h3" }, slotText[slot].label), status),
+        h("div", { class: "name" }, h("h3", { class: "h3", tabindex: "-1", "data-head": slot }, slotText[slot].label), status),
         filled || st.search || st.noFrame || st.ask || st.failed ? null : h("p", { class: "small muted" }, slotText[slot].hint),
         st.error ? h("p", { class: st.lost ? "msg" : "msg error", role: "alert" }, st.error) : null,
         ...(filled ? warningList(warningsFor(ctx.capture!.qc, slot)) : []),
@@ -780,13 +783,19 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   function removeExtra(key: string) {
     const x = extras.find((e) => e.key === key);
     if (!x) return;
+    focusAt = ".slot.add .pose"; // this tile and its Kaldır go
+    screen?.querySelector<HTMLElement>(focusAt)?.focus({ preventScroll: true });
     if (x.id) { const id = x.id; extraCall(key, () => extrasApi()!.remove(id)); } // the answer drops the tile
     else { dropExtra(key); render(); } // not on the server yet: its add finds no tile and sends nothing
   }
 
   const photoAccept = () => [...ctx.limits.photo.types, ".heic", ".heif"].join(",");
+  // The control that had the focus can go with a redraw (Kullan, Kaldır): it goes here instead, until the person moves.
+  let focusAt: string | null = null;
   function render() {
     if (closed) return;
+    const was = document.activeElement;
+    if (focusAt && was && root.contains(was) && !was.matches(focusAt)) focusAt = null;
     const c = ctx.capture;
     const busy = SLOTS.some((s) => state[s].busy);
     root.replaceChildren(topbar("photos", ctx.wipe), screen = h("div", { class: "upload" },
@@ -824,6 +833,8 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     ));
     tipsIn = false;
     syncSheet();
+    const now = document.activeElement; // an open sheet keeps its own focus
+    if (focusAt && (!now || now === document.body || now.closest(".guide-over"))) screen.querySelector<HTMLElement>(focusAt)?.focus({ preventScroll: true });
   }
 
   // When the connection comes back, each slot that lost its upload tries once by itself.
