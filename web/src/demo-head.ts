@@ -141,10 +141,18 @@ export function demoHead(parts: Part[]): DemoHead {
 }
 
 let shared: Promise<DemoHead> | null = null;
-/** The demo head, parsed once per page (8.6 MB); every use makes its own copy. A failed load can be tried again. */
+let failedAt = 0;
+/** Whether a failed load may be tried again: not sooner than `cooldownMs` after the failure. Home alone has
+ *  several widgets that want the head moments apart (the hero at once, its own step pictures 1,2 s later, DK V):
+ *  each of them seeing the still-fresh failure and sharing it, instead of every one re-fetching the same 404. */
+export const retryDue = (failedAt: number, now: number, cooldownMs = 5000): boolean => failedAt > 0 && now - failedAt >= cooldownMs;
+
+/** The demo head, parsed once per page (8.6 MB); every use makes its own copy. A failed load can be tried again,
+ *  once `retryDue`. */
 export function loadDemoHead(url = DEMO_GLB): Promise<DemoHead> {
+  if (retryDue(failedAt, Date.now())) { shared = null; failedAt = 0; }
   shared ??= new GLTFLoader().loadAsync(url).then((g) => demoHead(bakeParts(g.scene)));
-  shared.catch(() => { shared = null; });
+  shared.catch(() => { failedAt ||= Date.now(); });
   return shared;
 }
 

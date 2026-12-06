@@ -183,10 +183,11 @@ describe("a tile eases in only where it changed (design #319)", () => {
 describe("placement rows: a photo no slot takes becomes an extra (#367, drafts/upload.html DROP)", () => {
   const plan = { placed: [{ slot: "front" as const, index: 0 }], unplaced: [
     { index: 1, reason: "taken" }, { index: 2, reason: "noFace" }, { index: 3, reason: "unsure" }, { index: 4, reason: "duplicate" }, { index: 5, reason: "sharper" }] };
-  it("adds every photo with a face but no slot as an extra row, the rest stay skipped", () => {
+  it("adds every readable photo with no slot as an extra row, even with no face, the rest stay skipped", () => {
     const { rows, skipped } = placeRows(plan, true);
-    expect(rows).toEqual([{ slot: "front", index: 0 }, { slot: "extra", index: 1 }, { slot: "extra", index: 3 }, { slot: "extra", index: 5 }]);
-    expect(skipped.map((s) => s.reason)).toEqual(["noFace", "duplicate"]);
+    expect(rows).toEqual([{ slot: "front", index: 0 }, { slot: "extra", index: 1 }, { slot: "extra", index: 2 },
+      { slot: "extra", index: 3 }, { slot: "extra", index: 5 }]);
+    expect(skipped.map((s) => s.reason)).toEqual(["duplicate"]);
   });
   it("keeps the old rows when extras are not wired", () => {
     const { rows, skipped } = placeRows(plan, false);
