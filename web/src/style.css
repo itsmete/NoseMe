@@ -254,7 +254,7 @@ button:disabled { opacity: .4; cursor: default; }
   /* A one-line strip docked under the viewer, in the stage's own flow (design #452, DK T): a floating card could
      cover a head, especially stacked where each pane is only half as tall. The strip's own height is what grows
      the (sticky) stage, pushing the views bar down; the viewer keeps its height, so the heads keep their size. */
-  .legend { position: static; left: auto; bottom: auto; height: 0; margin: 0; padding: 0 var(--s-12); overflow: hidden; max-width: none;
+  .legend { position: static; left: auto; bottom: auto; height: 0; margin: 0; padding: 0 var(--s-12); overflow: hidden; max-width: none; width: auto; min-width: 0;
     display: flex; align-items: center; justify-content: center; gap: var(--s-12);
     background: var(--panel); backdrop-filter: none; -webkit-backdrop-filter: none; border-radius: var(--r-chip); }
   .legend.on { height: 40px; margin: var(--s-8) 0; }
@@ -939,9 +939,8 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .views .ghost.on { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .views .ghost { transition: none; } }
 /* The diff legend stays inside the stage on wider widths; on a phone the #452/#450 rule above spans the viewer instead. */
-@media (min-width: 900px) { .legend { max-width: calc(100% - 2 * var(--s-16)); } }
+@media (min-width: 900px) { .legend { max-width: calc(100% - 2 * var(--s-16)); } .legend { width: max-content; } } /* as wide as its content, capped to the stage above */
 .legend .scale { min-width: 0; } /* one row (#393 review): the swatches shrink on a narrow stage */
-.legend { width: max-content; } /* as wide as its content, capped to the stage above */
 .legend .side { min-width: 0; flex: 1 1 auto; }
 .legend .steps-row { min-width: 0; }
 .legend .sw { flex: 0 1 26px; min-width: 6px; }
