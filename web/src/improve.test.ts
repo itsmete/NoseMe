@@ -68,6 +68,52 @@ describe("İyileştir: the values that bring the measures into a band (#332)", (
     expect(idealValues(base, [lift, cheek], withChin, { lift: 0, cheek: 0 }, "general").total).toBe(1); // the nasolabial angle only
   });
 
+  // A nasofrontal angle out of reach: nasion (0,30,0), glabella (0,60,4), tip (0,0,20) give 138,7°; the radix tool
+  // pulls the nasion back 1 mm per mm, and at its +2 the angle is still 132,4°, above the 115–130 band.
+  const far = [...base, 0, 30, 0, 0, 60, 4, 0, 0, 20];
+  const farFile: LandmarksFile = { ...file, points: { ...file.points,
+    nasion: { index: 4, position: [0, 30, 0] }, glabella: { index: 5, position: [0, 60, 4] }, pronasale: { index: 6, position: [0, 0, 20] } } };
+  const radix = { ...tool("radix", [4], [[0, 0, -1]]), min: -2, max: 2 };
+  const nasofrontal = (v: Record<string, number>) => MEASURES.find((m) => m.id === "nasofrontal")!.value(pointsAt(farFile, applyTools(far, [lift, radix, cheek], v)))!;
+
+  it("leaves a tool where it was when its measure stays out of band anyway", () => {
+    expect(nasofrontal({})).toBeCloseTo(138.7, 1);
+    expect(nasofrontal({ radix: 2 })).toBeCloseTo(132.4, 1); // the most it can do: still out of band
+    const r = idealValues(far, [lift, radix, cheek], farFile, { lift: 0, radix: 0, cheek: 0 }, "female");
+    expect(r.values.radix).toBe(0);
+    expect(angle(r.values)).toBeGreaterThanOrEqual(100); // the columella still goes into Kadın's band
+  });
+
+  it("changes nothing when the only measure out of band is out of reach", () => {
+    const r = idealValues(far, [lift, radix, cheek], farFile, { lift: 0, radix: 0, cheek: 0 }, "general"); // 95,6° is in Genel
+    expect(r.changed).toBe(false);
+    expect(r.after).toBe(r.before);
+  });
+
+  it("never ends with fewer measures in band than it started with", () => {
+    for (const band of ["female", "male", "general"] as const)
+      for (const at of [-2, 0, 2]) {
+        const r = idealValues(far, [lift, radix, cheek], farFile, { lift: at, radix: at, cheek: 0 }, band);
+        expect(r.after).toBeGreaterThanOrEqual(r.before);
+      }
+  });
+
+  it("never pushes a measure further out of its band than a small slack, even to bring another one in", () => {
+    // One tool lifts the columella (Kadın's nasolabial wants that) and moves the nasion forward, which opens the
+    // nasofrontal angle that is already above its band.
+    const both: Tool = { ...tool("both", [1, 4], [[0, 1, 0], [0, 0, 1]]) };
+    const nf = (v: Record<string, number>) => MEASURES.find((m) => m.id === "nasofrontal")!.value(pointsAt(farFile, applyTools(far, [both, cheek], v)))!;
+    expect(nf({ both: 1 })).toBeGreaterThan(nf({}) + 1.5); // a full lift would open it by more than the slack
+    const r = idealValues(far, [both, cheek], farFile, { both: 0, cheek: 0 }, "female");
+    expect(nf(r.values)).toBeLessThanOrEqual(nf({}) + 1.5 + 1e-6);
+  });
+
+  it("gives the same answer on every click", () => {
+    const a = idealValues(far, [lift, radix, cheek], farFile, { lift: 0.3, radix: -1, cheek: 0 }, "male");
+    const b = idealValues(far, [lift, radix, cheek], farFile, { lift: 0.3, radix: -1, cheek: 0 }, "male");
+    expect(a).toEqual(b);
+  });
+
   it("does not round an off-grid start up past it (#427 review)", () => {
     const hump = { ...lift, id: "dorsal_hump" };
     for (const band of ["female", "male", "general"] as const)
