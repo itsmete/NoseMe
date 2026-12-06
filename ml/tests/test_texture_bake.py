@@ -508,3 +508,42 @@ def test_an_ear_takes_its_tone_only_from_the_photos_that_showed_it():
     # Where no photo found it, every photo's skin gives its tone as before.
     baker.ear_found = [no, no]
     assert float(baker._ear_samples().min()) == 0.5
+
+
+def ear_baker(size: int):
+    mesh, points, normals = scene(square(50, 0, 0, 1))
+    regions = {"ears": np.ones(4)}
+    baker = TextureBaker(build_texel_map(mesh, size), mesh, points, normals, "cpu", regions=regions)
+    return baker, (baker.index % size).float(), (baker.index // size).float()
+
+
+def test_where_an_ear_s_photo_part_ends_its_colors_run_on_into_the_fill_not_in_a_sawtooth():
+    import torch
+
+    size = 128
+    baker, x, y = ear_baker(size)
+    # The photo's part ends along a sawtooth, 4 texels deep; its colors are lighter than the fill's.
+    seen = (x < 64 + 4 * ((y // 4) % 2)).float()
+    color, fill = torch.full((len(x), 3), 0.8), torch.full((len(x), 3), 0.5)
+    seen, fill = baker._ear_seam(color, seen, fill, torch.zeros_like(seen))
+    image = torch.zeros(size * size)
+    image[baker.index] = (seen[:, None] * color + (1 - seen[:, None]) * fill)[:, 0]
+    image = image.view(size, size)[16:112, 24:104]  # away from the square's edges
+    assert float((image[:, 1:] - image[:, :-1]).abs().max()) < 0.03  # across it: no step
+    assert float((image.max(0).values - image.min(0).values).max()) < 0.02  # along it: no teeth
+
+
+def test_the_part_of_an_ear_its_photo_shows_as_hair_is_filled_with_hair():
+    import torch
+
+    baker, x, y = ear_baker(128)
+    sight = torch.ones_like(x)
+    baker.ear_sight, baker.ear_hair = [sight], [sight * (y < 64)]  # hair above, skin below
+    hairy = baker._ear_hair(torch.zeros_like(x))
+    assert float(hairy[(y < 40) & (y > 16)].min()) > 0.99
+    assert float(hairy[(y > 88) & (y < 112)].max()) < 0.01
+    # Where a photo shows the ear's skin (left), it ends in skin: the hair starts 0.5 to 1 mm further on.
+    seen = (x < 40).float()
+    hairy = baker._ear_hair(seen)[(y < 40) & (y > 16)]
+    column = x[(y < 40) & (y > 16)]
+    assert float(hairy[column < 45].max()) == 0.0 and float(hairy[column > 54].min()) > 0.99

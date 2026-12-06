@@ -22,10 +22,27 @@ def turned_by(rotation, other) -> float:
 
 
 def test_the_directions_tried_stand_to_the_side_asked_for():
-    right = np.array(side_directions((-1.0,)))
-    assert (right[:, 0] <= -60).all() and (right[:, 0] >= -100).all()
-    both = np.array(side_directions())
-    assert len(both) == 2 * len(right) and (both[:, 0] > 0).sum() == len(right)
+    right = np.array(side_directions((-1.0,)))  # a slot: around 90 degrees
+    assert (right[:, 0] <= -70).all() and (right[:, 0] >= -110).all() and (right[:, 0] == -90).any()
+    both = np.array(side_directions())  # an extra: either side, a little wider
+    assert (both[:, 0] > 0).sum() == (both[:, 0] < 0).sum() and np.abs(both[:, 0]).min() == 60
+
+
+def test_the_cameras_are_judged_many_at_once_as_one_at_a_time(scene):
+    from noseme_ml.texture.profile_views import _Judge, rotations_of
+    from noseme_ml.texture.views import _View, coarse, rotation_of
+
+    vertices, faces, colors, trusted = scene
+    view = camera(-80, 5)
+    image, _ = photo(vertices, faces, colors, view)
+    picture, scale = coarse(image, FOCAL / DISTANCE)
+    poses = np.array([[-80.0, 5.0, 0.0, *view.translation], [-70.0, 0.0, 5.0, *(view.translation + 5.0)]])
+    assert np.allclose(rotations_of(poses[:, :3])[1], rotation_of(-70.0, 0.0, 5.0))
+    center = view.center_px
+    batch = _Judge(trusted, np.arange(len(vertices)), picture, scale, FOCAL, center)(poses)
+    for pose, value in zip(poses, batch, strict=True):
+        one = trusted.agreement(picture, scale, _View(rotation_of(*pose[:3]), pose[3:], FOCAL, center))
+        assert one is not None and abs(value - one) < 1e-3, (value, one)
 
 
 def test_a_profile_photo_is_posed_by_its_outline_and_what_the_45_degree_photos_show(scene):
