@@ -3,7 +3,7 @@
 // always works. Shown only where the browser gives a camera (DECISIONS row 20); frames are measured in this tab and
 // never leave it. The kept shots go to the upload screen, which uploads them as if they were picked there.
 import { analyzePhoto, type Analysis } from "./analysis/analyze";
-import type { PhotoSlot } from "./analysis/pose";
+import { MEASURED_YAW, type PhotoSlot } from "./analysis/pose";
 import { autoStep, IDLE, reading, rearm } from "./autoshot";
 import { h } from "./dom";
 import { playShutter, playTick, unlockSound } from "./shutter";
@@ -21,7 +21,7 @@ export const isProfile = (aim: Aim) => aim === "right90" || aim === "left90";
 export interface Checks { light: boolean; center: boolean; angle: boolean; one: boolean; yaw: number | null }
 
 /** MediaPipe reads a real 45° turn as about 39° (analysis/pose.ts), so the check aims at what it reads. */
-const MEASURED_TARGET: Record<PhotoSlot, number> = { front: 0, right45: -39, left45: 39, right90: -70, left90: 70 };
+const MEASURED_TARGET = MEASURED_YAW;
 
 /** The draft's four checks for one preview frame; the measured yaw must be within 5° of the slot's measured target.
  * An extra takes any angle once a face is read. */

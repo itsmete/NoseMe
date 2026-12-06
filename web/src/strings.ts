@@ -241,7 +241,7 @@ export const t = {
   } satisfies Record<DropReason, string>,
   fromVideo: "Videodan kare seç", // strings.tr.json assist.*
   fromVideoTitle: (slot: string) => `Videodan kare seç: ${slot}`,
-  fromVideoLead: (slot: string) => `Videoda ${midSentence(slot)} açısına en yakın kare seçildi. Başka bir kareye dokunarak değiştirebilirsiniz.`,
+  fromVideoLead: (slot: string) => `Videoda ${midSentence(slot)} açısına en yakın kare seçildi. Kaydırarak başka bir kare seçebilirsiniz.`,
   frameAngle: (deg: number, target: number) => `Baş açısı ${deg}°, hedef ${target}°`,
   frameScrub: "Videodaki kare", // the frame slider's name for screen readers (#388)
   videoStays: "Video olduğu gibi yüklenir, bu kare ayrıca eklenir.",

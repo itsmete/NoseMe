@@ -5,6 +5,9 @@ import type { Slot } from "../types";
 export type PhotoSlot = Exclude<Slot, "video">;
 export interface HeadAngles { yaw: number; pitch: number; roll: number }
 
+/** Each slot's yaw as MediaPipe reads it (about 39 for a real 45°, 70 for a full profile): what to aim at and match. */
+export const MEASURED_YAW: Record<PhotoSlot, number> = { front: 0, right45: -39, left45: 39, right90: -70, left90: 70 };
+
 const deg = (rad: number) => (rad * 180) / Math.PI + 0; // + 0 turns -0 into 0
 
 /** Angles from MediaPipe's 4x4 facial transform (16 numbers, column or row major, any uniform scale). */

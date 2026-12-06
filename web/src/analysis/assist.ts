@@ -2,7 +2,7 @@
 import { within } from "../media";
 import type { Slot } from "../types";
 import type { Analysis } from "./analyze";
-import type { PhotoSlot } from "./pose";
+import { MEASURED_YAW, type PhotoSlot } from "./pose";
 
 /** Codes that a frame from the video can fix: the slot is empty, or its photo is blurry. */
 /**
@@ -27,15 +27,16 @@ export function readableFrames(frames: (Analysis | null)[]): number[] {
 export function nearestFrame(frames: (Analysis | null)[], slot: PhotoSlot): number | null {
   let best: { i: number; gap: number } | null = null;
   for (const i of readableFrames(frames)) {
-    const gap = Math.abs((frames[i] as { angles: { yaw: number } }).angles.yaw - TARGET_YAW[slot]);
+    const gap = Math.abs((frames[i] as { angles: { yaw: number } }).angles.yaw - MEASURED_YAW[slot]); // as the guide aims
     if (!best || gap < best.gap) best = { i, gap };
   }
   return best?.i ?? null;
 }
 
-/** "Baş açısı 41°, hedef 45°" in whole degrees, and whether it is within 5° (the tick). */
+/** "Baş açısı 41°, hedef 45°" in whole degrees, and whether it is within 5° of the measured target (the tick), as the
+ * capture guide judges it; the label keeps the real target. */
 export function frameAngle(yaw: number, slot: PhotoSlot): { deg: number; target: number; close: boolean } {
-  return { deg: Math.round(Math.abs(yaw)), target: Math.abs(TARGET_YAW[slot]), close: Math.abs(yaw - TARGET_YAW[slot]) <= 5 };
+  return { deg: Math.round(Math.abs(yaw)), target: Math.abs(TARGET_YAW[slot]), close: Math.abs(yaw - MEASURED_YAW[slot]) <= 5 };
 }
 
 /** "Modeli oluştur" stays off while any slot waits for a retry. */
