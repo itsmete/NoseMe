@@ -141,7 +141,8 @@ def test_the_skin_normal_map_is_a_second_image_in_the_glb_only(square, tmp_path)
     png = blob[view.byteOffset : view.byteOffset + view.byteLength]
     np.testing.assert_array_equal(np.asarray(PILImage.open(io.BytesIO(png))), relief)
     assert "map_Bump" not in (tmp_path / "head.mtl").read_text()
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["head.glb", "head.mtl", "head.obj", "texture.png"]
+    written = sorted(p.name for p in tmp_path.iterdir() if p.name != "template.obj")
+    assert written == ["head.glb", "head.mtl", "head.obj", "texture.png"]
 
 
 def test_without_a_normal_map_the_glb_has_the_one_texture_as_before(square, tmp_path):

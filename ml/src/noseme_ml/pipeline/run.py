@@ -322,7 +322,11 @@ def _texture(job: Job):
         from noseme_ml.texture.skin_normals import skin_normal_map, skin_weights
 
         weights = skin_weights(vertices, masks, named["scalp"])
-        job.normal_map = skin_normal_map(job.texture, models.texels, mesh, vertices, weights, device)
+        forehead = masks.get("forehead")  # skin that is never beard: what hair is told from
+        plain = None if forehead is None else forehead & ~named["scalp"]
+        job.normal_map = skin_normal_map(
+            job.texture, models.texels, mesh, vertices, weights, device, plain=plain
+        )
 
 
 _EMBEDDINGS: dict = {}  # the landmark embedding file, read once

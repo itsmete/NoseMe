@@ -92,11 +92,12 @@ def test_weights_are_off_on_the_scalp_and_eyes_low_on_the_lips_and_fade_in():
     x = np.array([0.0, 2.0, 20.0, 40.0, 60.0, 80.0])
     vertices = np.stack([x, np.zeros(6), np.zeros(6)], 1)
     at = lambda *i: np.isin(np.arange(6), i)  # noqa: E731
-    masks = {"left_eyeball": at(5), "right_eyeball": at(), "eye_region": at(5), "lips": at(3)}
+    masks = {"left_eyeball": at(5), "right_eyeball": at(), "eye_region": at(4), "lips": at(3)}
 
     w = skin_weights(vertices, masks, scalp=at(0))
 
     assert w[0] == 0 and w[5] == 0  # the scalp, an eyeball
     assert 0 < w[1] < 0.5  # 2 mm from the scalp: fading in
-    assert w[2] == 1 and w[4] == 1  # 20 mm from every region
+    assert w[2] == 1  # 20 mm from every region
     assert w[3] == pytest.approx(SkinNormalSettings().lips)
+    assert w[4] == pytest.approx(SkinNormalSettings().eyes)  # around the eye, 20 mm off the eyeball
