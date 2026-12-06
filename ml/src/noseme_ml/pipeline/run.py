@@ -134,7 +134,7 @@ def _landmarks(job: Job):
                 job.waiting.append((name, seen, frame.metrics.blur_score))
 
 
-def _fit(job: Job) -> None:
+def _fit(job: Job):
     from noseme_ml.fit.observation import FitError
     from noseme_ml.qc.messages import VIEW_LABEL
 
@@ -157,7 +157,8 @@ def _fit(job: Job) -> None:
         with_face = [seen for _, seen, _ in job.waiting if seen is not None]
         found = iter(place_views(job.fit, with_face) if with_face else [])
         placed = [None if seen is None else next(found) for _, seen, _ in job.waiting]
-        placed = _believed(job, cameras, placed)
+        yield 0.5
+        placed = yield from _believed(job, cameras, placed)
     posed = [(*view, camera) for view, camera in zip(job.waiting, placed, strict=True) if camera is not None]
     angles = [camera_angles(camera.rotation)[:2] for *_, camera in posed]
     taken = [camera_angles(camera.rotation)[:2] for camera in cameras]
@@ -177,11 +178,12 @@ def _fit(job: Job) -> None:
         job.fit = replace(job.fit, cameras=cameras)
 
 
-def _believed(job: Job, cameras: list, placed: list) -> list:
-    """``placed`` with only the cameras their photos bear out (texture/views.py). Landmarks found on a
-    throat or a collar pose the head anywhere, and such a photo must reach neither the nose's outline, nor
-    the hair, nor the texture. A photo whose landmarks gave no camera that holds, or that had no face to
-    find, may be one from below: its camera is then looked for without landmarks. ``None``: left out."""
+def _believed(job: Job, cameras: list, placed: list):
+    """``placed`` with only the cameras their photos bear out (texture/views.py). A generator, like a
+    stage. Landmarks found on a throat or a collar pose the head anywhere, and such a photo must reach
+    neither the nose's outline, nor the hair, nor the texture. A photo whose landmarks gave no camera that
+    holds, or that had no face to find, may be one from below: its camera is then looked for without
+    landmarks. ``None``: left out."""
     if job.models.flame is None:  # a stand-in fit: its cameras are not real ones
         return placed
     from noseme_ml.texture.views import Trusted
@@ -189,8 +191,9 @@ def _believed(job: Job, cameras: list, placed: list) -> list:
     photos = [job.images[view] for view in job.views]
     trusted = Trusted(job.fit.vertices_mm, job.models.mesh.flame_faces, photos, cameras)
     believed = []
-    for (name, seen, _), camera in zip(job.waiting, placed, strict=True):
+    for i, ((name, seen, _), camera) in enumerate(zip(job.waiting, placed, strict=True)):
         if camera is None or not trusted.fits(job.images[name], camera):
+            yield 0.5 + 0.5 * i / len(placed)  # the search takes about a second
             camera = _from_below(job, trusted, name, seen)
         believed.append(camera)
     return believed
