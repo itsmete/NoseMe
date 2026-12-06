@@ -3,6 +3,7 @@
 // Both open the browser's print dialog (it offers Save as PDF); print shows the page alone, A4 landscape, no margin.
 // A layer over the app, so the editor and its state stay as they are underneath.
 import { h } from "./dom";
+import { pinLight } from "./theme";
 import { sheetOrError } from "./sheet";
 import { t } from "./strings";
 
@@ -20,7 +21,8 @@ export function openSheetPreview(make: () => HTMLCanvasElement, returnTo: HTMLEl
   const pdf = h("button", { type: "button", class: "btn btn-primary", onclick: () => window.print() }, t.sheetPage.pdf) as HTMLButtonElement;
   const page = h("div", { class: "sheet-fit" });
   const app = document.getElementById("app"); // the editor behind stays out of Tab and screen readers (#407 review)
-  const close = () => { layer.remove(); app?.removeAttribute("inert"); document.body.classList.remove("printing-sheet"); removeEventListener("keydown", onKey); opener?.focus(); };
+  const unpin = pinLight(); // the Pafta is paper: light in either theme (design #392)
+  const close = () => { unpin(); layer.remove(); app?.removeAttribute("inert"); document.body.classList.remove("printing-sheet"); removeEventListener("keydown", onKey); opener?.focus(); };
   const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
   const back = h("button", { type: "button", class: "link", onclick: close }, t.sheetPage.back);
   const layer = h("div", { class: "sheet-view", role: "dialog", "aria-modal": "true", "aria-label": t.sheetTitle },

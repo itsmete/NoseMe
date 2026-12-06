@@ -4,13 +4,15 @@ import { SLOTS, type Slot } from "../types";
 import type { Analysis } from "./analyze";
 import type { PhotoSlot } from "./pose";
 
-export type DropReason = "duplicate" | "notPhoto" | "unreadable" | "noFace" | "unsure" | "taken" | "sharper";
+export type DropReason = "duplicate" | "notPhoto" | "unreadable" | "noModel" | "noFace" | "unsure" | "taken" | "sharper";
 
 export interface DropItem {
   /** Same content, same key (a hash of the bytes). */
   key: string;
   photo: boolean;
   analysis: Analysis | null;
+  /** The face model could not load: the photo is fine, the angle just cannot be read here. */
+  noModel?: boolean;
 }
 
 export interface DropPlan {
@@ -29,6 +31,7 @@ export function placeDrops(items: DropItem[], empty: (slot: Slot) => boolean): D
     seen.add(item.key);
     const a = item.analysis;
     if (!item.photo) return skip("notPhoto");
+    if (item.noModel) return skip("noModel");
     if (!a) return skip("unreadable");
     if (!("slot" in a)) return skip("noFace");
     if (!a.slot) return skip("unsure");

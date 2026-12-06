@@ -103,3 +103,9 @@ function describe(image: HTMLCanvasElement, scale: number, faces: Point[][], tra
     faceFraction: faceHeight / image.height, facePx: faceHeight / scale, centerX: (box.x0 + box.x1) / 2 / image.width,
     ...faceQuality(gray, crop.canvas.width, CROP_HEIGHT, mask) };
 }
+
+/** Whether the face model loads here (its files are served, MediaPipe starts). A false answer is not the photo's fault:
+ *  several photos then say so instead of "this browser cannot read the photo" (MC's dev server without /vision/, #408). */
+export async function visionReady(): Promise<boolean> {
+  try { await load(); return true; } catch { return false; }
+}
