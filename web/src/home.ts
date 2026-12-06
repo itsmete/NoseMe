@@ -79,7 +79,8 @@ export function homeScreen(root: HTMLElement, start: () => void): () => void {
     if (gone) return;
     stop = m.showHead(stage, alone);
     // The step pictures come from the same demo head, drawn once after the hero is running (the draft waits 1,2 s).
-    later = window.setTimeout(() => void m.drawSteps(vis, H.steps[0]!.tags ?? [], H.demoTool, t.before, t.after)
+    // "Öncesi" by name, not t.before: the demo on the home page keeps the word even where compare says "Orijinal".
+    later = window.setTimeout(() => void m.drawSteps(vis, H.steps[0]!.tags ?? [], H.demoTool, "Öncesi", t.after)
       .then((f) => { if (gone) f(); else stopSteps = f; }), 1200);
   }).catch(alone);
   return () => { gone = true; clearTimeout(later); io.disconnect(); stop(); stopSteps(); };

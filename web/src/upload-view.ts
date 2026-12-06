@@ -250,11 +250,14 @@ export function turnNext(f: number, dir: 1 | -1, n = TURN.length): [number, 1 | 
 /** The tips example shows front, right, left in turn, as the three photos are taken. */
 export const EXAMPLE = [0, 45, -45];
 
-/** Why a dropped photo with a face found no slot: then it can still be an extra (drafts/upload.html DROP, row 25). */
-export const EXTRA_REASONS = ["unsure", "taken", "sharper"] as const;
+/** Why a dropped photo can still be an extra: no slot took it, or MediaPipe lost the face at a steep angle
+ *  (drafts/upload.html DROP, row 25). A photo with no face is often exactly the useful one for the model
+ *  (a profile past 80°, a shot from below), so it is offered too, with the angle left unknown (MC, bus #1180). */
+export const EXTRA_REASONS = ["unsure", "taken", "sharper", "noFace"] as const;
 
-/** The placement rows: the photos with a slot, then, when extras are on, every photo with a face that no slot took,
- *  as an extra (#367). The rest (duplicate, not a photo, unreadable, no face) stay under "Yerleştirilemedi". */
+/** The placement rows: the photos with a slot, then, when extras are on, every remaining photo that is a real,
+ *  readable picture (even with no face found), as an extra (#367). The rest (duplicate, not a photo, unreadable)
+ *  stay under "Yerleştirilemedi". */
 export function placeRows<S extends string>(plan: { placed: { slot: S; index: number }[]; unplaced: { index: number; reason: string }[] }, extrasOn: boolean) {
   const asExtra = extrasOn ? plan.unplaced.filter((u) => (EXTRA_REASONS as readonly string[]).includes(u.reason)) : [];
   return {
