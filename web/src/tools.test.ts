@@ -1,7 +1,7 @@
 // Expected numbers are worked out by hand in the comments, not taken from the code under test.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { applyTools, computeNormals, rotate, weldGroups } from "./tools";
+import { applyTools, computeNormals, normalPlan, partialNormals, rotate, weldGroups } from "./tools";
 import type { Tool, ToolsFile, Vec3 } from "./types";
 
 const fixture = (name: string) =>
@@ -147,5 +147,28 @@ describe("normals", () => {
     const out = computeNormals(pos, [0, 1, 2], group);
     computeNormals(pos, [0, 2, 1], group, out); // reversed winding faces -z
     near(out.slice(0, 3), [0, 0, -1]);
+  });
+});
+
+describe("partial normals (design #416)", () => {
+  it("give the same normals as the full pass when only the planned vertices move", () => {
+    // A 4×4 grid of vertices (two triangles per cell), with a seam: vertex 16 sits on vertex 5 and is welded to it.
+    const pts: number[] = [];
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) pts.push(x * 10, y * 10, Math.sin(x + y));
+    pts.push(pts[15]!, pts[16]!, pts[17]!);
+    const index: number[] = [];
+    for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) {
+      const a = y * 4 + x, b = a + 1, c = a + 4, d = c + 1;
+      index.push(a === 5 && x === 1 && y === 1 ? 16 : a, b, c, b, d, c);
+    }
+    const base = Float64Array.from(pts), group = weldGroups(base);
+    const out = computeNormals(base, index, group);
+    const moved = Float64Array.from(base);
+    for (const v of [5, 16]) moved[3 * v + 2] += 4; // the welded pair moves together
+    const plan = normalPlan(index, group, [5, 16]);
+    expect(plan.faces.length).toBeLessThan(index.length / 3);
+    const full = computeNormals(moved, index, group);
+    const part = partialNormals(moved, index, group, plan, Float32Array.from(out));
+    for (let i = 0; i < full.length; i++) expect(part[i]).toBeCloseTo(full[i]!, 6);
   });
 });

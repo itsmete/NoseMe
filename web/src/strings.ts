@@ -149,9 +149,6 @@ export const t = {
   improveLead: "Araçları en az değişiklikle seçtiğiniz aralığa getirir, burun sırtını düzleştirir.",
   improveBand: (lo: number, hi: number) => `Nazolabial açı ${lo}–${hi}°`,
   improveGeneral: "Cinsiyetten bağımsız aralıklar",
-  improveDone: (band: string, before: number, n: number, total: number) => `${band} aralığı: aralıktaki ölçümler ${before} → ${n} / ${total}. Geri al ile dönebilirsiniz.`,
-  improveNone: (band: string) => `${band} aralığı: ölçümler zaten aralıkta.`,
-  improveStuck: (band: string, n: number, total: number) => `${band} aralığı: araçlarla daha yakına getirilemedi (${n} / ${total} ölçüm aralıkta).`,
   coreTools: "Temel araçlar",
   extraTools: "Ek araçlar",
   resetAll: "Tümünü sıfırla",
@@ -279,6 +276,15 @@ export const t = {
   capOne: "Tek kişi", // capture.checks.oneFace
   capAnyAngle: "Her açı olur", // capture.checks.anyAngle: an extra takes any angle
   capFullProfile: "Tam profil", // capture.checks.fullProfile: said, never failed (design #342)
+  // The guide line says the one thing to do next (TM's phone test, 6 Dec).
+  tipOne: "Karede yalnız siz olun.",
+  tipDark: "Daha aydınlık bir yere geçin.",
+  tipBright: "Çok parlak, biraz gölgeye geçin.",
+  tipCloser: "Ekrana biraz yaklaşın.",
+  tipMove: (side: "sola" | "sağa") => `Biraz ${side} kayın.`,
+  tipTurn: (side: "sola" | "sağa") => `Başınızı biraz daha ${side} çevirin.`,
+  tipOtherSide: (side: "sola" | "sağa") => `Diğer yöne, ${side} dönün.`,
+  tipFullProfile: "Tam profildesiniz. Sabit durun ve “Çek”e basın.",
   capShutter: "Çek",
   capGallery: "Galeriden seç",
   capCamera: "Kamera görüntüsü",

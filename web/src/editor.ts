@@ -14,7 +14,7 @@ import { drawSheet, type SheetChange, sheetChanges } from "./sheet";
 import { t } from "./strings";
 import { toolRegion } from "./region";
 import { type End, hoverDelay, shownRow, stepFrom, toolRow } from "./tool-row";
-import { glideAt, glideEase, idealValues, improveNote, menuKey, snapValues } from "./improve";
+import { glideAt, glideEase, idealValues, menuKey, snapValues } from "./improve";
 import { applyTools, computeNormals, weldGroups } from "./tools";
 import type { Tool, ToolsFile, Vec3, View, ViewId, ViewsFile } from "./types";
 import { createViewer, type Head } from "./viewer";
@@ -52,6 +52,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   viewer.controls.addEventListener("start", () => show(null));
   const check = toolsCheck(head.base.length / 3, toolsFile);
   const tools = check === "ok" ? toolsFile.tools : [];
+  viewer.limitNormals(tools.flatMap((x) => x.indices)); // only the nose moves: its normals alone (design #416)
   let state = initial(tools);
   // Clickable arrows on the nose (design #394): a press steps the shown tool one step that way; held, it keeps
   // stepping; the whole press is one undo step. The head does not turn meanwhile.
@@ -163,12 +164,10 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   const resetBtn = h("button", { type: "button", class: "ghost", onclick: () => { byHand(); set(reset(state, tools)); } }, t.resetAll) as HTMLButtonElement;
 
   // İyileştir (DECISIONS row 30, design #332/#337): a menu of bands; the tools glide to idealValues in 650 ms as one
-  // undo step, and a line under the title says how many measures are in band. Only with landmarks.json.
+  // undo step. Only with landmarks.json.
   let glide = 0, gliding = false;
-  const note = h("p", { class: "improve-note", role: "status", hidden: true });
-  const say = (text: string) => { note.hidden = !text; note.textContent = text; };
   const byHand = () => { // any change by hand stops a glide where it is, on the tools' grid (#345 review)
-    glide++; say("");
+    glide++;
     if (gliding) { gliding = false; state = { ...state, values: snapValues(tools, state.values) }; }
   };
   const improveMenu = h("div", { class: "menu improve-menu", role: "menu", id: "improve-menu", hidden: true,
@@ -207,9 +206,8 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     setTimeout(() => { // let the sparkle start before the search
       improveBtn.classList.remove("busy");
       if (mine !== glide) return;
-      const r = idealValues(head.base, tools, landmarks, state.values, band), name = t.bands[band];
-      if (!r.changed) return say(improveNote(r, name));
-      say("");
+      const r = idealValues(head.base, tools, landmarks, state.values, band);
+      if (!r.changed) return; // nothing to move: no line under the title (MC via design #394)
       const from = state.values, t0 = performance.now(), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
       gliding = true;
       const tick = (now: number) => {
@@ -218,7 +216,6 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
         if (e < 1) { set({ ...state, values: glideAt(from, r.values, e) }); requestAnimationFrame(tick); return; }
         gliding = false;
         set(commit({ ...state, values: r.values })); // one undo step
-        say(improveNote(r, name));
       };
       requestAnimationFrame(tick);
     }, 30);
@@ -270,8 +267,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   const body = check === "ok"
     ? [
       h("header", { class: "panel-head" },
-        h("div", { class: "title-row" }, h("h2", {}, t.toolsTitle), landmarks ? h("div", { class: "improve-wrap" }, improveBtn, improveMenu) : null),
-        note),
+        h("div", { class: "title-row" }, h("h2", {}, t.toolsTitle), landmarks ? h("div", { class: "improve-wrap" }, improveBtn, improveMenu) : null)),
       h("div", { class: "tool-list", onpointerleave: (e) => { if ((e as PointerEvent).pointerType === "mouse") hover(null); } },
         h("p", { class: "kicker" }, t.coreTools), ...core.map(row),
         ...(extra.length ? [h("p", { class: "kicker" }, t.extraTools), ...extra.map(row)] : [])),
