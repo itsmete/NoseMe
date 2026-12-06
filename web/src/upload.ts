@@ -933,7 +933,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     const preview = previews.get(slot);
     if (preview) return h("img", { class: "photo", src: preview, alt: "", onerror: (e) => unreadable(slot, e.target as HTMLImageElement) });
     if (heicSlots.has(slot)) return poseSilhouette(YAW[slot], heicSlots.get(slot) === "failed");
-    return stills ? h("img", { class: "face", src: stills[YAW[slot]!]!, alt: "" }) : poseSilhouette(YAW[slot], noStills);
+    return poseSilhouette(YAW[slot], true); // the draft's step card and ready thumbs: the outline, never the 3D head (MC, 6 Dec)
   }
 
   // The slot's own handling in the step card: the tile's status, messages, offers and menu, taken from slotCard so both
@@ -1106,9 +1106,9 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         h("div", { class: "t-row" }, h("h1", { class: "h1" }, t.uploadTitle), helpPop()),
         h("p", { class: "lead" }, t.uploadLead),
         topError ? h("p", { class: "notice", role: "status" }, topError) : null,
-        ...warningList(warningsFor(c?.qc ?? null, null)),
-        dropBox()),
+        ...warningList(warningsFor(c?.qc ?? null, null))),
       h("div", {},
+        dropBox(), // full width above the tiles, as in the draft
         h("section", { class: "group" }, h("p", { class: "kicker" }, t.required),
           h("div", { class: "slots req" }, ...REQUIRED_SLOTS.map((s) => slotCard(s)), ...orVideo(), ...pickers(REQUIRED_SLOTS))),
         optionalGroup()),

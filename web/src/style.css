@@ -17,6 +17,8 @@ body { margin: 0; }
 /* <main> spans the window, so the top bar can fill exactly the visible width, scrollbar or not (MC on #153).
    Every other child keeps the content column. */
 main { padding: 16px 16px 120px; }
+main:has(> .upload.v-guide) { padding-bottom: 16px; } /* the page ends as the draft's: 16 px under the steps, the tiles' own 140 px */
+main:has(> .upload.guided:not(.v-guide)) { padding-bottom: 0; }
 main > :not(.topbar) { max-width: 928px; margin-inline: auto; }
 header h1 { margin: 8px 0 0; font-size: 1.6rem; }
 header p { margin: 4px 0 0; color: var(--muted); }
@@ -356,8 +358,7 @@ main:has(.upload) > :not(.topbar) { max-width: 1320px; } /* three 300 px tiles b
 .slot.compact .pose svg { width: min(110px, 60%); }
 /* Loading silhouette (design #352): the demo head's own outline where its picture will be (same box, contain fit),
    breathing until the picture replaces it; the neck fades as in the pictures (70 to 94 % of the height). */
-.sil { fill: var(--row-hover); animation: breathe 1.4s var(--ease) infinite;
-  -webkit-mask-image: linear-gradient(#000 70%, transparent 94%); mask-image: linear-gradient(#000 70%, transparent 94%); }
+.sil { fill: var(--row-hover); animation: breathe 1.4s var(--ease) infinite; } /* the neck fades in the SVG's own mask (silDefs) */
 .slot .pose svg.sil, .slot.compact .pose svg.sil { position: absolute; inset: 0; width: 100%; height: 100%; }
 @keyframes breathe { 50% { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .sil { animation: none; } }
@@ -1037,7 +1038,12 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
 /* ---------- Upload, step by step (web/design/drafts/upload.html, MC 6 Dec): the default view, one required photo at a
    time, front, right, left. "Teker teker bak" shows the tiles. No tips card: its lines sit in a hover help. ---------- */
 .upload.v-guide { display: block; padding: 0; }
-main:has(.upload) > .upload.guided:not(.v-guide) { grid-template-columns: minmax(0, 1fr); max-width: 1020px; }
+main:has(.upload) > .upload.guided:not(.v-guide) { grid-template-columns: minmax(0, 1fr); max-width: 1020px; padding-inline: var(--s-24); } /* the draft's .page */
+.upload.guided .many { margin-bottom: var(--s-24); }
+.upload.guided:not(.v-guide) .group ~ .group { padding-bottom: var(--s-12); } /* the draft's empty video line under the extras keeps this room */
+/* The dark add tiles: their picture button takes the tile's own type and colour (the draft), not the button defaults. */
+.slot.add button.pose { font: inherit; color: inherit; }
+.upload .slot.compact { font: var(--t-small); }
 /* No padding of its own on a wide screen: the draft's rule names a --s-64 the tokens lack, so it draws with none. */
 .upload > .guide { max-width: 760px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-16); }   /* minmax: never wider than a 375 px phone (main-rev1) */
 .g-main { display: grid; gap: var(--s-16); }
@@ -1074,7 +1080,7 @@ main:has(.upload) > .upload.guided:not(.v-guide) { grid-template-columns: minmax
 .g-pose .photo, .g-thumbs .photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 /* The pose to take: the demo head's grey still, as on an empty tile, or its silhouette standing on the bottom edge. */
 .g-pose img.face, .g-thumbs img.face { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: grayscale(1) contrast(.9); opacity: .4; }
-.g-pose > svg.sil { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 88%; }
+.g-pose > svg.sil { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 88%; animation: none; fill: var(--row-hover); }
 /* "Uygun": a chip on the picture's top right, its tick green (MC, 6 Dec). */
 .g-pose .okc { position: absolute; z-index: 1; right: 12px; top: 12px; height: 30px; gap: 4px; padding: 0 10px 0 8px; font: var(--t-small); color: var(--ink);
   background: color-mix(in srgb, var(--panel) 86%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
@@ -1091,7 +1097,7 @@ main:has(.upload) > .upload.guided:not(.v-guide) { grid-template-columns: minmax
 .g-title { display: flex; align-items: center; gap: var(--s-8); }
 .g-title .h1 { margin: 0; font-size: 28px; line-height: 34px; }
 .g-title .h1:focus { outline: none; } /* after Kullan: a place to be, not a control */
-.g-ask { margin: var(--s-8) 0 0; font: var(--t-label); color: var(--ink); }
+.g-ask { margin: var(--s-8) 0 15px; font: var(--t-label); color: var(--ink); }   /* the draft's p keeps its 1em bottom margin */
 .g-why { margin: 0; font: var(--t-small); color: var(--mid); }
 /* A profile step: Atla and Modeli oluştur under its photo buttons, past a hairline. */
 .g-skiprow { display: flex; gap: var(--s-8); justify-content: flex-end; flex-wrap: wrap; padding: var(--s-12) var(--s-12) 0; border-top: 1px solid var(--line); margin: 0 var(--s-12); }
@@ -1101,8 +1107,8 @@ main:has(.upload) > .upload.guided:not(.v-guide) { grid-template-columns: minmax
 .g-actions .btn { height: 52px; padding: 0 var(--s-24); gap: var(--s-8); }
 .g-actions .btn svg { width: 18px; height: 18px; flex: none; }
 /* Back one step: a quiet button with a left arrow, first in the row. */
-.g-actions .g-back { padding: 0 var(--s-16) 0 var(--s-12); }
-.g-actions .g-back svg { width: 16px; height: 16px; }
+.g-actions .g-back { padding: 0 var(--s-24); }
+.g-actions .g-back svg { width: 18px; height: 18px; }
 .g-vhint { margin: 0; padding: 0 var(--s-12); }
 /* With a video already in, its two actions are one joined control (MC, 6 Dec), so the row keeps its proportions
    instead of wrapping one odd button. */
@@ -1110,12 +1116,12 @@ main:has(.upload) > .upload.guided:not(.v-guide) { grid-template-columns: minmax
 .g-vpair .btn, .g-actions:has(.g-vpair) .btn:not(.g-back) { padding: 0 var(--s-20); }   /* fits beside Geri too */
 .g-vpair .btn:first-child { border-radius: 26px 8px 8px 26px; }
 .g-vpair .btn:last-child { border-radius: 8px 26px 26px 8px; }
-.g-alt { display: flex; justify-content: center; margin: 0; }
+.g-alt { display: flex; justify-content: center; margin: var(--s-16) 0 0; }
 .g-thumbs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s-8); }   /* the three and the two profiles */
 .g-thumbs button { position: relative; height: 100%; min-height: 0; padding: 0; border-radius: var(--r-row); overflow: hidden; clip-path: inset(0 round var(--r-row)); isolation: isolate;
   background: var(--sage); display: grid; place-items: center; }
 .g-thumbs button:not(:disabled):hover { background: var(--sage); }
-.g-thumbs button > svg.sil { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 70%; }
+.g-thumbs button > svg.sil { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 70%; animation: none; fill: var(--row-hover); }
 .g-thumbs button .lbl { position: absolute; left: var(--s-8); bottom: var(--s-8); padding: 2px var(--s-8); border-radius: 10px; font: var(--t-tiny); color: var(--ink);
   background: color-mix(in srgb, var(--panel) 80%, transparent); }
 .g-more { display: grid; gap: var(--s-12); }

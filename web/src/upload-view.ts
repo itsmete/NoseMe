@@ -134,7 +134,8 @@ export function poseGlyph(yaw: number | null): SVGElement {
 /**
  * The loading silhouette (design #352): the CC0 demo head's own outline at the nearest traced angle, in the same
  * 360 x 440 box as its still, so the picture lands on it. Traced from the drafts' renders (CC0-derived vectors).
- * Nose to +x when yaw > 0; null (the video) is the front. The neck fades in CSS (mask), so no ids are needed.
+ * Nose to +x when yaw > 0; null (the video) is the front. As drafts/upload.html pose(): a dome rounds the skull and the
+ * neck fades through the page's one #sil-mask (silDefs).
  */
 export const SIL = new Map<number, string>([
   [0, "M231 0L250 12L272 38L292 76L293 86L295 92L292 130L288 140L285 144L292 146L295 150L297 156L297 166L293 178L293 188L290 198L290 204L285 216L270 220L269 222L267 236L262 256L255 274L256 304L260 312L266 320L278 332L293 342L314 352L359 368L360 370L360 402L0 402L0 370L1 368L46 352L67 342L82 332L94 320L100 312L104 304L105 274L98 256L93 236L91 222L90 220L75 216L70 204L70 198L67 186L67 178L63 166L63 154L70 144L64 138L60 126L57 110L56 88L58 70L67 54L78 40L86 32L91 24L115 0Z"],
@@ -149,15 +150,44 @@ export const SIL = new Map<number, string>([
 ]);
 /** The traced angle nearest to `yaw` (0, ±25, ±45, ±65, ±90). */
 export const silYaw = (yaw: number | null) => [...SIL.keys()].reduce((b, k) => (Math.abs(k - (yaw ?? 0)) < Math.abs(b - (yaw ?? 0)) ? k : b));
+/** The dome over a traced head (drafts/upload.html dome(), MC 6 Dec: the tracings were cut flat at the top): an ellipse
+ *  as wide as the skull at its widest in the top 110 px, centred there and reaching 22 px above the cut. */
+export function dome(yaw: number): string {
+  const pts = [...SIL.get(yaw)!.matchAll(/(\d+) (\d+)/g)].map((m) => [+m[1]!, +m[2]!] as const);
+  let best = { w: 0, a: 0, b: 0, h: 0 };
+  for (let h = 4; h <= 110; h += 2) {
+    const xs: number[] = [];
+    for (let i = 0; i < pts.length; i++) {
+      const [x1, y1] = pts[i]!, [x2, y2] = pts[(i + 1) % pts.length]!;
+      if ((y1 - h) * (y2 - h) <= 0 && y1 !== y2) xs.push(x1 + ((x2 - x1) * (h - y1)) / (y2 - y1));
+    }
+    const a = Math.min(...xs), b = Math.max(...xs);
+    if (b - a > best.w) best = { w: b - a, a, b, h };
+  }
+  return `<ellipse cx="${(best.a + best.b) / 2}" cy="${best.h}" rx="${((best.w / 2) * 0.97).toFixed(1)}" ry="${best.h + 22}"/>`;
+}
+
 export function silhouetteMarkup(yaw: number | null): string {
-  return `<path d="${SIL.get(silYaw(yaw))}"/>`;
+  const y = silYaw(yaw);
+  return `<g mask="url(#sil-mask)"><path d="${SIL.get(y)}"/>${dome(y)}</g>`;
+}
+
+/** The neck fade, once for the page (drafts/upload.html): every silhouette's mask points here. */
+export function silDefs(): void {
+  if (document.getElementById("sil-mask")) return;
+  const el = svg("0 0 0 0", `<defs><linearGradient id="sil-fade" gradientUnits="userSpaceOnUse" x1="0" y1="308" x2="0" y2="414"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><mask id="sil-mask" maskUnits="userSpaceOnUse" x="0" y="-40" width="360" height="480"><rect y="-40" width="360" height="480" fill="url(#sil-fade)"/></mask></defs>`);
+  el.setAttribute("width", "0");
+  el.setAttribute("height", "0");
+  el.setAttribute("style", "position:absolute");
+  document.body.append(el);
 }
 
 /** The silhouette breathes while something loads; `still` when nothing will (a filled slot's photo that cannot be shown). */
 export const silhouetteClass = (still: boolean) => (still ? "sil still" : "sil");
 
 export function poseSilhouette(yaw: number | null, still = false): SVGElement {
-  const el = svg("0 0 360 440", silhouetteMarkup(yaw));
+  silDefs();
+  const el = svg("0 -40 360 480", silhouetteMarkup(yaw));
   el.setAttribute("class", silhouetteClass(still));
   el.setAttribute("preserveAspectRatio", "xMidYMid meet");
   return el;

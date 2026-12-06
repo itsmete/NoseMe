@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Capture, Limits, QcWarning, Slot } from "./types";
-import { barText, busyIcon, busyLabel, extraUpState, fileMeta, fileSize, finalPlacement, guideStep, helpLimits, limitChips, menuStep, nextStep, placeRows, profileMissing, removeKind, searchSpent, SIL, silhouetteClass, silhouetteMarkup, silYaw, slotActionKinds, slotLook, slotStatus, stepActions, stepDone, stripText, tileEnter, tileKeys, tooBigView, TURN, turnNext, workView } from "./upload-view";
+import { barText, busyIcon, busyLabel, extraUpState, fileMeta, fileSize, finalPlacement, guideStep, helpLimits, limitChips, menuStep, nextStep, placeRows, profileMissing, removeKind, searchSpent, SIL, dome, silhouetteClass, silhouetteMarkup, silYaw, slotActionKinds, slotLook, slotStatus, stepActions, stepDone, stripText, tileEnter, tileKeys, tooBigView, TURN, turnNext, workView } from "./upload-view";
 
 const input = { type: "image/jpeg", bytes: 2_483_021, uploaded_at: "" };
 function capture(filled: Slot[], warnings: QcWarning[] = [], ready = true): Capture {
@@ -148,9 +148,10 @@ describe("turnNext", () => {
 });
 
 describe("silhouetteMarkup (design #352)", () => {
-  it("draws the CC0 head's traced outline in the stills' 360 x 440 box", () => {
+  it("draws the CC0 head's traced outline with the draft's dome, under the page's neck fade", () => {
     const m = silhouetteMarkup(0);
-    expect(m).toMatch(/^<path d="M[\d .LZ-]+Z"\/>$/);
+    expect(m).toMatch(/^<g mask="url\(#sil-mask\)"><path d="M[\d .LZ-]+Z"\/><ellipse [^>]+\/><\/g>$/);
+    expect(dome(0)).toBe('<ellipse cx="175.5909090909091" cy="92" rx="115.8" ry="114"/>');
     expect(Math.max(...[...m.matchAll(/L\d+ (\d+)/g)].map((x) => +x[1]!))).toBeLessThanOrEqual(440);
   });
   it("draws the video tile as the front", () => expect(silhouetteMarkup(null)).toBe(silhouetteMarkup(0)));
