@@ -46,7 +46,7 @@ export function editorScreen(root: HTMLElement, ctx: EditorCtx): () => void {
       return;
     }
     try {
-      editor = createEditor(r.head, r.tools, r.views, r.landmarks, ctx.job.id.slice(0, 8));
+      editor = createEditor(r.head, r.tools, r.views, r.landmarks, ctx.job.id);
     } catch { // no WebGL (or it failed): a message and Tekrar dene, never a blank page (DK code check J)
       body.replaceChildren(h("p", { class: "status error", role: "alert" }, t.noWebgl), h("button", { onclick: open }, t.tryAgain));
       return;

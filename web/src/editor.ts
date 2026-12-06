@@ -7,7 +7,7 @@ import { h } from "./dom";
 import { analyse, type BandSet, type LandmarksFile, MEASURES, type MeasureId, pointsAt } from "./measure";
 import { measureLines } from "./measure-lines";
 import { measurePanel } from "./measure-panel";
-import { canUndo, changes, commit, type Change, type EditorState, initial, isUndoKey, preview, reset, setValue, undo } from "./editor-state";
+import { canUndo, changes, commit, type Change, type EditorState, initial, isUndoKey, preview, reset, restored, setValue, undo, type Values } from "./editor-state";
 import { endsHold, HINT_MS, hold, type HoldKey, holdKeyOf, idle, isPeekKey, peekAt, peekDisabled, type Release, shownValues } from "./peek";
 import { splitLevels, toolsCheck } from "./panel";
 import { drawSheet, type SheetChange, sheetChanges } from "./sheet";
@@ -36,8 +36,8 @@ export interface Editor {
   dispose(): void;
 }
 
-/** `caseId` names the case on the sheet (the job id). */
-export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile, landmarks: LandmarksFile | null = null, caseId = ""): Editor {
+/** `jobId` names the case on the sheet (shortened) and keys the saved edits (DK U) in this tab's sessionStorage. */
+export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile, landmarks: LandmarksFile | null = null, jobId = ""): Editor {
   const viewer = createViewer(head, views.fov_deg);
   const region = toolRegion(viewer, head.mesh); // the shown tool's region, hatched and outlined, while editing
   let editing = true;
@@ -54,7 +54,17 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   const check = toolsCheck(head.base.length / 3, toolsFile);
   const tools = check === "ok" ? toolsFile.tools : [];
   viewer.limitNormals(tools.flatMap((x) => x.indices)); // only the nose moves: its normals alone (design #416)
-  let state = initial(tools);
+  // Every tool's value, kept across a reload in this tab (DK U): read once at open, written on every commit.
+  const editsKey = jobId && `noseme.edits.${jobId}`;
+  function loadEdits(): Values | null {
+    try { const raw = editsKey && sessionStorage.getItem(editsKey); return raw ? JSON.parse(raw) as Values : null; }
+    catch { return null; }
+  }
+  function saveEdits(values: Values) {
+    try { if (editsKey) sessionStorage.setItem(editsKey, JSON.stringify(values)); } catch { /* full or blocked: just not kept */ }
+  }
+  const saved = loadEdits();
+  let state = saved ? restored(tools, saved) : initial(tools);
   const out = applyTools(head.base, tools, state.values, new Float64Array(head.base.length)); // the edited head, mm
 
   // Slider events come faster than the screen; apply the tools at most once per frame.
@@ -242,6 +252,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   /** Show a new state: the rows, the buttons and the model. */
   function set(next: EditorState) {
     if (next === state) return;
+    if (next.committed !== state.committed) saveEdits(next.committed); // a step was recorded, not just a drag (DK U)
     state = next;
     sync();
     apply();
@@ -461,7 +472,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
       region.show(null);
       try {
         const after = applyTools(head.base, tools, state.values, out), band = analysis?.band() ?? "general";
-        return drawSheet(viewer, views.views, head.base, after, { caseId, date: new Date(), band,
+        return drawSheet(viewer, views.views, head.base, after, { caseId: jobId.slice(0, 8), date: new Date(), band,
           changes: sheetChanges(changes(state, tools), tools),
           rows: landmarks ? analyse(pointsAt(landmarks, head.base), pointsAt(landmarks, after), band) : [] });
       } finally {
