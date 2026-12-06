@@ -12,13 +12,13 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from noseme_ml.pipeline.fit import fit_head
+from noseme_ml.pipeline.fit import fit_head, place_views
 from noseme_ml.pipeline.messages import FIT_PHOTO_UNUSABLE, STAGE_FAILED, STAGES
 from noseme_ml.pipeline.models import Models, get_models
 from noseme_ml.pipeline.report import write_report
@@ -35,8 +35,13 @@ class Job:
     models: Models | None = None  # loaded by the qc stage, so a load failure is a qc error
     analysis: Any = None  # qc.CaptureAnalysis
     observations: list = field(default_factory=list)  # fit.ViewObservation of each photo with a face
-    views: list = field(default_factory=list)  # the view of each observation
+    # The view of each observation: a slot's name, ``extra_<i>`` for ``capture.extras[i]``, or
+    # ``video_<n>`` for frame n of the video.
+    views: list = field(default_factory=list)
     images: dict = field(default_factory=dict)  # view -> the decoded photo (H, W, 3), for the texture
+    # (view, observation, blur score) of extras and frames: posed after the fit, where the views are picked
+    waiting: list = field(default_factory=list)
+    inputs: list = field(default_factory=list)  # one record per photo looked at, for report.json
     fit: Any = None  # pipeline.fit.HeadFit, or #7's FitResult
     texture: np.ndarray | None = None
     vertices_mm: np.ndarray | None = None  # the head as exported: the fit (hair is laid on it, in shell)
@@ -67,16 +72,56 @@ def _landmarks(job: Job):
     azimuth = dict(SETTINGS.expected_yaw)  # the angle of each slot
     measured = {photo.view: photo.yaw_deg for photo in job.analysis.report.photos}  # QC's yaw, if it had one
     photos = [(view, path) for view, path in job.analysis.capture.photos().items() if path is not None]
+    extras = list(zip(job.analysis.capture.extras, job.analysis.extras, strict=True))
+    steps = len(photos) + len(extras) + bool(job.capture.video)
+    shown = []  # the head transform of every photo in use: a video frame must show another view
+
+    def angles(metrics):  # QC's quick estimate, kept for the report
+        return metrics and (metrics.yaw_deg, metrics.pitch_deg, metrics.roll_deg)
+
     for i, (view, path) in enumerate(photos):
         if i:  # the runner has reported 0 already
-            yield i / len(photos)
+            yield i / steps
         seen = inspect_photo(path, job.models.detector)
         job.images[view] = load_image(path).rgb
-        if seen.detection is not None and seen.detection.found:  # no face was already a QC warning
+        found = seen.detection is not None and seen.detection.found  # no face was already a QC warning
+        job.inputs.append({"source": view, "view": view if found else None, "qc": angles(seen.metrics)})
+        if found:
             hints = (measured.get(view), azimuth[view])  # measured yaw first, the slot's angle second
             landmarks = seen.detection.landmarks.copy()  # the cached array is read-only; torch wants its own
             job.observations.append(ViewObservation(landmarks, seen.size, seen.focal_35mm, *hints))
             job.views.append(view)
+            shown.append(seen.detection.transform)
+    for i, (path, extra) in enumerate(extras):  # placed by the angle QC measured, whatever the list order
+        yield (len(photos) + i) / steps
+        seen, name = extra.found, None if extra.reason else f"extra_{i}"
+        record = {"source": "extra", "extra_index": i, "view": name, "qc": angles(seen.metrics)}
+        job.inputs.append(record | {"reason": extra.reason})
+        if name:
+            job.images[name] = load_image(path).rgb
+            landmarks = seen.detection.landmarks.copy()
+            hint = seen.metrics.yaw_deg
+            view = ViewObservation(landmarks, seen.size, seen.focal_35mm, hint)
+            job.waiting.append((name, view, seen.metrics.blur_score))
+            shown.append(seen.detection.transform)
+    if job.capture.video:
+        from noseme_ml.pipeline.video import pick_frames
+
+        frames = pick_frames(job.capture.video, job.models.detector, shown)
+        while True:
+            try:
+                yield (steps - 1 + next(frames)) / steps
+            except StopIteration as done:
+                frames = done.value
+                break
+        for frame in frames:
+            name = None if frame.reason else f"video_{frame.index}"
+            record = {"source": "video", "frame": frame.index, "time_s": round(frame.time_s, 2)}
+            job.inputs.append(record | {"view": name, "qc": angles(frame.metrics), "reason": frame.reason})
+            if name:  # a frame has no EXIF: the fit's focal length of a phone's main camera stands in
+                job.images[name] = frame.rgb
+                seen = ViewObservation(frame.detection.landmarks, frame.size, None, frame.metrics.yaw_deg)
+                job.waiting.append((name, seen, frame.metrics.blur_score))
 
 
 def _fit(job: Job) -> None:
@@ -90,6 +135,33 @@ def _fit(job: Job) -> None:
         raise ReconstructionError(
             "fit", FIT_PHOTO_UNUSABLE.format(view=label[0].upper() + label[1:])
         ) from error
+    # The slot photos made the head. Each extra now gets its camera on that head, from its own landmarks
+    # (fit/place.py says why it has no part in the shape). One that no pose explains is left out, and of
+    # the rest at most 12 are used, spread over the angles (pipeline/pick.py).
+    from noseme_ml.landmarks.pose import camera_angles
+    from noseme_ml.pipeline.pick import pick_views
+
+    cameras = list(getattr(job.fit, "cameras", ()))
+    placed = [None] * len(job.waiting)
+    if cameras and job.waiting:
+        placed = place_views(job.fit, [seen for _, seen, _ in job.waiting])
+    posed = [(*view, camera) for view, camera in zip(job.waiting, placed, strict=True) if camera is not None]
+    angles = [camera_angles(camera.rotation)[:2] for *_, camera in posed]
+    taken = [camera_angles(camera.rotation)[:2] for camera in cameras]
+    picked = sorted(pick_views(angles, [blur for _, _, blur, _ in posed], taken))  # in the inputs' order
+    for name, seen, _, camera in (posed[i] for i in picked):
+        job.views.append(name)
+        job.observations.append(seen)
+        cameras.append(camera)
+    covered = {view[0] for view in posed} - set(job.views)  # posed, and another view shows the same
+    for record in job.inputs:
+        if record["view"] in covered:
+            record["reason"] = "duplicate"
+    for name, _, _ in job.waiting:
+        if name not in job.views:
+            del job.images[name]
+    if picked:
+        job.fit = replace(job.fit, cameras=cameras)
 
 
 def _nose(job: Job):

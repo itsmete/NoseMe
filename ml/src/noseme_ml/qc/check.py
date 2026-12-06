@@ -4,6 +4,10 @@ Yaw sign (same as ``views.json``): ``yaw_deg`` is the view's azimuth. Negative m
 side faces the camera: ``right45`` is about -45, ``right90`` about -90, ``left45`` about +45,
 ``left90`` about +90, ``front`` about 0 (``noseme_ml.landmarks.pose``; the rules are in ``rules.py``).
 
+Extra photos (``CaptureSet.extras``) are measured the same way and listed with ``view`` ``"extra"``. One
+without a face is ``extra_no_face``, one that shows the same view as a photo before it ``extra_duplicate``:
+warnings only. ``CaptureAnalysis.extras`` says for each one whether the pipeline may use it.
+
 An empty required slot is ``missing_photo``. Left and right photos of a pair that show the opposite sides
 are fixed: ``swapped_sides`` (info), the report lists the corrected views, and ``analyze_capture`` also
 returns the capture with the files in their right slots.
@@ -21,11 +25,12 @@ from types import MappingProxyType
 
 from noseme_ml.io import UnsupportedImageError, load_image
 from noseme_ml.landmarks import FaceDetection, LandmarkDetector, get_detector
+from noseme_ml.landmarks.pose import turn_between
 from noseme_ml.qc.messages import make_warning
 from noseme_ml.qc.metrics import Metrics, measure
-from noseme_ml.qc.rules import photo_warnings
+from noseme_ml.qc.rules import input_reason, photo_warnings
 from noseme_ml.qc.settings import SETTINGS, QCSettings
-from noseme_ml.types import PHOTO_VIEWS, CaptureSet, QCPhoto, QCReport, QCWarning, View
+from noseme_ml.types import PHOTO_VIEWS, CaptureSet, QCPhoto, QCReport, QCView, QCWarning, View
 
 PAIRS: tuple[tuple[View, View], ...] = (("right45", "left45"), ("right90", "left90"))
 
@@ -40,10 +45,17 @@ class _Photo:
 
 
 @dataclass(frozen=True)
+class ExtraPhoto:
+    found: Inspection
+    reason: str | None  # why the pipeline leaves it out (a ``report.json`` reason code); None: usable
+
+
+@dataclass(frozen=True)
 class CaptureAnalysis:
     report: QCReport
     capture: CaptureSet  # the input with swapped slots exchanged
     metrics: dict[View, Metrics]  # per corrected view, only for photos with a face
+    extras: tuple[ExtraPhoto, ...] = ()  # one per ``capture.extras``, in that order
 
 
 @dataclass(frozen=True)
@@ -118,13 +130,14 @@ def _swap_views(photos: dict[View, _Photo], settings: QCSettings) -> bool:
     return swapped
 
 
-def _qc_photo(photo: _Photo) -> QCPhoto:
+def _qc_photo(photo: _Photo | Inspection, view: QCView, extra_index: int | None = None) -> QCPhoto:
     width, height = photo.size if photo.size else (None, None)
     m = photo.metrics
     if m is None:
-        return QCPhoto(view=photo.view, face_found=False, width=width, height=height)
+        return QCPhoto(view=view, extra_index=extra_index, face_found=False, width=width, height=height)
     return QCPhoto(
-        view=photo.view,
+        view=view,
+        extra_index=extra_index,
         face_found=True,
         yaw_deg=round(m.yaw_deg, 1) + 0.0,
         pitch_deg=round(m.pitch_deg, 1) + 0.0,
@@ -144,9 +157,12 @@ def analyze_capture(
     """The QC report plus what later stages need: the capture with swapped slots fixed and the metrics."""
     detector = detector or get_detector()
     slots = {slot: path for slot, path in capture.photos().items() if path is not None}
-    with ThreadPoolExecutor(max_workers=max(1, len(slots))) as pool:  # decoding photos overlaps
+    workers = max(1, min(8, len(slots) + len(capture.extras)))
+    with ThreadPoolExecutor(max_workers=workers) as pool:  # decoding photos overlaps
         jobs = {slot: pool.submit(_inspect, slot, path, detector, settings) for slot, path in slots.items()}
+        more = [pool.submit(inspect_photo, path, detector, settings) for path in capture.extras]
         photos = {slot: job.result() for slot, job in jobs.items()}
+        extras = [job.result() for job in more]
 
     swapped = _swap_views(photos, settings)
     by_view = {p.view: p for p in photos.values()}
@@ -156,15 +172,32 @@ def analyze_capture(
     report_photos: list[QCPhoto] = []
     for view in PHOTO_VIEWS:
         if view in by_view:
-            report_photos.append(_qc_photo(by_view[view]))
+            report_photos.append(_qc_photo(by_view[view], view))
             p = by_view[view]
             warnings += photo_warnings(view, p.size is not None, p.detection, p.metrics, settings)
         elif view in settings.required:
             warnings.append(make_warning("missing_photo", view))
 
-    fixed = CaptureSet(video=capture.video, **{view: slots[p.slot] for view, p in by_view.items()})
+    shown = [p.detection for p in by_view.values() if p.metrics is not None]  # the views there are so far
+    judged = []
+    for i, found in enumerate(extras):
+        reason = input_reason(found.size, found.detection, found.metrics, settings)
+        if reason is None:
+            if any(
+                turn_between(found.detection.transform, d.transform) < settings.duplicate_deg for d in shown
+            ):
+                reason = "duplicate"
+            else:
+                shown.append(found.detection)
+        judged.append(ExtraPhoto(found, reason))
+        report_photos.append(_qc_photo(found, "extra", i))
+        if reason in ("no_face", "duplicate"):
+            warnings.append(make_warning(f"extra_{reason}", "extra", extra_index=i))
+
+    paths = {view: slots[p.slot] for view, p in by_view.items()}
+    fixed = CaptureSet(video=capture.video, extras=capture.extras, **paths)
     metrics = {view: p.metrics for view, p in by_view.items() if p.metrics is not None}
-    return CaptureAnalysis(QCReport.build(report_photos, warnings), fixed, metrics)
+    return CaptureAnalysis(QCReport.build(report_photos, warnings), fixed, metrics, tuple(judged))
 
 
 def check_photos(

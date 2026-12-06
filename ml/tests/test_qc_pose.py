@@ -62,3 +62,11 @@ def test_scale_and_translation_in_the_matrix_do_not_change_the_angles():
     matrix[:3, :3] *= 7.5
     matrix[:3, 3] = (1, -2, -46)
     assert head_angles(matrix) == pytest.approx((-30, 10, 5), abs=1e-6)
+
+
+def test_the_turn_between_two_heads_is_the_angle_that_separates_them():
+    from noseme_ml.landmarks.pose import turn_between
+
+    assert turn_between(pose_matrix(10), pose_matrix(10)) == pytest.approx(0, abs=1e-5)
+    assert turn_between(pose_matrix(-20), pose_matrix(15)) == pytest.approx(35)
+    assert turn_between(pose_matrix(0, 12), 3 * pose_matrix(0, -8)) == pytest.approx(20)  # scale is ignored

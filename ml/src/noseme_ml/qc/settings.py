@@ -73,5 +73,21 @@ class QCSettings:
     min_neutral_score: float = 0.70
     expression_max_yaw: float = 60.0
 
+    # Extra photos and video frames (DECISIONS row 25). They can only be left out, never block a capture.
+    # Two inputs whose heads are turned less than this apart show the same view: the later one is a duplicate.
+    duplicate_deg: float = 4.0
+    max_blink: float = 0.5  # mean of the two eyeBlink blendshapes; above it the eyes are closed
+    max_outside: float = 0.05  # share of the face landmarks that may lie outside the picture
+    # Video: frames looked at per second, and how far apart two frames' heads must be turned to be two views.
+    video_fps: float = 10.0
+    video_step_deg: float = 6.0
+    # At most this many frames are kept as candidates, so a long video cannot fill the memory with pictures.
+    video_max_views: int = 48
+    # One job uses at most this many extras and video frames together (DECISIONS row 29): each view costs
+    # the texture bake about 0.2 s and 210 MB of GPU memory, and at about 30 views it ran out of memory.
+    max_extra_views: int = 12
+    close_view_deg: float = 10.0  # two views closer than this show the same thing: the sharper is used
+    below_pitch_deg: float = 25.0  # a camera this far below the Frankfurt plane shows the nostrils
+
 
 SETTINGS = QCSettings()
