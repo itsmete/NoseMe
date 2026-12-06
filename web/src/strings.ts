@@ -243,7 +243,7 @@ export const t = {
   } satisfies Record<DropReason, string>,
   fromVideo: "Videodan kare seç", // strings.tr.json assist.*
   fromVideoTitle: (slot: string) => `Videodan kare seç: ${slot}`,
-  fromVideoLead: (slot: string) => `Videoda ${midSentence(slot)} açısına en yakın kare seçildi. Başka bir kareye dokunarak değiştirebilirsiniz.`,
+  fromVideoLead: (slot: string) => `Videoda ${midSentence(slot)} açısına en yakın kare seçildi. Kaydırarak başka bir kare seçebilirsiniz.`,
   frameAngle: (deg: number, target: number) => `Baş açısı ${deg}°, hedef ${target}°`,
   frameScrub: "Videodaki kare", // the frame slider's name for screen readers (#388)
   videoStays: "Video olduğu gibi yüklenir, bu kare ayrıca eklenir.",
@@ -275,6 +275,7 @@ export const t = {
   capLight: "Işık eşit",
   capCenter: "Yüz ortada",
   capAngle: (now: string, target: number) => `Açı ${now}°, hedef ${target}°`,
+  capOtherSide: (target: number) => `Diğer yöne dönün, hedef ${target}°`,
   capOne: "Tek kişi", // capture.checks.oneFace
   capAnyAngle: "Her açı olur", // capture.checks.anyAngle: an extra takes any angle
   capFullProfile: "Tam profil", // capture.checks.fullProfile: said, never failed (design #342)

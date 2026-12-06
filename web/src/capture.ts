@@ -3,7 +3,7 @@
 // always works. Shown only where the browser gives a camera (DECISIONS row 20); frames are measured in this tab and
 // never leave it. The kept shots go to the upload screen, which uploads them as if they were picked there.
 import { analyzePhoto, type Analysis } from "./analysis/analyze";
-import type { PhotoSlot } from "./analysis/pose";
+import { MEASURED_YAW, otherSide, shownDegrees, type PhotoSlot } from "./analysis/pose";
 import { autoStep, IDLE, reading, rearm } from "./autoshot";
 import { h } from "./dom";
 import { playShutter, playTick, unlockSound } from "./shutter";
@@ -18,10 +18,10 @@ export type Aim = PhotoSlot | "extra";
 export type Shots = Partial<Record<Aim, File>>;
 /** A full profile: MediaPipe rarely reads it, so there is no automatic hold and the angle row is said, not checked. */
 export const isProfile = (aim: Aim) => aim === "right90" || aim === "left90";
-export interface Checks { light: boolean; center: boolean; angle: boolean; one: boolean; yaw: number | null }
+export interface Checks { light: boolean; center: boolean; angle: boolean; one: boolean; yaw: number | null; otherSide?: boolean }
 
 /** MediaPipe reads a real 45° turn as about 39° (analysis/pose.ts), so the check aims at what it reads. */
-const MEASURED_TARGET: Record<PhotoSlot, number> = { front: 0, right45: -39, left45: 39, right90: -70, left90: 70 };
+const MEASURED_TARGET = MEASURED_YAW;
 
 /** The draft's four checks for one preview frame; the measured yaw must be within 5° of the slot's measured target.
  * An extra takes any angle once a face is read. */
@@ -29,7 +29,8 @@ export function captureChecks(a: Analysis | null, aim: Aim): Checks {
   if (!a || !("slot" in a)) return { light: false, center: false, angle: false, one: false, yaw: null };
   return { light: lightOk(a.brightness), center: bigEnough(a) && Math.abs(a.centerX - 0.5) <= 0.15,
     angle: aim === "extra" || Math.abs(a.angles.yaw - MEASURED_TARGET[aim]) <= 5, one: a.faceCount === 1,
-    yaw: Math.round(Math.abs(a.angles.yaw)) };
+    yaw: aim === "extra" ? Math.round(Math.abs(a.angles.yaw)) : shownDegrees(a.angles.yaw, aim),
+    ...(aim !== "extra" && otherSide(a.angles.yaw, aim) ? { otherSide: true } : {}) };
 }
 
 /**
@@ -116,7 +117,7 @@ export function checkRows(c: Checks, aim: Aim): { state: "ok" | "warning" | "inf
   const row = (ok: boolean, text: string) => ({ state: ok ? "ok" as const : "warning" as const, text });
   const light = row(c.light, t.capLight), center = row(c.center, t.capCenter), profile = { state: "info" as const, text: t.capFullProfile };
   if (isProfile(aim)) return c.yaw === null ? [profile] : [light, center, profile];
-  const angle = aim === "extra" ? t.capAnyAngle : t.capAngle(c.yaw === null ? "–" : String(c.yaw), Math.abs(TARGET[aim]));
+  const angle = aim === "extra" ? t.capAnyAngle : c.otherSide ? t.capOtherSide(Math.abs(TARGET[aim])) : t.capAngle(c.yaw === null ? "–" : String(c.yaw), Math.abs(TARGET[aim]));
   return [light, center, row(c.angle, angle), row(c.one, t.capOne)];
 }
 

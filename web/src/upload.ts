@@ -380,20 +380,22 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       set(slot, {});
       if (use) upload(slot, file); else render();
     };
+    // A frame turned the other way says so, never the target number (main-rev1 on #412).
+    const angleText = (a: ReturnType<typeof frameAngle>) => (a.otherSide ? t.capOtherSide(a.target) : t.frameAngle(a.deg, a.target));
     const angle = frameAngle(chosen.yaw, slot);
     const img = h("img", { src: chosen.url, alt: "" }) as HTMLImageElement;
-    const chip = h("span", { class: "chip read" }, angle.close ? "✓ " : "", t.frameAngle(angle.deg, angle.target));
+    const chip = h("span", { class: "chip read" }, angle.close ? "✓ " : "", angleText(angle));
     // A slider through the readable frames (MC via TM, 6 Dec), in place of the strip. Moving it changes only the preview
     // and its angle chip, so a drag is never cut by a render; the dot under it marks the frame nearest the target.
     const show = (i: number) => {
       st.frames!.pick = i;
       const f = list[i]!, a = frameAngle(f.yaw, slot);
       img.src = f.url;
-      chip.textContent = `${a.close ? "✓ " : ""}${t.frameAngle(a.deg, a.target)}`;
-      slider.setAttribute("aria-valuetext", t.frameAngle(a.deg, a.target)); // read out as the angle, not "3"
+      chip.textContent = `${a.close ? "✓ " : ""}${angleText(a)}`;
+      slider.setAttribute("aria-valuetext", angleText(a)); // read out as the angle, not "3"
     };
     const slider = h("input", { type: "range", min: "0", max: String(list.length - 1), step: "1", value: String(pick),
-      "aria-label": t.frameScrub, "aria-valuetext": t.frameAngle(angle.deg, angle.target),
+      "aria-label": t.frameScrub, "aria-valuetext": angleText(angle),
       oninput: (e) => show(Number((e.target as HTMLInputElement).value)) }) as HTMLInputElement;
     const near = h("span", { class: "near", "aria-hidden": "true" });
     near.style.left = `${list.length > 1 ? (best / (list.length - 1)) * 100 : 50}%`;
