@@ -99,6 +99,7 @@ class BakeSettings:
     hidden_shade: float = 0.7  # the eyeball's brightness under the lids, away from the opening's edge
     white_lift: float = 1.5  # at most this much brighter is the white made, to undo the lids' shade on it
     lid_rim_mm: float = 3.0  # lid texels this close to an eyeball never read inside the photo's eye opening
+    view_agrees: float = 0.1  # a photo agreeing less than this with the ones before it is left out
     # Blending.
     full_weight: float = 0.3  # summed weight at which a texel is fully photo; below it, mixed with the fill
     gain_limits: tuple[float, float] = (0.7, 1.4)  # per-channel exposure correction of a photo
@@ -261,9 +262,11 @@ class TextureBaker:
         center_px: tuple[float, float],
         classes: np.ndarray | None = None,
         landmarks_px: np.ndarray | None = None,
+        leave_out: str | None = None,
     ) -> float:
         """Project the texels into one photo (H, W, 3 uint8), with its segmenter classes (H, W) and its
-        MediaPipe landmarks (x, y in pixels) if known. Returns the share of texels it sees."""
+        MediaPipe landmarks (x, y in pixels) if known. ``leave_out``: a region this photo gives nothing
+        to. Returns the share of texels it sees."""
         cfg, dev = self.cfg, self.dev
         rot = torch.as_tensor(rotation, dtype=torch.float32, device=dev)
         cam = self.points @ rot.T + torch.as_tensor(translation, dtype=torch.float32, device=dev)
@@ -286,6 +289,8 @@ class TextureBaker:
             factor = torch.where(self.regions["eyeballs"], loose, factor)
         ramp = ((facing - cfg.min_facing) / cfg.facing_ramp).clamp(0, 1)
         weight = torch.where(inside, facing.clamp_min(0) ** 2 * ramp * factor, 0.0)
+        if leave_out is not None:
+            weight = weight * ~self.regions[leave_out]
         in_sight = inside & (z <= _min_pool(nearest).view(-1)[cell] + cfg.depth_tolerance_mm)
         if landmarks_px is not None and self.anchors is not None:
             # The fit is never exact. From here on (u, v) is where the photo shows the texel's point, not
@@ -509,6 +514,11 @@ class TextureBaker:
         cfg = self.cfg
         colors = torch.stack(self.colors)  # (V, T, 3); the first photo is the front one
         weights = torch.stack(self.weights)  # (V, T)
+        for i in range(1, len(colors)):  # a photo that shows something else than the ones before it
+            agreement = self._agreement(i, colors, weights)
+            if agreement is not None and agreement < cfg.view_agrees:
+                weights[i] = 0
+                self.ear_weights[i] = torch.zeros_like(self.ear_weights[i])
         if cfg.match_views:
             for i in range(1, len(colors)):  # line each photo up with the ones before it
                 colors[i] = self._lined_up(i, colors, weights)
@@ -547,6 +557,25 @@ class TextureBaker:
         if shade is not None:
             out = out * shade(self.hair_texels).to(out)[:, None]
         return (self._padded(out).clamp(0, 1) * 255 + 0.5).byte().permute(1, 2, 0).cpu().numpy()
+
+    def _agreement(self, i: int, colors: torch.Tensor, weights: torch.Tensor) -> float | None:
+        """How well photo ``i`` agrees with the photos before it: the correlation of their brightness
+        between 1.5 and 12 mm (the light on a photo from below is another, so nothing coarser) on the
+        texels both see well, or ``None`` when those are too few to tell. A slot photo gives 0.65 to 0.9
+        and a photo from below, posed without landmarks, 0.25; a camera that is off gives -0.1: the wall,
+        a throat or a collar where the others show the face."""
+        cfg = self.cfg
+        before = weights[:i].sum(0)
+        both = (before > cfg.match_weight) & (weights[i] > cfg.match_weight)
+        if both.sum() < 5000:
+            return None
+        luma = torch.tensor(LUMA, device=self.dev)[:, None]
+        reference = (weights[:i, :, None] * colors[:i]).sum(0) / before.clamp_min(1e-8)[:, None]
+        bands = []
+        for color in (reference, colors[i]):
+            grey, seen = color @ luma, both.float()
+            bands.append((self._low(grey, seen) - self._low(grey, seen, 8 * cfg.smooth_texels))[both, 0])
+        return float(torch.corrcoef(torch.stack(bands))[0, 1])
 
     def _lined_up(self, i: int, colors: torch.Tensor, weights: torch.Tensor) -> torch.Tensor:
         """(T, 3) the colors of photo ``i``, read where it shows what the photos before it show.

@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import numpy as np
+
 from noseme_ml import __version__
 from noseme_ml.export.vertices import LANDMARK_RULES
 from noseme_ml.pipeline.fit import FIT_VERSION
@@ -15,9 +17,9 @@ def fit_metrics(job: Any) -> dict[str, Any]:
     """The numbers a fit measured, by the names of #7's ``FitResult``. A stub fit measured none."""
     fit, metrics = job.fit, {}
     if fit.rmse_px is not None:
-        metrics["landmark_rmse_px"] = {
-            v: round(float(e), 2) for v, e in zip(job.views, fit.rmse_px, strict=True)
-        }
+        # A view posed without landmarks (a photo from below) has no landmark error.
+        errors = zip(job.views, fit.rmse_px, strict=True)
+        metrics["landmark_rmse_px"] = {v: round(float(e), 2) for v, e in errors if np.isfinite(e)}
     if fit.iris is not None:
         metrics["iris"] = {"factor": fit.iris.factor, "n_eyes": fit.iris.n_eyes, "spread": fit.iris.spread}
     if fit.pitch_deg is not None:

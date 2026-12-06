@@ -42,6 +42,10 @@ class Job:
     # (view, observation, blur score) of extras and frames: posed after the fit, where the views are picked
     waiting: list = field(default_factory=list)
     inputs: list = field(default_factory=list)  # one record per photo looked at, for report.json
+    # Extras in which no face was found, by view: (width, height) and the EXIF focal length. One of them
+    # may be a photo from below, which no landmark model reads: _fit looks for its camera without them.
+    faceless: dict = field(default_factory=dict)
+    unmarked: set = field(default_factory=set)  # the views posed without landmarks (theirs are not used)
     fit: Any = None  # pipeline.fit.HeadFit, or #7's FitResult
     texture: np.ndarray | None = None
     vertices_mm: np.ndarray | None = None  # the head as exported: the fit (hair is laid on it, in shell)
@@ -95,9 +99,15 @@ def _landmarks(job: Job):
     for i, (path, extra) in enumerate(extras):  # placed by the angle QC measured, whatever the list order
         yield (len(photos) + i) / steps
         seen, name = extra.found, None if extra.reason else f"extra_{i}"
+        faceless = extra.reason == "no_face" and seen.size is not None and job.models.segmenter is not None
+        name = f"extra_{i}" if faceless else name
         record = {"source": "extra", "extra_index": i, "view": name, "qc": angles(seen.metrics)}
         job.inputs.append(record | {"reason": extra.reason})
-        if name:
+        if faceless:
+            job.images[name] = load_image(path).rgb
+            job.faceless[name] = (seen.size, seen.focal_35mm)
+            job.waiting.append((name, None, 0.0))
+        elif name:
             job.images[name] = load_image(path).rgb
             landmarks = seen.detection.landmarks.copy()
             hint = seen.metrics.yaw_deg
@@ -144,7 +154,9 @@ def _fit(job: Job) -> None:
     cameras = list(getattr(job.fit, "cameras", ()))
     placed = [None] * len(job.waiting)
     if cameras and job.waiting:
-        placed = place_views(job.fit, [seen for _, seen, _ in job.waiting])
+        with_face = [seen for _, seen, _ in job.waiting if seen is not None]
+        found = iter(place_views(job.fit, with_face) if with_face else [])
+        placed = [None if seen is None else next(found) for _, seen, _ in job.waiting]
         placed = _believed(job, cameras, placed)
     posed = [(*view, camera) for view, camera in zip(job.waiting, placed, strict=True) if camera is not None]
     angles = [camera_angles(camera.rotation)[:2] for *_, camera in posed]
@@ -166,20 +178,54 @@ def _fit(job: Job) -> None:
 
 
 def _believed(job: Job, cameras: list, placed: list) -> list:
-    """``placed`` with ``None`` for every camera its photo does not bear out (texture/views.py): landmarks
-    found on a throat or a collar pose the head anywhere, and such a photo must reach neither the nose's
-    outline, nor the hair, nor the texture."""
+    """``placed`` with only the cameras their photos bear out (texture/views.py). Landmarks found on a
+    throat or a collar pose the head anywhere, and such a photo must reach neither the nose's outline, nor
+    the hair, nor the texture. A photo whose landmarks gave no camera that holds, or that had no face to
+    find, may be one from below: its camera is then looked for without landmarks. ``None``: left out."""
     if job.models.flame is None:  # a stand-in fit: its cameras are not real ones
         return placed
     from noseme_ml.texture.views import Trusted
 
     photos = [job.images[view] for view in job.views]
     trusted = Trusted(job.fit.vertices_mm, job.models.mesh.flame_faces, photos, cameras)
-    waiting = zip(job.waiting, placed, strict=True)
-    return [
-        camera if camera is not None and trusted.fits(job.images[name], camera) else None
-        for (name, _, _), camera in waiting
-    ]
+    believed = []
+    for (name, seen, _), camera in zip(job.waiting, placed, strict=True):
+        if camera is None or not trusted.fits(job.images[name], camera):
+            camera = _from_below(job, trusted, name, seen)
+        believed.append(camera)
+    return believed
+
+
+def below_the_jaw(vertices_mm: np.ndarray, masks: dict) -> np.ndarray:
+    """(V,) bool: the neck and everything else under the jaw. With the head tipped back it is not where
+    the head model, whose neck is straight, has it."""
+    low = vertices_mm[:, 1] < vertices_mm[masks["face"], 1].min() - 10.0
+    return masks["neck"] | masks["boundary"] | low
+
+
+def _from_below(job: Job, trusted, name: str, seen):
+    """The camera of a photo from below, found without landmarks, or ``None``."""
+    from noseme_ml.fit.camera import focal_px
+    from noseme_ml.fit.init import azimuth_of
+    from noseme_ml.fit.result import ViewCamera
+    from noseme_ml.texture.views import pose_from_below
+
+    models = job.models
+    if models.segmenter is None or not models.masks:
+        return None
+    size, focal_35mm = (seen.image_size, seen.focal_35mm) if seen is not None else job.faceless[name]
+    focal = focal_px(focal_35mm, *size) * getattr(job.fit, "focal_factor", 1.0)
+    masks = {k: np.asarray(v.cpu() if hasattr(v, "cpu") else v) for k, v in models.masks.items()}
+    image = job.images[name]
+    below = below_the_jaw(job.fit.vertices_mm, masks)
+    found = pose_from_below(trusted, below, image, models.segmenter.classes(image), focal)
+    if found is None:
+        return None
+    rotation, translation, _ = found
+    job.unmarked.add(name)
+    center = (size[0] / 2, size[1] / 2)
+    azimuth = azimuth_of(rotation, translation)
+    return ViewCamera(rotation, translation, focal, center, tuple(size), azimuth, float("nan"))
 
 
 def _nose(job: Job):
@@ -225,9 +271,15 @@ def _texture(job: Job):
         flat = trimesh.Trimesh(vertices, mesh.flame_faces, process=False).vertex_normals
         zone = beard_zone(vertices, mesh.flame_faces, masks)
         named["beard"] = under_chin(vertices, np.asarray(flat), masks["neck"], zone)
+        # A photo from below has the head tipped back: it shows the chin's underside, but the neck is not
+        # where the head model has it.
+        named["bent"] = below_the_jaw(vertices, masks) & ~named["beard"]
         regions = {name: mesh.split(mask.astype(float)) for name, mask in named.items()}
         if models.segmenter is not None:
-            shown = [(classes[view], camera) for view, camera in zip(job.views, cameras, strict=True)]
+            # The hair goes by the photos that landmarks posed: from below the hair hardly shows, and the
+            # outline of a bent neck is not the head model's.
+            fitted = zip(job.views, cameras, strict=True)
+            shown = [(classes[view], camera) for view, camera in fitted if view not in job.unmarked]
             thickness = hair_thickness(vertices, mesh.flame_faces, scalp, shown)
             surface = grow_hair(vertices, mesh.flame_faces, thickness, shown)
     job.vertices_mm = vertices  # the head never moves: the hair is laid on it
@@ -236,8 +288,10 @@ def _texture(job: Job):
     baker = TextureBaker(
         models.texels, mesh, points, normals, device, regions=regions, anchors=_anchors(mesh)
     )
-    # A view without landmarks (only in tests) bakes without the eye openings and irises.
-    landmarks = {view: seen.landmarks_px for view, seen in zip(job.views, job.observations, strict=False)}
+    # A view without landmarks (one posed without them, or in tests) bakes without the eye openings and
+    # irises, and is not shifted by them.
+    marked = zip(job.views, job.observations, strict=False)
+    landmarks = {v: seen.landmarks_px for v, seen in marked if seen is not None and v not in job.unmarked}
     for i, (view, camera) in enumerate(zip(job.views, cameras, strict=True)):  # the front photo comes first
         yield (i + 1) / steps
         photo = job.images[view]
@@ -249,6 +303,7 @@ def _texture(job: Job):
             camera.center_px,
             classes[view],
             landmarks.get(view),
+            "bent" if view in job.unmarked and "bent" in regions else None,
         )
     yield (steps - 1) / steps
 
