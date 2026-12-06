@@ -403,6 +403,9 @@ const G = S.upload.guided;
 let gView = 'guide', gStep = 0, gAuto = true, gMore = false, gLast = '';   // gAuto: the step follows the first missing photo
 const gDone = {}, CHECK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>';
 const isDone = id => ['ok', 'warning'].includes(scene[id]?.state);
+// The ready card says which 90° profile is missing and what that costs (DECISIONS 35, design for the app, MC reviews):
+// "Sağ profil yok: …", "Sol profil yok: …", or "Profil yok: …" when both are; nothing once both are in.
+const noProfile = () => { const miss = ['right90', 'left90'].filter(id => !isDone(id)); return miss.length ? G.noProfile[miss.length > 1 ? 'both' : miss[0]] : ''; };
 const STEPS = [...REQUIRED, 'right90', 'left90'], gSkip = {};
 const isBusy = id => ['uploading', 'checking', 'working', 'searching', 'moving'].includes(scene[id]?.state);
 // The help: the old tips card's lines and the limits, one hover away.
@@ -581,7 +584,7 @@ function renderGuide() {
     gCur = null; if (cam && !camSheet) { cam.stream?.getTracks().forEach(t => t.stop()); clearTimeout(cam.timer); clearTimeout(cam.hold); cam = null; }   // all three in: the camera goes off
     html = `<section class="g-card">
       <div class="g-thumbs">${STEPS.map((id, i) => `<button type="button" data-g-step="${i}" style="${picOf(id) ? `background-image:url(${picOf(id)})` : ''}">${!picOf(id) ? pose(YAW[id]) : ''}<span class="lbl">${S.upload.slots[id].name}</span></button>`).join('')}</div>
-      <div class="g-body"><div class="g-title"><h1 class="h1">${G.readyTitle}</h1></div><p class="lead">${G.readyLead}</p></div>
+      <div class="g-body"><div class="g-title"><h1 class="h1">${G.readyTitle}</h1></div><p class="lead">${G.readyLead}</p>${noProfile() ? `<p class="g-why">${noProfile()}</p>` : ''}</div>
       <div class="g-actions">${step > 0 ? `<button type="button" class="btn btn-quiet g-back" data-g-step="${step - 1}">${BACK_ICON}${G.back}</button>` : ''}<button type="button" class="btn btn-primary" id="g-start" ${$('#start').disabled ? 'disabled' : ''}>${S.upload.start}${ARROW}</button>
         ${gMore ? '' : `<button type="button" class="btn" id="g-more">${PLUS}${G.more}</button>`}</div>
     </section>${gMore ? `<div class="g-more" id="g-more-box"></div>` : ''}`;

@@ -240,6 +240,7 @@
       "next": "Sonraki",
       "readyTitle": "Fotoğraflar hazır",
       "readyLead": "Modeli şimdi oluşturabilir ya da isteğe bağlı fotoğraf ekleyebilirsiniz.",
+      "noProfile": { "both": "Profil yok: burun profili daha az doğru olur.", "right90": "Sağ profil yok: burun profili daha az doğru olur.", "left90": "Sol profil yok: burun profili daha az doğru olur." },
       "more": "Daha fazlasını ekle",
       "oneByOne": "Teker teker bak",
       "stepByStep": "Adım adım ekle",

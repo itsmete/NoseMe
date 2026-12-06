@@ -49,17 +49,19 @@ function clearEdits() {
   }
 }
 
-/** "Verilerimi sil" once asked (the drafted screens ask in their own sheet, draft/chrome.ts openDelete). */
-async function wipeNow() {
+/** "Verilerimi sil" once asked (the drafted screens ask in their own sheet, draft/chrome.ts openDelete). Resolves to
+ * the server's message when the delete failed: the sheet then stays open and says it (sheets.js). */
+async function wipeNow(): Promise<string | null> {
   if (capture) {
     const result = await wipeOutcome(capture.id, api);
-    if (result.kind === "error") return showWipeError(result.message); // keep the id: the photos may still be there
+    if (result.kind === "error") return result.message; // keep the id: the photos may still be there
   }
   setCapture(null);
   lastJob = null;
   clearEdits();
   showHome(true); // home, never straight to upload (#731 c), with the draft's toast from below (MC, 6 Dec)
   scrollTo({ top: 0 });
+  return null;
 }
 
 /** "Baştan başla" (MC, 6 Dec): new photos from the start. The old capture is deleted on the server as "Verilerimi sil"
@@ -70,23 +72,17 @@ setRestart(async () => {
 });
 
 /** "Baştan başla" once asked (the drafted screens ask in their own sheet, draft/chrome.ts openRestart). */
-async function restartNow() {
+async function restartNow(): Promise<string | null> {
   if (capture) {
     const result = await wipeOutcome(capture.id, api);
-    if (result.kind === "error") return showWipeError(result.message); // keep the id: the photos may still be there
+    if (result.kind === "error") return result.message; // keep the id: the photos may still be there
   }
   setCapture(null);
   lastJob = null;
   clearEdits();
   showUpload();
   scrollTo({ top: 0 });
-}
-
-/** Shown above the current screen; the next screen replaces it. The button can be pressed again. */
-function showWipeError(message: string) {
-  root.querySelector(".wipe-error")?.remove();
-  root.prepend(h("p", { class: "status error wipe-error", role: "alert" }, message));
-  scrollTo({ top: 0 });
+  return null;
 }
 
 /**
@@ -120,7 +116,7 @@ function showOffline(again: () => void, e?: unknown) {
   stop();
   // No answer at all, or a 5xx with no API body (a proxy in front of a stopped server): both are "no connection".
   const network = !(e instanceof ApiError) || e.code === "network" || (e.status >= 500 && e.message === t.unexpectedError);
-  const page = statePage("offline", { text: network ? undefined : (e as ApiError).message, onDelete: capture ? () => void wipeNow() : undefined,
+  const page = statePage("offline", { text: network ? undefined : (e as ApiError).message, onDelete: capture ? () => wipeNow() : undefined,
     actions: [{ label: t.states.offline.action, run: () => again(), primary: true }] }); // MC's approved draft (src/draft/states.ts)
   const quiet = network ? retryQuietly(() => api.limits(), again) : () => {};
   stop = () => { quiet(); page(); };
@@ -150,7 +146,7 @@ function showUpload(notice?: string, shots?: Shots) {
   stop();
   // MC's approved draft as it is (src/draft/upload.ts); its own sheets ask before deleting or starting over.
   stop = uploadPage({ limits, setCapture, startJob: showProgress, notice, shots, gone, get capture() { return capture; },
-    wipe: () => void wipeNow(), restartAll: () => void restartNow(), go: (href) => { history.pushState(null, "", href); dispatchEvent(new PopStateEvent("popstate")); } });
+    wipe: () => wipeNow(), restartAll: () => restartNow(), go: (href) => { history.pushState(null, "", href); dispatchEvent(new PopStateEvent("popstate")); } });
 }
 
 function showProgress(job: Job) {
@@ -161,7 +157,7 @@ function showProgress(job: Job) {
   // back(message) comes only from a 404 on the job: its capture is gone, so forget it (DK code check E); "" is the button.
   // MC's approved draft as it is (src/draft/processing.ts).
   stop = processingPage({ pollMs: limits.poll_ms, job, done: showEditor, back: (m) => (m ? gone() : showUpload()), restart: showProgress,
-    wipe: () => void wipeNow(), restartAll: () => void restartNow(), go: (href) => { history.pushState(null, "", href); dispatchEvent(new PopStateEvent("popstate")); } });
+    wipe: () => wipeNow(), restartAll: () => restartNow(), go: (href) => { history.pushState(null, "", href); dispatchEvent(new PopStateEvent("popstate")); } });
 }
 
 // The model is ready: the editor opens by itself (#115). three.js comes with the editor module. Until it can draw,
@@ -174,7 +170,7 @@ function showEditor(job: Job) {
     prev: stop, keep, load: loadEditorModule,
     notice: () => { legacy(); root.replaceChildren(h("p", { class: "notice", role: "status" }, t.opening)); },
     // MC's approved drafts as they are (src/draft/editor.ts); the drafts' sheets ask before deleting or starting over.
-    open: (mod, release) => mod.editorPage({ job, keep, release, wipe: () => void wipeNow(), restartAll: () => void restartNow(),
+    open: (mod, release) => mod.editorPage({ job, keep, release, wipe: () => wipeNow(), restartAll: () => restartNow(),
       go: (href) => { history.pushState(null, "", href); dispatchEvent(new PopStateEvent("popstate")); } }), // no blink after the hand-off
     failed: () => showOffline(() => showEditor(job)),
   });

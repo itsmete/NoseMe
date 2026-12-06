@@ -38,7 +38,7 @@ export function deletedToast(): void {
  * nav.js: a step already passed becomes a link to its screen (the model step is a wait, so it has none), and "Baştan
  * başla" sits before "Verilerimi sil". `go` opens a step's screen; `restart` runs on the sheet's yes.
  */
-export function nav(bar: HTMLElement, go: Partial<Record<keyof typeof S.app.steps, string>>, open: (href: string) => void, restart: () => void): void {
+export function nav(bar: HTMLElement, go: Partial<Record<keyof typeof S.app.steps, string>>, open: (href: string) => void, restart: () => Promise<string | null>): void {
   const steps = bar.querySelector<HTMLElement>("#steps");
   if (!steps) return;
   const keys = Object.keys(S.app.steps) as (keyof typeof S.app.steps)[];
@@ -68,7 +68,7 @@ export function closeSheet(scrim: Scrim, { remove = false, then }: { remove?: bo
 /** Opening again while it closes: drop the pending close. */
 export function keepOpen(scrim: Scrim): void { clearTimeout(scrim._closing); scrim.classList.remove("out"); scrim.hidden = false; }
 
-function confirmSheet(html: string, trigger: HTMLElement | null, yes: () => void): void {
+function confirmSheet(html: string, trigger: HTMLElement | null, yes: () => void | Promise<string | null>): void {
   const sh = document.createElement("div") as Scrim; sh.className = "scrim"; sh.hidden = true;
   sh.innerHTML = html;
   document.body.append(sh);
@@ -76,26 +76,37 @@ function confirmSheet(html: string, trigger: HTMLElement | null, yes: () => void
   const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !sh.hidden) close(); };
   sh.addEventListener("click", (e) => { const t = e.target as HTMLElement; if (t === sh || t.closest("[data-no]")) close(); });
   addEventListener("keydown", esc);
-  sh.querySelector<HTMLButtonElement>("[data-yes]")!.onclick = () => close(yes);
+  const yesBtn = sh.querySelector<HTMLButtonElement>("[data-yes]")!, err = sh.querySelector<HTMLElement>(".status.failed[role=alert]");
+  yesBtn.onclick = async () => {
+    if (!err) return close(() => void yes());
+    // sheets.js: a failed delete keeps the sheet open with the server's words, and Sil can be pressed again.
+    err.hidden = true; yesBtn.disabled = true;
+    const failed = await yes();
+    if (failed) { err.textContent = failed; err.hidden = false; yesBtn.disabled = false; return; }
+    close(() => {});
+  };
   sh.trigger = trigger; keepOpen(sh); sh.querySelector<HTMLElement>("[data-no]")!.focus();
 }
 
-/** sheets.js openDelete: the "Verilerimi sil" confirmation in place. `yes` deletes and moves on. */
-export function openDelete(trigger: HTMLElement | null, yes: () => void): void {
+/** sheets.js openDelete: the "Verilerimi sil" confirmation in place. `yes` deletes and moves on, or resolves to the
+ *  server's message when the delete failed (the sheet then stays open). */
+export function openDelete(trigger: HTMLElement | null, yes: () => Promise<string | null>): void {
   confirmSheet(`<div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="del-title" aria-describedby="del-text">
       <h2 class="h2" id="del-title">${S.app.deleteData}</h2>
       <p class="body" id="del-text" style="margin:var(--s-8) 0 0">${S.app.deleteConfirm}</p>
       <ul class="sheet-list">${[S.app.steps.photos, S.app.steps.model, S.sheet.changes].map(x => `<li>${x}</li>`).join('')}</ul>
+      <p class="status failed" id="del-err" role="alert" hidden></p>
       <div class="sheet-foot"><button class="btn btn-quiet" data-no>${S.app.cancel}</button><button class="btn btn-primary" data-yes>${S.app.deleteDo}</button></div>
     </div>`, trigger, yes);
 }
 
 /** sheets.js openRestart: start over, asked first. `yes` lets the capture go and opens the first step. */
-export function openRestart(trigger: HTMLElement | null, yes: () => void): void {
+export function openRestart(trigger: HTMLElement | null, yes: () => Promise<string | null>): void {
   const R = S.app.restart;
   confirmSheet(`<div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="rs-title" aria-describedby="rs-text">
       <h2 class="h2" id="rs-title">${R.title}</h2>
       <p class="body" id="rs-text" style="margin:var(--s-8) 0 0">${R.text}</p>
+      <p class="status failed" id="rs-err" role="alert" hidden></p>
       <div class="sheet-foot"><button class="btn btn-quiet" data-no>${S.app.cancel}</button><button class="btn btn-primary" data-yes>${R.do}</button></div>
     </div>`, trigger, yes);
 }
