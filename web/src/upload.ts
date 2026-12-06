@@ -171,6 +171,8 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     return thumbs.get(file)!;
   };
   const thumb = (index: number) => thumbOf((drop as { files: File[] }).files[index]!);
+  // A picture this browser can show: any image but an undecoded HEIC (a decoded one has its JPEG in `thumbs`).
+  const showable = (file: File) => thumbs.has(file) || (file.type.startsWith("image/") && !isHeic(file));
   const freeThumbs = () => { thumbs.forEach((u) => URL.revokeObjectURL(u)); thumbs.clear(); };
   let queue = Promise.resolve();
   let starting = false;
@@ -271,7 +273,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   async function dropped(list: File[]) {
     if (!list.length || drop === "busy") return;
     drop = "busy";
-    const mine = reading = { files: list, done: 0 }; // the sheet lists them and counts "3 / 6" (drafts/upload.html)
+    const mine = reading = { files: list, done: 0, yaws: [] as (number | null)[] }; // the sheet lists them and counts "3 / 6" (drafts/upload.html)
     render();
     const items = [];
     const model = ctx.analyze ? true : await visionReady(); // no face model here: say so, never blame the browser (#408)
@@ -281,8 +283,10 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       // HEIC is decoded first, so the angle can be read outside Apple (#408); the original still uploads.
       const readable = photo && model && isHeic(file) ? await heicPreview(file).catch(() => file) : file; // no model: no decode either
       if (readable !== file) { const old = thumbs.get(file); if (old) URL.revokeObjectURL(old); thumbs.set(file, URL.createObjectURL(readable)); } // the card shows the JPEG (#411 review)
-      items.push({ key, photo, noModel: photo && !model, analysis: photo && model ? await analyze(readable).catch(() => null) : null });
+      const analysis = photo && model ? await analyze(readable).catch(() => null) : null;
+      items.push({ key, photo, noModel: photo && !model, analysis });
       if (reading !== mine) return; // Vazgeç while reading
+      mine.yaws.push(analysis && "angles" in analysis ? analysis.angles.yaw : null);
       mine.done++;
       syncSheet();
     }
@@ -309,7 +313,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
 
   // Several photos: a sheet over the page (drafts/upload.html openPlacement, MC via main, bus #1021): first the reading
   // list with shimmering thumbs and "3 / 6", then the result. Vazgeç, Esc and a click outside cancel it.
-  let reading: { files: File[]; done: number } | null = null;
+  let reading: { files: File[]; done: number; yaws: (number | null)[] } | null = null;
   let placeDlg: HTMLDialogElement | null = null;
   const cancelPlace = () => { reading = null; drop = null; freeThumbs(); render(); };
   function syncSheet() {
@@ -327,16 +331,39 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       document.body.append(d);
       d.showModal();
     }
-    placeDlg.firstElementChild!.replaceChildren(...(reading ? readingContent(reading) : placeContent()));
+    const sheet = placeDlg.firstElementChild!;
+    if (reading) {
+      // MC, 6 Dec: each row starts as a silhouette and fills in place when its photo is read; nothing redraws.
+      if (sheet.querySelectorAll(".place .item").length === reading.files.length) return readRows(sheet, reading);
+      sheet.replaceChildren(...readingContent(reading));
+      return readRows(sheet, reading);
+    }
+    const settle = sheet.classList.contains("reading"); // the same box becomes the placement, its rows easing in
+    sheet.classList.remove("reading");
+    sheet.replaceChildren(...placeContent());
+    if (settle) sheet.querySelector(".place")?.classList.add("settle");
   }
-  function readingContent(r: { files: File[]; done: number }) {
+  function readingContent(r: { files: File[] }) {
+    placeDlg!.firstElementChild!.classList.add("reading");
     return [h("div", { class: "head" }, h("h2", { class: "h2", id: "place-title", tabindex: "-1" }, t.dropReading),
-      h("p", { class: "small muted" }, `${r.done} / ${r.files.length}`)),
-      h("div", { class: "place" }, ...r.files.map((f, i) => h("div", { class: "item" },
-        h("span", { class: `th${i >= r.done ? " wait" : ""}`, style: i < r.done && f.type.startsWith("image/") ? `background-image:url(${thumbOf(f)})` : "" }),
-        h("span", { class: "txt" }, h("span", {}, f.name))))),
+      h("p", { class: "small muted", "data-count": "" })),
+      h("div", { class: "place" }, ...r.files.map((f) => h("div", { class: "item waiting" },
+        h("span", { class: "th wait" }, poseSilhouette(0, true)), h("span", { class: "txt" }, h("b", {}), h("span", {}, f.name))))),
       h("div", { class: "foot" }, h("button", { class: "btn", onclick: cancelPlace }, t.cancel),
         h("button", { class: "btn btn-primary", disabled: true }, t.dropConfirm(0)))];
+  }
+  // The rows read so far get their picture (or stay a still silhouette when it cannot be shown) and their angle.
+  function readRows(sheet: Element, r: { files: File[]; done: number; yaws: (number | null)[] }) {
+    sheet.querySelector("[data-count]")!.textContent = `${r.done} / ${r.files.length}`;
+    sheet.querySelectorAll<HTMLElement>(".place .item.waiting").forEach((it) => {
+      const i = [...it.parentElement!.children].indexOf(it);
+      if (i >= r.done) return;
+      const f = r.files[i]!, yaw = r.yaws[i] ?? null, th = it.querySelector<HTMLElement>(".th")!;
+      th.classList.remove("wait");
+      if (showable(f)) { th.replaceChildren(); th.style.backgroundImage = `url(${thumbOf(f)})`; }
+      it.querySelector("b")!.textContent = yaw === null ? "" : angleChip(yaw, null);
+      it.classList.replace("waiting", "read");
+    });
   }
 
   function placeContent(): HTMLElement[] {
@@ -367,7 +394,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       : t.dropAngle(slotText[(choice[k] ?? rows[k]!.slot) as PhotoSlot].label, yaw(index));
     // One row per photo with its thumbnail, slot and file name; the ones it could not place under "Yerleştirilemedi".
     const row = (index: number, title: string, note: string, pick: HTMLElement | null, skip = false) => h("div", { class: `item${skip ? " skip" : ""}` },
-      yaws[index] == null ? h("span", { class: "th" }, svgIcon(PICT, "0 0 22 22")) // no readable picture: the draft's icon
+      !showable(list[index]!) ? h("span", { class: "th" }, svgIcon(PICT, "0 0 22 22")) // no picture to show: the draft's icon
         : h("span", { class: "th", style: `background-image:url(${thumb(index)})` }), h("span", { class: "txt" }, h("b", {}, title), h("span", {}, note)), pick);
     const yaw = (index: number) => Math.round(Math.abs(yaws[index] ?? 0));
     return [h("div", { class: "head" }, h("h2", { class: "h2", id: "place-title", tabindex: "-1" }, t.dropTitleN(list.length)),

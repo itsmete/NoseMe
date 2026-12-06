@@ -987,7 +987,14 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .pick .head { display: grid; gap: var(--s-4); }
 .pick .head > * { margin: 0; }
 .pick .foot { display: flex; flex-wrap: wrap; gap: var(--s-8); justify-content: flex-end; align-items: center; }
-@media (prefers-reduced-motion: reduce) { .place .th.wait { animation: none; } }
+/* MC, 6 Dec: a row waits as a silhouette and fills in place; once all are read the same box settles into the placement. */
+.place .th svg.sil { width: 100%; height: 86%; align-self: end; fill: var(--row-hover); stroke: none; animation: none; }
+.place .th.wait svg.sil { fill: color-mix(in srgb, var(--row-hover) 70%, transparent); }
+.place .item.waiting .txt span { color: var(--mid); }
+.place .item.read .th, .place .item.read .txt b { animation: place-in .32s var(--ease) both; }
+.place.settle .item { animation: place-in .3s var(--ease) both; }
+@keyframes place-in { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .place .th.wait, .place .item.read .th, .place .item.read .txt b, .place.settle .item { animation: none; } }
 
 /* The Pafta page (drafts/sheet.html, #367): a toolbar and the A4 page fit to the window; print shows the page alone. */
 .sheet-view { position: fixed; inset: 0; z-index: 30; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--bg); }
