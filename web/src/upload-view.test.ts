@@ -236,11 +236,12 @@ describe("step by step", () => {
     expect(guideStep(steps("ddd.."), null)).toBe(3);
     expect(guideStep(steps("dddd."), null)).toBe(4);
   });
-  it("says a profile is missing while either 90° is empty, skipped or not (hub on #470)", () => {
-    expect(profileMissing(steps("ddd.."))).toBe(true);
-    expect(profileMissing(steps("dddsd"))).toBe(true);
-    expect(profileMissing(steps("dddd."))).toBe(true);
-    expect(profileMissing(steps("ddddd"))).toBe(false);
+  it("names the 90° profile still missing, skipped or not, or both (hub and main-rev1 on #470)", () => {
+    expect(profileMissing(steps("ddd.."))).toBe("both");
+    expect(profileMissing(steps("dddss"))).toBe("both");
+    expect(profileMissing(steps("dddsd"))).toBe("right90");
+    expect(profileMissing(steps("dddd."))).toBe("left90");
+    expect(profileMissing(steps("ddddd"))).toBe(null);
   });
   it("passes over a skipped profile", () => {
     expect(guideStep(steps("ddds."), null)).toBe(4);

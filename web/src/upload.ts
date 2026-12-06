@@ -902,7 +902,8 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   // A photo that just came in moves the steps on once, after a moment with its tick in view.
   function follow(done: boolean[]) {
     done.forEach((d, i) => {
-      if (!d || wasDone?.[i] !== false || view !== "guide") return;
+      // On the ready card nothing moves: a profile added under "Daha fazlasını ekle" keeps that section open (main-rev1).
+      if (!d || wasDone?.[i] !== false || view !== "guide" || shown === STEPS.length) return;
       if (i === shown) hold = i;
       clearTimeout(holdTimer);
       holdTimer = window.setTimeout(() => { hold = null; auto = true; more = false; redo = null; render(); }, 650);
@@ -988,14 +989,14 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
 
   // The photos in: their thumbnails (each goes back to its step), Modeli oluştur, and more photos on request.
   function readyCard(canStart: boolean, steps: StepState[]) {
-    const n = STEPS.length;
+    const n = STEPS.length, missing = profileMissing(steps);
     const thumb = (slot: Slot, i: number) => h("button", { type: "button", "data-key": `g:thumb${i}`, onclick: () => goTo(i) },
       stepPicture(slot), h("span", { class: "lbl" }, slotText[slot].label));
     return [h("section", { class: "g-card" },
       h("div", { class: "g-thumbs" }, ...STEPS.map(thumb)),
       h("div", { class: "g-body" }, h("div", { class: "g-title" }, h("h1", { class: "h1" }, t.guided.readyTitle)), h("p", { class: "lead" }, t.guided.readyLead),
         // Its own line, not topError: the DK Q clearing after each upload must never wipe it. It goes when both are in.
-        profileMissing(steps) ? h("p", { class: "g-why g-noprofile", "data-key": "g:noprofile" }, t.guided.noProfile) : null),
+        missing ? h("p", { class: "g-why g-noprofile", "data-key": "g:noprofile" }, t.guided.noProfile[missing]) : null),
       h("div", { class: "g-actions" }, backButton(n),
         h("button", { type: "button", class: "btn btn-primary", "data-key": "g:start", disabled: !canStart, onclick: start }, starting ? t.checking : t.start, lineIcon(ARROW, "1.8")),
         more ? null : h("button", { type: "button", class: "btn", "data-key": "g:more", onclick: () => { more = true; render(); } }, lineIcon(PLUS, "2"), t.guided.more))),
