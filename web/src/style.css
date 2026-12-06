@@ -830,10 +830,7 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .improve-wrap .menu { left: auto; right: 0; bottom: auto; top: 48px; min-width: 280px; }
 .improve-menu button svg { fill: currentColor; stroke: none; } /* the sparkle is filled, not drawn (#345 review) */
 .improve-menu .menu-head, .improve-menu button small { color: var(--pop-muted); } /* components.css: readable on the dark menu */
-.improve-note { margin: var(--s-8) 0 0; font: var(--t-small); color: var(--body); animation: note-in .26s var(--ease) both; }
-.improve-note[hidden] { display: none; }
-@keyframes note-in { from { opacity: 0; transform: translateY(-3px); } }
-@media (prefers-reduced-motion: reduce) { .improve.busy svg, .improve-note { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .improve.busy svg { animation: none; } }
 
 /* Pafta and Dışa aktar carry an icon (design #352). */
 .tools strong.with-ic { display: inline-flex; align-items: center; gap: var(--s-8); }
