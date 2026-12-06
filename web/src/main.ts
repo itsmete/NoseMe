@@ -1,8 +1,7 @@
 // Start: read the limits once, resume a capture from this tab's session, then show the right screen.
 import { api, ApiError } from "./api";
 import { captureScreen, type Shots } from "./capture";
-import { confirmDelete } from "./confirm";
-import { deletedScreen } from "./deleted";
+import { confirmDelete, confirmRestart } from "./confirm";
 import { h } from "./dom";
 import { homeScreen } from "./home";
 import { loadEditorModule } from "./prefetch";
@@ -12,6 +11,8 @@ import { mark, pageOf, type Page } from "./router";
 import { retryQuietly, stateScreen } from "./state-screen";
 import { t } from "./strings";
 import { applySavedTheme } from "./theme";
+import { toast } from "./toast";
+import { setRestart } from "./topbar";
 import { wipeOutcome } from "./wipe";
 import type { Capture, Job, Limits } from "./types";
 import { uploadScreen } from "./upload";
@@ -53,11 +54,27 @@ async function wipe() {
     if (result.kind === "error") return showWipeError(result.message); // keep the id: the photos may still be there
   }
   setCapture(null);
+  lastJob = null;
   clearEdits();
-  stop();
-  stop = deletedScreen(root, showHome); // the deleted state, then home (#731 c): never straight to upload
+  showHome(); // home, never straight to upload (#731 c); a note from below says it is done (MC, 6 Dec)
+  toast(t.deletedToast);
   scrollTo({ top: 0 });
 }
+
+/** "Baştan başla" (MC, 6 Dec): new photos from the start. The old capture is deleted on the server as "Verilerimi sil"
+ * does (hub on #472: once this tab forgets its id, nothing could reach it), then the upload screen opens empty. */
+setRestart(async () => {
+  if (!(await confirmRestart())) return;
+  if (capture) {
+    const result = await wipeOutcome(capture.id, api);
+    if (result.kind === "error") return showWipeError(result.message); // keep the id: the photos may still be there
+  }
+  setCapture(null);
+  lastJob = null;
+  clearEdits();
+  showUpload();
+  scrollTo({ top: 0 });
+});
 
 /** Shown above the current screen; the next screen replaces it. The button can be pressed again. */
 function showWipeError(message: string) {

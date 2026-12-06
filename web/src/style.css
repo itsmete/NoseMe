@@ -967,6 +967,29 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
   .link.del { font-size: 0; gap: 0; width: 40px; height: 40px; justify-content: center; }
   .link.del::before { width: 18px; height: 18px; }
 }
+/* "Baştan başla" (MC, 6 Dec), before "Verilerimi sil", with a turn-back arrow drawn the same way; icon only on a phone. */
+.link.restart { display: inline-flex; align-items: center; gap: 6px; }
+.link.restart::before { content: ""; width: 16px; height: 16px; flex: none; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.8 8a5.2 5.2 0 1 0 1.6-3.8'/%3E%3Cpath d='M2.6 2.2v2.6h2.6'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.8 8a5.2 5.2 0 1 0 1.6-3.8'/%3E%3Cpath d='M2.6 2.2v2.6h2.6'/%3E%3C/svg%3E") center / contain no-repeat; }
+@media (max-width: 480px) {
+  .link.restart { font-size: 0; gap: 0; width: 40px; height: 40px; justify-content: center; }
+  .link.restart::before { width: 18px; height: 18px; }
+}
+/* A step already passed is a link back to its screen (MC, 6 Dec). Narrow screens show only the current step; this one
+   stays as its number beside it, so going back is a tap away. */
+.steps li.back { padding: 0; }
+.steps li.back a { display: flex; align-items: center; gap: var(--s-8); height: 100%; padding: 0 var(--s-12); border-radius: inherit; color: inherit; text-decoration: none; transition: background var(--t-fast), color var(--t-fast); }
+.steps li.back a:hover { background: var(--row); color: var(--ink); }
+.steps li.back a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 640px) { .steps li.back.prev { display: flex; } .steps li.back.prev .step-name { display: none; } }
+/* A note from below (toast.ts; MC, 6 Dec: after deleting, home says so): rises in, stays 3 s, sinks away. */
+.toast { position: fixed; z-index: 70; left: 50%; bottom: max(var(--s-24), env(safe-area-inset-bottom)); display: inline-flex; align-items: center; gap: var(--s-8);
+  max-width: calc(100vw - 32px); padding: var(--s-12) var(--s-20); border-radius: var(--r-pill); background: var(--pop); color: var(--pop-ink); font: var(--t-label);
+  box-shadow: 0 18px 48px rgba(var(--shadow), .22); transform: translate(-50%, calc(100% + 48px)); transition: transform .38s var(--ease); }
+.toast.on { transform: translate(-50%, 0); }
+.toast svg { flex: none; width: 18px; height: 18px; color: #6FC596; }
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
 /* Several photos as a sheet (drafts/upload.html openPlacement, #367): the reading list with shimmering thumbs, then the result. */
 .pick .sheet { width: min(620px, 100%); padding: var(--s-24); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-16); }
 .pick .head { display: grid; gap: var(--s-4); }

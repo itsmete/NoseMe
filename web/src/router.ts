@@ -16,6 +16,12 @@ export function pageOf(path: string): Page | null {
   return (Object.keys(PATHS) as Page[]).find((k) => PATHS[k] === p) ?? null;
 }
 
+/** A move the app makes itself (a step link in the top bar): a new entry, then the same path as the back button. */
+export function go(page: Page): void {
+  history.pushState(null, "", PATHS[page]);
+  dispatchEvent(new PopStateEvent("popstate"));
+}
+
 /**
  * Puts `page` in the address bar: a new history entry for a move, the same entry on start and on a redirect, so
  * the back button never lands on a screen the app skipped. Home keeps its "#how".

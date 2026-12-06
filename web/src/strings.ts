@@ -48,8 +48,11 @@ export const t = {
   deleteAll: "Verilerimi sil",
   deleteConfirm: "Fotoğraflar, model ve tüm değişiklikler silinecek. Bu geri alınamaz.",
   deleteDo: "Sil",
-  // The deleted state after "Verilerimi sil" (strings.tr.json states.deleted, #731 c).
-  deletedState: { title: "Verileriniz silindi", text: "Fotoğraflar, model ve tüm değişiklikler bu bilgisayardan silindi.", action: "Yeniden başla" },
+  // After "Verilerimi sil": home, with this note from below (strings.tr.json app.deletedToast, MC 6 Dec).
+  deletedToast: "Verileriniz silindi.",
+  // "Baştan başla" in the top bar (strings.tr.json app.restart, MC 6 Dec).
+  restart: { label: "Baştan başla", title: "Baştan başlansın mı?",
+    text: "Yeni fotoğraflarla en baştan başlarsınız. Şimdiki fotoğraflar, model ve değişiklikler silinir. Bu geri alınamaz.", do: "Baştan başla" },
   // Full-screen states (strings.tr.json states, web/design/drafts/states.html).
   states: {
     notFound: { title: "Kayıt bulunamadı", text: "Silinmiş ya da süresi dolmuş olabilir. Fotoğraflar en geç 12 saat sonra kendiliğinden silinir.", action: "Baştan başla" },
