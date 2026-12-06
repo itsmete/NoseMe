@@ -259,9 +259,6 @@
     "improveLead": "Araçları en az değişiklikle seçtiğiniz aralığa getirir, burun sırtını düzleştirir.",
     "improveBand": "Nazolabial açı {lo}–{hi}°",
     "improveGeneral": "Cinsiyetten bağımsız aralıklar",
-    "improveDone": "{band} aralığı: aralıktaki ölçümler {before} → {n} / {total}. Geri al ile dönebilirsiniz.",
-    "improveNone": "{band} aralığı: ölçümler zaten aralıkta.",
-    "improveStuck": "{band} aralığı: araçlarla daha yakına getirilemedi ({n} / {total} ölçüm aralıkta).",
     "compare": "Karşılaştır",
     "loading": "Model yükleniyor"
   },
