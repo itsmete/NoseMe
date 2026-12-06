@@ -456,10 +456,9 @@ main:has(.upload) > :not(.topbar) { max-width: 1320px; } /* three 300 px tiles b
 /* Choose and take side by side (design #269): two equal buttons in one row, the label shrinks before it wraps. */
 .slot .pair { display: flex; gap: var(--s-8); width: 100%; min-width: 0; }
 .slot .pair .btn { flex: 1 1 0; min-width: 0; justify-content: center; gap: 6px; padding: 0 var(--s-16); } /* a little air left and right (MC, 6 Dec, design #410) */
-/* A narrower tile keeps both words and their air (design #410): under 340 px the icons go; under 250 px the two buttons
-   stack, full width, with their icons back. */
-@container (max-width: 340px) { .slot .pair .btn svg { display: none; } }
-@container (max-width: 250px) { .slot .pair { flex-direction: column; } .slot .pair .btn { flex: none; width: 100%; } .slot .pair .btn svg { display: block; } }
+/* Icons stay (MC, 6 Dec); a narrow tile tightens the air instead, and a very narrow one stacks the pair. */
+@container (max-width: 340px) { .slot .pair .btn { padding: 0 var(--s-8); gap: 4px; } }
+@container (max-width: 255px) { .slot .pair { flex-direction: column; } .slot .pair .btn { flex: none; width: 100%; } }
 /* A tile whose picture or state changed eases in: the picture fades, the text rises 4 px. The others stay still (#319). */
 .slot.enter-pic .pose > * { animation: tile-fade .32s var(--ease) both; }
 .slot.enter-meta .meta { animation: tile-rise .26s var(--ease) both; }
