@@ -61,6 +61,7 @@ export function toolRow(tool: Tool, on: RowEvents) {
     h("span", { class: "tool-name" }, tool.label.tr), value);
   const fill = h("div", { class: "fill" });
   const zero = h("div", { class: "zero" });
+  const real = h("div", { class: "real", hidden: true }); // the ideal band (design #394), under the fill
   const input = h("input", {
     id, type: "range", min: String(tool.min), max: String(tool.max), step: String(tool.step), "aria-label": tool.label.tr,
   }) as HTMLInputElement;
@@ -81,12 +82,21 @@ export function toolRow(tool: Tool, on: RowEvents) {
   }
   const el = h("div", { class: "tool", "data-id": tool.id }, head,
     h("div", { class: "tool-body", id: `${id}-body` }, h("div", { class: "in" },
-      h("div", { class: "slider" }, h("div", { class: "track" }, fill, zero), input),
+      h("div", { class: "slider" }, h("div", { class: "track" }, real, fill, zero), input),
       h("div", { class: "steps" }, neg, resetOne, pos))));
 
   return {
     el,
     input,
+    /** The ideal band in steps of `of` along the track, darker while the value is in it; none with null. */
+    band(b: { from: number; to: number; on: boolean; best: number } | null, of: number, total: number) {
+      real.hidden = !b;
+      if (!b) return;
+      real.classList.toggle("on", b.on);
+      real.style.left = `calc(${(b.from / of) * 100}% - 4px)`;
+      real.style.width = `calc(${((b.to - b.from) / of) * 100}% + 8px)`;
+      real.title = t.idealBand(b.best, total);
+    },
     /** Show `v` and whether this row's slider shows. */
     sync(v: number, shown: boolean) {
       current = v;

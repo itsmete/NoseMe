@@ -47,6 +47,16 @@ describe("pollJob", () => {
     expect(p.back).toHaveBeenCalledWith("Kayıt bulunamadı.");
   });
 
+  it("does not go back when it was stopped while the 404 was on its way (DK code check F)", async () => {
+    let fail = (_: unknown) => {};
+    const p = start(() => new Promise((_, no) => { fail = no; }));
+    await tick();
+    p.stop();
+    fail(new ApiError("not_found", "Kayıt bulunamadı.", 404));
+    await tick();
+    expect(p.back).not.toHaveBeenCalled();
+  });
+
   it("keeps polling after a network error, clears the message, and still reaches done", async () => {
     const getJob = vi.fn()
       .mockRejectedValueOnce(new ApiError("network", t.networkError))
