@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Analysis } from "./analysis/analyze";
-import { advice, fullProfile, aimState, allPass, captureChecks, checkRows, guideEnd, missingProfiles, nextShot, ringSvg, shotCount, shotList, recentBest, sharpOk, SHOTS, skippable, turnCue } from "./capture";
+import { advice, fullProfile, aimState, allPass, captureChecks, checkRows, guideEnd, nextShot, ringSvg, shotCount, shotList, recentBest, sharpOk, SHOTS, skippable, turnCue } from "./capture";
 import { slotText, t } from "./strings";
 
 type Extra = Partial<{ faceCount: number; brightness: number; faceFraction: number; facePx: number; centerX: number }>;
@@ -22,19 +22,6 @@ describe("the full run (DECISIONS row 35)", () => {
   it("never offers Atla for one slot from upload", () => expect(skippable("right90", "right90")).toBe(false));
   it("names both profiles when the shot waits for Kullan", () =>
     expect([t.capViews.right90, t.capViews.left90]).toEqual([slotText.right90.label, slotText.left90.label]));
-});
-
-describe("the line upload shows after the run (DECISIONS row 35)", () => {
-  const f = () => new File(["x"], "x.jpg");
-  const three = () => ({ front: f(), right45: f(), left45: f() });
-  it("says Profil yok when both profiles were skipped", () =>
-    expect(missingProfiles(three())).toBe("Profil yok: burun profili daha az doğru olur."));
-  it("names the one profile that is missing", () =>
-    expect(missingProfiles({ ...three(), right90: f() })).toBe(`${slotText.left90.label} yok: burun profili daha az doğru olur.`));
-  it("says nothing when both profiles are in", () => expect(missingProfiles({ ...three(), right90: f(), left90: f() })).toBeNull());
-  it("says nothing while a required shot is missing, as upload shows the empty slot", () =>
-    expect(missingProfiles({ front: f(), right45: f() })).toBeNull());
-  it("says nothing after one slot from upload", () => expect(missingProfiles(three(), "front")).toBeNull());
 });
 
 describe("one slot from upload's Çek on a phone (design #336)", () => {

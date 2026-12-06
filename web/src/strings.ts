@@ -279,8 +279,6 @@ export const t = {
   capSuggested: "Önerilir",
   capSkip: "Atla",
   capProfileWhy: "Burun için en önemli fotoğraflar: sağ ve sol profil.",
-  /** Shown on upload when the run ended without a profile: `one` names the missing one, null when both are missing. */
-  capNoProfile: (one: string | null) => `${one ?? "Profil"} yok: burun profili daha az doğru olur.`,
   capLight: "Işık eşit",
   capCenter: "Yüz ortada",
   capAngle: (now: string, target: number) => `Açı ${now}°, hedef ${target}°`,

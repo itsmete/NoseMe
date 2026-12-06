@@ -22,14 +22,6 @@ export const SHOTS: readonly PhotoSlot[] = [...(REQUIRED_SLOTS as readonly Photo
 export const skippable = (aim: Aim, only?: Aim) => !only && isProfile(aim);
 /** The yaw the silhouette uses for a profile, as on upload's profile tiles: the nose to the right for the right profile. */
 const SIL_YAW: Record<(typeof PROFILES)[number], number> = { right90: 90, left90: -90 };
-
-/** The line upload shows on top when the full run ends with the required three but without a profile (row 35);
- * null when a profile is in, the run was a single slot, or a required shot is still missing (upload shows that). */
-export function missingProfiles(shots: Shots, only?: Aim): string | null {
-  if (only || !REQUIRED_SLOTS.every((s) => shots[s as PhotoSlot])) return null;
-  const missing = PROFILES.filter((p) => !shots[p]);
-  return missing.length ? t.capNoProfile(missing.length === 1 ? slotText[missing[0]!].label : null) : null;
-}
 /** What the guide aims at: a photo slot, or an extra photo from any angle (row 25). */
 export type Aim = PhotoSlot | "extra";
 export type Shots = Partial<Record<Aim, File>>;
@@ -200,8 +192,8 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
   const note = h("p", { class: "pnote", hidden: true }, sil, h("span", {}, why, t.camProfile));
   const skip = h("button", { type: "button", class: "link skip", hidden: true, onclick: () => next() }, t.capSkip);
   let silFor = "";
-  // Vazgeç, Esc and the end of the run: the kept shots go to upload, with a line when a profile was left out.
-  const finish = () => done(shots, missingProfiles(shots, only) ?? undefined);
+  // Vazgeç, Esc and the end of the run: the kept shots go to upload. A missing profile is said there, from its slots.
+  const finish = () => done(shots);
   const last = h("span", { class: "last", "aria-hidden": "true" });
   const file = h("input", { type: "file", accept: "image/*", hidden: true, onchange: () => {
     const f = file.files?.[0];
