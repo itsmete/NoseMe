@@ -523,10 +523,10 @@ class TextureBaker:
         outline = _ramp(torch.isfinite(nearest).float(), *cfg.outline_cells).view(-1)[cell]
         return visible * clear / cfg.edge_cells * outline
 
-    def finish(self, shade: Callable[[torch.Tensor, torch.Tensor], torch.Tensor] | None = None) -> np.ndarray:
+    def finish(self, shade: Callable[[torch.Tensor], torch.Tensor] | None = None) -> np.ndarray:
         """The (size, size, 3) uint8 texture. ``shade``, if given, is called with (T,) how much each texel
-        is hair in the texture (0 to 1) and (T, 3) the texels' colors, and returns (T,) a factor on each
-        texel's color: the hair's layers (``locks.lock_shade``)."""
+        is hair in the texture (0 to 1) and returns (T,) a factor on each texel's color: the hair's layers
+        (``locks.lock_shade``)."""
         cfg = self.cfg
         colors = torch.stack(self.colors)  # (V, T, 3); the first photo is the front one
         weights = torch.stack(self.weights)  # (V, T)
@@ -571,7 +571,7 @@ class TextureBaker:
             if self.eye_view is not None:
                 out = self._built_eyes(out)
         if shade is not None:
-            out = out * shade(self.hair_texels, out).to(out)[:, None]
+            out = out * shade(self.hair_texels).to(out)[:, None]
         return (self._padded(out).clamp(0, 1) * 255 + 0.5).byte().permute(1, 2, 0).cpu().numpy()
 
     def _agreement(self, i: int, colors: torch.Tensor, weights: torch.Tensor) -> float | None:
