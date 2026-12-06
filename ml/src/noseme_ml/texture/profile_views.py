@@ -51,9 +51,6 @@ LIFTS_MM = (0.0, 15.0, 30.0)  # and its top lies this far under the top of the p
 SAMPLES = 1200  # vertices that read the photo while searching (of about 4000 above the jaw)
 MOVES = 4  # steps of each size a camera takes while that is better
 EXACT = 2  # the best cameras that take the last steps on every vertex
-# Seeded by the nose stage's profile camera (the face's midline on the photo's profile line), a camera is
-# tried and refined only this near it: degrees each way, mm across, and a share of its distance.
-SEED_TURN, SEED_MM, SEED_DEPTH = 15.0, 15.0, 0.1
 
 
 def side_directions(sides=(-1.0, 1.0), yaws=None) -> list[tuple[float, float, float]]:
@@ -137,40 +134,20 @@ class _Judge:
 
 
 def pose_from_side(
-    trusted: Trusted,
-    below,
-    rgb: np.ndarray,
-    classes: np.ndarray,
-    focal_px: float,
-    sides=(-1.0, 1.0),
-    seed=None,
+    trusted: Trusted, below, rgb: np.ndarray, classes: np.ndarray, focal_px: float, sides=(-1.0, 1.0)
 ):
     """``(rotation, translation, agreement)`` of the camera of a photo of the head from the side, or
     ``None`` when the photo bears out no such pose. ``below`` (V,) bool: the neck and all under the jaw,
     which take no part (the neck turns and bends on its own). ``sides``: which side of the head the camera
-    may be on, -1 right and 1 left (a slot says which; an extra may be either).
-
-    ``seed`` (rotation, translation), if known: the nose stage's profile camera, which puts the face's
-    midline on the photo's profile line. The search then stays near it (``SEED_TURN``, ``SEED_MM``). Without
-    it, on a head with much hair, the outline and the agreement put the fitted ear on the photo's ear with
-    the whole head 20 to 40 mm too far back and turned 20 degrees too far: the nose on the eye."""
-    if seed is None:
-        return pose_by_outline(trusted, below, rgb, classes, focal_px, side_directions(sides))
-    from noseme_ml.landmarks.pose import camera_angles
-
-    yaw, pitch, roll = camera_angles(np.asarray(seed[0]))
-    turns = np.arange(-SEED_TURN + 5.0, SEED_TURN - 4.9, 5.0)
-    directions = [(yaw + a, pitch + b, roll + c) for a in turns for b in (-10.0, 0.0, 10.0) for c in turns]
-    return pose_by_outline(trusted, below, rgb, classes, focal_px, directions, np.asarray(seed[1], float))
+    may be on, -1 right and 1 left (a slot says which; an extra may be either)."""
+    return pose_by_outline(trusted, below, rgb, classes, focal_px, side_directions(sides))
 
 
 def pose_by_outline(
-    trusted: Trusted, below, rgb: np.ndarray, classes: np.ndarray, focal_px: float, directions, near=None
+    trusted: Trusted, below, rgb: np.ndarray, classes: np.ndarray, focal_px: float, directions
 ):
     """The best camera among ``directions`` ((yaw, pitch, roll) in degrees) and the distances around each,
-    refined: ``(rotation, translation, agreement)``, or ``None`` below ``FOUND``. See the module. ``near``
-    (3,): the translation of a seed camera (``pose_from_side``); every direction starts there instead, and
-    no camera leaves its neighborhood."""
+    refined: ``(rotation, translation, agreement)``, or ``None`` below ``FOUND``. See the module."""
     from noseme_ml.texture.segment import FACE_SKIN, HAIR
 
     height, width = classes.shape
@@ -224,12 +201,6 @@ def pose_by_outline(
                 shift_y = (photo_top - center[1]) * depth / focal_px - turned[:, 1].min() + lift
                 poses.append([yaw, pitch, roll, shift_x, shift_y, depth - turned_middle[2]])
     poses = np.array(poses)
-    low, high = np.full(6, -np.inf), np.full(6, np.inf)
-    if near is not None:
-        poses = np.array([[*direction, *near] for direction in directions])
-        middle_pose = np.r_[np.mean(directions, 0), near]
-        reach = np.r_[SEED_TURN, SEED_TURN, SEED_TURN, SEED_MM, SEED_MM, SEED_DEPTH * near[2]]
-        low, high = middle_pose - reach, middle_pose + reach
     picture, scale = coarse(rgb, focal_px / poses[0, 5])  # all directions put the head about as far away
     every = np.flatnonzero(head)
     some = np.sort(np.random.default_rng(0).choice(every, min(SAMPLES, len(every)), replace=False))
@@ -247,7 +218,6 @@ def pose_by_outline(
             for _ in range(MOVES):
                 tries = poses[:, None] + steps
                 tries[:, 5, 5], tries[:, 11, 5] = poses[:, 5] * (1 + deeper), poses[:, 5] * (1 - deeper)
-                tries = tries.clip(low, high)
                 new = score(tries.reshape(-1, 6)).reshape(len(poses), len(steps))
                 best = new.argmax(1)
                 better = new[np.arange(len(poses)), best] > values
