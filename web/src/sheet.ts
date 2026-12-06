@@ -101,7 +101,8 @@ function drawLight(viewer: Viewer, views: View[], base: Float64Array, after: Flo
   });
   for (const c of L.cells) { // a square render keeps the views.json framing across; the cell's tone fills above and below
     const r = c.rect, size = Math.round(m(r.w)), img = viewer.renderTo(views[c.view], c.side === "before" ? base : after, size, size);
-    const [cr, cg, cb] = img.getContext("2d")!.getImageData(0, 0, 1, 1).data;
+    const ctx = img.getContext("2d")!, e = size - 1;
+    const [cr, cg, cb] = backdropTone([[0, 0], [e, 0], [0, e], [e, e]].map(([x, y]) => [...ctx.getImageData(x!, y!, 1, 1).data.slice(0, 3)] as Rgb));
     g.save();
     g.beginPath();
     g.roundRect(m(r.x), m(r.y), m(r.w), m(r.h), m(3 * PX));
@@ -187,4 +188,9 @@ export function sheetPng(make: () => HTMLCanvasElement, say: (m: string) => void
 
 
 /** Pafta's icon (design #352): a page with the six views. Shared with the export panel's look. */
+type Rgb = [number, number, number];
+/** The render's backdrop tone, for the cell around it: the lightest of its four corners. One corner can lie on the head
+ *  (the right profile has hair in its top left), which filled the cell above and below it in black. */
+export const backdropTone = (corners: Rgb[]): Rgb => corners.reduce((a, c) => (c[0] + c[1] + c[2] > a[0] + a[1] + a[2] ? c : a));
+
 export const IC_SHEET = '<svg class="ic" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3" width="13" height="12" rx="2"/><path d="M6.8 3v12M11.2 3v12M2.5 9h13"/></svg>';

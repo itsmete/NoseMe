@@ -1,7 +1,7 @@
 // Sheet layout and the error path: drawing needs WebGL and is checked by hand.
 import { describe, expect, it } from "vitest";
 import { MEASURES } from "./measure";
-import { CELL_ASPECT, PAGE, sheetChanges, sheetLayout, sheetOrError } from "./sheet";
+import { backdropTone, CELL_ASPECT, PAGE, sheetChanges, sheetLayout, sheetOrError } from "./sheet";
 import { t } from "./strings";
 import type { Tool } from "./types";
 
@@ -119,4 +119,11 @@ describe("sheetOrError", () => {
   it("gives the error message instead of throwing when drawing fails", () => {
     expect(sheetOrError(() => { throw new Error("context lost"); })).toBe(t.unexpectedError);
   });
+});
+
+describe("the tone around a render in its cell", () => {
+  it("takes the lightest corner, so hair in one corner (the right profile) never fills the cell in black", () =>
+    expect(backdropTone([[20, 18, 16], [238, 240, 243], [60, 50, 45], [238, 240, 243]])).toEqual([238, 240, 243]));
+  it("is the backdrop itself when every corner shows it", () =>
+    expect(backdropTone([[238, 240, 243], [238, 240, 243], [238, 240, 243], [238, 240, 243]])).toEqual([238, 240, 243]));
 });
