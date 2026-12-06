@@ -1,5 +1,6 @@
 // Pieces of the upload screen from MC's draft (web/design/drafts/upload.html, #139): the pose sign, the status
 // shapes, each slot's state and the line in the action bar. Kept apart from upload.ts so they can be tested alone.
+import type { PhotoSlot } from "./analysis/pose";
 import { hasError, warningsFor } from "./qc";
 import { t } from "./strings";
 import type { Capture, Input, Limits, Slot } from "./types";
@@ -274,14 +275,27 @@ export const extraUpState = (done: number): { state: "uploading" | "checking"; p
 /** Step by step (drafts/upload.html): a required photo counts as in once QC finds it usable; one it refuses keeps its step open. */
 export const stepDone = (look: SlotLook) => look === "ok" || look === "usable";
 
+/** The steps of the step by step view: the three required photos, then the two profiles, asked for plainly but optional
+ *  (MC, 6 Dec; DECISIONS 35). */
+export const STEPS: readonly PhotoSlot[] = ["front", "right45", "left45", "right90", "left90"];
+export interface StepState { done: boolean; required: boolean; skipped: boolean }
+
+/** Where the steps go next: the first required photo missing, else the first profile neither in nor skipped, else the
+ *  ready card (one past the last step). */
+export function nextStep(steps: readonly StepState[]): number {
+  const i = steps.findIndex((s) => s.required && !s.done);
+  if (i >= 0) return i;
+  const j = steps.findIndex((s) => !s.required && !s.done && !s.skipped);
+  return j < 0 ? steps.length : j;
+}
+
 /**
- * The step shown: the one pinned (picked by the person, or held a moment after its photo came in), else the first photo
- * still missing. The ready card, one past the last step, only once all are in.
+ * The step shown: the one pinned (picked by the person, or held a moment after its photo came in), else `nextStep`.
+ * The ready card only once every required photo is in.
  */
-export function guideStep(done: readonly boolean[], pinned: number | null): number {
-  const n = done.length, first = done.indexOf(false);
-  const at = pinned ?? (first < 0 ? n : first);
-  return at >= n && first < 0 ? n : Math.min(at, n - 1);
+export function guideStep(steps: readonly StepState[], pinned: number | null): number {
+  const n = steps.length, at = pinned ?? nextStep(steps);
+  return at >= n && steps.every((s) => s.done || !s.required) ? n : Math.min(at, n - 1);
 }
 
 /**

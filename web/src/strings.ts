@@ -48,12 +48,16 @@ export const t = {
   // Step by step, the upload screen's default view (strings.tr.json upload.guided, drafts/upload.html).
   guided: {
     step: (n: number, total: number) => `${n} / ${total}`,
-    titles: { front: "Önden bir fotoğraf", right45: "Sağ çaprazdan bir fotoğraf", left45: "Sol çaprazdan bir fotoğraf" } as Record<string, string>,
+    titles: { front: "Önden bir fotoğraf", right45: "Sağ çaprazdan bir fotoğraf", left45: "Sol çaprazdan bir fotoğraf",
+      right90: "Sağ profilden bir fotoğraf", left90: "Sol profilden bir fotoğraf" } as Record<string, string>,
+    optional: "isteğe bağlı",
+    skip: "Atla",
+    profileWhy: "Zorunlu değil, ama burnun profilini çok daha doğru yapar. Çekmek istemezseniz atlayabilirsiniz.",
     askCam: "Kamerayı açalım mı?",
     openCam: "Kamerayı aç",
     fromFolder: "Klasörden seç",
     next: "Sonraki",
-    readyTitle: "Üç fotoğraf hazır",
+    readyTitle: "Fotoğraflar hazır",
     readyLead: "Modeli şimdi oluşturabilir ya da isteğe bağlı fotoğraf ekleyebilirsiniz.",
     more: "Daha fazlasını ekle",
     oneByOne: "Teker teker bak",

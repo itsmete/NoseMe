@@ -18,7 +18,7 @@ import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, video
 import { hasError, warningsFor } from "./qc";
 import { startOutcome } from "./start";
 import { topbar } from "./topbar";
-import { barText, busyIcon, busyLabel, extraUpState, fileMeta, finalPlacement, guideStep, helpLimits, menuStep, placeRows, poseSilhouette, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon, stepActions, stepDone, stripText, tileEnter, tileKeys, tipIcon, tooBigView, TURN, turnNext, type Work, workView } from "./upload-view";
+import { barText, busyIcon, busyLabel, extraUpState, fileMeta, finalPlacement, guideStep, helpLimits, menuStep, nextStep, placeRows, poseSilhouette, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon, stepActions, stepDone, STEPS, type StepState, stripText, tileEnter, tileKeys, tipIcon, tooBigView, TURN, turnNext, type Work, workView } from "./upload-view";
 import { slotText, t } from "./strings";
 import type { Capture, Job, Limits, QcWarning, Slot } from "./types";
 import { REQUIRED_SLOTS, SLOTS } from "./types";
@@ -863,12 +863,14 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     onchange: (e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) picked(slot, f); } }) as HTMLInputElement;
   const videoInput = () => fileInput(ctx.limits.video.types.join(","), "video");
 
-  // Step by step (drafts/upload.html, MC 6 Dec), the default view: one required photo at a time, then a ready card.
+  // Step by step (drafts/upload.html, MC 6 Dec), the default view: one photo at a time, the three required ones and then
+  // the two profiles (optional, but asked for plainly), then a ready card.
   // "Teker teker bak" shows the tiles. Unless the person picks a step, the step follows the first photo still missing.
   let view: "guide" | "list" = "guide";
   let chosen = 0, auto = true, more = false, redo: Slot | null = null;
   let hold: number | null = null, holdTimer = 0, shown = -1; // a step kept a moment after its photo came in
   let wasDone: boolean[] | null = null;
+  const skipped = new Set<Slot>(); // profiles the person chose not to take (Atla)
   let moveKey = "", moveTok = 0;
   const quiet = (st: SlotState) => Object.values(st).every((v) => v === undefined); // nothing under way, asked or said
 
@@ -879,6 +881,15 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     auto = false;
     more = false;
     redo = again;
+    render();
+  }
+  // Atla: a profile skipped is not asked for again; the steps go on by themselves.
+  function skip(slot: Slot) {
+    clearTimeout(holdTimer);
+    hold = null;
+    skipped.add(slot);
+    auto = true;
+    redo = null;
     render();
   }
   function showView(next: "guide" | "list") {
@@ -939,19 +950,20 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   const backButton = (step: number) => step > 0
     ? h("button", { type: "button", class: "btn btn-quiet g-back", "data-key": "g:back", onclick: () => goTo(step - 1) }, lineIcon(BACK, "1.8"), t.guided.back) : null;
 
-  // One required photo: its picture, title and help, its handling, and the ways to add it, or Sonraki once it is in.
-  function stepCard(i: number, done: boolean[]) {
-    const slot = REQUIRED_SLOTS[i]!, st = state[slot];
+  // One photo: its picture, title and help, its handling, and the ways to add it, or Sonraki once it is in. A profile
+  // says why it is asked for, and offers Atla and Modeli oluştur under its buttons.
+  function stepCard(i: number, steps: StepState[], canStart: boolean) {
+    const slot = STEPS[i]!, st = state[slot], { done, required } = steps[i]!;
     const look = slotLook(ctx.capture, slot, !!st.busy);
     const busy = look === "busy" || !!st.search || !!st.frames;
-    const kind = stepActions(done[i]!, redo === slot, frameOffer(slot, look !== "empty" && look !== "busy"));
+    const kind = stepActions(done, redo === slot, frameOffer(slot, look !== "empty" && look !== "busy"));
     const open = kind !== "next" && !busy;
     const photo = fileInput(photoAccept(), slot, slot), clip = videoInput();
     const add = (key: string, icon: SVGElement | null, text: string, act: () => void, label?: string) =>
       h("button", { type: "button", class: "btn", "data-key": key, disabled: busy, onclick: act, ...(label ? { "aria-label": label } : {}) }, icon, text);
     const fromVideo = add("g:video", lineIcon(FILM, "1.6", false), t.guided.video, () => clip.click());
     const actions = kind === "next"
-      ? [h("button", { type: "button", class: "btn btn-primary", "data-key": "g:next", onclick: () => goTo(guideStep(done, null)) }, t.guided.next, lineIcon(ARROW, "1.8")),
+      ? [h("button", { type: "button", class: "btn btn-primary", "data-key": "g:next", onclick: () => goTo(nextStep(steps)) }, t.guided.next, lineIcon(ARROW, "1.8")),
         h("button", { type: "button", class: "btn", "data-key": "g:redo", onclick: () => goTo(i, slot) }, lineIcon(CAM, "1.6", false), t.replace)]
       : [h("button", { type: "button", class: "btn btn-primary", "data-cam": slot, disabled: busy, onclick: () => (cameraAvailable() ? openCamera(slot as PhotoSlot) : photo.click()) },
           lineIcon(CAM, "1.6", false), t.guided.openCam),
@@ -960,23 +972,27 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     return h("section", { class: "g-card", "data-slot": slot },
       h("div", { class: "g-pose" }, stepPicture(slot), look === "ok" ? h("span", { class: "chip okc" }, statusIcon("ok"), t.ok) : null),
       h("div", { class: "g-body" },
-        h("span", { class: "kicker" }, t.guided.step(i + 1, REQUIRED_SLOTS.length)),
+        h("span", { class: "kicker" }, t.guided.step(i + 1, STEPS.length), required ? "" : ` · ${t.guided.optional}`),
         h("div", { class: "g-title" }, h("h1", { class: "h1", tabindex: "-1", "data-head": slot }, t.guided.titles[slot]!), helpPop()),
         h("p", { class: "lead" }, slotText[slot].hint),
-        stepManage(slot, done[i]!),
+        required ? null : h("p", { class: "g-why" }, t.guided.profileWhy),
+        stepManage(slot, done),
         open ? h("p", { class: "g-ask" }, t.guided.askCam) : null),
       st.frames ? frameBox(slot as PhotoSlot, st) : null,
       h("div", { class: "g-actions" }, backButton(i), ...actions, photo, clip),
-      open ? h("p", { class: "small muted g-vhint" }, t.guided.videoHint) : null);
+      open && required ? h("p", { class: "small muted g-vhint" }, t.guided.videoHint) : null,
+      required ? null : h("div", { class: "g-skiprow" },
+        done ? null : h("button", { type: "button", class: "btn btn-quiet", "data-key": "g:skip", onclick: () => skip(slot) }, t.guided.skip),
+        h("button", { type: "button", class: "btn g-go", "data-key": "g:start", disabled: !canStart, onclick: start }, starting ? t.checking : t.start, lineIcon(ARROW, "1.8"))));
   }
 
-  // All three in: their thumbnails (each goes back to its step), Modeli oluştur, and more photos on request.
+  // The photos in: their thumbnails (each goes back to its step), Modeli oluştur, and more photos on request.
   function readyCard(canStart: boolean) {
-    const n = REQUIRED_SLOTS.length;
+    const n = STEPS.length;
     const thumb = (slot: Slot, i: number) => h("button", { type: "button", "data-key": `g:thumb${i}`, onclick: () => goTo(i) },
       stepPicture(slot), h("span", { class: "lbl" }, slotText[slot].label));
     return [h("section", { class: "g-card" },
-      h("div", { class: "g-thumbs" }, ...REQUIRED_SLOTS.map(thumb)),
+      h("div", { class: "g-thumbs" }, ...STEPS.map(thumb)),
       h("div", { class: "g-body" }, h("div", { class: "g-title" }, h("h1", { class: "h1" }, t.guided.readyTitle)), h("p", { class: "lead" }, t.guided.readyLead)),
       h("div", { class: "g-actions" }, backButton(n),
         h("button", { type: "button", class: "btn btn-primary", "data-key": "g:start", disabled: !canStart, onclick: start }, starting ? t.checking : t.start, lineIcon(ARROW, "1.8")),
@@ -984,17 +1000,19 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     more ? h("div", { class: "g-more" }, optionalGroup()) : null];
   }
 
-  function guideScreen(step: number, done: boolean[], canStart: boolean) {
-    const n = REQUIRED_SLOTS.length;
-    const pills = h("ol", { class: "g-steps still" }, ...REQUIRED_SLOTS.map((s, i) => h("li", {},
-      h("button", { type: "button", class: done[i] ? "done" : "", "aria-current": i === step ? "step" : false, "data-key": `g:step${i}`, onclick: () => goTo(i) },
-        h("span", { class: "n" }, done[i] ? lineIcon(CHECK, "2.2") : String(i + 1)), h("span", {}, slotText[s].label)))));
+  // A profile's pill has a quieter number ring; a skipped one is greyed until its photo comes in.
+  const pillClass = ({ done, required, skipped }: StepState) => [done ? "done" : "", required ? "" : "opt", skipped && !done ? "skipped" : ""].filter(Boolean).join(" ");
+  function guideScreen(step: number, steps: StepState[], canStart: boolean) {
+    const n = STEPS.length;
+    const pills = h("ol", { class: "g-steps still" }, ...STEPS.map((s, i) => h("li", {},
+      h("button", { type: "button", class: pillClass(steps[i]!), "aria-current": i === step ? "step" : false, "data-key": `g:step${i}`, onclick: () => goTo(i) },
+        h("span", { class: "n" }, steps[i]!.done ? lineIcon(CHECK, "2.2") : String(i + 1)), h("span", {}, slotText[s].label)))));
     return h("div", { class: "upload guided v-guide" }, h("section", { class: `guide${more && step === n ? " wide" : ""}` },
       h("div", { class: "g-steps-wrap" }, pills),
       h("div", { class: "g-main" },
         topError ? h("p", { class: "notice", role: "status" }, topError) : null,
         ...warningList(warningsFor(ctx.capture?.qc ?? null, null)),
-        ...(step === n ? readyCard(canStart) : [stepCard(step, done)]),
+        ...(step === n ? readyCard(canStart) : [stepCard(step, steps, canStart)]),
         h("p", { class: "g-alt" }, h("button", { type: "button", class: "link", "data-key": "g:list", onclick: () => showView("list") }, t.guided.oneByOne)))));
   }
 
@@ -1107,11 +1125,11 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     // An extra still going up (or waiting its turn) holds "Modeli oluştur" too: the job must get every photo shown (DK G).
     const busy = SLOTS.some((s) => state[s].busy) || extras.some((e) => e.state === "uploading");
     const canStart = !!c?.ready && !busy && !starting && !retryPending(SLOTS.map((s) => state[s]));
-    const done = REQUIRED_SLOTS.map((s) => stepDone(slotLook(c, s, !!state[s].busy)));
-    follow(done);
-    const step = guideStep(done, hold ?? (auto ? null : chosen));
+    const steps = STEPS.map((s) => ({ done: stepDone(slotLook(c, s, !!state[s].busy)), required: REQUIRED_SLOTS.includes(s), skipped: skipped.has(s) }));
+    follow(steps.map((x) => x.done));
+    const step = guideStep(steps, hold ?? (auto ? null : chosen));
     if (view === "guide") shown = step;
-    const next = view === "guide" ? guideScreen(step, done, canStart) : tilesScreen(canStart);
+    const next = view === "guide" ? guideScreen(step, steps, canStart) : tilesScreen(canStart);
     swap(view === "guide" ? `guide|${step}|${more}` : "list", () => {
       const from = band();
       root.replaceChildren(topbar("photos", ctx.wipe), screen = next);

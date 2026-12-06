@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Capture, Limits, QcWarning, Slot } from "./types";
-import { barText, busyIcon, busyLabel, extraUpState, fileMeta, fileSize, finalPlacement, guideStep, helpLimits, limitChips, menuStep, placeRows, removeKind, searchSpent, SIL, silhouetteClass, silhouetteMarkup, silYaw, slotActionKinds, slotLook, slotStatus, stepActions, stepDone, stripText, tileEnter, tileKeys, tooBigView, TURN, turnNext, workView } from "./upload-view";
+import { barText, busyIcon, busyLabel, extraUpState, fileMeta, fileSize, finalPlacement, guideStep, helpLimits, limitChips, menuStep, nextStep, placeRows, removeKind, searchSpent, SIL, silhouetteClass, silhouetteMarkup, silYaw, slotActionKinds, slotLook, slotStatus, stepActions, stepDone, stripText, tileEnter, tileKeys, tooBigView, TURN, turnNext, workView } from "./upload-view";
 
 const input = { type: "image/jpeg", bytes: 2_483_021, uploaded_at: "" };
 function capture(filled: Slot[], warnings: QcWarning[] = [], ready = true): Capture {
@@ -224,17 +224,34 @@ describe("step by step", () => {
     expect(stepDone("busy")).toBe(false);
     expect(stepDone("empty")).toBe(false);
   });
-  it("follows the first photo still missing", () => {
-    expect(guideStep([false, false, false], null)).toBe(0);
-    expect(guideStep([true, false, true], null)).toBe(1);
-    expect(guideStep([true, true, false], null)).toBe(2);
+  // The five steps: three required, then the two profiles; "d" in, "s" skipped, "." neither.
+  const steps = (marks: string) => [...marks].map((m, i) => ({ done: m === "d", required: i < 3, skipped: m === "s" }));
+  it("follows the first required photo still missing", () => {
+    expect(guideStep(steps("....."), null)).toBe(0);
+    expect(guideStep(steps("d.d.."), null)).toBe(1);
+    expect(guideStep(steps("dd.d."), null)).toBe(2);
   });
-  it("shows the ready card once all three are in", () => expect(guideStep([true, true, true], null)).toBe(3));
-  it("keeps a step the person picked, even one already in", () => {
-    expect(guideStep([true, false, false], 0)).toBe(0);
-    expect(guideStep([true, true, true], 1)).toBe(1);
+  it("asks for a required photo before any profile, even with profiles in", () => expect(guideStep(steps("d.ddd"), null)).toBe(1));
+  it("goes on to the profiles once the three are in", () => {
+    expect(guideStep(steps("ddd.."), null)).toBe(3);
+    expect(guideStep(steps("dddd."), null)).toBe(4);
   });
-  it("never shows the ready card with a photo missing, even when asked for", () => expect(guideStep([true, false, true], 3)).toBe(2));
+  it("passes over a skipped profile", () => {
+    expect(guideStep(steps("ddds."), null)).toBe(4);
+    expect(nextStep(steps("ddds."))).toBe(4);
+  });
+  it("shows the ready card once the profiles are in or skipped", () => {
+    expect(guideStep(steps("ddddd"), null)).toBe(5);
+    expect(guideStep(steps("dddss"), null)).toBe(5);
+    expect(guideStep(steps("dddsd"), null)).toBe(5);
+  });
+  it("keeps a step the person picked, even one already in or skipped", () => {
+    expect(guideStep(steps("d...."), 0)).toBe(0);
+    expect(guideStep(steps("ddddd"), 1)).toBe(1);
+    expect(guideStep(steps("dddss"), 3)).toBe(3);
+  });
+  it("shows the ready card when asked for with only profiles missing", () => expect(guideStep(steps("ddd.."), 5)).toBe(5));
+  it("never shows the ready card with a required photo missing, even when asked for", () => expect(guideStep(steps("d.ddd"), 5)).toBe(4));
   it("offers Sonraki once the photo is in, the ways to add it while open or redone", () => {
     expect(stepActions(true, false, false)).toBe("next");
     expect(stepActions(false, false, false)).toBe("add");
