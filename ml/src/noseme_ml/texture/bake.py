@@ -71,6 +71,7 @@ class BakeSettings:
     edge_cells: int = 10  # the weight rises from 0 at such an edge to full this many cells away
     mask_cells: tuple[int, int] = (2, 8)  # the same ramp away from background, clothes and accessories
     eye_margin_mm: float = 5.0  # around the eyes, the other photos' detail comes back over about this far
+    lid_reach_mm: tuple[float, float] = (7.0, 11.0)  # the lids end this far off the eyeball: fully, not at all
     ear_margin_mm: float = 8.0  # around the ear, about 2.3x this far, the scalp takes hair pixels only
     ear_photo: bool = True  # the ears take the photos' own ears, moved onto the fitted ones (``_ear_move``)
     ear_reach_mm: float = 14.0  # the photo's ear is looked for at most this far from the fitted one
@@ -188,6 +189,7 @@ class TextureBaker:
         self.lid_rims = torch.zeros_like(self.near_ear, dtype=torch.bool)  # (T,) lids right at an eyeball
         if "eyeballs" in self.regions and "eyes" in self.regions:
             on_ball = self.vertex_regions["eyeballs"] > 0.5
+            off_balls = torch.full_like(self.near_ear, float("inf"))  # (T,) mm off the nearer eyeball
             for sign in (1.0, -1.0):
                 ball = self.vertices[on_ball & (sign * self.vertices[:, 0] > 0)]
                 if len(ball) < 10:
@@ -196,7 +198,14 @@ class TextureBaker:
                 reach = float(np.linalg.norm(ball - middle, axis=1).mean()) + self.cfg.lid_rim_mm
                 middle = torch.as_tensor(middle, dtype=torch.float32, device=dev)
                 self.lid_rims |= (self.points - middle).norm(dim=1) < reach
+                off_balls = torch.minimum(off_balls, (self.points - middle).norm(dim=1) - reach)
             self.lid_rims &= self.regions["eyes"] & ~self.regions["eyeballs"]
+            # The eye region reaches up over the eyebrows, and their outer ends turn well away from the
+            # front camera: its stretched pixels must not win there over a photo that sees them squarely.
+            # "Around the eyes" is the lids and no more.
+            near, far = (x - self.cfg.lid_rim_mm for x in self.cfg.lid_reach_mm)
+            if torch.isfinite(off_balls).all():
+                self.near_eyes = self.near_eyes * ((far - off_balls) / (far - near)).clamp(0, 1)
 
         self.colors: list[torch.Tensor] = []  # (T, 3) in 0..1, per photo
         self.photos: list[torch.Tensor] = []  # (1, 3, H, W) in 0..1
