@@ -174,7 +174,7 @@ export const t = {
   views: "Standart görünümler",
   sheetTitle: "Pafta: öncesi ve sonrası",
   sheetNoChanges: "Değişiklik yok.",
-  sheetPageTitle: "Öncesi ve sonrası", // strings.tr.json sheet.*
+  sheetPageTitle: "Orijinal ve sonrası", // strings.tr.json sheet.*
   sheetCase: "Vaka",
   sheetDate: "Tarih",
   sheetChanges: "Değişiklikler",
@@ -197,7 +197,7 @@ export const t = {
     obj: "OBJ ve doku", objHint: "Model, malzeme ve doku ayrı dosyalarda.",
     contains: "İçinde", changesFile: "Değişiklik listesi (JSON)", changesNone: "Değişiklik yok. Yalnız model iner.",
     download: "İndir", noCopy: "Dosya bu bilgisayara iner. Sunucu bir kopya tutmaz.",
-    sheetTitle: "Pafta", sheetHint: "6 görünümün öncesi ve sonrası tek sayfada", png: "PNG", pdf: "PDF",
+    sheetTitle: "Pafta", sheetHint: "6 görünümün orijinali ve sonrası tek sayfada", png: "PNG", pdf: "PDF",
   },
   exportHint: "Düzenlenmemiş model dokusuyla birlikte ve yaptığınız değişikliklerin listesi bir zip dosyasında iner.",
   exporting: "Dosya hazırlanıyor…",
@@ -205,7 +205,7 @@ export const t = {
   compare: "Öncesi ve sonrası",
   sideBySide: "Yan yana",
   curtainMode: "Perde",
-  before: "Öncesi",
+  before: "Orijinal",
   after: "Sonrası",
   curtain: "Perde çizgisi: solda öncesi, sağda sonrası",
   toolsEmpty: "Bu model için burun aracı yok. Modeli yine de döndürüp inceleyebilirsiniz.",
@@ -295,8 +295,7 @@ export const t = {
   inRange: (total: number, n: number) => `${total} ölçümden ${n} tanesi ideal aralıkta`,
   band: "Aralık",
   bands: { general: "Genel", female: "Kadın", male: "Erkek" },
-  inRangeShort: "ideal aralıkta", // the summary after "3 / 8" (#186)
-  beforeCount: (n: number) => `Öncesi ${n}`,
+  beforeCount: (n: number) => `Orijinal ${n}`,
   ideal: (range: string) => `İdeal ${range}`,
   caveatShort: "Aralıklar kişiye göre değişir. Bu bir simülasyondur.", // under the compare panel (#186)
   measures: {
