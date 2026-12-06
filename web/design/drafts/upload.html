@@ -47,7 +47,10 @@
 /* Choose and take side by side (MC, 5 Dec): two equal buttons in one row, the label shrinks before it wraps. */
 .slot .pair { display: flex; gap: var(--s-8); width: 100%; min-width: 0; }
 .slot .pair .btn { flex: 1 1 0; min-width: 0; justify-content: center; gap: 6px; padding: 0 var(--s-16); }   /* a little air left and right (MC, 6 Dec) */
-@container (max-width: 300px) { .slot .pair .btn svg { display: none; } }   /* a narrow tile keeps both words and their air, drops the icons */
+/* A narrower tile keeps both words and their air: under 340 px the icons go; under 250 px the two buttons stack,
+   full width, with their icons back. */
+@container (max-width: 340px) { .slot .pair .btn svg { display: none; } }
+@container (max-width: 250px) { .slot .pair { flex-direction: column; } .slot .pair .btn { flex: none; width: 100%; } .slot .pair .btn svg { display: block; } }
 /* A tile whose content changed eases in: the picture fades, the text rises 4 px. Untouched tiles stay still. */
 .slot.enter-pic .pose > * { animation: tile-fade .32s var(--ease) both; }
 .slot.enter-meta .meta { animation: tile-rise .26s var(--ease) both; }
@@ -212,8 +215,9 @@ body.cap-open { overflow: hidden; }
   .slot .pose .len, .slot .pose .ang, .slot .pose .sug { display: none; }
   .slot.add .plus { width: 36px; height: 36px; }
   .slot .meta { padding: 0; min-width: 0; }
-  .slot .pair { gap: var(--s-4); }
-  .slot .pair .btn { height: 36px; padding: 0 var(--s-12); gap: 4px; font-size: 13px; }
+  .slot .pair { gap: var(--s-4); flex-direction: column; }   /* phone: the tile is a row; the buttons stack beside the picture */
+  .slot .pair .btn { flex: none; width: 100%; height: 36px; padding: 0 var(--s-12); gap: 6px; font-size: 13px; }
+  .slot .pair .btn svg { display: block; }
   .slot .pair .btn svg { width: 14px; height: 14px; }
   .slot .actions { padding-top: var(--s-4); }
   .slot .menu { left: var(--s-8); right: var(--s-8); bottom: calc(100% - 8px); }
