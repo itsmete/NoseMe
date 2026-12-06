@@ -111,10 +111,9 @@ button:disabled { opacity: .4; cursor: default; }
 .status.warning { color: var(--warn); }
 /* Before and after (#19): the labels as headings in each pane, the curtain an ink line with a dark knob */
 /* Before and after as small glass chips, 16 px into their pane (#186): a ring for before, a disc for after. */
-.viewer .tag { position: absolute; top: var(--s-16); align-items: center; gap: var(--s-8); height: 32px; padding: 0 var(--s-12) 0 var(--s-8); border-radius: 16px;
+.viewer .tag { position: absolute; top: var(--s-16); align-items: center; gap: var(--s-8); height: 32px; padding: 0 var(--s-12); border-radius: 16px; /* text only (design #421) */
   font: var(--t-label); color: var(--ink); pointer-events: none; display: none; background: color-mix(in srgb, var(--panel) 70%, transparent);
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
-.viewer .tag svg { width: 14px; height: 14px; }
 .viewer .tag.before { color: var(--mid); }
 .viewer .tag.before { left: var(--s-16); }
 .viewer .tag.after { right: var(--s-16); }
@@ -233,10 +232,16 @@ button:disabled { opacity: .4; cursor: default; }
   .stage > .controls > * { pointer-events: auto; }
   .stage > .views { position: absolute; z-index: 2; bottom: var(--s-16); left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); overflow-x: auto; }
   .viewer .tag { top: var(--controls-h, 84px); }
-  /* #230: the overlay toggles sit at the bottom, over the views switch, so no glass covers a face. */
-  .stage > .controls { bottom: 0; align-items: flex-start; }
-  .stage > .controls .toggles { position: absolute; left: 50%; bottom: calc(var(--s-16) + 60px); transform: translateX(-50%); margin: 0; }
-  .editor .legend { bottom: 152px; } /* under the controls, which carry 16 px padding below */
+  /* The overlay toggles sit top right of the preview, as first drawn (MC, 6 Dec, design #421): when the top row has no
+     room they wrap to a second line, still on the right; on a stage under 600 px they drop to the bottom, over the
+     views switch, so no glass covers a face (#230). */
+  .stage > .controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-16); }
+  .stage { container-type: inline-size; }
+  @container (max-width: 600px) {
+    .stage > .controls { bottom: 0; align-items: flex-start; }
+    .stage > .controls .toggles { position: absolute; left: 50%; bottom: calc(var(--s-16) + 60px); transform: translateX(-50%); margin: 0; }
+    .editor .legend { bottom: 152px; } /* under the controls, which carry 16 px padding below */
+  }
 }
 @media (max-width: 899px) { /* the head stays in sight while the sliders scroll under it */
   .stage { position: sticky; top: 0; z-index: 1; background: var(--bg); padding-bottom: 6px; }
