@@ -110,7 +110,6 @@ button:disabled { opacity: .4; cursor: default; }
 .legend .ticks { display: flex; justify-content: space-between; color: var(--mid); } /* no tabular-nums: wide comma */
 .status.warning { color: var(--warn); }
 /* Before and after (#19): the labels as headings in each pane, the curtain an ink line with a dark knob */
-/* Before and after as small glass chips, 16 px into their pane (#186): a ring for before, a disc for after. */
 .viewer .tag { position: absolute; top: var(--s-16); align-items: center; gap: var(--s-8); height: 32px; padding: 0 var(--s-12); border-radius: 16px; /* text only (design #421) */
   font: var(--t-label); color: var(--ink); pointer-events: none; display: none; background: color-mix(in srgb, var(--panel) 70%, transparent);
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }

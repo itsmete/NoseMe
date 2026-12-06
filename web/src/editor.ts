@@ -406,6 +406,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   });
   fit.observe(compareBar);
   fit.observe(toggles);
+  fit.observe(stage); // the 600 px container query flips toggles to absolute without resizing it (main-rev2 #434)
   const el = h("section", { class: "editor" }, stage,
     h("div", { class: "panel" }, analysis?.el ?? null, ...body));
   // Ctrl+Z is "Geri al" from the keyboard, except in a text field, which keeps its own undo. O holds "Orijinal".
