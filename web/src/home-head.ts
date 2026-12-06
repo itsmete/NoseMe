@@ -80,7 +80,7 @@ function netLayer(copy: DemoCopy, pivot: THREE.Group, range: [number, number]): 
     uHi: { value: range[1] }, uDark: { value: 0 } };
   const mat = new THREE.ShaderMaterial({ uniforms: NU, transparent: true, depthWrite: false, depthFunc: THREE.LessEqualDepth,
     vertexShader: `varying vec3 vW, vN; varying float vRim;
-      void main() { vec4 w = modelMatrix * vec4(position, 1.), mv = viewMatrix * w; vec3 n = normalize(normalMatrix * normal);
+      void main() { vec4 w = modelMatrix * vec4(position, 1.), mv = modelViewMatrix * vec4(position, 1.); vec3 n = normalize(normalMatrix * normal);
         vRim = 1. - abs(dot(n, normalize(-mv.xyz))); vW = w.xyz; vN = n; gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `uniform float uA, uT, uScan, uCut, uLo, uHi, uDark; varying vec3 vW, vN; varying float vRim;
       float grid(float v) { float w = fwidth(v); return 1. - smoothstep(0., w * 1.15, abs(fract(v - .5) - .5)); }
@@ -96,6 +96,8 @@ function netLayer(copy: DemoCopy, pivot: THREE.Group, range: [number, number]): 
         float aBase = (.22 + .18 * (1. - key)) + .25 * pow(vRim, 3.), aLine = line * clamp(wave + scan * .8, 0., 1.) * .85;
         gl_FragColor = vec4(mix(base, mix(lav, ink, scan * .6), aLine / max(aLine + aBase * (1. - aLine), 1e-3)), clamp(aBase + aLine, 0., 1.) * uA);
       }` });
+  // modelViewMatrix as the depth pass uses it: viewMatrix * modelMatrix rounds differently on a real GPU, the net then
+  // lies a hair behind its own depth and LessEqual hides all of it (seen in Brave on the Radeon, not in SwiftShader).
   const depth = new THREE.MeshBasicMaterial({ colorWrite: false });
   const mesh = new THREE.Mesh(copy.head.geometry, mat), pre = new THREE.Mesh(copy.head.geometry, depth);
   pre.renderOrder = -1;
@@ -181,7 +183,9 @@ export function showHead(stage: HTMLElement, none: () => void = () => {}): () =>
     if (net) {
       const shown = net.step(calm ? 1e6 : ms, ms < NET_MS ? 1e4 : y === null ? -1e4 : y + 2);
       pivot.rotation.y = POSE_YAW + 0.32 * (1 - ease(Math.min(1, Math.max(0, ms) / (NET_MS + SCAN_MS)))); // a slow turn into the pose
-      if (!shown && !settled) { settled = true; net.free(); net = null; resize(); }
+      // Gone only once its time is over: on a fast GPU the first frame comes at ~0 ms, when the net has not faded in yet,
+      // and freeing it there dropped the whole effect (MC in Brave, 6 Dec; SwiftShader's late first frame hid this).
+      if (!shown && ms >= NET_MS && !settled) { settled = true; net.free(); net = null; resize(); }
     }
     cut.constant = y === null ? 1e4 : -y;
     if (y === null && !shadows) { shadows = true; before!.castShadows(true); after!.castShadows(true); }
