@@ -10,7 +10,6 @@
 /* eslint-disable */
 import { analyzePhoto } from "../analysis/analyze";
 import { api } from "../api";
-import { DEMO_GLB } from "../demo-head";
 import { newExtraId } from "../extras";
 import { heicPreview as decodeHeic, isHeic } from "../heic";
 import { canClip, clipVideo, compressPhoto, videoFix, videoSeconds as readSeconds } from "../media";
@@ -21,7 +20,6 @@ import type { Capture, Job, Limits } from "../types";
 import { extraGoneOutcome } from "../upload";
 import { cameraAvailable, requestCamera } from "../webcam";
 import { chrome, closeSheet, nav, openDelete } from "./chrome";
-import { renderYaws } from "./head3d.js";
 import { mountDraft } from "./page";
 import S from "./strings.tr.json";
 
@@ -154,7 +152,6 @@ const YAW = { front: 0, right45: 45, left45: -45, right90: 90, left90: -90, vide
 const REQUIRED = ['front', 'right45', 'left45'], OPTIONAL = ['right90', 'left90', 'video'];
 
 // Pose sign: a head seen from the camera, turned by yaw (+ shows the person's right cheek, nose to the right).
-let IMG = null;   // rendered demo heads by yaw, once ready
 // Until the rendered heads are ready, each tile shows the demo head's own outline at the nearest angle, colourless and
 // breathing (MC, 6 Dec: the 3D head's silhouette, not a drawn one). Traced from renderYaws at its default 360 x 440
 // framing (alpha over 24, outermost runs per 2 px row, simplified to under 1 px), so the picture lands on it; the
@@ -312,7 +309,7 @@ function slot(id, small) {
   if (isVideo && !d.preview) pic = `${pose(0)}${TURN_SVG}`
     + (filled && d.seconds ? `<span class="chip len">${d.seconds} sn</span>` : '');
   if (isVideo && d.preview && filled && d.seconds) pic += `<span class="chip len">${d.seconds} sn</span>`;
-  if (filled && !isVideo && d.yaw_deg !== undefined && IMG) pic += `<span class="chip ang">${ang(d.yaw_deg)}</span>`;
+  if (filled && !isVideo && d.yaw_deg !== undefined) pic += `<span class="chip ang">${ang(d.yaw_deg)}</span>`;
   if (d.state === 'empty' && (id === 'right90' || id === 'left90')) pic += `<span class="chip sug">${S.upload.suggested}</span>`;   // a ready pose
   if (d.state === 'ok') pic += `<span class="chip okc">${ICON.ok}${S.upload.ok}</span>`;
   return `<article class="${cls}" data-slot="${id}">
@@ -334,7 +331,6 @@ const ang = y => Math.abs(y) <= 7 ? X.front : fill(y < 0 ? X.right : X.left, { d
 // the nose points up, the camera below) and |yaw_deg| ≤ 30 → "Alttan"; otherwise the yaw chip.
 const chipOf = x => x.pitch_deg >= 25 && Math.abs(x.yaw_deg) <= 30 ? X.below : ang(x.yaw_deg);
 const BELOW = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13.5V5M4.5 8.5L8 5l3.5 3.5"/><path d="M3 2.5h10" opacity=".5"/></svg>';
-const near = y => Object.keys(IMG).map(Number).reduce((b, k) => (Math.abs(k - y) < Math.abs(b - y) ? k : b));
 const PLUS = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 2.5v11M2.5 8h11"/></svg>';
 // An extra photo as a tile of the same grid: its photo, the measured angle on it, the state, and Kaldır.
 function xslot(x, i) {
@@ -755,16 +751,7 @@ function render() {
   if (FLOW) renderGuide();
 }
 render();
-const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-renderYaws(DEMO_GLB, [...new Set([0, 45, -45, 90, -90, -8, ...TURN, ...FRAMES])])
-  .then(r => { if (!life.on) return; IMG = r; render(); example(); }).catch(e => console.warn('demo head not found, keeping the glyphs', e));
-
-// Tips example: front, right, left, as the three photos; the frame breathes in CSS.
-function example() {
-  const seq = [0, 45, -45], a = $('#ex-a'), b = $('#ex-b'); let k = 0;
-  a.src = IMG[0]; a.classList.add('on'); if (still) return;
-  life.free.push(clearInterval.bind(null, setInterval(() => { k = (k + 1) % seq.length; const [on, off] = k % 2 ? [b, a] : [a, b]; on.src = IMG[seq[k]]; on.classList.add('on'); off.classList.remove('on'); }, 3200)));
-}
+// No rendered 3D head anywhere on this page (MC, 6 Dec): the hidden tips panel's example drew one for nothing.
 
 // Manage menu: opens over its tile; Esc or a click outside closes it and gives focus back to the button.
 function closeMenus(focus) {
