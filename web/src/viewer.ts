@@ -8,7 +8,7 @@ import { type CompareMode, layout, paneFov, stacked } from "./compare";
 import { diffMaterial, fadeStep } from "./diffmap";
 import { applyLook } from "./look";
 import { mmFromMeters, writeMeters } from "./mesh";
-import { computeNormals, weldGroups } from "./tools";
+import { computeNormals, normalPlan, partialNormals, weldGroups, type NormalPlan } from "./tools";
 import type { View } from "./types";
 
 export interface Head {
@@ -35,6 +35,8 @@ export interface Viewer {
   el: HTMLElement;
   /** Show these positions (mm) on the head and light them with fresh normals. */
   setPositions(mm: Float64Array): void;
+  /** From now on only these vertices move: new normals are worked out round them alone (design #416). */
+  limitNormals(movable: Iterable<number>): void;
   /** Paint the head with the diff map from one move in mm per vertex instead of its texture, or back with null. */
   setDiff(mm: Float32Array | null): void;
   /** Draw positions (mm) from a view into a new canvas of this size. The screen and its positions do not change. */
@@ -46,7 +48,8 @@ export interface Viewer {
   /** Jump to a view of views.json (mm). */
   setView(view: View): void;
   /** Swing the camera to a view in `ms` (none with reduced motion). A drag by the user stops the swing. */
-  flyTo(view: View, ms?: number): void;
+  /** `exact` keeps the view's own distance (a camera saved from the screen), else it is framed brow to chin. */
+  flyTo(view: View, ms?: number, exact?: boolean): void;
   camera: THREE.PerspectiveCamera;
   controls: OrbitControls;
   renderer: THREE.WebGLRenderer;
@@ -167,9 +170,12 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
   resize.observe(el);
 
   let shown: Float64Array = head.base; // the positions on screen, restored after renderTo
+  // After the first full pass, only the part the tools can move gets new normals: ~1 ms instead of ~8 (design #416).
+  let plan: NormalPlan | null = null, acc: Float64Array<ArrayBuffer> | undefined;
   function write(mm: Float64Array) {
     writeMeters(mm, pos.array as Float32Array);
-    computeNormals(mm, index, group, normal.array as Float32Array);
+    if (plan) partialNormals(mm, index, group, plan, normal.array as Float32Array, acc);
+    else computeNormals(mm, index, group, normal.array as Float32Array);
     pos.needsUpdate = true;
     normal.needsUpdate = true;
   }
@@ -242,9 +248,12 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
     scene.add(cam);
     write(mm);
     renderer.setSize(width, height, false);
+    const onScreen = head.mesh.material;
+    head.mesh.material = textured; // the skin only: never the diff bands, even mid-fade (DK code check D)
     scene.background = SHEET_BG; // the Pafta cells take this tone from the render's corner
     renderer.render(scene, cam);
     scene.background = null;
+    head.mesh.material = onScreen;
     const out = document.createElement("canvas");
     out.width = width;
     out.height = height;
@@ -261,6 +270,7 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
 
   return {
     el, camera, controls, renderer, scene, render, setPositions, setDiff, renderTo, setCompare,
+    limitNormals(movable) { plan = normalPlan(index, group, movable); acc = new Float64Array(3 * plan.size); },
     onFrame(cb) {
       frameListeners.add(cb);
       return () => frameListeners.delete(cb);
@@ -269,9 +279,9 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
       cancelAnimationFrame(swing);
       place(framed(view, fovDeg));
     },
-    flyTo(view, ms = 500) {
+    flyTo(view, ms = 500, exact = false) {
       cancelAnimationFrame(swing);
-      const to = framed(view, fovDeg);
+      const to = exact ? meters(view) : framed(view, fovDeg);
       if (ms <= 0 || reducedMotion()) return place(to);
       const from: Pose = {
         position: camera.position.toArray(), target: controls.target.toArray(), up: camera.up.toArray(),

@@ -1,6 +1,7 @@
 // Sheet (F17, web/design/drafts/sheet.html): one A4 landscape page. Case and date on top, the 6 standard views
 // before (top row) and after (bottom row), every pair with the same camera, then the changes, the measures with
 // their ideal band, and the disclaimer. PNG is this page rasterized; PDF is the same page through the print dialog.
+import { pinLight } from "./theme";
 import { h } from "./dom";
 import { type BandSet, MEASURES, type Row } from "./measure";
 import { formatMeasure, formatRange } from "./measure-panel";
@@ -54,6 +55,10 @@ const PX = 25.4 / 96; // one CSS px of the draft, in mm
 
 /** Draws the page. `after` are the edited positions in mm. Colors and the font come from the tokens. */
 export function drawSheet(viewer: Viewer, views: View[], base: Float64Array, after: Float64Array, info: SheetInfo): HTMLCanvasElement {
+  const unpin = pinLight(); // paper: the light tokens even in the dark theme (#392); drawing is synchronous
+  try { return drawLight(viewer, views, base, after, info); } finally { unpin(); }
+}
+function drawLight(viewer: Viewer, views: View[], base: Float64Array, after: Float64Array, info: SheetInfo): HTMLCanvasElement {
   const L = sheetLayout(views.length), m = (v: number) => v * SCALE;
   const canvas = document.createElement("canvas");
   canvas.width = m(PAGE.w);

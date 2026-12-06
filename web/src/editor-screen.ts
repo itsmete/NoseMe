@@ -45,7 +45,12 @@ export function editorScreen(root: HTMLElement, ctx: EditorCtx): () => void {
       body.replaceChildren(h("p", { class: "status error", role: "alert" }, r.message), h("button", { onclick: open }, t.tryAgain));
       return;
     }
-    editor = createEditor(r.head, r.tools, r.views, r.landmarks, ctx.job.id.slice(0, 8));
+    try {
+      editor = createEditor(r.head, r.tools, r.views, r.landmarks, ctx.job.id);
+    } catch { // no WebGL (or it failed): a message and Tekrar dene, never a blank page (DK code check J)
+      body.replaceChildren(h("p", { class: "status error", role: "alert" }, t.noWebgl), h("button", { onclick: open }, t.tryAgain));
+      return;
+    }
     editor.onMode((m) => { const step = editorStep(m); setBar(step); title.textContent = step === "compare" ? t.compare : t.editorTitle; });
     body.replaceChildren(editor.el);
     // The compare footer (drafts/compare.html): Pafta indir and Dışa aktar both open the export sheet (#367).

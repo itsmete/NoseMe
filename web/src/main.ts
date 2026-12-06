@@ -10,12 +10,14 @@ import { openEditor, progressScreen } from "./progress";
 import { landing, resumeTarget, startScreen } from "./resume";
 import { retryQuietly, stateScreen } from "./state-screen";
 import { t } from "./strings";
+import { applySavedTheme } from "./theme";
 import { wipeOutcome } from "./wipe";
 import type { Capture, Job, Limits } from "./types";
 import { uploadScreen } from "./upload";
 import { cameraAvailable } from "./webcam";
 
 const root = document.getElementById("app")!;
+applySavedTheme(); // the sun / moon choice kept in this browser (design #399)
 const KEY = "noseme.capture"; // sessionStorage: gone when the tab closes, so a shared device keeps nothing
 let limits: Limits;
 let capture: Capture | null = null;
@@ -27,6 +29,14 @@ function setCapture(c: Capture | null) {
   else sessionStorage.removeItem(KEY);
 }
 
+/** Every job's saved edits (DK U, editor.ts) live in this tab's sessionStorage too; Verilerimi sil clears them all. */
+function clearEdits() {
+  for (let i = sessionStorage.length - 1; i >= 0; i--) {
+    const k = sessionStorage.key(i);
+    if (k?.startsWith("noseme.edits.")) sessionStorage.removeItem(k);
+  }
+}
+
 async function wipe() {
   if (!(await confirmDelete())) return; // the same sheet every time, also before anything was uploaded (states.html)
   if (capture) {
@@ -34,6 +44,7 @@ async function wipe() {
     if (result.kind === "error") return showWipeError(result.message); // keep the id: the photos may still be there
   }
   setCapture(null);
+  clearEdits();
   stop();
   stop = deletedScreen(root, showHome); // the deleted state, then home (#731 c): never straight to upload
   scrollTo({ top: 0 });
@@ -57,7 +68,9 @@ function showHome() {
 
 /** "Başla": the capture guide on a phone with a camera; a laptop, the demo machine too, goes to upload (design README). */
 function begin() {
-  return startScreen(matchMedia("(pointer: coarse)").matches, cameraAvailable()) === "capture" ? showCapture() : showUpload();
+  if (location.hash) history.replaceState(null, "", location.pathname + location.search); // "#how" belongs to home
+  if (startScreen(matchMedia("(pointer: coarse)").matches, cameraAvailable()) === "capture") showCapture(); else showUpload();
+  scrollTo({ top: 0 }); // Başla sits at the bottom of home; the next screen starts at its top
 }
 
 /**
@@ -74,6 +87,12 @@ function showOffline(again: () => void, e?: unknown) {
   stop = network ? retryQuietly(() => api.limits(), again) : () => {};
 }
 
+/** The capture went away while a screen used it (deleted or expired): forget its id, then the notFound state. */
+function gone() {
+  setCapture(null);
+  showNotFound();
+}
+
 /** The kept capture is gone (deleted or expired, states.html "notFound"): say so, then start again. */
 function showNotFound() {
   stop();
@@ -88,13 +107,14 @@ function showCapture() {
 
 function showUpload(notice?: string, shots?: Shots) {
   stop();
-  stop = uploadScreen(root, { limits, setCapture, startJob: showProgress, wipe, notice, shots, get capture() { return capture; } });
+  stop = uploadScreen(root, { limits, setCapture, startJob: showProgress, wipe, notice, shots, gone, get capture() { return capture; } });
 }
 
 function showProgress(job: Job) {
   stop();
   loadEditorModule().catch(() => {}); // #115: three.js loads while the job runs; a failure is retried on open
-  stop = progressScreen(root, { pollMs: limits.poll_ms, job, done: showEditor, back: (m) => showUpload(m || undefined), restart: showProgress, wipe });
+  // back(message) comes only from a 404 on the job: its capture is gone, so forget it (DK code check E); "" is the button.
+  stop = progressScreen(root, { pollMs: limits.poll_ms, job, done: showEditor, back: (m) => (m ? gone() : showUpload()), restart: showProgress, wipe });
 }
 
 // The model is ready: the editor opens by itself (#115). three.js comes with the editor module. Until it can draw,

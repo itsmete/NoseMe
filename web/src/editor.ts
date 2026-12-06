@@ -6,15 +6,18 @@ import { legend, signedMove } from "./diffmap";
 import { h } from "./dom";
 import { analyse, type BandSet, type LandmarksFile, MEASURES, type MeasureId, pointsAt } from "./measure";
 import { measureLines } from "./measure-lines";
+import { origLine } from "./orig-line";
 import { measurePanel } from "./measure-panel";
-import { canUndo, changes, commit, type Change, type EditorState, initial, isUndoKey, preview, reset, setValue, undo } from "./editor-state";
+import { canUndo, changes, commit, type Change, type EditorState, initial, isUndoKey, preview, reset, restored, setValue, undo, type Values } from "./editor-state";
 import { endsHold, HINT_MS, hold, type HoldKey, holdKeyOf, idle, isPeekKey, peekAt, peekDisabled, type Release, shownValues } from "./peek";
 import { splitLevels, toolsCheck } from "./panel";
 import { drawSheet, type SheetChange, sheetChanges } from "./sheet";
 import { t } from "./strings";
 import { toolRegion } from "./region";
-import { type End, hoverDelay, shownRow, toolRow } from "./tool-row";
-import { glideAt, glideEase, idealValues, improveNote, menuKey, snapValues } from "./improve";
+import { type End, hoverDelay, shownRow, stepFrom, toolRow } from "./tool-row";
+import { usablePresets, presetOn, presetTarget, type PresetId } from "./presets";
+import { glideAt, glideEase, idealValues, measurer, menuKey, snapValues } from "./improve";
+import { BAND_STEPS, bandScores, pickBand, TOTAL_ROWS } from "./ideal-band";
 import { applyTools, computeNormals, weldGroups } from "./tools";
 import type { Tool, ToolsFile, Vec3, View, ViewId, ViewsFile } from "./types";
 import { createViewer, type Head } from "./viewer";
@@ -35,8 +38,8 @@ export interface Editor {
   dispose(): void;
 }
 
-/** `caseId` names the case on the sheet (the job id). */
-export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile, landmarks: LandmarksFile | null = null, caseId = ""): Editor {
+/** `jobId` names the case on the sheet (shortened) and keys the saved edits (DK U) in this tab's sessionStorage. */
+export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile, landmarks: LandmarksFile | null = null, jobId = ""): Editor {
   const viewer = createViewer(head, views.fov_deg);
   const region = toolRegion(viewer, head.mesh); // the shown tool's region, hatched and outlined, while editing
   let editing = true;
@@ -52,7 +55,32 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   viewer.controls.addEventListener("start", () => show(null));
   const check = toolsCheck(head.base.length / 3, toolsFile);
   const tools = check === "ok" ? toolsFile.tools : [];
-  let state = initial(tools);
+  viewer.limitNormals(tools.flatMap((x) => x.indices)); // only the nose moves: its normals alone (design #416)
+  // Every tool's value, kept across a reload in this tab (DK U): read once at open, written on every commit.
+  const editsKey = jobId && `noseme.edits.${jobId}`;
+  function loadEdits(): Values | null {
+    try { const raw = editsKey && sessionStorage.getItem(editsKey); return raw ? JSON.parse(raw) as Values : null; }
+    catch { return null; }
+  }
+  function saveEdits(values: Values) {
+    try { if (editsKey) sessionStorage.setItem(editsKey, JSON.stringify(values)); } catch { /* full or blocked: just not kept */ }
+  }
+  const saved = loadEdits();
+  // The ideal band (design #394): the measurer behind it, and the band set İyileştir last asked for.
+  const measureOf = landmarks ? measurer(head.base, tools, landmarks) : null;
+  let rowBand: BandSet = "general";
+  let state = saved ? restored(tools, saved) : initial(tools);
+  // Clickable arrows on the nose (design #394): a press steps the shown tool one step that way; held, it keeps
+  // stepping; the whole press is one undo step. The head does not turn meanwhile.
+  let pressFrom: EditorState | null = null;
+  region.onPress({
+    start: () => { byHand(); viewer.controls.enabled = false; pressFrom = state; },
+    step: (end) => {
+      const tool = tools.find((x) => x.id === shownRow(hoverId, openId));
+      if (tool) set(preview(state, tool, stepFrom(tool, state.values[tool.id] ?? 0, end === "pos" ? 1 : -1)));
+    },
+    end: () => { viewer.controls.enabled = true; if (pressFrom && state !== pressFrom) set(commit(state)); pressFrom = null; },
+  });
   const out = applyTools(head.base, tools, state.values, new Float64Array(head.base.length)); // the edited head, mm
 
   // Slider events come faster than the screen; apply the tools at most once per frame.
@@ -114,7 +142,13 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   peekBtn.addEventListener("keydown", (e) => { if (activates(e)) { e.preventDefault(); if (!e.repeat) peekEvent("press", holdKeyOf(e.key)); } });
   peekBtn.addEventListener("keyup", (e) => { if (activates(e)) e.preventDefault(); }); // the release is onKeyUp, wherever the focus went
   peekBtn.addEventListener("blur", () => peekEvent("blur")); // focus left the button mid-hold (Tab with Space down)
-  const peekWrap = h("div", { class: "peek-wrap" }, peekBtn, peekTip);
+  // "Orijinal çizgi" (design #394): its own switch beside Orijinal görüntü; the dashed original profile from the side.
+  const orig = landmarks ? origLine(viewer, head.mesh, head.base, landmarks, () => changes(state, tools).length > 0) : null;
+  const lineSw = orig ? h("label", { class: "line-sw" },
+    h("input", { type: "checkbox", checked: orig.on, onchange: (e) => orig.set((e.target as HTMLInputElement).checked) }),
+    h("span", { class: "sw", "aria-hidden": "true" }), t.origLine) : null;
+  lineSw?.insertAdjacentHTML("afterbegin", LINE_ICON); // fixed markup from this file
+  const peekWrap = h("div", { class: "peek-wrap" }, peekBtn, lineSw, peekTip);
   viewer.el.append(peekWrap);
 
   // Difference map (F16): off by default; while on, it follows every slider move.
@@ -152,12 +186,10 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   const resetBtn = h("button", { type: "button", class: "ghost", onclick: () => { byHand(); set(reset(state, tools)); } }, t.resetAll) as HTMLButtonElement;
 
   // İyileştir (DECISIONS row 30, design #332/#337): a menu of bands; the tools glide to idealValues in 650 ms as one
-  // undo step, and a line under the title says how many measures are in band. Only with landmarks.json.
+  // undo step. Only with landmarks.json.
   let glide = 0, gliding = false;
-  const note = h("p", { class: "improve-note", role: "status", hidden: true });
-  const say = (text: string) => { note.hidden = !text; note.textContent = text; };
   const byHand = () => { // any change by hand stops a glide where it is, on the tools' grid (#345 review)
-    glide++; say("");
+    glide++; presetGliding = false;
     if (gliding) { gliding = false; state = { ...state, values: snapValues(tools, state.values) }; }
   };
   const improveMenu = h("div", { class: "menu improve-menu", role: "menu", id: "improve-menu", hidden: true,
@@ -189,34 +221,84 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   }
   const closeOutside = (e: Event) => { if (!improveMenu.hidden && !(e.target as Element).closest?.(".improve-wrap")) openImprove(false); };
   function improve(band: BandSet) {
+    rowBand = band; // the ideal band follows the set last asked for
     openImprove(false);
     if (!landmarks) return;
     improveBtn.classList.add("busy");
     const mine = ++glide;
+    presetGliding = false; // this glide replaces any preset's glide, which never lands now (#431 review)
+    syncPresets();
     setTimeout(() => { // let the sparkle start before the search
       improveBtn.classList.remove("busy");
       if (mine !== glide) return;
-      const r = idealValues(head.base, tools, landmarks, state.values, band), name = t.bands[band];
-      if (!r.changed) return say(improveNote(r, name));
-      say("");
-      const from = state.values, t0 = performance.now(), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      gliding = true;
-      const tick = (now: number) => {
-        if (mine !== glide) return; // stopped by hand: the values stay where the glide was
-        const e = glideEase(now - t0, calm);
-        if (e < 1) { set({ ...state, values: glideAt(from, r.values, e) }); requestAnimationFrame(tick); return; }
-        gliding = false;
-        set(commit({ ...state, values: r.values })); // one undo step
-        say(improveNote(r, name));
-      };
-      requestAnimationFrame(tick);
+      const r = idealValues(head.base, tools, landmarks, state.values, band);
+      if (!r.changed) return; // nothing to move: no line under the title (MC via design #394)
+      glideTo(r.values, 650, syncPresets, mine);
     }, 30);
   }
+  /** The tools glide to `to` in `total` ms, one undo step at the end; a change by hand stops it where it is. */
+  function glideTo(to: Record<string, number>, total: number, after?: () => void, mine = ++glide) {
+    const from = state.values, t0 = performance.now(), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    gliding = true;
+    const tick = (now: number) => {
+      if (mine !== glide) return; // stopped by hand: the values stay where the glide was
+      const e = glideEase(now - t0, calm, total);
+      if (e < 1) { set({ ...state, values: glideAt(from, to, e) }); requestAnimationFrame(tick); return; }
+      gliding = false;
+      set(commit({ ...state, values: to })); // one undo step
+      after?.();
+    };
+    requestAnimationFrame(tick);
+  }
+
+  // Hazır stiller (design #394): a press darkens the chip at once and glides its tools in 380 ms; pressed again, they
+  // glide back to where they were. While a preset glides, the chips keep what the click set.
+  let presetGliding = false;
+  const presetFrom = new Map<PresetId, Record<string, number>>();
+  const presetBtns = usablePresets(tools).map(([id, vals]) => {
+    const b = h("button", { type: "button", "aria-pressed": "false", onclick: () => {
+      const on = b.getAttribute("aria-pressed") === "true", go = presetTarget(state.values, vals, on, presetFrom.get(id));
+      byHand();
+      if (go.from) presetFrom.set(id, go.from); else presetFrom.delete(id);
+      b.setAttribute("aria-pressed", String(!on));
+      presetGliding = true;
+      glideTo(go.to, 380, () => { presetGliding = false; syncPresets(); });
+    } }, t.presets[id]) as HTMLButtonElement;
+    return { b, vals };
+  });
+  function syncPresets() {
+    if (presetGliding) return;
+    for (const { b, vals } of presetBtns) b.setAttribute("aria-pressed", String(presetOn(state.values, vals)));
+  }
   const compareBtn = h("button", { type: "button", class: "primary compare-btn", onclick: () => setMode("side") }, icon(COMPARE_ICON), t.toCompare);
+
+  // The ideal band (design #394): only on the shown row, and only once nothing has moved for a moment, so a glide or
+  // a drag never pays for it (MC, 6 Dec: the presets stuttered). Scores are kept per the other tools' values.
+  let bandTimer = 0, lastMove = 0;
+  const bandCache = new Map<string, number[]>();
+  function bandSoon() {
+    lastMove = performance.now();
+    clearTimeout(bandTimer);
+    bandTimer = window.setTimeout(drawBand, 160);
+  }
+  function drawBand() {
+    if (!measureOf) return;
+    if (performance.now() - lastMove < 140) return bandSoon();
+    const shown = shownRow(hoverId, openId);
+    for (const tool of tools) {
+      const r = rows.get(tool.id);
+      if (tool.id !== shown || !r) { r?.band(null, BAND_STEPS, TOTAL_ROWS); continue; }
+      const key = `${tool.id}|${rowBand}|${JSON.stringify({ ...state.values, [tool.id]: 0 })}`; // its own value doesn't move its band
+      let score = bandCache.get(key);
+      if (!score) { score = bandScores(tool, state.values, measureOf, rowBand); if (bandCache.size > 200) bandCache.clear(); bandCache.set(key, score); }
+      r.band(pickBand(score, tool, state.values[tool.id] ?? 0), BAND_STEPS, TOTAL_ROWS);
+    }
+  }
 
   /** Show a new state: the rows, the buttons and the model. */
   function set(next: EditorState) {
     if (next === state) return;
+    if (next.committed !== state.committed) saveEdits(next.committed); // a step was recorded, not just a drag (DK U)
     state = next;
     sync();
     apply();
@@ -224,12 +306,14 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   function sync() {
     const shown = shownRow(hoverId, openId);
     for (const tool of tools) rows.get(tool.id)?.sync(state.values[tool.id], tool.id === shown);
+    bandSoon();
     region.show(editing && !held.down ? tools.find((x) => x.id === shown) ?? null : null);
     if (shown) region.mark(state.values[shown] ?? 0, hoverId && hoverId !== openId ? null : hoverEnd);
     const n = changes(state, tools).length;
     undoBtn.disabled = !canUndo(state);
     resetBtn.disabled = n === 0;
     peekBtn.disabled = peekDisabled(n);
+    syncPresets();
     if (peekBtn.disabled) peekEvent("disabled"); // back to no change: the original is all there is
   }
 
@@ -260,7 +344,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     ? [
       h("header", { class: "panel-head" },
         h("div", { class: "title-row" }, h("h2", {}, t.toolsTitle), landmarks ? h("div", { class: "improve-wrap" }, improveBtn, improveMenu) : null),
-        note),
+        presetBtns.length ? h("div", { class: "presets", role: "group", "aria-label": t.presetsTitle }, ...presetBtns.map((p) => p.b)) : null),
       h("div", { class: "tool-list", onpointerleave: (e) => { if ((e as PointerEvent).pointerType === "mouse") hover(null); } },
         h("p", { class: "kicker" }, t.coreTools), ...core.map(row),
         ...(extra.length ? [h("p", { class: "kicker" }, t.extraTools), ...extra.map(row)] : [])),
@@ -269,6 +353,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     : [h("p", { class: "status warning", role: "status" }, check === "empty" ? t.toolsEmpty : t.toolsMismatch)];
   if (check === "ok") editOnly.push(...body.slice(0, 3));
   if (check === "ok") sync();
+  if (saved) draw(); // F5 restored values into `out` already; the viewer still shows head.base until this (DK U review)
 
   // Aesthetic analysis (F15): only while comparing, and only with landmarks.json.
   const analysis = landmarks && measurePanel(landmarks, () => setMode("single"), focusMeasure);
@@ -302,8 +387,8 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   // Before and after (F8, F9). The labels and the curtain sit over the canvas, so a drag on them never turns the head.
   let mode: CompareMode = "single";
   let split = 0.5;
-  // Before and after as small glass chips with the panel's marks: a ring for before, a disc for after (#186).
-  const tags = [h("span", { class: "tag before" }, mark(RING), t.before), h("span", { class: "tag after" }, mark(DISC), t.after)];
+  // Before and after as small glass chips, text only (MC, 6 Dec, design #421).
+  const tags = [h("span", { class: "tag before" }, t.before), h("span", { class: "tag after" }, t.after)];
   const handle = h("div", {
     class: "curtain", role: "slider", tabindex: "0", "aria-label": t.curtain, "aria-valuemin": "0", "aria-valuemax": "100",
   }, h("span", { class: "knob", "aria-hidden": "true" }));
@@ -379,7 +464,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     onpointerleave: (e) => {
       if ((e as PointerEvent).pointerType !== "mouse") return;
       moveGhost(null);
-      if (hoverBack) { viewer.flyTo(hoverBack, 420); hoverBack = null; }
+      if (hoverBack) { viewer.flyTo(hoverBack, 420, true); hoverBack = null; } // the zoom stays as it was (DK O)
     } },
     ghost,
     ...views.views.map((v) => {
@@ -398,14 +483,20 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   // The before and after chips sit 16 px under the controls, which wrap to two rows on a narrow stage.
   const controls = h("div", { class: "controls" }, backBtn, compareBar, toggles);
   const stage = h("div", { class: "stage" }, controls, viewer.el, diffLegend, viewBar);
-  // The before/after chips sit under the mode tabs; on desktop the toggles moved down over the views (#230).
-  const fit = new ResizeObserver(() => stage.style.setProperty("--controls-h", `${compareBar.offsetHeight + 32}px`));
+  // The before/after chips sit 16 px under the top row of controls, however many lines it wraps to (design #421);
+  // when the toggles drop to the bottom (a narrow stage), under the mode tabs.
+  const fit = new ResizeObserver(() => {
+    const low = getComputedStyle(toggles).position === "absolute", rowH = low ? compareBar.offsetHeight + 32 : toggles.offsetTop + toggles.offsetHeight + 16;
+    stage.style.setProperty("--controls-h", `${Math.max(84, rowH)}px`);
+  });
   fit.observe(compareBar);
+  fit.observe(toggles);
+  fit.observe(stage); // the 600 px container query flips toggles to absolute without resizing it (main-rev2 #434)
   const el = h("section", { class: "editor" }, stage,
     h("div", { class: "panel" }, analysis?.el ?? null, ...body));
   // Ctrl+Z is "Geri al" from the keyboard, except in a text field, which keeps its own undo. O holds "Orijinal".
   const onKey = (e: KeyboardEvent) => {
-    if (!el.isConnected) return;
+    if (!el.isConnected || document.querySelector("dialog[open], .sheet-view")) return; // not behind a sheet (DK M)
     const field = fieldOf(document.activeElement);
     if (editing && isPeekKey(e, field)) { e.preventDefault(); peekEvent("press", "o"); return; }
     if (!canUndo(state) || !isUndoKey(e, field)) return;
@@ -425,16 +516,14 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     changes: () => changes(state, tools),
     onMode: (cb) => { modeCb = cb; },
     lines: () => sheetChanges(changes(state, tools), tools),
-    makeSheet() { // the diff map and the hatch are taken off for the sheet and put back
-      if (diff) viewer.setDiff(null);
+    makeSheet() { // the hatch is taken off for the sheet and put back; the renders never show the diff map (viewer)
       region.show(null);
       try {
         const after = applyTools(head.base, tools, state.values, out), band = analysis?.band() ?? "general";
-        return drawSheet(viewer, views.views, head.base, after, { caseId, date: new Date(), band,
+        return drawSheet(viewer, views.views, head.base, after, { caseId: jobId.slice(0, 8), date: new Date(), band,
           changes: sheetChanges(changes(state, tools), tools),
           rows: landmarks ? analyse(pointsAt(landmarks, head.base), pointsAt(landmarks, after), band) : [] });
       } finally {
-        if (diff) paintDiff();
         sync();
       }
     },
@@ -442,7 +531,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     dispose() {
       glide++; document.removeEventListener("click", closeOutside);
       document.removeEventListener("keydown", onKey); document.removeEventListener("keyup", onKeyUp); window.removeEventListener("blur", onBlur);
-      cancelAnimationFrame(peekFrame); clearTimeout(tipTimer); cancelAnimationFrame(frame); clearTimeout(intent); fit.disconnect(); lines?.dispose(); region.dispose(); viewer.dispose(); el.remove();
+      cancelAnimationFrame(peekFrame); clearTimeout(tipTimer); clearTimeout(bandTimer); cancelAnimationFrame(frame); clearTimeout(intent); fit.disconnect(); lines?.dispose(); orig?.dispose(); region.dispose(); viewer.dispose(); el.remove();
     },
   };
 }
@@ -452,24 +541,14 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
 const SPARK = '<svg viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path d="M7.5 2c.5 3.1 2 4.6 5.1 5.1-3.1.5-4.6 2-5.1 5.1-.5-3.1-2-4.6-5.1-5.1C5.5 6.6 7 5.1 7.5 2z"/><path d="M13.8 10.6c.25 1.5 1 2.25 2.5 2.5-1.5.25-2.25 1-2.5 2.5-.25-1.5-1-2.25-2.5-2.5 1.5-.25 2.25-1 2.5-2.5z"/></svg>';
 const COMPARE_ICON = '<rect x="2" y="3" width="14" height="12" rx="2.5"/><path d="M9 1.5v15"/><path d="M5 7.5L3.8 9 5 10.5M13 7.5l1.2 1.5-1.2 1.5"/>';
 
-// The mode tabs' icons (#186): two panes, or one pane with the curtain line. The chips' marks: ring and disc.
+// The mode tabs' icons (#186): two panes, or one pane with the curtain line.
 const SIDE_ICON = '<rect x="1.8" y="3.5" width="6.2" height="11" rx="1.6"/><rect x="10" y="3.5" width="6.2" height="11" rx="1.6"/>';
 const CURTAIN_ICON = '<rect x="1.8" y="3.5" width="14.4" height="11" rx="2"/><path d="M9 1.5v15M6.2 7.6L4.8 9l1.4 1.4M11.8 7.6L13.2 9l-1.4 1.4"/>';
 // The eye of the #307 draft for "Orijinal".
 const EYE_ICON = '<path d="M1.5 9s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5S1.5 9 1.5 9z"/><circle cx="9" cy="9" r="2.3"/>';
+// The dashed nose of the draft's Orijinal çizgi switch.
+const LINE_ICON = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="2.5 2.5" aria-hidden="true"><path d="M5 2.5c1.5 3 4.5 6.5 7 9.5-1 .8-2.5 1-4 1.5"/></svg>';
 const BACK_ICON = '<path d="M15 9H3.5M7.5 5L3.5 9l4 4"/>'; // the back arrow of the #246 draft
-const RING = '<circle cx="7" cy="7" r="5.2" fill="none" stroke="currentColor" stroke-width="2"/>';
-const DISC = '<circle cx="7" cy="7" r="6" fill="currentColor"/>';
-
-/** A 14 px mark for the before and after chips, from fixed markup in this file. */
-function mark(shape: string): SVGElement {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 14 14");
-  svg.setAttribute("aria-hidden", "true");
-  svg.innerHTML = shape;
-  return svg;
-}
-
 /** An 18 px line icon from fixed markup in this file, never data. */
 function icon(paths: string, width = 1.6): SVGElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");

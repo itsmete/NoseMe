@@ -1,13 +1,14 @@
 // Upload screen (F1, F2): three required photo slots with pose drawings, optional profiles and video,
 // QC warnings per slot, compress or clip before upload, start the job. docs/API.md 3.1 to 3.3.
-import { analyzePhoto, type Analysis } from "./analysis/analyze";
+import { analyzePhoto, type Analysis, visionReady } from "./analysis/analyze";
 import { type Aim, captureScreen, guideEnd } from "./capture";
 import { frameAngle, frameTimes, frameWanted, nearestFrame, readableFrames, retryable, retryPending, videoFrames } from "./analysis/assist";
 import { placeDrops, type DropPlan } from "./analysis/drop";
 import type { PhotoSlot } from "./analysis/pose";
-import { applyMove, suggestMove, type Suggestion } from "./analysis/relocate";
+import { applyMove, frozenFiles, suggestMove, type Suggestion } from "./analysis/relocate";
+import { dropKey } from "./drop-key";
 import { api, ApiError } from "./api";
-import { angleChip, applyCapture, type Extra, extrasApi, newExtraId, setExtrasApi, slotAngle } from "./extras";
+import { angleChip, applyCapture, type Extra, extraQc, extrasApi, newExtraId, setExtrasApi, slotAngle } from "./extras";
 import { extraTiles, optionalFoot, optionalHead } from "./extras-view";
 import { cameraAvailable } from "./webcam";
 import { closeMs, onScrim } from "./confirm";
@@ -21,6 +22,22 @@ import { barText, busyIcon, busyLabel, EXAMPLE, extraUpState, fileMeta, finalPla
 import { slotText, t } from "./strings";
 import type { Capture, Job, Limits, QcWarning, Slot } from "./types";
 import { REQUIRED_SLOTS, SLOTS } from "./types";
+
+export type ExtraGoneOutcome = { kind: "gone" } | { kind: "capture"; capture: Capture } | { kind: "unknown" };
+
+/**
+ * A 404 adding or removing an extra can mean the capture is gone, or just that one extra is (another tab already
+ * removed it): unlike a slot's `remove_input`, `remove_extra` has no "nothing to remove" 200 (#425 review). Ask the
+ * capture itself; a 404 there means it is really gone, a capture means apply it, with no DOM so it can be tested.
+ */
+export async function extraGoneOutcome(captureId: string, api: { getCapture: (id: string) => Promise<Capture> }): Promise<ExtraGoneOutcome> {
+  try {
+    return { kind: "capture", capture: await api.getCapture(captureId) };
+  } catch (e) {
+    if (e instanceof ApiError && e.code === "not_found") return { kind: "gone" };
+    return { kind: "unknown" }; // the check itself failed (a lost connection): fall back to the usual top line
+  }
+}
 
 // The pose sign's angle per slot; positive shows the person's right cheek (the draft's sign).
 const YAW: Record<Slot, number | null> = { front: 0, right45: 45, left45: -45, right90: 90, left90: -90, video: null };
@@ -91,6 +108,21 @@ export interface UploadCtx {
   shots?: Partial<Record<PhotoSlot, File>>;
   /** Replaced in tests; the default measures the head angle in the browser. */
   analyze?: typeof analyzePhoto;
+  /** The capture is gone on the server (deleted or expired): forget it and say so (DK code check E). */
+  gone?(): void;
+}
+
+/**
+ * Whatever already has one of these keeps its place across the plain redraws that progress ticks every 50 ms
+ * force (DK I): no destructive action chose a different target, so the same kind of control in the same slot
+ * does. A key is tried first since two controls can otherwise share a class (Değiştir and Kaldır are both
+ * `button.link`): without one, the first match wins and focus silently lands on the wrong control.
+ */
+export function routineFocus(el: Element): string | null {
+  for (const attr of ["data-key", "data-head", "data-cam", "data-menu"]) { const v = el.getAttribute(attr); if (v !== null) return `[${attr}="${v}"]`; }
+  const act = el.closest<HTMLElement>("[data-act]")?.dataset.act;
+  const cls = el.className.trim().split(/\s+/).filter(Boolean).join(".");
+  return act && el.tagName === "BUTTON" && cls ? `[data-act="${act}"] button.${cls}` : null;
 }
 
 /** Draws the upload screen into `root`. Returns a cleanup: late answers then change nothing, and the previews are freed. */
@@ -98,7 +130,8 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   const state = Object.fromEntries(SLOTS.map((s) => [s, {}])) as Record<Slot, SlotState>;
   const previews = new Map<Slot, string>();
   const tileSeen = new Map<Slot, { pic: string; meta: string }>(); // each tile's last picture and text (#319)
-  let extras: Extra[] = [];
+  // After a reload the server already has these; show them again instead of only the ones added this tab (DK H).
+  let extras: Extra[] = (ctx.capture?.extras ?? []).map((e) => ({ key: e.id, id: e.id, file: null, state: "done", ...extraQc(ctx.capture!, e.id) }));
   const extraPics = new Map<string, string>(); // row 25: any number, from any angle (#249)
   let extraKeys = 0;
   setExtrasApi({ // docs/API.md (#265): one photo per request, on this screen's capture
@@ -195,14 +228,19 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
 
   function move(suggestion: Suggestion) {
     const put = async (slot: PhotoSlot, file: File) => {
-      ctx.setCapture(await api.upload((await capture()).id, slot, file, file.name));
+      const c = await api.upload((await capture()).id, slot, file, file.name);
+      if (closed) throw new Error("closed"); // deleted meanwhile: nothing is kept (DK code check A)
+      ctx.setCapture(c);
       remember(slot, file);
     };
+    const file = frozenFiles(suggestion, (slot) => files.get(slot)); // a retry swaps the same two files (DK C)
     run(suggestion.from, t.moving, () => applyMove(suggestion, {
-      file: (slot) => files.get(slot),
+      file,
       upload: put,
       remove: async (slot) => {
-        ctx.setCapture(await api.removeInput(ctx.capture!.id, slot));
+        const c = await api.removeInput(ctx.capture!.id, slot);
+        if (closed) throw new Error("closed");
+        ctx.setCapture(c);
         remember(slot, null);
       },
     }));
@@ -226,11 +264,14 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     const mine = reading = { files: list, done: 0 }; // the sheet lists them and counts "3 / 6" (drafts/upload.html)
     render();
     const items = [];
+    const model = ctx.analyze ? true : await visionReady(); // no face model here: say so, never blame the browser (#408)
     for (const file of list) { // one by one: MediaPipe runs one image at a time
-      const photo = ctx.limits.photo.types.includes(fileType(file));
-      const hash = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
-      const key = Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
-      items.push({ key, photo, analysis: photo ? await analyze(file) : null });
+      let photo = ctx.limits.photo.types.includes(fileType(file));
+      const key = await dropKey(file).catch(() => { photo = false; return `${file.name}:${file.size}`; }); // a folder: not a photo
+      // HEIC is decoded first, so the angle can be read outside Apple (#408); the original still uploads.
+      const readable = photo && model && isHeic(file) ? await heicPreview(file).catch(() => file) : file; // no model: no decode either
+      if (readable !== file) { const old = thumbs.get(file); if (old) URL.revokeObjectURL(old); thumbs.set(file, URL.createObjectURL(readable)); } // the card shows the JPEG (#411 review)
+      items.push({ key, photo, noModel: photo && !model, analysis: photo && model ? await analyze(readable).catch(() => null) : null });
       if (reading !== mine) return; // Vazgeç while reading
       mine.done++;
       syncSheet();
@@ -368,23 +409,27 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     const chosen = list[pick]!;
     const done = (use: boolean) => {
       const file = list[st.frames!.pick]!.file;
+      focusAt = `[data-head="${slot}"]`; // the box and its buttons go
+      screen?.querySelector<HTMLElement>(focusAt)?.focus({ preventScroll: true }); // before the box goes
       set(slot, {});
       if (use) upload(slot, file); else render();
     };
+    // A frame turned the other way says so, never the target number (main-rev1 on #412).
+    const angleText = (a: ReturnType<typeof frameAngle>) => (a.otherSide ? t.capOtherSide(a.target) : t.frameAngle(a.deg, a.target));
     const angle = frameAngle(chosen.yaw, slot);
     const img = h("img", { src: chosen.url, alt: "" }) as HTMLImageElement;
-    const chip = h("span", { class: "chip read" }, angle.close ? "✓ " : "", t.frameAngle(angle.deg, angle.target));
+    const chip = h("span", { class: "chip read" }, angle.close ? "✓ " : "", angleText(angle));
     // A slider through the readable frames (MC via TM, 6 Dec), in place of the strip. Moving it changes only the preview
     // and its angle chip, so a drag is never cut by a render; the dot under it marks the frame nearest the target.
     const show = (i: number) => {
       st.frames!.pick = i;
       const f = list[i]!, a = frameAngle(f.yaw, slot);
       img.src = f.url;
-      chip.textContent = `${a.close ? "✓ " : ""}${t.frameAngle(a.deg, a.target)}`;
-      slider.setAttribute("aria-valuetext", t.frameAngle(a.deg, a.target)); // read out as the angle, not "3"
+      chip.textContent = `${a.close ? "✓ " : ""}${angleText(a)}`;
+      slider.setAttribute("aria-valuetext", angleText(a)); // read out as the angle, not "3"
     };
     const slider = h("input", { type: "range", min: "0", max: String(list.length - 1), step: "1", value: String(pick),
-      "aria-label": t.frameScrub, "aria-valuetext": t.frameAngle(angle.deg, angle.target),
+      "aria-label": t.frameScrub, "aria-valuetext": angleText(angle),
       oninput: (e) => show(Number((e.target as HTMLInputElement).value)) }) as HTMLInputElement;
     const near = h("span", { class: "near", "aria-hidden": "true" });
     near.style.left = `${list.length > 1 ? (best / (list.length - 1)) * 100 : 50}%`;
@@ -395,7 +440,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
           e.preventDefault();
           slider.value = String(Number(slider.value) + (key === "ArrowLeft" ? -1 : 1));
           show(Number(slider.value));
-        } else if (key === "Enter") done(true);
+        } else if (key === "Enter" && !(e.target instanceof HTMLButtonElement)) done(true); // a button does its own
         else if (key === "Escape") done(false);
       } },
       h("div", {}, h("h3", { class: "h2", tabindex: "-1" }, t.fromVideoTitle(slotText[slot].label)),
@@ -420,6 +465,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       closeGuide(g);
       const end = guideEnd(shots, aim, notice);
       if (end.kind === "notice") topError = end.text;
+      if (end.kind === "keep") focusAt = aim === "extra" ? '[data-cam="extra"]' : `[data-head="${aim}"]`; // its Çek goes
       render();
       if (end.kind === "keep") void (aim === "extra" ? addExtras([end.file]) : picked(aim, end.file));
       else if (end.kind === "notice") scrollTo({ top: 0 }); // the refusal sits at the top of the page
@@ -448,12 +494,19 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   }
 
   async function capture(): Promise<Capture> {
-    if (!ctx.capture) ctx.setCapture(await api.createCapture());
+    if (!ctx.capture) {
+      const c = await api.createCapture();
+      if (closed) { // "Verilerimi sil" came while it was being made: delete it too, upload nothing (DK code check A)
+        void api.deleteCapture(c.id).catch(() => {});
+        throw new Error("closed");
+      }
+      ctx.setCapture(c);
+    }
     return ctx.capture!;
   }
 
   // Uploads run one after another, so each answer is the newest capture.
-  function run(slot: Slot, busy: string, work: () => Promise<Capture | void>) {
+  function run(slot: Slot, busy: string, work: () => Promise<Capture | void>, lostText = t.netLostText) {
     set(slot, { busy });
     render();
     queue = queue.then(async () => {
@@ -463,10 +516,15 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         if (closed) return;
         if (c) ctx.setCapture(c);
         set(slot, {});
+        topError = ""; // an older line at the top (a failed extra, a refused camera) is out of date now (DK Q)
       } catch (e) {
         if (closed) return;
+        if (e instanceof ApiError && e.code === "not_found" && ctx.gone) return ctx.gone(); // the capture is gone (DK E)
         // A lost connection keeps the file: "Tekrar dene" uploads it again, and so does the connection coming back, once.
-        set(slot, retryable(e) ? { error: t.netLostText, lost: true, retry: () => run(slot, busy, work) }
+        // A full queue (429 queue_full) keeps it the same way: the server's own line, with a retry (DK N).
+        const full = e instanceof ApiError && e.code === "queue_full";
+        set(slot, retryable(e) ? { error: lostText, lost: true, retry: () => run(slot, busy, work, lostText) }
+          : full ? { error: e.message, retry: () => run(slot, busy, work, lostText) }
           : e instanceof ApiError && (e.code === "compress" || e.code === "clip") ? { failed: e.message } // nothing was sent
           : { error: e instanceof ApiError ? e.message : t.unexpectedError });
       }
@@ -482,6 +540,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   const upload = (slot: Slot, file: File) =>
     run(slot, t.uploading, async () => {
       const c = await api.upload((await capture()).id, slot, file, file.name, progressOf(slot));
+      if (closed) return; // no preview URL after the cleanup (DK A)
       remember(slot, file);
       return c;
     });
@@ -524,6 +583,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       set(slot, { busy: t.uploading });
       render();
       const c = await api.upload((await capture()).id, slot, file, file.name, progressOf(slot));
+      if (closed) return; // no preview URL after the cleanup (DK A)
       remember(slot, file);
       return c;
     });
@@ -573,7 +633,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         preview && filled && slotAngle(ctx.capture?.qc ?? null, slot) ? h("span", { class: "chip ang" }, slotAngle(ctx.capture!.qc, slot)!) : null,
         look === "empty" && (slot === "right90" || slot === "left90") ? h("span", { class: "chip sug" }, t.suggested) : null), // a ready pose (#331)
       h("div", { class: "meta" },
-        h("div", { class: "name" }, h("h3", { class: "h3" }, slotText[slot].label), status),
+        h("div", { class: "name" }, h("h3", { class: "h3", tabindex: "-1", "data-head": slot }, slotText[slot].label), status),
         filled || st.search || st.noFrame || st.ask || st.failed ? null : h("p", { class: "small muted" }, slotText[slot].hint),
         st.error ? h("p", { class: st.lost ? "msg" : "msg error", role: "alert" }, st.error) : null,
         ...(filled ? warningList(warningsFor(ctx.capture!.qc, slot)) : []),
@@ -585,7 +645,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         st.search ? h("div", { class: "meter" }, h("i", { style: `width:${st.search.total ? (st.search.n / st.search.total) * 100 : 0}%` })) : null,
         st.search?.total ? h("p", { class: "small mid num" }, t.searchCount(st.search.n, st.search.total)) : null,
         filled ? moveBox(slot) : null,
-        h("div", { class: "actions" }, file, ...slotActions(slot, st, filled, input, () => file.click()))),
+        h("div", { class: "actions", "data-act": slot }, file, ...slotActions(slot, st, filled, input, () => file.click()))),
       st.ask ? manageMenu(slot, st.ask, () => file.click()) : null);
     return card;
   }
@@ -594,29 +654,29 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   function slotActions(slot: Slot, st: SlotState, filled: boolean, input: Capture["inputs"][Slot], choose: () => void) {
     const isVideo = slot === "video";
     const kind = slotActionKinds(st, filled);
-    if (kind === "retry") return [h("button", { class: "btn btn-small", onclick: st.retry! }, t.tryAgain),
-      h("button", { class: "link", onclick: () => { set(slot, {}); render(); } }, t.remove)];
+    if (kind === "retry") return [h("button", { class: "btn btn-small", "data-key": `${slot}:retry`, onclick: st.retry! }, t.tryAgain),
+      h("button", { class: "link", "data-key": `${slot}:remove`, onclick: () => { set(slot, {}); render(); } }, t.remove)];
     if (kind === "ask") return [h("button", { class: "btn btn-small", "aria-haspopup": "menu", "aria-expanded": String(menuOpen === slot),
       "data-menu": slot, onclick: () => {
         menuOpen = menuOpen === slot ? null : slot;
         render();
         screen?.querySelector<HTMLElement>(".menu:not([hidden]) [role=menuitem]")?.focus();
       } }, t.manage)];
-    if (kind === "failed") return [h("button", { class: "btn btn-small", onclick: choose }, isVideo ? t.chooseOtherVideo : t.chooseOther),
-      h("button", { class: "link", onclick: () => clear(slot) }, t.remove)];
-    if (kind === "search") return [h("button", { class: "link", onclick: () => { set(slot, {}); render(); } }, t.cancel)];
+    if (kind === "failed") return [h("button", { class: "btn btn-small", "data-key": `${slot}:chooseOther`, onclick: choose }, isVideo ? t.chooseOtherVideo : t.chooseOther),
+      h("button", { class: "link", "data-key": `${slot}:remove`, onclick: () => clear(slot) }, t.remove)];
+    if (kind === "search") return [h("button", { class: "link", "data-key": `${slot}:cancel`, onclick: () => { set(slot, {}); render(); } }, t.cancel)];
     if (kind === "none") return [];
     const frame = video && frameWanted(slot, filled, warningsFor(ctx.capture?.qc ?? null, slot).map((w) => w.code),
       filled && hasError(ctx.capture!.qc, slot), tried.get(slot) === video)
-      ? h("button", { class: "btn btn-small btn-frame", onclick: () => takeFrame(slot as PhotoSlot, video!) }, svgIcon(FILM, "0 0 16 16"), t.fromVideo) : null;
+      ? h("button", { class: "btn btn-small btn-frame", "data-key": `${slot}:frame`, onclick: () => takeFrame(slot as PhotoSlot, video!) }, svgIcon(FILM, "0 0 16 16"), t.fromVideo) : null;
     const cam = !isVideo && cameraAvailable()
       ? h("button", { class: "btn btn-small btn-cam", "data-cam": slot, onclick: () => openCamera(slot as PhotoSlot) }, svgIcon(CAM, "0 0 16 16"), t.takePhoto) : null;
     // Choose and take side by side (design #269): two equal buttons in one row.
-    if (kind === "empty") return [h("span", { class: "pair" }, h("button", { class: "btn btn-small btn-cam", onclick: choose },
+    if (kind === "empty") return [h("span", { class: "pair" }, h("button", { class: "btn btn-small btn-cam", "data-key": `${slot}:pick`, onclick: choose },
       svgIcon(FILE, "0 0 16 16"), isVideo ? t.pickVideo : t.pick), cam), frame];
     return [input ? h("span", { class: "tiny muted" }, fileMeta(input)) : null, h("span", { class: "grow" }),
-      h("button", { class: "link", onclick: choose }, t.replace),
-      h("button", { class: "link", onclick: () => clear(slot) }, t.remove), frame];
+      h("button", { class: "link", "data-key": `${slot}:replace`, onclick: choose }, t.replace),
+      h("button", { class: "link", "data-key": `${slot}:remove`, onclick: () => clear(slot) }, t.remove), frame];
   }
 
   // "Kaldır" everywhere (filled, failed, the "Yönet" menu): a photo already on the server is deleted there too,
@@ -626,7 +686,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     run(slot, t.checking, async () => {
       remember(slot, null);
       return api.removeInput(ctx.capture!.id, slot);
-    });
+    }, t.netLostRemoveText); // Kaldır lost mid-flight: the file is still on the server, not "could not upload" (DK K)
   }
 
   // A video being compressed or clipped: a bar and "6 / 15 sn · Bu sekmeyi açık tutun." (#199).
@@ -703,6 +763,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     const result = await startOutcome(ctx.capture!.id, api);
     if (closed) return;
     if (result.kind === "job") return ctx.startJob(result.job);
+    if (result.kind === "gone") return ctx.gone?.();
     topError = result.message; // the button works again: a failed start never leaves it locked
     starting = false;
     render();
@@ -718,10 +779,20 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         const c = await call(x);
         if (closed || !c) return;
         ctx.setCapture(c);
+        topError = ""; // DK Q, as for the slots
         extras = applyCapture(extras, c);
         for (const k of [...extraPics.keys()]) if (!extras.some((e) => e.key === k)) { URL.revokeObjectURL(extraPics.get(k)!); extraPics.delete(k); } // gone on the server
       } catch (e) {
         if (closed) return;
+        // Unlike a slot, a 404 here can mean just this extra is gone (another tab removed it): ask before
+        // calling the capture itself gone, or its photos would stay on the server past "Verilerimi sil" (#425 review).
+        if (e instanceof ApiError && e.code === "not_found" && ctx.gone) {
+          const outcome = await extraGoneOutcome(ctx.capture!.id, api);
+          if (closed) return;
+          if (outcome.kind === "gone") return ctx.gone();
+          if (outcome.kind === "capture") { ctx.setCapture(outcome.capture); extras = applyCapture(extras, outcome.capture); render(); return; }
+          // unknown: fall through to the usual top line
+        }
         topError = e instanceof ApiError ? e.message : t.netLostText;
         if (!x.id) dropExtra(key); // an add that failed leaves nothing on the server
       }
@@ -735,40 +806,59 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     heicExtras.delete(key);
   }
   function addExtras(files: File[]) {
-    for (const file of files) {
-      const key = `x${extraKeys++}`;
-      if (!isHeic(file)) extraPics.set(key, URL.createObjectURL(file));
-      else { // decoded first, like the slots (#811)
-        heicExtras.set(key, "decoding");
-        heicPreview(file).then((jpeg) => {
-          if (closed || !extras.some((e) => e.key === key)) return;
-          extraPics.set(key, URL.createObjectURL(jpeg));
-          heicExtras.delete(key);
-          render();
-        }, () => { if (!closed && heicExtras.has(key)) { heicExtras.set(key, "failed"); render(); } });
-      }
-      extras.push({ key, file, state: "uploading", progress: 0 }); // "Yükleniyor %n", then "Açı ölçülüyor" until QC answers
-      extraCall(key, async (x) => {
-        const c = await extrasApi()!.add(file, (done) => { Object.assign(x, extraUpState(done)); redrawSoon(); });
-        x.id = newExtraId(c, extras.map((e) => e.id)) ?? undefined;
-        if (!extras.includes(x) && x.id) return extrasApi()!.remove(x.id); // removed while it went up
-        return c;
-      });
+    for (const file of files) void addOneExtra(file);
+  }
+  // Checked like a slot photo (DK P): the wrong type is refused, a big one is shrunk first; "front" only picks the
+  // photo branch of checkFile, extras are never video.
+  async function addOneExtra(file: File) {
+    const check = checkFile(file, "front", ctx.limits, null);
+    if (check.kind === "wrong_type") {
+      topError = t.wrongType(ctx.limits.photo.types.map((x) => x.split("/")[1].toUpperCase()).join(", "));
+      render();
+      return;
     }
+    const picked = check.kind === "photo_too_big" ? await compressPhoto(file, ctx.limits.photo.max_bytes).catch(() => file) : file;
+    if (closed) return;
+    const key = `x${extraKeys++}`;
+    if (!isHeic(picked)) extraPics.set(key, URL.createObjectURL(picked));
+    else { // decoded first, like the slots (#811)
+      heicExtras.set(key, "decoding");
+      heicPreview(picked).then((jpeg) => {
+        if (closed || !extras.some((e) => e.key === key)) return;
+        extraPics.set(key, URL.createObjectURL(jpeg));
+        heicExtras.delete(key);
+        render();
+      }, () => { if (!closed && heicExtras.has(key)) { heicExtras.set(key, "failed"); render(); } });
+    }
+    extras.push({ key, file: picked, state: "uploading", progress: 0 }); // "Yükleniyor %n", then "Açı ölçülüyor" until QC answers
+    extraCall(key, async (x) => {
+      const c = await extrasApi()!.add(picked, (done) => { Object.assign(x, extraUpState(done)); redrawSoon(); });
+      x.id = newExtraId(c, extras.map((e) => e.id)) ?? undefined;
+      if (!extras.includes(x) && x.id) return extrasApi()!.remove(x.id); // removed while it went up
+      return c;
+    });
     render();
   }
   function removeExtra(key: string) {
     const x = extras.find((e) => e.key === key);
     if (!x) return;
+    focusAt = ".slot.add .pose"; // this tile and its Kaldır go
+    screen?.querySelector<HTMLElement>(focusAt)?.focus({ preventScroll: true });
     if (x.id) { const id = x.id; extraCall(key, () => extrasApi()!.remove(id)); } // the answer drops the tile
     else { dropExtra(key); render(); } // not on the server yet: its add finds no tile and sends nothing
   }
 
   const photoAccept = () => [...ctx.limits.photo.types, ".heic", ".heif"].join(",");
+  // The control that had the focus can go with a redraw (Kullan, Kaldır): it goes here instead, until the person moves.
+  let focusAt: string | null = null;
   function render() {
     if (closed) return;
+    const was = document.activeElement;
+    if (focusAt && was && root.contains(was) && !was.matches(focusAt)) focusAt = null;
+    if (!focusAt && was instanceof HTMLElement && root.contains(was)) focusAt = routineFocus(was);
     const c = ctx.capture;
-    const busy = SLOTS.some((s) => state[s].busy);
+    // An extra still going up (or waiting its turn) holds "Modeli oluştur" too: the job must get every photo shown (DK G).
+    const busy = SLOTS.some((s) => state[s].busy) || extras.some((e) => e.state === "uploading");
     root.replaceChildren(topbar("photos", ctx.wipe), screen = h("div", { class: "upload" },
       h("section", { class: "intro" },
         h("h1", { class: "h1" }, t.uploadTitle),
@@ -784,7 +874,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
           h("div", { class: "slots" }, ...SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s)).map(slotCard),
             ...pickers(SLOTS.filter((s) => !REQUIRED_SLOTS.includes(s))),
             ...(extrasApi() ? extraTiles(extras, extraPics, heicExtras, photoAccept(), { add: addExtras, remove: removeExtra, unreadable: extraUnreadable },
-              (open) => h("button", { class: "btn btn-small btn-cam", onclick: open }, svgIcon(FILE, "0 0 16 16"), t.pick),
+              (open) => h("button", { class: "btn btn-small btn-cam", "data-key": "extra:pick", onclick: open }, svgIcon(FILE, "0 0 16 16"), t.pick),
               cameraAvailable() ? h("button", { class: "btn btn-small btn-cam", "data-cam": "extra", onclick: () => openCamera("extra") }, svgIcon(CAM, "0 0 16 16"), t.takePhoto) : null) : [])),
           ...optionalFoot())),
       h("aside", { class: tipsIn ? "tips intro" : "tips" },
@@ -799,11 +889,13 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
             ...r.chips.map((c) => h("span", { class: c.soft ? "chip soft" : "chip" }, c.text))))))),
       h("footer", { class: "actionbar" }, h("div", { class: "in" },
         h("div", { class: "state" }, h("span", { class: "h3" }, barText(c))),
-        h("button", { class: "btn btn-primary", disabled: !c?.ready || busy || starting || retryPending(SLOTS.map((s) => state[s])), onclick: start },
+        h("button", { class: "btn btn-primary", "data-key": "start", disabled: !c?.ready || busy || starting || retryPending(SLOTS.map((s) => state[s])), onclick: start },
           starting ? t.checking : t.start))),
     ));
     tipsIn = false;
     syncSheet();
+    const now = document.activeElement; // an open sheet keeps its own focus
+    if (focusAt && (!now || now === document.body || now.closest(".guide-over"))) root.querySelector<HTMLElement>(focusAt)?.focus({ preventScroll: true });
   }
 
   // When the connection comes back, each slot that lost its upload tries once by itself.

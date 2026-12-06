@@ -416,6 +416,14 @@ export function idealValues(head, start, band = 'general') {
     changed: TOOLS.some(t => v[t.id] !== start[t.id]) };
 }
 
+// The measures (and the dorsal rise) for any tool values, on the landmark-only copy: cheap enough to run on every
+// change (the editor's Ölçümler rows and the ideal band on each slider, MC 6 Dec).
+export function measurer(head) {
+  const lh = landmarkHead(head), out = new Float32Array(lh.base.length);
+  return v => { const pos = applyTools(lh, v, out); return { ...measure(landmarkPoints(lh, pos)), dorsum: dorsalRise(lh, pos) }; };
+}
+export { DORSUM };
+
 /* ---------- loading, mesh and look ---------- */
 export async function loadHead(url, opts = {}) {
   const d = await (await fetch(url)).json();

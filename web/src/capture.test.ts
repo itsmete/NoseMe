@@ -1,27 +1,34 @@
 import { describe, expect, it } from "vitest";
 import type { Analysis } from "./analysis/analyze";
-import { aimState, allPass, captureChecks, checkRows, guideEnd, nextShot, ringSvg, shotCount, shotList, recentBest, sharpOk, SHOTS, turnCue } from "./capture";
+import { advice, fullProfile, aimState, allPass, captureChecks, checkRows, guideEnd, nextShot, ringSvg, shotCount, shotList, recentBest, sharpOk, SHOTS, skippable, turnCue } from "./capture";
 import { slotText, t } from "./strings";
 
 type Extra = Partial<{ faceCount: number; brightness: number; faceFraction: number; facePx: number; centerX: number }>;
 const face = (yaw: number, extra: Extra = {}): Analysis =>
   ({ faceCount: 1, angles: { yaw, pitch: 0, roll: 0 }, slot: null, sharpness: 20, brightness: 0.5, faceFraction: 0.5, facePx: 600, centerX: 0.5, ...extra });
 
-describe("the three shots", () => {
-  it("go front, right 45, left 45", () => expect(SHOTS).toEqual(["front", "right45", "left45"]));
-  it("step one by one and end after the third", () => {
-    expect(nextShot(0)).toBe(1);
-    expect(nextShot(1)).toBe(2);
-    expect(nextShot(2)).toBeNull();
+describe("the full run (DECISIONS row 35)", () => {
+  it("goes front, right 45, left 45, then right and left profile", () =>
+    expect(SHOTS).toEqual(["front", "right45", "left45", "right90", "left90"]));
+  it("steps one by one and ends after the left profile", () => {
+    expect([0, 1, 2, 3].map((i) => nextShot(i))).toEqual([1, 2, 3, 4]);
+    expect(nextShot(4)).toBeNull();
   });
+  it("counts the required shots out of five", () => expect(shotCount(undefined, 1)).toBe("2 / 5"));
+  it("marks each profile as suggested in the count", () =>
+    expect([3, 4].map((i) => shotCount(undefined, i))).toEqual([`4 / 5 · ${t.capSuggested}`, `5 / 5 · ${t.capSuggested}`]));
+  it("lets only the profiles be skipped", () =>
+    expect(SHOTS.map((s) => skippable(s))).toEqual([false, false, false, true, true]));
+  it("never offers Atla for one slot from upload", () => expect(skippable("right90", "right90")).toBe(false));
+  it("names both profiles when the shot waits for Kullan", () =>
+    expect([t.capViews.right90, t.capViews.left90]).toEqual([slotText.right90.label, slotText.left90.label]));
 });
 
 describe("one slot from upload's Çek on a phone (design #336)", () => {
   it("takes only that slot", () => expect(shotList("right90")).toEqual(["right90"]));
-  it("takes the three required shots without a slot", () => expect(shotList()).toBe(SHOTS));
+  it("takes the full run without a slot", () => expect(shotList()).toBe(SHOTS));
   it("ends after its one shot", () => expect(nextShot(0, shotList("left45").length)).toBeNull());
   it("names the slot at the top instead of counting", () => expect(shotCount("right90", 0)).toBe(slotText.right90.label));
-  it("counts the three shots without a slot", () => expect(shotCount(undefined, 1)).toBe("2 / 3"));
   it("uploads the kept shot into its slot on Kullan", () => {
     const file = new File(["x"], "right90-camera.jpg");
     expect(guideEnd({ right90: file }, "right90")).toEqual({ kind: "keep", file });
@@ -104,7 +111,10 @@ describe("captureChecks", () => {
   it("accepts 5 degrees off the measured target", () => expect(captureChecks(face(-44), "right45").angle).toBe(true));
   it("refuses 6 degrees off the measured target", () => expect(captureChecks(face(-45), "right45").angle).toBe(false));
   it("refuses the other side's angle", () => expect(captureChecks(face(45), "right45").angle).toBe(false));
-  it("shows the angle as a whole number without sign", () => expect(captureChecks(face(-44.6), "right45").yaw).toBe(45));
+  it("shows the real turn without sign, so the target number is a tick", () => expect(captureChecks(face(-39), "right45")).toMatchObject({ yaw: 45, angle: true }));
+  it("shows more than the target past the accepted range", () => expect(captureChecks(face(-45), "right45")).toMatchObject({ yaw: 52, angle: false }));
+  it("asks for the other side instead of showing the target number", () =>
+    expect(checkRows(captureChecks(face(39), "right45"), "right45")[2]).toEqual({ state: "warning", text: t.capOtherSide(45) }));
   it("fails the light check when too dark or too bright", () => {
     expect(captureChecks(face(0, { brightness: 0.2 }), "front").light).toBe(false);
     expect(captureChecks(face(0, { brightness: 0.9 }), "front").light).toBe(false);
@@ -131,4 +141,27 @@ describe("aimState", () => {
     expect(aimState(dark, true, "front")).toEqual({ ready: false, line: t.capGuides.front });
     expect(aimState(dark, false, "front")).toEqual({ ready: false, line: t.capGuides.front });
   });
+});
+
+describe("advice (the one thing to do next)", () => {
+  it("asks to come closer when the face is small", () => expect(advice(face(0, { faceFraction: 0.2 }), "front", 0)).toBe(t.tipCloser));
+  it("moves a face left of the frame's middle to the person's left", () => expect(advice(face(0, { centerX: 0.2 }), "front", 0)).toBe(t.tipMove("sola")));
+  it("turns further left for right 45, back right once past it", () => {
+    expect(advice(face(-20), "right45", 20)).toBe(t.tipTurn("sola"));
+    expect(advice(face(-55), "right45", 55)).toBe(t.tipTurn("sağa"));
+  });
+  it("says the other side when turned the wrong way", () => expect(advice(face(30), "right90", -30)).toBe(t.tipOtherSide("sola")));
+  it("says nothing more on target", () => expect(advice(face(-39), "right45", 39)).toBeNull());
+  it("keeps the guide's own line before any face", () => expect(advice(null, "left90", 0)).toBeNull());
+});
+
+describe("fullProfile", () => {
+  it("is reached when read far enough round", () => expect(fullProfile(face(-63), "right90", 63)).toBe(true));
+  it("is reached when the face is lost while well turned", () => {
+    expect(fullProfile({ faceCount: 0 }, "left90", 50)).toBe(true);
+    expect(advice(null, "left90", 50)).toBe(t.tipFullProfile);
+  });
+  it("is not reached when the face is lost early or on the other side", () =>
+    expect([20, -60].map((turned) => fullProfile(null, "left90", turned))).toEqual([false, false]));
+  it("ticks the profile row", () => expect(checkRows(captureChecks(null, "right90"), "right90", true)).toEqual([{ state: "ok", text: t.capFullProfile }]));
 });

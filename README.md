@@ -9,7 +9,7 @@ Status: in development. The setup steps below grow as the issues land.
 
 1. Read `RULES.md`. It binds every human and agent in this repo.
 2. Run `scripts/setup-hooks.sh` once. It turns on the soft protection for `master`.
-3. Set up the ML environment: see Setup below. Running the app: TBD (issue 16).
+3. Set up the ML environment (Setup below), then start the app (Running the app below).
 
 ## Setup
 
@@ -70,13 +70,70 @@ Python 3.12, uv, and an NVIDIA GPU with a current driver (CUDA 13.0 wheels, RTX 
    The doctor lists the three under "Optional". If any is absent the pipeline says so once and uses the
    landmark fit's shape. `report.json` names the source in `versions.shape`.
 
+## How it works
+
+1. **Photos.** The web app takes three required photos (front and both 45°) and optional profiles, extra photos
+   and a short video. Each photo is checked in the browser (MediaPipe: one face, angle, sharpness) and again on
+   the server (`docs/API.md`).
+2. **Head shape.** The head is a FLAME mesh. Today `master` fits it to MediaPipe landmarks from all photos, with
+   the size taken from the iris. MC has decided to move to SMIRK's head refined by VGGT's face points
+   (`docs/DECISIONS.md` rows 32 to 34); the ML orchestrator is integrating it.
+3. **Texture.** The photos are projected onto the head's UV map and blended. Face parsing keeps hair, glasses and
+   background out of the skin. Parts the photos do not show are filled from similar skin of the same person
+   (decision 26).
+4. **Nose tools.** 12 tools in mm and degrees move a weighted nose region (`docs/ML_INTERFACE.md`,
+   `docs/AESTHETICS.md`). The editor shows the change live, and the compare screen shows before and after, a
+   signed diff map and the measures.
+5. **Export.** A GLB or OBJ head with `changes.json`, and an A4 "Pafta" sheet as PNG or PDF.
+
+Everything runs on one machine. No face photo leaves it (decision 6).
+
+## Running the app
+
+After Setup:
+
+```bash
+cd web && npm ci && npm run vision && npm run build && cd ..
+uv run python -m noseme_api
+```
+
+Open `http://<laptop address>:8000`; a phone on the same Wi-Fi works too. The API serves the built web app at
+`/`. For web development, run `npm run dev` in `web/` against a running API, or `npm run dev:mock` with no API
+at all (`web/README.md`, `api/README.md`). Uploads live in `data/` and are deleted 12 hours after their last
+change. At the end of the event run `uv run python -m noseme_api.purge`.
+
 ## Hardware
 
-TBD. Development runs on an NVIDIA RTX 5080 Laptop GPU (16 GB).
+Developed and tested on one laptop: NVIDIA RTX 5080 Laptop GPU (16 GB), Linux, CUDA 13.0 wheels. The API process
+with today's pipeline holds about 4.5 GB of GPU memory; VGGT adds about 3 GB at its peak. The code stays
+device-portable (decision 11). CPU-only runs work for the tests but are too slow for the demo.
 
 ## Models and licenses
 
-See `docs/LICENSES.md`. Non-commercial items are flagged there.
+See `docs/LICENSES.md` for every model, weight and dataset with its licence.
+
+**This project is non-commercial.** These parts allow research or non-commercial use only:
+
+- FLAME 2020, which SMIRK predicts for (MPI). The FLAME-derived masks, template and landmark embedding are
+  treated the same way.
+- SMIRK's weights, trained with FLAME 2020.
+- VGGT-1B's weights (CC BY-NC 4.0). The gated `VGGT-1B-Commercial` checkpoint would lift this one.
+- The BiSeNet face-parsing weights, trained on CelebAMask-HQ.
+- The NoW validation set (MPI), used only to measure shape error. It is never in Git or the product.
+
+FLAME 2023 Open, the base head model, is CC-BY-4.0.
+
+## Limitations
+
+- **Size is the largest error.** One photo set has no ruler, so the head's size comes from the iris and is only
+  partly right (`docs/EVAL.md`). A fixed correction calibrated on real scans is being added (decision 34).
+- **Measured shape error.** On 18 real people with 3D scans (NoW validation), the median scan-to-mesh error,
+  scale-aligned, is 1.24 mm for today's landmark fit, 1.00 mm for SMIRK and 0.83 mm for SMIRK with VGGT.
+  Synthetic heads misled us once: a setting that won there did not win on real scans.
+- **Texture.** Parts no photo shows (under the chin, behind the ears, the scalp under hair) are filled, not seen.
+  Hair is an approximation on the head, not strands.
+- **Nose edits are geometric.** The tools move the surface by set amounts; they do not predict a surgical
+  outcome or tissue behaviour. The aesthetic bands are guides, not targets (decision 30).
 
 ## Credits
 

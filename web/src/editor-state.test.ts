@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canUndo, changes, commit, HISTORY, initial, isUndoKey, preview, reset, setValue, snap, undo } from "./editor-state";
+import { canUndo, changes, commit, HISTORY, initial, isUndoKey, preview, reset, restored, setValue, snap, undo } from "./editor-state";
 import type { Tool } from "./types";
 
 const tool = (id: string, extra: Partial<Tool> = {}): Tool => ({
@@ -42,6 +42,24 @@ describe("initial", () => {
 
   it("snaps a default that lies off the grid or out of range", () => {
     expect(initial([tool("x", { default: 9 })]).values.x).toBe(2);
+  });
+});
+
+describe("restored (DK U: two tools set, then a reload)", () => {
+  it("brings the saved values back, with nothing to undo", () => {
+    const s = restored(tools, { dorsal_hump: -1.2, tip_rotation: 5 });
+    expect(s.values).toEqual({ dorsal_hump: -1.2, tip_rotation: 5 });
+    expect(s.committed).toEqual(s.values);
+    expect(canUndo(s)).toBe(false);
+  });
+  it("drops an id the tools no longer have and keeps the default for one the save does not mention", () => {
+    expect(restored(tools, { dorsal_hump: -1, old_tool: 9 }).values).toEqual({ dorsal_hump: -1, tip_rotation: 0 });
+  });
+  it("snaps a saved value off the grid or out of range", () => {
+    expect(restored([hump], { dorsal_hump: 9 }).values.dorsal_hump).toBe(2);
+  });
+  it("with nothing saved, starts at the defaults, same as initial", () => {
+    expect(restored(tools, {})).toEqual(initial(tools));
   });
 });
 

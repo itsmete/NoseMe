@@ -3,6 +3,8 @@
 // API (docs/API.md 3.7, decision 20) and is drawn by home-head.ts, loaded on its own so this screen stays light.
 import { h } from "./dom";
 import { t } from "./strings";
+import { themeButton } from "./theme";
+import { brand } from "./topbar";
 
 const ARROW = '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9h11M10 4.5L14.5 9 10 13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
@@ -52,8 +54,8 @@ export function homeScreen(root: HTMLElement, start: () => void): () => void {
   });
   let hero: HTMLElement;
   root.replaceChildren(h("div", { class: "home" },
-    h("header", { class: "topbar" }, h("span", { class: "brand" }, t.title), h("span", { class: "grow" }),
-      h("a", { class: "link", href: "#how" }, H.how)),
+    h("header", { class: "topbar" }, brand(), h("span", { class: "grow" }),
+      h("a", { class: "link", href: "#how" }, H.how), themeButton(t.theme)),
     hero = h("section", { class: "hero" },
       h("div", { class: "copy" }, title, h("p", { class: "lead rise" }, H.lead),
         h("div", { class: "acts rise" }, cta(H.start, start)),
@@ -78,7 +80,8 @@ export function homeScreen(root: HTMLElement, start: () => void): () => void {
     if (gone) return;
     stop = m.showHead(stage, alone);
     // The step pictures come from the same demo head, drawn once after the hero is running (the draft waits 1,2 s).
-    later = window.setTimeout(() => void m.drawSteps(vis, H.steps[0]!.tags ?? [], H.demoTool, t.before, t.after)
+    // "Öncesi" by name, not t.before: the demo on the home page keeps the word even where compare says "Orijinal".
+    later = window.setTimeout(() => void m.drawSteps(vis, H.steps[0]!.tags ?? [], H.demoTool, "Öncesi", t.after)
       .then((f) => { if (gone) f(); else stopSteps = f; }), 1200);
   }).catch(alone);
   return () => { gone = true; clearTimeout(later); io.disconnect(); stop(); stopSteps(); };

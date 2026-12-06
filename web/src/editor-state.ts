@@ -33,6 +33,17 @@ export function initial(tools: Tool[]): EditorState {
   return { values, committed: values, past: [] };
 }
 
+/**
+ * `initial`, but starting from saved values where they still apply (DK U: a reload forgot every tool). An id the
+ * tools no longer have is dropped; one they do but the save does not keeps its default. History restarts, since
+ * only the committed values were saved, not the steps to them.
+ */
+export function restored(tools: Tool[], saved: Values): EditorState {
+  const values = defaults(tools);
+  for (const tool of tools) if (Number.isFinite(saved[tool.id])) values[tool.id] = snap(tool, saved[tool.id]!);
+  return { values, committed: values, past: [] };
+}
+
 const same = (a: Values, b: Values) => Object.keys(a).every((k) => a[k] === b[k]);
 
 /** The slider moved. The model follows, history does not change yet. Unknown ids and NaN are ignored. */
