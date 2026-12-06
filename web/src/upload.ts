@@ -8,7 +8,7 @@ import type { PhotoSlot } from "./analysis/pose";
 import { applyMove, frozenFiles, suggestMove, type Suggestion } from "./analysis/relocate";
 import { dropKey } from "./drop-key";
 import { api, ApiError } from "./api";
-import { angleChip, applyCapture, type Extra, extrasApi, newExtraId, setExtrasApi, slotAngle } from "./extras";
+import { angleChip, applyCapture, type Extra, extraQc, extrasApi, newExtraId, setExtrasApi, slotAngle } from "./extras";
 import { extraTiles, optionalFoot, optionalHead } from "./extras-view";
 import { cameraAvailable } from "./webcam";
 import { closeMs, onScrim } from "./confirm";
@@ -99,7 +99,8 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   const state = Object.fromEntries(SLOTS.map((s) => [s, {}])) as Record<Slot, SlotState>;
   const previews = new Map<Slot, string>();
   const tileSeen = new Map<Slot, { pic: string; meta: string }>(); // each tile's last picture and text (#319)
-  let extras: Extra[] = [];
+  // After a reload the server already has these; show them again instead of only the ones added this tab (DK H).
+  let extras: Extra[] = (ctx.capture?.extras ?? []).map((e) => ({ key: e.id, id: e.id, file: null, state: "done", ...extraQc(ctx.capture!, e.id) }));
   const extraPics = new Map<string, string>(); // row 25: any number, from any angle (#249)
   let extraKeys = 0;
   setExtrasApi({ // docs/API.md (#265): one photo per request, on this screen's capture
