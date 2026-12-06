@@ -23,6 +23,22 @@ import { slotText, t } from "./strings";
 import type { Capture, Job, Limits, QcWarning, Slot } from "./types";
 import { REQUIRED_SLOTS, SLOTS } from "./types";
 
+export type ExtraGoneOutcome = { kind: "gone" } | { kind: "capture"; capture: Capture } | { kind: "unknown" };
+
+/**
+ * A 404 adding or removing an extra can mean the capture is gone, or just that one extra is (another tab already
+ * removed it): unlike a slot's `remove_input`, `remove_extra` has no "nothing to remove" 200 (#425 review). Ask the
+ * capture itself; a 404 there means it is really gone, a capture means apply it, with no DOM so it can be tested.
+ */
+export async function extraGoneOutcome(captureId: string, api: { getCapture: (id: string) => Promise<Capture> }): Promise<ExtraGoneOutcome> {
+  try {
+    return { kind: "capture", capture: await api.getCapture(captureId) };
+  } catch (e) {
+    if (e instanceof ApiError && e.code === "not_found") return { kind: "gone" };
+    return { kind: "unknown" }; // the check itself failed (a lost connection): fall back to the usual top line
+  }
+}
+
 // The pose sign's angle per slot; positive shows the person's right cheek (the draft's sign).
 const YAW: Record<Slot, number | null> = { front: 0, right45: 45, left45: -45, right90: 90, left90: -90, video: null };
 const PHOTO_SLOTS: PhotoSlot[] = ["front", "right45", "left45", "right90", "left90"]; // the placement row's slot menu
@@ -92,6 +108,8 @@ export interface UploadCtx {
   shots?: Partial<Record<PhotoSlot, File>>;
   /** Replaced in tests; the default measures the head angle in the browser. */
   analyze?: typeof analyzePhoto;
+  /** The capture is gone on the server (deleted or expired): forget it and say so (DK code check E). */
+  gone?(): void;
 }
 
 /** Draws the upload screen into `root`. Returns a cleanup: late answers then change nothing, and the previews are freed. */
@@ -485,8 +503,10 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         if (closed) return;
         if (c) ctx.setCapture(c);
         set(slot, {});
+        topError = ""; // an older line at the top (a failed extra, a refused camera) is out of date now (DK Q)
       } catch (e) {
         if (closed) return;
+        if (e instanceof ApiError && e.code === "not_found" && ctx.gone) return ctx.gone(); // the capture is gone (DK E)
         // A lost connection keeps the file: "Tekrar dene" uploads it again, and so does the connection coming back, once.
         // A full queue (429 queue_full) keeps it the same way: the server's own line, with a retry (DK N).
         const full = e instanceof ApiError && e.code === "queue_full";
@@ -730,6 +750,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     const result = await startOutcome(ctx.capture!.id, api);
     if (closed) return;
     if (result.kind === "job") return ctx.startJob(result.job);
+    if (result.kind === "gone") return ctx.gone?.();
     topError = result.message; // the button works again: a failed start never leaves it locked
     starting = false;
     render();
@@ -745,10 +766,20 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         const c = await call(x);
         if (closed || !c) return;
         ctx.setCapture(c);
+        topError = ""; // DK Q, as for the slots
         extras = applyCapture(extras, c);
         for (const k of [...extraPics.keys()]) if (!extras.some((e) => e.key === k)) { URL.revokeObjectURL(extraPics.get(k)!); extraPics.delete(k); } // gone on the server
       } catch (e) {
         if (closed) return;
+        // Unlike a slot, a 404 here can mean just this extra is gone (another tab removed it): ask before
+        // calling the capture itself gone, or its photos would stay on the server past "Verilerimi sil" (#425 review).
+        if (e instanceof ApiError && e.code === "not_found" && ctx.gone) {
+          const outcome = await extraGoneOutcome(ctx.capture!.id, api);
+          if (closed) return;
+          if (outcome.kind === "gone") return ctx.gone();
+          if (outcome.kind === "capture") { ctx.setCapture(outcome.capture); extras = applyCapture(extras, outcome.capture); render(); return; }
+          // unknown: fall through to the usual top line
+        }
         topError = e instanceof ApiError ? e.message : t.netLostText;
         if (!x.id) dropExtra(key); // an add that failed leaves nothing on the server
       }
@@ -812,7 +843,8 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     const was = document.activeElement;
     if (focusAt && was && root.contains(was) && !was.matches(focusAt)) focusAt = null;
     const c = ctx.capture;
-    const busy = SLOTS.some((s) => state[s].busy);
+    // An extra still going up (or waiting its turn) holds "Modeli oluştur" too: the job must get every photo shown (DK G).
+    const busy = SLOTS.some((s) => state[s].busy) || extras.some((e) => e.state === "uploading");
     root.replaceChildren(topbar("photos", ctx.wipe), screen = h("div", { class: "upload" },
       h("section", { class: "intro" },
         h("h1", { class: "h1" }, t.uploadTitle),

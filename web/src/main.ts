@@ -78,6 +78,12 @@ function showOffline(again: () => void, e?: unknown) {
   stop = network ? retryQuietly(() => api.limits(), again) : () => {};
 }
 
+/** The capture went away while a screen used it (deleted or expired): forget its id, then the notFound state. */
+function gone() {
+  setCapture(null);
+  showNotFound();
+}
+
 /** The kept capture is gone (deleted or expired, states.html "notFound"): say so, then start again. */
 function showNotFound() {
   stop();
@@ -92,13 +98,14 @@ function showCapture() {
 
 function showUpload(notice?: string, shots?: Shots) {
   stop();
-  stop = uploadScreen(root, { limits, setCapture, startJob: showProgress, wipe, notice, shots, get capture() { return capture; } });
+  stop = uploadScreen(root, { limits, setCapture, startJob: showProgress, wipe, notice, shots, gone, get capture() { return capture; } });
 }
 
 function showProgress(job: Job) {
   stop();
   loadEditorModule().catch(() => {}); // #115: three.js loads while the job runs; a failure is retried on open
-  stop = progressScreen(root, { pollMs: limits.poll_ms, job, done: showEditor, back: (m) => showUpload(m || undefined), restart: showProgress, wipe });
+  // back(message) comes only from a 404 on the job: its capture is gone, so forget it (DK code check E); "" is the button.
+  stop = progressScreen(root, { pollMs: limits.poll_ms, job, done: showEditor, back: (m) => (m ? gone() : showUpload()), restart: showProgress, wipe });
 }
 
 // The model is ready: the editor opens by itself (#115). three.js comes with the editor module. Until it can draw,
