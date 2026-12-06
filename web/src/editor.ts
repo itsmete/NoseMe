@@ -379,7 +379,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     onpointerleave: (e) => {
       if ((e as PointerEvent).pointerType !== "mouse") return;
       moveGhost(null);
-      if (hoverBack) { viewer.flyTo(hoverBack, 420); hoverBack = null; }
+      if (hoverBack) { viewer.flyTo(hoverBack, 420, true); hoverBack = null; } // the zoom stays as it was (DK O)
     } },
     ghost,
     ...views.views.map((v) => {
@@ -405,7 +405,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     h("div", { class: "panel" }, analysis?.el ?? null, ...body));
   // Ctrl+Z is "Geri al" from the keyboard, except in a text field, which keeps its own undo. O holds "Orijinal".
   const onKey = (e: KeyboardEvent) => {
-    if (!el.isConnected) return;
+    if (!el.isConnected || document.querySelector("dialog[open], .sheet-view")) return; // not behind a sheet (DK M)
     const field = fieldOf(document.activeElement);
     if (editing && isPeekKey(e, field)) { e.preventDefault(); peekEvent("press", "o"); return; }
     if (!canUndo(state) || !isUndoKey(e, field)) return;
@@ -425,8 +425,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     changes: () => changes(state, tools),
     onMode: (cb) => { modeCb = cb; },
     lines: () => sheetChanges(changes(state, tools), tools),
-    makeSheet() { // the diff map and the hatch are taken off for the sheet and put back
-      if (diff) viewer.setDiff(null);
+    makeSheet() { // the hatch is taken off for the sheet and put back; the renders never show the diff map (viewer)
       region.show(null);
       try {
         const after = applyTools(head.base, tools, state.values, out), band = analysis?.band() ?? "general";
@@ -434,7 +433,6 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
           changes: sheetChanges(changes(state, tools), tools),
           rows: landmarks ? analyse(pointsAt(landmarks, head.base), pointsAt(landmarks, after), band) : [] });
       } finally {
-        if (diff) paintDiff();
         sync();
       }
     },

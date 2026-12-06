@@ -46,7 +46,8 @@ export interface Viewer {
   /** Jump to a view of views.json (mm). */
   setView(view: View): void;
   /** Swing the camera to a view in `ms` (none with reduced motion). A drag by the user stops the swing. */
-  flyTo(view: View, ms?: number): void;
+  /** `exact` keeps the view's own distance (a camera saved from the screen), else it is framed brow to chin. */
+  flyTo(view: View, ms?: number, exact?: boolean): void;
   camera: THREE.PerspectiveCamera;
   controls: OrbitControls;
   renderer: THREE.WebGLRenderer;
@@ -242,9 +243,12 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
     scene.add(cam);
     write(mm);
     renderer.setSize(width, height, false);
+    const onScreen = head.mesh.material;
+    head.mesh.material = textured; // the skin only: never the diff bands, even mid-fade (DK code check D)
     scene.background = SHEET_BG; // the Pafta cells take this tone from the render's corner
     renderer.render(scene, cam);
     scene.background = null;
+    head.mesh.material = onScreen;
     const out = document.createElement("canvas");
     out.width = width;
     out.height = height;
@@ -269,9 +273,9 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
       cancelAnimationFrame(swing);
       place(framed(view, fovDeg));
     },
-    flyTo(view, ms = 500) {
+    flyTo(view, ms = 500, exact = false) {
       cancelAnimationFrame(swing);
-      const to = framed(view, fovDeg);
+      const to = exact ? meters(view) : framed(view, fovDeg);
       if (ms <= 0 || reducedMotion()) return place(to);
       const from: Pose = {
         position: camera.position.toArray(), target: controls.target.toArray(), up: camera.up.toArray(),
