@@ -45,8 +45,8 @@ export function dorsalRise(pos: ArrayLike<number>, nasion: number, tip: number, 
 }
 
 /** The way İyileştir may move a tool from where the person left it: never a higher hump (design #1102), a longer
- *  nose, a lower tip, a dropped columella or a more projected tip (MC, 6 Dec: "burnu sivriltiyor, aşağı doğru
- *  uzatıyor"; main-rev1 on #479). */
+ *  nose, a lower tip, a dropped columella, or a more projected tip unless Goode is below its band (MC, 6 Dec:
+ *  "burnu sivriltiyor, aşağı doğru uzatıyor"; main #1436). */
 export const ONE_WAY: Record<string, "up" | "down"> = { dorsal_hump: "down", nose_length: "down", columella_show: "down", tip_rotation: "up", tip_projection: "down" };
 
 /** Panel measures İyileştir does not aim at: the chin is not the nose's to fix. It is still guarded: radix_height moves
@@ -117,7 +117,9 @@ function idealOnce(base: ArrayLike<number>, tools: Tool[], file: LandmarksFile, 
     return c;
   };
   // Each tool moves only the way a nose is corrected, never past where the person left it (see ONE_WAY).
-  const top = (t: Tool) => (ONE_WAY[t.id] === "down" ? Math.min(t.max, origin[t.id] ?? 0) : t.max);
+  const goodeLow = ok(mvStart0.goode ?? null) && mvStart0.goode! < MEASURES.find((m) => m.id === "goode")!.bands[band][0];
+  const down = (t: Tool) => ONE_WAY[t.id] === "down" && !(t.id === "tip_projection" && goodeLow); // an under-projected tip may rise
+  const top = (t: Tool) => (down(t) ? Math.min(t.max, origin[t.id] ?? 0) : t.max);
   const bottom = (t: Tool) => (ONE_WAY[t.id] === "up" ? Math.max(t.min, origin[t.id] ?? 0) : t.min);
   // Clamped after rounding, so an off-grid start (−0,04) never rounds up past its own cap (#427 review).
   const snap = (t: Tool, x: number) => Math.max(bottom(t), Math.min(top(t), +(Math.round(Math.min(t.max, Math.max(t.min, x)) / t.step) * t.step).toFixed(2)));

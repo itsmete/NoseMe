@@ -68,8 +68,7 @@ describe("İyileştir: the values that bring the measures into a band (#332)", (
     expect(idealValues(base, [lift, cheek], withChin, { lift: 0, cheek: 0 }, "general").total).toBe(1); // the nasolabial angle only
   });
 
-  // A nasofrontal angle out of reach: nasion (0,30,0), glabella (0,60,4), tip (0,0,20) give 138,7°; the radix tool
-  // pulls the nasion back 1 mm per mm, and at its +2 the angle is still 132,4°, above the 115–130 band.
+  // Nasofrontal out of reach: nasion (0,30,0), glabella (0,60,4), tip (0,0,20): 138,7°, and 132,4° at radix +2 (115–130).
   const far = [...base, 0, 30, 0, 0, 60, 4, 0, 0, 20];
   const farFile: LandmarksFile = { ...file, points: { ...file.points,
     nasion: { index: 4, position: [0, 30, 0] }, glabella: { index: 5, position: [0, 60, 4] }, pronasale: { index: 6, position: [0, 0, 20] } } };
@@ -90,17 +89,9 @@ describe("İyileştir: the values that bring the measures into a band (#332)", (
     expect(r.after).toBe(r.before);
   });
 
-  it("never ends with fewer measures in band than it started with", () => {
-    for (const band of ["female", "male", "general"] as const)
-      for (const at of [-2, 0, 2]) {
-        const r = idealValues(far, [lift, radix, cheek], farFile, { lift: at, radix: at, cheek: 0 }, band);
-        expect(r.after).toBeGreaterThanOrEqual(r.before);
-      }
-  });
 
   it("never pushes a measure further out of its band than a small slack, even to bring another one in", () => {
-    // One tool lifts the columella (Kadın's nasolabial wants that) and moves the nasion forward, which opens the
-    // nasofrontal angle that is already above its band.
+    // Lifting the columella (Kadın wants it) also moves the nasion forward, opening a nasofrontal already above band.
     const both: Tool = { ...tool("both", [1, 4], [[0, 1, 0], [0, 0, 1]]) };
     const nf = (v: Record<string, number>) => MEASURES.find((m) => m.id === "nasofrontal")!.value(pointsAt(farFile, applyTools(far, [both, cheek], v)))!;
     expect(nf({ both: 1 })).toBeGreaterThan(nf({}) + 1.5); // a full lift would open it by more than the slack
@@ -108,22 +99,35 @@ describe("İyileştir: the values that bring the measures into a band (#332)", (
     expect(nf(r.values)).toBeLessThanOrEqual(nf({}) + 1.5 + 1e-6);
   });
 
-  it("changes nothing on a second click from its own result (main-rev1 on #479)", () => {
+  it("never ends with fewer in band, answers the same every time, and changes nothing on a second click (main-rev1 on #479)", () => {
     for (const band of ["female", "male", "general"] as const)
-      for (const at of [-2, 0, 0.7]) {
+      for (const at of [-2, 0, 0.7, 2]) {
         const r = idealValues(far, [lift, radix, cheek], farFile, { lift: at, radix: at, cheek: 0 }, band);
+        expect(r.after).toBeGreaterThanOrEqual(r.before);
+        expect(idealValues(far, [lift, radix, cheek], farFile, { lift: at, radix: at, cheek: 0 }, band)).toEqual(r);
         expect(idealValues(far, [lift, radix, cheek], farFile, r.values, band).changed).toBe(false);
       }
   });
 
-  it("never projects the tip further, even when a measure would like it (main-rev1 on #479)", () => {
-    const r = idealValues(base, [{ ...lift, id: "tip_projection" }, cheek], file, { tip_projection: 0, cheek: 0 }, "female");
-    expect(r.values.tip_projection).toBeLessThanOrEqual(0);
+  it("never projects the tip further while Goode is not below its band (main #1436)", () =>
+    expect(idealValues(base, [{ ...lift, id: "tip_projection" }, cheek], file, { tip_projection: 0, cheek: 0 }, "female").values.tip_projection).toBeLessThanOrEqual(0));
+
+  it("projects an under-projected tip only as far as Goode's band needs (main #1436)", () => {
+    // nasion (0,30,0), tip (0,0,20), alar creases at z 2: Goode 18 / √1300 = 0,50 (band 0,55–0,60); tip +3: 0,556.
+    const g = [0, 30, 0, 0, 0, 20, -10, 0, 2, 10, 0, 2];
+    const gFile: LandmarksFile = { version: "1.0", units: "mm", points: { nasion: { index: 0, position: [0, 30, 0] },
+      pronasale: { index: 1, position: [0, 0, 20] }, alar_crease_left: { index: 2, position: [-10, 0, 2] }, alar_crease_right: { index: 3, position: [10, 0, 2] } } };
+    const proj = { ...tool("tip_projection", [1], [[0, 0, 1]]), min: -4, max: 4 };
+    const goode = (v: Record<string, number>) => MEASURES.find((m) => m.id === "goode")!.value(pointsAt(gFile, applyTools(g, [proj], v)))!;
+    expect(goode({})).toBeCloseTo(0.499, 3);
+    const r = idealValues(g, [proj], gFile, { tip_projection: 0 }, "general");
+    expect(goode(r.values)).toBeGreaterThanOrEqual(0.55);
+    expect(r.values.tip_projection).toBeLessThanOrEqual(3.5); // just into the band, not to the tool's end
+    expect(idealValues(g, [proj], gFile, r.values, "general").changed).toBe(false);
   });
 
-  // A hump 3 mm above the nasion–tip line: nasion (0,30,0), tip (0,0,20), a dorsum point 3 mm out along the line's
-  // front normal. dorsal_hump pushes that point back 1 mm per mm; radix_height moves the nasion forward, which also
-  // makes the rise read lower without touching the hump.
+  // A dorsum point 3 mm in front of the nasion (0,30,0) – tip (0,0,20) line; dorsal_hump pushes it back 1 mm per mm,
+  // radix_height moves the nasion forward, which only makes the rise read lower.
   const L = Math.hypot(20, 30), nz = 30 / L, ny = 20 / L;
   const humpBase = [0, 30, 0, 0, 0, 20, 0, 15 + 3 * ny, 10 + 3 * nz];
   const humpFile: LandmarksFile = { version: "1.0", units: "mm", points: { nasion: { index: 0, position: [0, 30, 0] }, pronasale: { index: 1, position: [0, 0, 20] } } };
@@ -135,12 +139,6 @@ describe("İyileştir: the values that bring the measures into a band (#332)", (
     expect(r.values.dorsal_hump).toBeLessThanOrEqual(-2.7); // the rise ends at or below Genel's aim (0,275 mm)
     expect(r.values.radix_height).toBe(0);
     expect(idealValues(humpBase, [humpTool, radixFwd], humpFile, r.values, "general").changed).toBe(false);
-  });
-
-  it("gives the same answer on every click", () => {
-    const a = idealValues(far, [lift, radix, cheek], farFile, { lift: 0.3, radix: -1, cheek: 0 }, "male");
-    const b = idealValues(far, [lift, radix, cheek], farFile, { lift: 0.3, radix: -1, cheek: 0 }, "male");
-    expect(a).toEqual(b);
   });
 
   it("does not round an off-grid start up past it (#427 review)", () => {
