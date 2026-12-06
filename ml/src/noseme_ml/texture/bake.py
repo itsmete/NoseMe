@@ -99,6 +99,7 @@ class BakeSettings:
     hidden_shade: float = 0.7  # the eyeball's brightness under the lids, away from the opening's edge
     white_lift: float = 1.5  # at most this much brighter is the white made, to undo the lids' shade on it
     lid_rim_mm: float = 3.0  # lid texels this close to an eyeball never read inside the photo's eye opening
+    view_agrees: float = 0.1  # a photo agreeing less than this with the ones before it is left out
     # Blending.
     full_weight: float = 0.3  # summed weight at which a texel is fully photo; below it, mixed with the fill
     gain_limits: tuple[float, float] = (0.7, 1.4)  # per-channel exposure correction of a photo
@@ -210,6 +211,7 @@ class TextureBaker:
             near = ((self._on_texels(near)[:, 0] - 0.1) / 0.9).clamp(0, 1)
             self.near_eyes = torch.maximum(near, self.regions["eyes"].float())
         self.lid_rims = torch.zeros_like(self.near_ear, dtype=torch.bool)  # (T,) lids right at an eyeball
+        self.in_balls = torch.zeros_like(self.lid_rims)  # (T,) the sockets: surface inside an eyeball
         if "eyeballs" in self.regions and "eyes" in self.regions:
             on_ball = self.vertex_regions["eyeballs"] > 0.5
             off_balls = torch.full_like(self.near_ear, float("inf"))  # (T,) mm off the nearer eyeball
@@ -221,12 +223,15 @@ class TextureBaker:
                 reach = float(np.linalg.norm(ball - middle, axis=1).mean()) + self.cfg.lid_rim_mm
                 middle = torch.as_tensor(middle, dtype=torch.float32, device=dev)
                 self.lid_rims |= (self.points - middle).norm(dim=1) < reach
-                off_balls = torch.minimum(off_balls, (self.points - middle).norm(dim=1) - reach)
+                away = (self.points - middle).norm(dim=1) - (reach - self.cfg.lid_rim_mm)
+                off_balls = torch.minimum(off_balls, away)
+                self.in_balls |= away < 0
             self.lid_rims &= self.regions["eyes"] & ~self.regions["eyeballs"]
+            self.in_balls &= ~self.regions["eyeballs"]
             # The eye region reaches up over the eyebrows, and their outer ends turn well away from the
             # front camera: its stretched pixels must not win there over a photo that sees them squarely.
             # "Around the eyes" is the lids and no more.
-            near, far = (x - self.cfg.lid_rim_mm for x in self.cfg.lid_reach_mm)
+            near, far = self.cfg.lid_reach_mm
             if torch.isfinite(off_balls).all():
                 self.near_eyes = self.near_eyes * ((far - off_balls) / (far - near)).clamp(0, 1)
 
@@ -261,9 +266,11 @@ class TextureBaker:
         center_px: tuple[float, float],
         classes: np.ndarray | None = None,
         landmarks_px: np.ndarray | None = None,
+        leave_out: str | None = None,
     ) -> float:
         """Project the texels into one photo (H, W, 3 uint8), with its segmenter classes (H, W) and its
-        MediaPipe landmarks (x, y in pixels) if known. Returns the share of texels it sees."""
+        MediaPipe landmarks (x, y in pixels) if known. ``leave_out``: a region this photo gives nothing
+        to. Returns the share of texels it sees."""
         cfg, dev = self.cfg, self.dev
         rot = torch.as_tensor(rotation, dtype=torch.float32, device=dev)
         cam = self.points @ rot.T + torch.as_tensor(translation, dtype=torch.float32, device=dev)
@@ -280,12 +287,19 @@ class TextureBaker:
         front = inside & (facing > 0)  # every surface turned toward the camera can hide another
         nearest = torch.full((rows * cols,), float("inf"), device=dev)
         nearest = nearest.scatter_reduce(0, cell[front], z[front], "amin").view(1, 1, rows, cols)
-        factor = self._clear_of_edges(nearest, cell, z)
+        # A surface that slopes away from the camera is itself deeper at one end of a cell than at the
+        # other: that much is not another surface in front of it. On a small photo a cell is several mm
+        # wide, and without this a cheek or a temple hid itself, in a pattern of the cells.
+        slope = (1 - facing**2).clamp_min(0).sqrt() / facing.clamp_min(cfg.min_facing)
+        slack = cs * z / focal_px * slope * ~self.in_balls  # the sockets stay behind the eyeballs
+        factor = self._clear_of_edges(nearest, cell, z, slack)
         if "eyeballs" in self.regions:  # the fitted lids hide nothing: the real eye opening decides (below)
             loose = (z <= _min_pool(nearest).view(-1)[cell] + EYELID_MM).float()
             factor = torch.where(self.regions["eyeballs"], loose, factor)
         ramp = ((facing - cfg.min_facing) / cfg.facing_ramp).clamp(0, 1)
         weight = torch.where(inside, facing.clamp_min(0) ** 2 * ramp * factor, 0.0)
+        if leave_out is not None:
+            weight = weight * ~self.regions[leave_out]
         in_sight = inside & (z <= _min_pool(nearest).view(-1)[cell] + cfg.depth_tolerance_mm)
         if landmarks_px is not None and self.anchors is not None:
             # The fit is never exact. From here on (u, v) is where the photo shows the texel's point, not
@@ -489,15 +503,18 @@ class TextureBaker:
         move = torch.tensor([(col - reach) * step, (row - reach) * step], device=dev, dtype=torch.float32)
         return move[None] * (self.near_ear * side)[:, None]
 
-    def _clear_of_edges(self, nearest: torch.Tensor, cell: torch.Tensor, depth: torch.Tensor) -> torch.Tensor:
+    def _clear_of_edges(self, nearest, cell, depth, slack) -> torch.Tensor:
         """0 where a nearer part of the head hides the point (the nearest depth in the 3 x 3 cells around),
-        rising to 1 away from any much nearer surface and from the head's outline in the photo."""
+        rising to 1 away from any much nearer surface and from the head's outline in the photo. ``slack``
+        (N,) mm: how much deeper the point's own surface is one cell further on, by its slope. A point and
+        the nearest one within a radius of r cells can be r + 1 cells apart."""
         cfg = self.cfg
         near = _min_pool(nearest)
-        visible = (depth <= near.view(-1)[cell] + cfg.depth_tolerance_mm).float()
+        visible = (depth <= near.view(-1)[cell] + cfg.depth_tolerance_mm + 2 * slack).float()
         clear = torch.zeros_like(depth)
-        for _ in range(cfg.edge_cells):  # radius 1, 2, ... cells: still no surface much nearer?
-            clear += (near.view(-1)[cell] > depth - cfg.edge_jump_mm).float()
+        for radius in range(1, cfg.edge_cells + 1):  # 1, 2, ... cells: still no surface much nearer?
+            own = (radius + 1) * slack
+            clear += (near.view(-1)[cell] > depth - cfg.edge_jump_mm - own).float()
             near = _min_pool(near)
         outline = _ramp(torch.isfinite(nearest).float(), *cfg.outline_cells).view(-1)[cell]
         return visible * clear / cfg.edge_cells * outline
@@ -509,6 +526,11 @@ class TextureBaker:
         cfg = self.cfg
         colors = torch.stack(self.colors)  # (V, T, 3); the first photo is the front one
         weights = torch.stack(self.weights)  # (V, T)
+        for i in range(1, len(colors)):  # a photo that shows something else than the ones before it
+            agreement = self._agreement(i, colors, weights)
+            if agreement is not None and agreement < cfg.view_agrees:
+                weights[i] = 0
+                self.ear_weights[i] = torch.zeros_like(self.ear_weights[i])
         if cfg.match_views:
             for i in range(1, len(colors)):  # line each photo up with the ones before it
                 colors[i] = self._lined_up(i, colors, weights)
@@ -547,6 +569,25 @@ class TextureBaker:
         if shade is not None:
             out = out * shade(self.hair_texels, out).to(out)[:, None]
         return (self._padded(out).clamp(0, 1) * 255 + 0.5).byte().permute(1, 2, 0).cpu().numpy()
+
+    def _agreement(self, i: int, colors: torch.Tensor, weights: torch.Tensor) -> float | None:
+        """How well photo ``i`` agrees with the photos before it: the correlation of their brightness
+        between 1.5 and 12 mm (the light on a photo from below is another, so nothing coarser) on the
+        texels both see well, or ``None`` when those are too few to tell. A slot photo gives 0.65 to 0.9
+        and a photo from below, posed without landmarks, 0.25; a camera that is off gives -0.1: the wall,
+        a throat or a collar where the others show the face."""
+        cfg = self.cfg
+        before = weights[:i].sum(0)
+        both = (before > cfg.match_weight) & (weights[i] > cfg.match_weight)
+        if both.sum() < 5000:
+            return None
+        luma = torch.tensor(LUMA, device=self.dev)[:, None]
+        reference = (weights[:i, :, None] * colors[:i]).sum(0) / before.clamp_min(1e-8)[:, None]
+        bands = []
+        for color in (reference, colors[i]):
+            grey, seen = color @ luma, both.float()
+            bands.append((self._low(grey, seen) - self._low(grey, seen, 8 * cfg.smooth_texels))[both, 0])
+        return float(torch.corrcoef(torch.stack(bands))[0, 1])
 
     def _lined_up(self, i: int, colors: torch.Tensor, weights: torch.Tensor) -> torch.Tensor:
         """(T, 3) the colors of photo ``i``, read where it shows what the photos before it show.
