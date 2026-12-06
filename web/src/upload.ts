@@ -487,7 +487,10 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       } catch (e) {
         if (closed) return;
         // A lost connection keeps the file: "Tekrar dene" uploads it again, and so does the connection coming back, once.
+        // A full queue (429 queue_full) keeps it the same way: the server's own line, with a retry (DK N).
+        const full = e instanceof ApiError && e.code === "queue_full";
         set(slot, retryable(e) ? { error: t.netLostText, lost: true, retry: () => run(slot, busy, work) }
+          : full ? { error: e.message, retry: () => run(slot, busy, work) }
           : e instanceof ApiError && (e.code === "compress" || e.code === "clip") ? { failed: e.message } // nothing was sent
           : { error: e instanceof ApiError ? e.message : t.unexpectedError });
       }
