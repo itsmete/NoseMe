@@ -249,6 +249,7 @@ export const t = {
   videoStays: "Video olduğu gibi yüklenir, bu kare ayrıca eklenir.",
   netLost: "Bağlantı koptu",
   netLostText: "Fotoğraf yüklenemedi. Dosya sizde duruyor, tekrar deneyebilirsiniz.",
+  netLostRemoveText: "Fotoğraf kaldırılamadı. Sunucuda duruyor, tekrar deneyebilirsiniz.",
   searching: "Videoda kare aranıyor",
   searchCount: (n: number, total: number) => `${n} / ${total} kare okundu`,
   useFrame: "Bu kareyi kullan",
