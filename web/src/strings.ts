@@ -155,6 +155,7 @@ export const t = {
   extraTools: "Ek araçlar",
   resetAll: "Tümünü sıfırla",
   resetOne: "Sıfırla",
+  idealBand: (n: number, total: number) => `Ölçüler bu aralıkta en iyi (${n} / ${total})`,
   peek: "Orijinal",
   peekHint: "Basılı tutun, orijinal burun görünür.",
   toCompare: "Karşılaştır",
