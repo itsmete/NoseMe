@@ -19,7 +19,8 @@ export function openSheetPreview(make: () => HTMLCanvasElement, returnTo: HTMLEl
   const print = h("button", { type: "button", class: "btn", onclick: () => window.print() }, t.sheetPage.print) as HTMLButtonElement;
   const pdf = h("button", { type: "button", class: "btn btn-primary", onclick: () => window.print() }, t.sheetPage.pdf) as HTMLButtonElement;
   const page = h("div", { class: "sheet-fit" });
-  const close = () => { layer.remove(); document.body.classList.remove("printing-sheet"); removeEventListener("keydown", onKey); opener?.focus(); };
+  const app = document.getElementById("app"); // the editor behind stays out of Tab and screen readers (#407 review)
+  const close = () => { layer.remove(); app?.removeAttribute("inert"); document.body.classList.remove("printing-sheet"); removeEventListener("keydown", onKey); opener?.focus(); };
   const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
   const back = h("button", { type: "button", class: "link", onclick: close }, t.sheetPage.back);
   const layer = h("div", { class: "sheet-view", role: "dialog", "aria-modal": "true", "aria-label": t.sheetTitle },
@@ -32,6 +33,7 @@ export function openSheetPreview(make: () => HTMLCanvasElement, returnTo: HTMLEl
   };
   show(null);
   document.body.append(layer);
+  app?.setAttribute("inert", "");
   document.body.classList.add("printing-sheet");
   addEventListener("keydown", onKey);
   back.focus();
