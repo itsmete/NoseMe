@@ -47,6 +47,8 @@ describe("frameAngle", () => {
   it("does not tick at 6 degrees off the measured 39", () => expect(frameAngle(-33, "right45").close).toBe(false));
   it("ticks the measured 39 for right45, as the capture guide does", () => expect(frameAngle(-39, "right45")).toEqual({ deg: 45, target: 45, close: true }));
   it("does not tick the wrong side", () => expect(frameAngle(45, "right45").close).toBe(false));
+  it("marks a frame turned the other way, so it never reads as the target", () => expect(frameAngle(39, "right45").otherSide).toBe(true));
+  it("marks no side on the front or near the middle", () => expect([frameAngle(30, "front"), frameAngle(8, "right45")].map((a) => a.otherSide)).toEqual([undefined, undefined]));
 });
 
 describe("retryPending", () => {
