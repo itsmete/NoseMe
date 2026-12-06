@@ -369,6 +369,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     const done = (use: boolean) => {
       const file = list[st.frames!.pick]!.file;
       focusAt = `[data-head="${slot}"]`; // the box and its buttons go
+      screen?.querySelector<HTMLElement>(focusAt)?.focus({ preventScroll: true }); // before the box goes
       set(slot, {});
       if (use) upload(slot, file); else render();
     };
