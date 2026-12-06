@@ -122,6 +122,7 @@ class BakeSettings:
     skin_detail: float = 0.8  # strength of the skin detail quilted into filled skin (hair and beard get 1)
     beard_energy: float = 1.8  # in the beard zone, this many times the fine detail of plain skin is beard
     beard_detail: float = 0.02  # and at least this much fine detail (0..1), however smooth the skin is
+    shadow_lift: float = 1.8  # at most this much brighter is the seen underside made (1: left as it is)
     has_beard: float = 0.2  # share of the seen beard zone that must be beard to fill the unseen part with it
     occlusion_directions: int = 48  # directions tried to find how open each vertex is
     open_shade: tuple[float, float, float] = (0.2, 0.75, 0.15)  # openness at which the fill is darkest, at
@@ -1135,6 +1136,7 @@ class TextureBaker:
         # What little the photos show of the underside is too flat and too dim to tell stubble from skin.
         beardy = self._material(is_beard, seen * zone * (1 - under), beard_prior) * (1 - hairy)
 
+        tone = skin  # the lit skin's smooth color, before its pores
         image = self._image(color)
 
         def quilt(where: torch.Tensor, seed: int) -> torch.Tensor:
@@ -1154,6 +1156,15 @@ class TextureBaker:
         fill = fill + beardy[:, None] * (beard_fill + quilt(seen * is_beard, 2))
         fill = fill + (1 - hairy - beardy)[:, None] * skin
         self.hair_texels = seen * is_hair + (1 - seen) * hairy
+        if cfg.shadow_lift > 1 and (seen * under).sum() > 100:
+            # What the photos do show of the underside they show in the chin's shadow, darker and yellower
+            # than the fill beside it. Its skin takes the lit skin's tone, each channel for itself, and
+            # keeps its own detail. Beard is left as it is: lifted, its dark hairs turn orange.
+            there = seen * under
+            lift = self._low(tone * shade[:, None], there) / self._low(color, there).clamp_min(0.02)
+            near_beard = self._low(is_beard[:, None], there, 4 * cfg.smooth_texels)[:, 0]  # within 6 mm
+            bare = under * (1 - 2 * near_beard).clamp(0, 1)
+            color = color * (1 + bare[:, None] * (lift.clamp(1, cfg.shadow_lift) - 1))
         return seen[:, None] * color + (1 - seen[:, None]) * fill * shade[:, None]
 
     def _ear_skin(self, ear_color, ear_known, shade, skin, skin_quilt, spread, light) -> torch.Tensor:
@@ -1180,10 +1191,11 @@ class TextureBaker:
 
     def _underside(self) -> torch.Tensor:
         """(T,) 1 where the lower face and the neck face down (the underside of the jaw and the chin), 0
-        where they face forward or up, and everywhere above the mouth."""
+        where they face forward or up, and everywhere from the lower lip up."""
         if "beard" not in self.regions or not self.regions["beard"].any():
             return torch.zeros_like(self.open_texels)
-        mouth = self.points[self.regions["beard"], 1].max()  # the beard zone starts below the mouth
+        # The beard zone starts at the mouth: from 10 mm lower, under the lower lip and its fold.
+        mouth = self.points[self.regions["beard"], 1].max() - 10.0
         down = ((-self.normals[:, 1] - 0.1) / 0.3).clamp(0, 1)
         return down * (self.points[:, 1] <= mouth)
 
