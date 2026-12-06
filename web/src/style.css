@@ -390,6 +390,7 @@ main:has(.upload) > :not(.topbar) { max-width: 1320px; } /* three 300 px tiles b
 .slot .pose .turn { position: absolute; left: 50%; top: 50%; width: 148px; height: 48px; transform: translate(-50%, -50%); overflow: visible; }
 .slot .pose .turn .top { fill: var(--ink); }
 .slot .pose .turn .side { fill: var(--muted); }
+.slot .pose .turn { opacity: .42; } /* faint, like the grey guide heads beside it (design #401, MC) */
 .tips .example img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 32%; opacity: 0; transition: opacity .6s var(--ease); }
 .tips .example img.on { opacity: 1; }
 .tips .example .frame { position: absolute; inset: 18px 52px 10px; animation: frame 4.8s var(--ease) infinite; }
@@ -896,6 +897,8 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
 /* On a phone the compare footer stays at the bottom of the screen (drafts/compare.html, #382 review). */
 @media (max-width: 860px) { .panel-foot.compare-foot { position: sticky; bottom: 0; z-index: 3; background: var(--panel); } }
 
+/* Side by side stacked on a tall stage (#367): the after label sits at the top left of the lower pane. */
+.viewer[data-compare="side"][data-stacked="true"] .tag.after { left: var(--s-16); right: auto; top: calc(50% + var(--s-16)); }
 /* The view bar's hover pill (drafts/tool-panel.html .views .ghost, #367): it glides under the pointer, the buttons sit
    on it; the selected view stays the dark pill. */
 .views { position: relative; }
