@@ -30,7 +30,9 @@ from noseme_ml.nose.refine import OffsetConfig, region_offsets
 
 # Side to side: every listed point counts (the wings' own surface faces sideways), the same trust everywhere.
 LATERAL = OffsetConfig(lateral_mm=None, facing=-1.0)
-PROFILE = OffsetConfig(smooth=30.0)  # profile lines alone: measured on real profiles and #223's heads
+# Profile lines alone: measured on real profiles and #223's heads. The profile's own line can bend (a hump)
+# while the ridge moves as one piece across, and the region reaches the radix above the nose's mask.
+PROFILE = OffsetConfig(smooth=30.0, along=0.1, grow_rings=6, fade_rings=3)
 # A view fitted at least this far round is a profile candidate (a photo without a face always is): its
 # outline is near the midline (20-25 degrees off moves it by about half a millimetre), and profile_camera's
 # MAX_LEFT_MM drops a line that is not. A real 90 degree photo can be fitted at 72-75 degrees.
