@@ -9,7 +9,7 @@ import { closeMs, onScrim } from "./confirm";
 import { h } from "./dom";
 import { slotText, t } from "./strings";
 import { poseSilhouette, STEPS } from "./upload-view";
-import { autoPicks, cardNote, drag, firstPart, type Grip, limitLine, missingLine, mmss, searchTimes, spentSlots, stripTimes, ticked, trimShown, useLabel } from "./video-edit-view";
+import { autoPicks, cardNote, drag, firstPart, type Grip, limitLine, missingLine, mmss, rangeParts, searchTimes, spentSlots, stripTimes, ticked, trimShown, useLabel } from "./video-edit-view";
 import { freeze, jpeg } from "./webcam";
 
 type Analyze = (image: Blob) => Promise<Analysis | null>;
@@ -101,7 +101,7 @@ export function videoEditor(file: File, on: EditOn): { close(): void } {
     Object.assign(sel.style, { left: `${(a / dur) * 100}%`, width: `${((b - a) / dur) * 100}%` });
     const lim = limitLine(a, b, on.maxSeconds);
     sel.classList.toggle("over", lim.over);
-    range.textContent = t.videoEdit.range(mmss(a), mmss(b), Math.round(b - a));
+    range.textContent = t.videoEdit.range(...rangeParts(a, b));
     limit.textContent = lim.text;
     limit.classList.toggle("over", lim.over);
     limit.classList.toggle("muted", !lim.over);

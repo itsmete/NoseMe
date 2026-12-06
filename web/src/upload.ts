@@ -691,8 +691,10 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   }
 
   // A frame from the video already in can fill this slot: empty, refused, or with a warning, and not searched in vain.
-  const frameOffer = (slot: Slot, filled: boolean) => !!video && frameWanted(slot, filled, warningsFor(ctx.capture?.qc ?? null, slot).map((w) => w.code),
-    filled && hasError(ctx.capture!.qc, slot), tried.get(slot) === video);
+  // The step card's "Kare seç" opens the editor, where a frame can be picked by hand, so a search in vain does not hide
+  // it there (main-rev2 on #475); it hides only the tile's automatic "Videodan kare seç".
+  const frameOffer = (slot: Slot, filled: boolean, byHand = false) => !!video && frameWanted(slot, filled, warningsFor(ctx.capture?.qc ?? null, slot).map((w) => w.code),
+    filled && hasError(ctx.capture!.qc, slot), !byHand && tried.get(slot) === video);
 
   // Empty: choose, take or pull from the video. Asked: the fix or Vazgeç. Filled: type and size, Değiştir, Kaldır.
   function slotActions(slot: Slot, st: SlotState, filled: boolean, input: Capture["inputs"][Slot], choose: () => void) {
@@ -990,7 +992,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     const slot = STEPS[i]!, st = state[slot], { done, required } = steps[i]!;
     const look = slotLook(ctx.capture, slot, !!st.busy);
     const busy = look === "busy" || !!st.search || !!st.frames;
-    const kind = stepActions(done, redo === slot, frameOffer(slot, look !== "empty" && look !== "busy"));
+    const kind = stepActions(done, redo === slot, frameOffer(slot, look !== "empty" && look !== "busy", true));
     const open = kind !== "next" && !busy, live = !!cam && open; // the camera shows only where a photo is wanted
     cam?.aim(live ? slot : null);
     const photo = fileInput(photoAccept(), slot, slot), clip = videoInput();

@@ -46,6 +46,13 @@ export function drag(grip: Grip, at: number, from: { a: number; b: number; t0: n
   return { a, b, now: x };
 }
 
+/** The kept part's line, "0:01 – 0:05 · 4 sn": both ends and the length rounded the same way, so they always agree
+ *  (main-rev2 on #475: a floored end beside a rounded length read "0:00 – 0:05 · 6 sn"). */
+export function rangeParts(a: number, b: number): [string, string, number] {
+  const from = Math.round(a), to = Math.round(b);
+  return [mmss(from), mmss(to), to - from];
+}
+
 /** "Bu bölümü yükle" shows once the strip is cut, and only where the browser can record the part. */
 export const trimShown = (a: number, b: number, dur: number, canClip: boolean) => canClip && (a > 0.05 || b < dur - 0.05);
 

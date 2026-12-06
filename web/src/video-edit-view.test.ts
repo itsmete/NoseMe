@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Analysis } from "./analysis/analyze";
-import { autoPicks, cardNote, drag, firstPart, limitLine, missingLine, mmss, searchTimes, spentSlots, stripTimes, ticked, trimShown, useLabel } from "./video-edit-view";
+import { autoPicks, cardNote, drag, firstPart, limitLine, missingLine, mmss, searchTimes, spentSlots, stripTimes, ticked, trimShown, useLabel, rangeParts } from "./video-edit-view";
 import { t } from "./strings";
 
 const face = (yaw: number): Analysis =>
@@ -70,4 +70,12 @@ describe("the lines under the cards", () => {
 describe("a search in vain", () => {
   it("spends the poses a search of the whole video did not find", () => expect(spentSlots({ front: 0, right45: 2 }, 0, 10, 10)).toEqual(["left45", "right90", "left90"]));
   it("spends nothing after a search of a cut part", () => expect(spentSlots({}, 2, 10, 10)).toEqual([]));
+});
+
+describe("rangeParts (main-rev2 on #475)", () => {
+  it("rounds both ends and the length alike, so the line never contradicts itself", () => {
+    expect(rangeParts(0.4, 5.6)).toEqual(["0:00", "0:06", 6]);
+    expect(rangeParts(1.2, 5.4)).toEqual(["0:01", "0:05", 4]);
+    expect(rangeParts(0, 65)).toEqual(["0:00", "1:05", 65]);
+  });
 });
