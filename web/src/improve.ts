@@ -92,10 +92,9 @@ function idealOnce(base: ArrayLike<number>, tools: Tool[], file: LandmarksFile, 
   // than SLACK allows: a 15° tip lift once opened a too open nasolabial angle further (synthetic heads, #1427).
   const outOf = (g: Goal, x: number | null) => (ok(x) ? Math.max(0, g.lo - x, x - g.hi) : 0);
   const mvStart0 = measured(Object.fromEntries(tools.map((t) => [t.id, origin[t.id] ?? 0]))), nFrom = inBand(mvStart0);
-  // Slack counts from the unedited head (all tools at 0), so a second click gets none afresh; the person's own values
-  // are the limit where they are further out.
-  const mvZero = measured({});
-  const allowed = new Map(goal.filter((g) => !g.own).map((g) => [g.id, Math.max(outOf(g, mvStart0[g.id]!), outOf(g, mvZero[g.id]!) + g.tol)]));
+  // Measured from the person's current values (main #1445): a measure in its band stays in it, the chin included; one
+  // out of its band may drift out by at most SLACK, a side effect of a move made for another measure.
+  const allowed = new Map(goal.filter((g) => !g.own).map((g) => { const o = outOf(g, mvStart0[g.id]!); return [g.id, o > 0 ? o + g.tol : 0]; }));
   const worse = (mv: Record<string, number | null>) => goal.reduce((s, g) => {
     if (g.own) return s;
     const more = outOf(g, mv[g.id]!) - allowed.get(g.id)!;
