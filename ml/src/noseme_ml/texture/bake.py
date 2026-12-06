@@ -211,6 +211,7 @@ class TextureBaker:
             near = ((self._on_texels(near)[:, 0] - 0.1) / 0.9).clamp(0, 1)
             self.near_eyes = torch.maximum(near, self.regions["eyes"].float())
         self.lid_rims = torch.zeros_like(self.near_ear, dtype=torch.bool)  # (T,) lids right at an eyeball
+        self.in_balls = torch.zeros_like(self.lid_rims)  # (T,) the sockets: surface inside an eyeball
         if "eyeballs" in self.regions and "eyes" in self.regions:
             on_ball = self.vertex_regions["eyeballs"] > 0.5
             off_balls = torch.full_like(self.near_ear, float("inf"))  # (T,) mm off the nearer eyeball
@@ -222,12 +223,15 @@ class TextureBaker:
                 reach = float(np.linalg.norm(ball - middle, axis=1).mean()) + self.cfg.lid_rim_mm
                 middle = torch.as_tensor(middle, dtype=torch.float32, device=dev)
                 self.lid_rims |= (self.points - middle).norm(dim=1) < reach
-                off_balls = torch.minimum(off_balls, (self.points - middle).norm(dim=1) - reach)
+                away = (self.points - middle).norm(dim=1) - (reach - self.cfg.lid_rim_mm)
+                off_balls = torch.minimum(off_balls, away)
+                self.in_balls |= away < 0
             self.lid_rims &= self.regions["eyes"] & ~self.regions["eyeballs"]
+            self.in_balls &= ~self.regions["eyeballs"]
             # The eye region reaches up over the eyebrows, and their outer ends turn well away from the
             # front camera: its stretched pixels must not win there over a photo that sees them squarely.
             # "Around the eyes" is the lids and no more.
-            near, far = (x - self.cfg.lid_rim_mm for x in self.cfg.lid_reach_mm)
+            near, far = self.cfg.lid_reach_mm
             if torch.isfinite(off_balls).all():
                 self.near_eyes = self.near_eyes * ((far - off_balls) / (far - near)).clamp(0, 1)
 
@@ -283,7 +287,12 @@ class TextureBaker:
         front = inside & (facing > 0)  # every surface turned toward the camera can hide another
         nearest = torch.full((rows * cols,), float("inf"), device=dev)
         nearest = nearest.scatter_reduce(0, cell[front], z[front], "amin").view(1, 1, rows, cols)
-        factor = self._clear_of_edges(nearest, cell, z)
+        # A surface that slopes away from the camera is itself deeper at one end of a cell than at the
+        # other: that much is not another surface in front of it. On a small photo a cell is several mm
+        # wide, and without this a cheek or a temple hid itself, in a pattern of the cells.
+        slope = (1 - facing**2).clamp_min(0).sqrt() / facing.clamp_min(cfg.min_facing)
+        slack = cs * z / focal_px * slope * ~self.in_balls  # the sockets stay behind the eyeballs
+        factor = self._clear_of_edges(nearest, cell, z, slack)
         if "eyeballs" in self.regions:  # the fitted lids hide nothing: the real eye opening decides (below)
             loose = (z <= _min_pool(nearest).view(-1)[cell] + EYELID_MM).float()
             factor = torch.where(self.regions["eyeballs"], loose, factor)
@@ -494,15 +503,18 @@ class TextureBaker:
         move = torch.tensor([(col - reach) * step, (row - reach) * step], device=dev, dtype=torch.float32)
         return move[None] * (self.near_ear * side)[:, None]
 
-    def _clear_of_edges(self, nearest: torch.Tensor, cell: torch.Tensor, depth: torch.Tensor) -> torch.Tensor:
+    def _clear_of_edges(self, nearest, cell, depth, slack) -> torch.Tensor:
         """0 where a nearer part of the head hides the point (the nearest depth in the 3 x 3 cells around),
-        rising to 1 away from any much nearer surface and from the head's outline in the photo."""
+        rising to 1 away from any much nearer surface and from the head's outline in the photo. ``slack``
+        (N,) mm: how much deeper the point's own surface is one cell further on, by its slope. A point and
+        the nearest one within a radius of r cells can be r + 1 cells apart."""
         cfg = self.cfg
         near = _min_pool(nearest)
-        visible = (depth <= near.view(-1)[cell] + cfg.depth_tolerance_mm).float()
+        visible = (depth <= near.view(-1)[cell] + cfg.depth_tolerance_mm + 2 * slack).float()
         clear = torch.zeros_like(depth)
-        for _ in range(cfg.edge_cells):  # radius 1, 2, ... cells: still no surface much nearer?
-            clear += (near.view(-1)[cell] > depth - cfg.edge_jump_mm).float()
+        for radius in range(1, cfg.edge_cells + 1):  # 1, 2, ... cells: still no surface much nearer?
+            own = (radius + 1) * slack
+            clear += (near.view(-1)[cell] > depth - cfg.edge_jump_mm - own).float()
             near = _min_pool(near)
         outline = _ramp(torch.isfinite(nearest).float(), *cfg.outline_cells).view(-1)[cell]
         return visible * clear / cfg.edge_cells * outline

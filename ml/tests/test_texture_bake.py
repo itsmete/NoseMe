@@ -148,6 +148,24 @@ def test_what_the_segmenter_calls_background_gives_no_color():
     np.testing.assert_allclose(texel(texture, 0.3, 0.5), RED, atol=3)  # filled from the skin next to it
 
 
+def test_a_surface_that_slopes_away_from_the_camera_does_not_hide_itself():
+    # A square turned 60 degrees about the vertical. Across the 3 x 3 depth cells around a point (12 px,
+    # 12 mm here) the square itself is up to 20 mm deeper at one end than at the other: that was read as
+    # a nearer surface in front of it, in stripes. The square is wide (150 px in the photo) and its map
+    # fine (2 texels per pixel), so every cell holds texels and the middle is well off the outline.
+    mesh, points, normals = scene(square(150, 0, 0, 1))
+    turn = np.array([[0.5, 0, 0.866], [0, 1, 0], [-0.866, 0, 0.5]])
+    points, normals = points @ turn.T, normals @ turn.T
+    baker = TextureBaker(build_texel_map(mesh, 512), mesh, points, normals, "cpu")
+    photo = np.full((PHOTO, PHOTO, 3), 128, np.uint8)
+    camera = (FLIP, np.array([0.0, 0.0, DISTANCE]), FOCAL, (PHOTO / 2, PHOTO / 2))
+    baker.add(photo, *camera)
+    middle = (np.abs(baker.points[:, :2].numpy()) < [10.0, 30.0]).all(1)
+    weights = baker.weights[0][middle]
+    assert weights.min() > 0, "hidden by itself"
+    assert weights.min() > 0.8 * weights.max(), (weights.min(), weights.max())  # no stripes
+
+
 def test_an_accessory_such_as_an_earring_gives_no_color():
     photo = np.zeros((PHOTO, PHOTO, 3), np.uint8)
     photo[:] = RED

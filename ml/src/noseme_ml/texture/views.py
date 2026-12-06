@@ -7,9 +7,9 @@ the wall, the throat or the collar onto the face, and the hair would grow toward
 
 ``agreement`` measures it without landmarks: the head's vertices read the photo through its camera, and the
 same vertices read the photos already trusted. Where both see a vertex, its brightness and its redness
-must go up and down together (brows, eyes, nostrils, beard and hair are dark in every photo, lips red). A photo of the same head
-from a camera that fits agrees well (0.6 to 0.9 on the team's photos, 0.3 on one in hard side light); a
-camera that is off does not (about 0).
+must go up and down together (brows, eyes, nostrils, beard and hair are dark in every photo, lips red).
+A photo of the same head from a camera that fits agrees well (0.55 to 0.9 on the team's photos); a camera
+that is off does not (about 0).
 """
 
 from __future__ import annotations
@@ -33,13 +33,15 @@ def vertex_normals(vertices_mm: np.ndarray, faces: np.ndarray) -> np.ndarray:
 
 def coarse(rgb: np.ndarray, px_per_mm: float) -> tuple[np.ndarray, float]:
     """The photo's brightness and redness (h, w, 2) at about ``PX_PER_MM`` on the head, and its size
-    against the photo's. ``px_per_mm`` is the photo's own scale on the head (focal length over distance). Made once
-    per photo: every camera tried on it reads the same picture."""
+    against the photo's. ``px_per_mm`` is the photo's own scale on the head (focal length over distance).
+    Made once per photo: every camera tried on it reads the same picture."""
     scale = min(1.0, PX_PER_MM / max(px_per_mm, 1e-6))
     height, width = rgb.shape[:2]
     size = max(8, round(width * scale)), max(8, round(height * scale))
     small = cv2.resize(rgb, size, interpolation=cv2.INTER_AREA).astype(np.float32) / 255
-    return np.stack([small @ np.asarray(LUMA, np.float32), small[..., 0] - small[..., 1]], -1), size[0] / width
+    return np.stack([small @ np.asarray(LUMA, np.float32), small[..., 0] - small[..., 1]], -1), size[
+        0
+    ] / width
 
 
 def read(picture: np.ndarray, scale: float, camera, vertices_mm: np.ndarray, normals: np.ndarray):
