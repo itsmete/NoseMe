@@ -993,22 +993,6 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
 @keyframes place-in { from { opacity: 0; transform: translateY(4px); } }
 @media (prefers-reduced-motion: reduce) { .place .th.wait, .place .item.read .th, .place .item.read .txt b, .place.settle .item { animation: none; } }
 
-/* The Pafta page (drafts/sheet.html, #367): a toolbar and the A4 page fit to the window; print shows the page alone. */
-.sheet-view { position: fixed; inset: 0; z-index: 30; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--bg); }
-.sheet-view .bar { position: static; max-width: 1180px; width: 100%; margin: 0 auto; display: flex; align-items: center; gap: var(--s-8);
-  padding: var(--s-20) var(--s-24); flex-wrap: wrap; background: none; justify-content: flex-start; }
-.sheet-view .bar .state { margin-right: auto; }
-.sheet-fit { min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 0 var(--s-24) var(--s-24); }
-.sheet-page { max-width: 100%; max-height: 100%; aspect-ratio: 297 / 210; object-fit: contain; background: #fff; box-shadow: 0 12px 40px rgba(var(--shadow), .08); }
-@media (max-width: 760px) { .sheet-view .bar { padding: var(--s-16); } .sheet-view .bar .state { width: 100%; } .sheet-view .bar .btn { flex: 1; } }
-@media print {
-  @page { size: A4 landscape; margin: 0; }
-  body.printing-sheet > :not(.sheet-view), .sheet-view .bar { display: none !important; }
-  body.printing-sheet .sheet-view { position: static; display: block; background: #fff; }
-  body.printing-sheet .sheet-fit { padding: 0; display: block; }
-  body.printing-sheet .sheet-page { width: 297mm; height: 210mm; max-width: none; max-height: none; box-shadow: none; }
-}
-
 /* Clickable arrows (design #394): a little thicker, with a 26 px hit area; hover darkens, a press sinks. Not while the
    original is shown. */
 .region path.arrow { stroke-width: 4; }

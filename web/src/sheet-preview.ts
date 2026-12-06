@@ -2,6 +2,7 @@
 // "Görünümler çiziliyor" while the 12 views are drawn (buttons disabled), then "Yazdır" and "PDF olarak kaydet".
 // Both open the browser's print dialog (it offers Save as PDF); print shows the page alone, A4 landscape, no margin.
 // A layer over the app, so the editor and its state stay as they are underneath.
+import "./sheet-view.css"; // its own file: also on the drafted screens, where style.css is off
 import { h } from "./dom";
 import { pinLight } from "./theme";
 import { sheetOrError } from "./sheet";
