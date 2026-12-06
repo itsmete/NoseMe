@@ -287,8 +287,8 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       h("div", { class: "place" }, ...r.files.map((f, i) => h("div", { class: "item" },
         h("span", { class: `th${i >= r.done ? " wait" : ""}`, style: i < r.done && f.type.startsWith("image/") ? `background-image:url(${thumbOf(f)})` : "" }),
         h("span", { class: "txt" }, h("span", {}, f.name))))),
-      h("div", { class: "foot" }, h("button", { class: "btn btn-small", onclick: cancelPlace }, t.cancel),
-        h("button", { class: "btn btn-small btn-primary", disabled: true }, t.dropConfirm(0)))];
+      h("div", { class: "foot" }, h("button", { class: "btn", onclick: cancelPlace }, t.cancel),
+        h("button", { class: "btn btn-primary", disabled: true }, t.dropConfirm(0)))];
   }
 
   function placeContent(): HTMLElement[] {
@@ -329,8 +329,8 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       ...rows.map(({ index }, k) => row(index, title(k, index), list[index]!.name, menu(k), !final.some((f) => f.index === index))),
       skipped.length ? h("h3", { class: "kicker" }, t.dropSkippedTitle) : null,
       ...skipped.map(({ index, reason }) => row(index, t.dropReason[reason as keyof typeof t.dropReason], list[index]!.name, null, true))),
-      h("div", { class: "foot" }, h("button", { class: "btn btn-small", onclick: cancel }, t.cancel),
-        h("button", { class: "btn btn-small btn-primary", disabled: !final.length, onclick: confirm }, t.dropConfirm(final.length)))];
+      h("div", { class: "foot" }, h("button", { class: "btn", onclick: cancel }, t.cancel),
+        h("button", { class: "btn btn-primary", disabled: !final.length, onclick: confirm }, t.dropConfirm(final.length)))];
   }
 
   async function takeFrame(slot: PhotoSlot, from: File) {
