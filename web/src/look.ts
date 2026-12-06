@@ -33,12 +33,17 @@ export function darkInside<M extends THREE.Material>(mat: M): M {
   return mat;
 }
 
-/** The skin material: keeps the photo texture (and its color space), never metal, dark inside the mouth. */
+/** The skin material: keeps the photo texture (and its color space), never metal, dark inside the mouth. Keeps the
+ * skin relief too (the GLB's normal map: pores and fine lines), with the loaded normalScale: GLTFLoader flips its y
+ * for glTF, and a fresh (1, 1) would turn the relief inside out. A head without a normal map stays smooth. */
 export function skinMaterial(old: THREE.Material): THREE.MeshPhysicalMaterial {
-  const map = (old as THREE.MeshStandardMaterial).map ?? null;
-  const color = (old as THREE.MeshStandardMaterial).color?.clone() ?? new THREE.Color(0xffffff);
+  const std = old as THREE.MeshStandardMaterial;
+  const map = std.map ?? null;
+  const color = std.color?.clone() ?? new THREE.Color(0xffffff);
+  const normalMap = std.normalMap ?? null;
+  const normalScale = std.normalScale?.clone() ?? new THREE.Vector2(1, 1);
   return darkInside(new THREE.MeshPhysicalMaterial({
-    map, color, metalness: 0, roughness: LOOK.roughness,
+    map, color, metalness: 0, roughness: LOOK.roughness, normalMap, normalScale,
     sheen: LOOK.sheen, sheenRoughness: LOOK.sheenRoughness, sheenColor: new THREE.Color(LOOK.sheenColor), sheenColorMap: map,
   }));
 }
