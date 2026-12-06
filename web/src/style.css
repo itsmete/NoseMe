@@ -277,7 +277,9 @@ button:disabled { opacity: .4; cursor: default; }
 .lead { font: var(--t-lead); color: var(--body); margin: 0; }
 .kicker { font: var(--t-kicker); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0; }
 .topbar { display: flex; align-items: center; gap: var(--s-24); padding: var(--s-20) var(--s-24); margin: -16px -16px 0; }
-.brand { font: 600 22px/28px var(--font); letter-spacing: -.4px; color: var(--ink); } /* larger (design #352) */
+.brand { display: inline-flex; align-items: center; gap: .35em; font: 600 22px/28px var(--font); letter-spacing: -.4px; color: var(--ink); } /* larger (design #352) */
+.brand .mark { width: 1.3em; height: 1.3em; flex: none; } /* the NoseMe mark before the name (design #464) */
+.brand .mark svg { width: 100%; height: 100%; }
 .steps { display: flex; gap: var(--s-4); margin: 0 auto; padding: 0; list-style: none; }
 .steps li { display: flex; align-items: center; gap: var(--s-8); height: 36px; padding: 0 var(--s-12); border-radius: var(--r-chip); font: var(--t-small); color: var(--muted); }
 .steps li[aria-current="step"] { color: var(--ink); background: var(--row); font-weight: 500; }

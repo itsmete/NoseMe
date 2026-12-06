@@ -7,6 +7,10 @@ import { themeButton } from "./theme";
 export const STEPS = ["photos", "model", "edit", "compare"] as const;
 export type Step = (typeof STEPS)[number];
 
+/** The NoseMe mark (MC, 6 Dec, design #464): a nose in profile looking left, outer line only, with the İyileştir
+ * sparkle on its right. `currentColor` so it follows the brand text in either theme. */
+const MARK = '<svg viewBox="0 0 32 32" aria-hidden="true"><path transform="translate(-4 0)" d="M21.6 1.6C21 3.4 20.6 5.4 19.9 7.4C18.6 11 15.4 14.2 12 17.2C9.4 19.4 8.4 22.6 10.8 23C12.4 23.3 13.8 24 15.2 23.4C16.4 22.9 17.6 23.6 18.4 26.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M23.5 16c.56 3.67 2.33 5.44 6 6-3.67.56-5.44 2.33-6 6-.56-3.67-2.33-5.44-6-6 3.67-.56 5.44-2.33 6-6z" fill="currentColor"/></svg>';
+
 /** Each step's state for `current`: the ones before it are done. */
 export function stepStates(current: Step): ("done" | "current" | "next")[] {
   const at = STEPS.indexOf(current);
@@ -17,8 +21,10 @@ export function stepStates(current: Step): ("done" | "current" | "next")[] {
  * when compare hides it (#369 review). */
 export function topbar(current: Step, onDelete: (() => void) | null, keepSlot = false): HTMLElement {
   const states = stepStates(current);
+  const mark = h("span", { class: "mark", "aria-hidden": "true" });
+  mark.innerHTML = MARK; // fixed markup from this file
   return h("header", { class: "topbar" },
-    h("span", { class: "brand" }, t.title),
+    h("span", { class: "brand" }, mark, t.title),
     h("ol", { class: "steps" }, ...STEPS.map((s, i) =>
       h("li", { class: states[i] === "done" ? "done" : "", "aria-current": states[i] === "current" ? "step" : false },
         h("span", { class: "num" }, String(i + 1)), h("span", {}, t.steps[s])))),
