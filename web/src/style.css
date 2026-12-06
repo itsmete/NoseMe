@@ -750,6 +750,10 @@ main > .capture, .guide-over > .capture { position: fixed; inset: 0; z-index: 10
 .capture .checks li.ok { color: var(--panel); }
 .capture .checks li.info { color: var(--panel); } /* a profile's angle: said, never failed */
 .capture .pnote { margin: 0; font: var(--t-small); color: var(--dim); }
+.capture .pnote.why { display: grid; grid-template-columns: 40px 1fr; gap: var(--s-12); align-items: center; } /* row 35 */
+.capture .pnote b { color: var(--panel); font-weight: 500; }
+.capture .psil svg { display: block; width: 40px; height: 49px; }
+.capture .top .skip { justify-self: end; }
 .capture .checks svg { flex: none; width: 16px; height: 16px; }
 .capture .bottom { min-height: 84px; }
 .capture .shutter { width: 76px; height: 76px; padding: 5px; border-radius: 50%; border: 3px solid var(--panel); }
