@@ -51,7 +51,7 @@ export function openExport(d: ExportDeps, toSheet: boolean): void {
   tabs.append(tab("png", E.png), tab("pdf", E.pdf));
   const sheetBtn = withIcon(IC_SHEET, t.sheetButton, { class: "btn" });
   // PNG downloads at once; PDF opens the Pafta page (drafts/sheet.html, #367), where Yazdır and PDF olarak kaydet print it.
-  sheetBtn.onclick = () => { if (sheetAs === "png") sheetPng(d.makeSheet, (m) => say("error", m)); else close(() => openSheetPreview(d.makeSheet, opener)); };
+  sheetBtn.onclick = () => { say("", ""); if (sheetAs === "png") sheetPng(d.makeSheet, (m) => say("error", m)); else close(() => openSheetPreview(d.makeSheet, opener)); };
   const cancel = h("button", { type: "button", class: "btn btn-quiet" }, t.cancel);
   const dialog = h("dialog", { class: "scrim", "aria-labelledby": "x-title" },
     h("div", { class: "sheet export-sheet" },
