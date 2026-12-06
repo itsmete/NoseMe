@@ -276,6 +276,15 @@ export const t = {
   capOne: "Tek kişi", // capture.checks.oneFace
   capAnyAngle: "Her açı olur", // capture.checks.anyAngle: an extra takes any angle
   capFullProfile: "Tam profil", // capture.checks.fullProfile: said, never failed (design #342)
+  // The guide line says the one thing to do next (TM's phone test, 6 Dec).
+  tipOne: "Karede yalnız siz olun.",
+  tipDark: "Daha aydınlık bir yere geçin.",
+  tipBright: "Çok parlak, biraz gölgeye geçin.",
+  tipCloser: "Ekrana biraz yaklaşın.",
+  tipMove: (side: "sola" | "sağa") => `Biraz ${side} kayın.`,
+  tipTurn: (side: "sola" | "sağa") => `Başınızı biraz daha ${side} çevirin.`,
+  tipOtherSide: (side: "sola" | "sağa") => `Diğer yöne, ${side} dönün.`,
+  tipFullProfile: "Tam profildesiniz. Sabit durun ve “Çek”e basın.",
   capShutter: "Çek",
   capGallery: "Galeriden seç",
   capCamera: "Kamera görüntüsü",
