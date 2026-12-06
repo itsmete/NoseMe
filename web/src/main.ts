@@ -173,12 +173,15 @@ addEventListener("popstate", () => {
   starting = true; // the address is already there; a redirect from here must not add another entry
   if (p === "home") showHome();
   else if (p === "capture") showCapture();
-  else if (p === "upload") showUpload();
+  else if (p === "upload" && !(lastJob && capture)) showUpload();
   else if (p && lastJob && capture) {
+    // Back to the photos while the model forms: nothing there can start a second one (the server answers 409), so
+    // the forming head stays, at its own address (hub on #468).
     void api.getJob(lastJob.id).then((j) => {
-      if (j.status === "done") showEditor(j);
-      else if (j.status === "failed") showUpload(j.error?.message);
-      else showProgress(j);
+      if (j.status === "failed") showUpload(j.error?.message);
+      else if (j.status !== "done") showProgress(j);
+      else if (p === "upload") showUpload();
+      else showEditor(j);
     }, () => boot());
   } else void boot();
 });
