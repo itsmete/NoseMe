@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from noseme_ml.nose.alar import alar_base_offsets
 from noseme_ml.nose.eyeballs import eyeball_offsets
 from noseme_ml.nose.eyelids import eyelid_offsets
 from noseme_ml.nose.lateral import lateral_targets
@@ -100,4 +101,10 @@ def refine_head(fit, observations: list, models, views: list, images: dict | Non
             profiles = done.value
             break
     outline = region_offsets(vertices, faces, masks["nose"], line_of, profiles, config=PROFILE)
-    return vertices + eyes + lids + sideways + outline
+    head = vertices + eyes + sideways + outline
+    photos = [
+        (camera, images[view])
+        for view, camera in zip(views, fit.cameras, strict=True)
+        if view in (images or {})
+    ]
+    return head + alar_base_offsets(head, faces, photos) + lids
