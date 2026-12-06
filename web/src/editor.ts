@@ -301,7 +301,13 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   // Aesthetic analysis (F15): only while comparing, and only with landmarks.json.
   const analysis = landmarks && measurePanel(landmarks, () => setMode("single"), focusMeasure);
   const lines = landmarks && measureLines(viewer, head.mesh, landmarks, views.fov_deg, () => ({ before: head.base, after: out }),
-    () => rowValue("dorsum", rowValues.dorsum ?? null));
+    // The picked row's own value, not the compare marks' label: they can round differently (#394 review).
+    // Kanat genişliği / göz arası picks two marks ("alar", "intercanthal") but draws one ratio, at alar_right.
+    (markId) => {
+      if (!picked) return "";
+      if (picked === "alarIntercanthal") return markId === "alar" ? rowValue(picked, rowValues.alarIntercanthal ?? null) : "";
+      return rowValue(picked, rowValues[picked] ?? null);
+    });
   // The toggles over the stage (drafts/compare.html): lines and balance only while comparing, the diff map always.
   const compareOnly = analysis && lines ? [
     toggle(t.measureLines, true, (on) => lines.show(on)),

@@ -47,7 +47,8 @@ export function marks(p: Points, f: Facing, focus: MeasureId | "dorsum" | null =
     if (q.every(Boolean)) out.push({ id, kind, ...draw(q as Vec3[]) });
   };
   const angle = (id: MeasureId, open?: number) => ([a, v, b]: Vec3[]) => ({ paths: [[a, v, b]], label: { at: v, text: value(id), open } });
-  const width = ([a, b]: Vec3[]) => ({ paths: [[a, b]], label: { at: mid(a, b), text: formatMeasure(dist(a, b), "mm") } });
+  // At `alar_right` when picked as the ratio row (#394 review): one label for the pair, not each width's own.
+  const width = (atEnd = false) => ([a, b]: Vec3[]) => ({ paths: [[a, b]], label: { at: atEnd ? b : mid(a, b), text: formatMeasure(dist(a, b), "mm") } });
   const extra = (id: MeasureId) => focus === id || (balance && (id === "eline" || id === "chin"));
   if (f === "profile") {
     // The dorsal line (Ölçümler row, design #394): nasion to tip; its label is the rise, given by the editor.
@@ -65,8 +66,8 @@ export function marks(p: Points, f: Facing, focus: MeasureId | "dorsum" | null =
       return { paths: [[n, foot], [foot, pg]], label: { at: pg, text: value("chin") } };
     }, "balance");
   } else {
-    add("alar", ["alar_left", "alar_right"], width);
-    add("intercanthal", ["endocanthion_left", "endocanthion_right"], width);
+    add("alar", ["alar_left", "alar_right"], width(focus === "alarIntercanthal"));
+    add("intercanthal", ["endocanthion_left", "endocanthion_right"], width());
   }
   return focus ? out.filter((m) => FOCUS[focus].includes(m.id)) : out;
 }
@@ -93,7 +94,8 @@ function svg(tag: string, attrs: Record<string, string | number>, ...kids: SVGEl
  * scene (both heads share its transform). Call `set` before the viewer redraws for a new mode or curtain.
  */
 export function measureLines(viewer: Viewer, mesh: THREE.Object3D, landmarks: LandmarksFile, fovDeg: number,
-  heads: () => { before: ArrayLike<number>; after: ArrayLike<number> }, dorsumText: () => string = () => "") {
+  heads: () => { before: ArrayLike<number>; after: ArrayLike<number> },
+  pickedText: (markId: string) => string = () => "") {
   const el = svg("svg", { class: "lines", "aria-hidden": "true" });
   viewer.el.append(el);
   let mode: CompareMode = "single";
@@ -131,10 +133,11 @@ export function measureLines(viewer: Viewer, mesh: THREE.Object3D, landmarks: La
       const all = marks(pointsAt(landmarks, mm[pass.side]), f, shown, mode === "single" ? false : balance);
       for (const m of on || shown ? all : all.filter((x) => x.kind === "balance")) {
         const [lx, ly] = xy(m.label.at);
-        const g = svg("g", { class: `${m.kind}${shown ? " focus" : ""}` },
+        const g = svg("g", { class: `${m.kind}${shown ? " focus" : ""}${m.id === "dorsum" ? " soft" : ""}` },
           ...m.paths.map((path) => svg("polyline", { points: path.map((p) => xy(p).join(",")).join(" ") })),
           svg("text", labelAt(lx, ly, m.label.open, flip)));
-        g.lastChild!.textContent = m.id === "dorsum" ? dorsumText() : m.label.text;
+        // The row's own value while editing (picked), not the compare marks' label (#394 review): they can disagree.
+        g.lastChild!.textContent = mode === "single" && pick ? pickedText(m.id) : m.label.text;
         pane.append(g);
       }
       el.append(pane);
