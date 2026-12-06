@@ -135,6 +135,8 @@ class BakeSettings:
     nostril_dark: tuple[float, float, float] = (0.13, 0.085, 0.08)  # the nostrils' inside, of the tip's tone
     nose_relief: float = 0.62  # the underside's own hollows darken its tone at most to this
     nose_tone_mm: float = 3.0  # from its edges, the skin around carries about this far onto the underside
+    nose_crease: tuple[float, float, float] = (0.5, 0.25, 0.45)  # unseen: the darkest shade, the openness
+    # at which it starts and over which it lightens
     nose_detail: tuple[float, float] = (0.035, 0.06)  # its fine detail is softly limited to this, unseen
     # and seen squarely: no streak of a stretched photo, no crease's shadow
     nostril_contrast: float = 25.0  # grey levels a photo's nostril is darker than the sills around it
@@ -1440,6 +1442,13 @@ class TextureBaker:
         smooth = self._mesh_fill(low, known, tone.cpu().numpy(), cfg.nose_tone_mm)
         limit = (cfg.nose_detail[0] + (cfg.nose_detail[1] - cfg.nose_detail[0]) * seen)[:, None]
         relief = ((self.open_texels - 0.2) / 0.5).clamp(cfg.nose_relief, 1)
+        # Unseen, the crease where the wings and the sills meet the cheek and the lip is shaded as a photo
+        # from below shows it: a soft shadow that reaches over the wings' lower edge, so that edge is no
+        # light rim. The hollows' shade spread over ~2 mm (``nose_crease``).
+        crease = self._low(self.open_texels[:, None], torch.ones_like(seen), 1.4 * cfg.smooth_texels)[:, 0]
+        darkest, start, span = cfg.nose_crease
+        shaded = ((torch.minimum(crease, self.open_texels) - start) / span).clamp(darkest, 1)
+        relief = seen * relief + (1 - seen) * shaded
         skin = smooth * relief[:, None] + limit * torch.tanh((out - low) / limit)
         out = (1 - under) * out + under * skin
         inside = self.nostrils[:, None]

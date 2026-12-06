@@ -23,9 +23,6 @@ from scipy import sparse
 from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import spsolve
 
-from noseme_ml.nose.profile import project
-from noseme_ml.nose.refine import OffsetConfig, region_offsets
-
 WALL_MM = (7.0, 14.0)  # a normal that meets the nose again this close: fully, not at all a nostril's wall
 DEPTH_MM = 2.5  # the nostril's end lies about this far above its opening
 GROW_RINGS = 2  # the nose's mask grown by this many vertex rings: the sills and the alar base
@@ -133,12 +130,6 @@ def nostril_offsets(vertices: np.ndarray, faces: np.ndarray, inside: np.ndarray)
 
 CONTRAST = 25.0  # grey levels a photo's nostril is darker than the sills around it
 STRETCH = (0.7, 1.4)  # the photo's nostril may be this much smaller or larger than the head's
-BELOW_FACING = 0.6  # a photo sees the nose's underside squarely when it faces it at least this much...
-BELOW_SHARE = 0.5  # ...on this share of the underside: a photo from below
-MAX_MM = 2.0  # a correction larger than this anywhere is not believed, and not made
-SHAPE = OffsetConfig(
-    grow_rings=3, fade_rings=3, lateral_mm=None, facing=-1.0, iterations=2, landmark_sigma_mm=0.3
-)
 
 
 @dataclass
@@ -218,72 +209,3 @@ def photo_nostril(
     found = PhotoNostril(int(x0), int(y0), ours > 0, theirs, darkness)
     middle, target, _ = found.move()
     return found if np.linalg.norm(target - middle) <= size else None  # not this nostril: too far off
-
-
-def from_below(camera, vertices: np.ndarray, normals: np.ndarray, nose: np.ndarray) -> bool:
-    """Whether a camera sees the nose's underside (its vertices facing down) squarely."""
-    under = nose.astype(bool) & (normals[:, 1] < -0.5)
-    if under.sum() < 10:
-        return False
-    cam = vertices[under] @ np.asarray(camera.rotation).T + np.asarray(camera.translation)
-    facing = -((normals[under] @ np.asarray(camera.rotation).T) * cam).sum(1) / np.linalg.norm(cam, axis=1)
-    return float((facing > BELOW_FACING).mean()) >= BELOW_SHARE
-
-
-def nostril_shape_offsets(
-    vertices: np.ndarray, faces: np.ndarray, nose: np.ndarray, inside: np.ndarray, views: list
-) -> np.ndarray:
-    """(V, 3) mm that give the nose's nostrils the outline a photo from below shows.
-
-    ``views`` pairs each fitted camera with its photo (H, W, 3) uint8 RGB; only a photo from below counts.
-    In it each of the head's nostrils (its inside, ``inside`` (V,) > 0.5) is moved onto the photo's dark
-    blob by its middle and its spread (``PhotoNostril.move``): their place relative to each other (the
-    columella's width between them), their size and their slant. What the two have in common, a shift of
-    both, is the camera's: a photo from below is posed without landmarks, a few mm off; it is left out.
-    The rims' vertices are the data of ``region_offsets`` over the nose: the rest of the nose follows
-    smoothly and the offsets fade out at its border. A correction of more than ``MAX_MM`` anywhere is a
-    wrong blob or a wrong camera more likely than a nose: none is made."""
-    import trimesh
-
-    normals = np.asarray(trimesh.Trimesh(vertices, faces, process=False).vertex_normals)
-    near_of = neighbors(faces, len(vertices))
-    disk = inside > 0.5
-    rim = disk & (near_of @ ~disk > 0)
-    if rim.sum() < 8:
-        return np.zeros_like(vertices)
-    middle_x = float(np.median(vertices[disk, 0]))
-    data = []
-    for camera, photo in views:
-        if not from_below(camera, vertices, normals, nose):
-            continue
-        grey = photo.astype(np.float32) @ np.asarray((0.299, 0.587, 0.114), np.float32)
-        moves = []
-        for sign in (1.0, -1.0):
-            side = sign * (vertices[:, 0] - middle_x) > 0
-            pixels, _ = project(camera, vertices[disk & side])
-            own = faces[(disk & side)[faces].any(1)]
-            corners = project(camera, vertices[own.ravel()])[0].reshape(-1, 3, 2)
-            found = photo_nostril(grey, pixels, triangles=corners)
-            if found is not None:
-                moves.append((side & rim, *found.move()))
-        if len(moves) < 2:  # with one nostril, the camera's shift and the nostril's own are one
-            continue
-        common = np.mean([target - middle for _, middle, target, _ in moves], axis=0)
-        ids, pixels = [], []
-        for which, middle, target, matrix in moves:
-            at, _ = project(camera, vertices[which])
-            ids.append(np.flatnonzero(which))
-            pixels.append(target - common + (at - middle) @ matrix.T)
-        ids, pixels = np.concatenate(ids), np.concatenate(pixels)
-        data.append((camera, pixels, np.ones_like(pixels)))
-        break
-    if not data:
-        return np.zeros_like(vertices)
-    first = [faces[(faces == v).any(1)][0] for v in ids]  # a landmark at the vertex alone
-    corners = np.stack(
-        [np.roll(face, -int(np.argmax(face == v))) for face, v in zip(first, ids, strict=True)]
-    )
-    weights = np.tile([1.0, 0.0, 0.0], (len(ids), 1))
-    mask = nose.astype(bool)
-    out = region_offsets(vertices, faces, mask, np.zeros(0, int), [], (corners, weights, data), SHAPE)
-    return out if np.linalg.norm(out, axis=1).max() <= MAX_MM else np.zeros_like(vertices)
