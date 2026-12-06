@@ -39,11 +39,10 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
 .views { position: relative; z-index: 2; margin-top: auto; margin-bottom: var(--s-16); align-self: center; }
 /* The bars over the head share one glass: view switch, mode tabs, overlay toggles. */
 .stage .tabs { background: color-mix(in srgb, var(--panel) 62%, transparent); backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1); }
-/* Before / after: a small chip with the same marks as the panel (ring = before, disc = after), 16 px in from its pane. */
-.label { position: absolute; z-index: 1; display: inline-flex; align-items: center; gap: var(--s-8); height: 32px; padding: 0 var(--s-12) 0 var(--s-8); border-radius: 16px;
+/* Before / after: a small text chip, 16 px in from its pane. */
+.label { position: absolute; z-index: 1; display: inline-flex; align-items: center; gap: var(--s-8); height: 32px; padding: 0 var(--s-12); border-radius: 16px;
   font: var(--t-label); color: var(--ink); pointer-events: none; background: color-mix(in srgb, var(--panel) 70%, transparent);
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
-.label svg { width: 14px; height: 14px; }
 #l-before { color: var(--mid); }
 
 /* Overlay marks */
@@ -127,12 +126,16 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
 .sheet .part + .part { margin-top: var(--s-24); padding-top: var(--s-24); box-shadow: 0 -1px 0 var(--line); }
 .sheet .row-inline { display: flex; align-items: center; gap: var(--s-12); margin-top: var(--s-12); flex-wrap: wrap; }
 
-/* Desktop: the overlay toggles sit at the bottom, over the views switch, so no glass covers a face (row 22 polish). */
+/* Desktop: the overlay toggles sit top right of the preview, as first drawn (MC, 6 Dec). When the top row has no
+   room for them they wrap to a second line, still on the right; on a narrow stage they drop to the bottom. */
+.stage { container-type: inline-size; }
 @media (min-width: 861px) {
-  .controls { position: static; }
-  #mode { position: relative; z-index: 2; }
-  .controls .toggles { position: absolute; z-index: 2; left: 50%; bottom: calc(var(--s-16) + 60px); transform: translateX(-50%); margin: 0; }
-  .legend { bottom: 152px; }
+  @container (max-width: 600px) {
+    .controls { position: static; }
+    #mode { position: relative; z-index: 2; }
+    .controls .toggles { position: absolute; z-index: 2; left: 50%; bottom: calc(var(--s-16) + 60px); transform: translateX(-50%); margin: 0; }
+    .legend { bottom: 152px; }
+  }
 }
 
 @media (max-width: 860px) {
@@ -237,10 +240,8 @@ $('#steps').innerHTML = Object.entries(S.app.steps).map(([k, v], i) =>
   `<li class="${k !== 'compare' ? 'done' : ''}" ${k === 'compare' ? 'aria-current="step"' : ''}><span class="num">${i + 1}</span><span class="step-name">${v}</span></li>`).join('');
 $('#back').innerHTML = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 9H3.5M7.5 5L3.5 9l4 4"/></svg>' + S.compare.backToEdit;
 $('#back').href = 'tool-panel.html';
-const RING = '<svg viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.2" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
-const DISC = '<svg viewBox="0 0 14 14"><circle cx="7" cy="7" r="6" fill="currentColor"/></svg>';
-$('#l-before').innerHTML = RING + S.compare.before;
-$('#l-after').innerHTML = DISC + S.compare.after;
+$('#l-before').textContent = S.compare.before;   // no ring or disc on the chips (MC, 6 Dec)
+$('#l-after').textContent = S.compare.after;
 $('#tl-measures').textContent = S.compare.measures;
 $('#tl-diff').textContent = S.compare.diffMap;
 $('#tl-balance').textContent = S.compare.balance;
@@ -342,12 +343,14 @@ function layout() {
   else rects = [{ x: 0, y: 0, w: W, h: H }, { x: 0, y: 0, w: W, h: H }];
   $('#curtain').hidden = mode !== 'curtain';
   const off = host.offsetLeft, top = host.offsetTop;
+  // The chips sit under the top row of controls, however many lines it wraps to.
+  const below = Math.max(84, $('.controls').getBoundingClientRect().bottom - host.parentElement.getBoundingClientRect().top - top + 16);
   if (mode === 'side') {
-    Object.assign($('#l-before').style, { left: off + rects[0].x + 16 + 'px', top: top + rects[0].y + 84 + 'px', right: '' });
-    Object.assign($('#l-after').style, { left: off + rects[1].x + 16 + 'px', top: top + rects[1].y + (stack ? 16 : 84) + 'px', right: '' });
+    Object.assign($('#l-before').style, { left: off + rects[0].x + 16 + 'px', top: top + rects[0].y + below + 'px', right: '' });
+    Object.assign($('#l-after').style, { left: off + rects[1].x + 16 + 'px', top: top + rects[1].y + (stack ? 16 : below) + 'px', right: '' });
   } else {
-    Object.assign($('#l-before').style, { left: off + 16 + 'px', top: top + 84 + 'px', right: '' });
-    Object.assign($('#l-after').style, { left: '', right: (host.parentElement.clientWidth - off - W) + 16 + 'px', top: top + 84 + 'px' });
+    Object.assign($('#l-before').style, { left: off + 16 + 'px', top: top + below + 'px', right: '' });
+    Object.assign($('#l-after').style, { left: '', right: (host.parentElement.clientWidth - off - W) + 16 + 'px', top: top + below + 'px' });
     $('#curtain').style.left = off + W * curtainX + 'px';
   }
   dirty = true;
@@ -512,7 +515,7 @@ function renderPanel() {
       <div class="top"><span class="name">${S.analysis.raw[id]}</span><span class="vals">${nf(raw[0][id])} → <b>${nf(raw[1][id])} mm</b></span></div></div>`).join('');
   if (changed.length) $('#list').innerHTML = html;
   $('#sum-after').textContent = `${inA} / ${MEASURES.length}`;
-  $('#sum-text').innerHTML = `${S.analysis.inRangeShort}<span class="muted" style="margin-left:12px">${fill(S.analysis.beforeCount, { n: inB })}</span>`;
+  $('#sum-text').innerHTML = `<span class="muted">${fill(S.analysis.beforeCount, { n: inB })}</span>`;   // just "x / 8" and the original's count (MC, 6 Dec)
 }
 
 /* hover a row: only its line on the head, in the view it is read in (previewed like the view buttons) */

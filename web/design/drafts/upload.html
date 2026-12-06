@@ -46,8 +46,10 @@
 .btn-cam svg, .btn-frame svg { width: 16px; height: 16px; flex: none; }
 /* Choose and take side by side (MC, 5 Dec): two equal buttons in one row, the label shrinks before it wraps. */
 .slot .pair { display: flex; gap: var(--s-8); width: 100%; min-width: 0; }
-.slot .pair .btn { flex: 1 1 0; min-width: 0; justify-content: center; gap: 5px; padding: 0 6px; }
-@container (max-width: 265px) { .slot .pair .btn svg { display: none; } }   /* a narrow tile keeps both words, drops the icons */
+.slot .pair .btn { flex: 1 1 0; min-width: 0; justify-content: center; gap: 6px; padding: 0 var(--s-16); }   /* a little air left and right (MC, 6 Dec) */
+/* Icons stay (MC, 6 Dec); a narrow tile tightens the air instead, and a very narrow one stacks the pair. */
+@container (max-width: 340px) { .slot .pair .btn { padding: 0 var(--s-8); gap: 4px; } }
+@container (max-width: 255px) { .slot .pair { flex-direction: column; } .slot .pair .btn { flex: none; width: 100%; } }
 /* A tile whose content changed eases in: the picture fades, the text rises 4 px. Untouched tiles stay still. */
 .slot.enter-pic .pose > * { animation: tile-fade .32s var(--ease) both; }
 .slot.enter-meta .meta { animation: tile-rise .26s var(--ease) both; }
@@ -111,19 +113,25 @@ body.cap-open { overflow: hidden; }
 .pick .head { display: grid; gap: var(--s-4); }
 .pick .foot { display: flex; flex-wrap: wrap; gap: var(--s-8); justify-content: flex-end; align-items: center; }
 .pick .foot .note { flex: 1; font: var(--t-tiny); color: var(--muted); }
-.place { display: grid; gap: 2px; }
-.place .item { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: var(--s-12); padding: var(--s-8); border-radius: 16px; transition: background var(--t-fast); }
-.place .item:hover { background: var(--sage); }
-.place .th { width: 52px; height: 64px; border-radius: 12px; background: var(--sage) center / cover no-repeat; display: grid; place-items: center; color: var(--muted); overflow: hidden; }
+/* Several photos (MC, 6 Dec): cards in three columns, not a long list. The photo on top, the place in bold, the file
+   name shortened with "…", the place menu at the bottom. The cards scroll inside the sheet; the foot stays. */
+.pick.placement .sheet { width: min(780px, 100%); max-height: calc(100dvh - 48px); grid-template-rows: auto minmax(0, 1fr) auto; }
+.place { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-12); overflow-y: auto; align-content: start; padding: 2px; margin: 0 -2px; }
+.place .item { display: grid; gap: var(--s-8); align-content: start; padding: var(--s-8) var(--s-8) var(--s-12); border-radius: 18px; background: var(--sage); transition: background var(--t-fast); min-width: 0; }
+.place .item:hover { background: var(--row); }
+.place .th { width: 100%; aspect-ratio: 1 / 1; border-radius: 12px; background: var(--row) center / cover no-repeat; display: grid; place-items: center; color: var(--muted); overflow: hidden; }
 .place .th.wait { background-image: linear-gradient(100deg, var(--sage) 30%, var(--row) 50%, var(--sage) 70%) !important; background-size: 300% 100%; animation: shimmer 1.2s linear infinite; }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
-.place .txt { display: grid; gap: 2px; min-width: 0; }
-.place .txt b { font: var(--t-label); color: var(--ink); }
+.place .txt { display: grid; gap: 2px; min-width: 0; padding: 0 var(--s-4); }
+.place .txt b { font: var(--t-label); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .place .txt span { font: var(--t-tiny); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .place select { height: 36px; padding: 0 32px 0 var(--s-12); border: 0; border-radius: 18px; background: var(--row) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%23363636' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 12px center / 12px no-repeat;
   font: var(--t-small); color: var(--ink); appearance: none; cursor: pointer; }
+.place select { width: 100%; }
 .place .skip { opacity: .6; }
-.place h3 { margin: var(--s-12) var(--s-8) var(--s-4); }
+.place .skip .txt b { white-space: normal; font: var(--t-small); }   /* the reason reads in full */
+.place h3 { grid-column: 1 / -1; margin: var(--s-8) var(--s-4) 0; }
+@media (max-width: 600px) { .place { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .frames { display: grid; gap: var(--s-12); }
 .frames .big { position: relative; aspect-ratio: 4 / 3; border-radius: var(--r-row); background: var(--sage); overflow: hidden; }
 .frames .big img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
@@ -147,6 +155,7 @@ body.cap-open { overflow: hidden; }
 /* An orbit seen from a little above (isometric): the near half, toward the viewer (+z), carries the arrow, right to
    left like the head; the far half is faint behind. */
 .slot .pose .turn { position: absolute; left: 50%; top: 50%; width: 148px; height: 48px; transform: translate(-50%, -50%); overflow: visible; }
+.slot .pose .turn { opacity: .42; }   /* faint, like the grey guide heads beside it (MC, 6 Dec) */
 .slot .pose .turn .top { fill: var(--ink); }
 .slot .pose .turn .side { fill: var(--muted); }
 .slot .pose .len { position: absolute; right: 10px; bottom: 10px; }
@@ -205,8 +214,9 @@ body.cap-open { overflow: hidden; }
   .slot .pose .len, .slot .pose .ang, .slot .pose .sug { display: none; }
   .slot.add .plus { width: 36px; height: 36px; }
   .slot .meta { padding: 0; min-width: 0; }
-  .slot .pair { gap: var(--s-4); }
-  .slot .pair .btn { height: 36px; padding: 0 6px; gap: 4px; font-size: 13px; }
+  .slot .pair { gap: var(--s-4); flex-direction: column; }   /* phone: the tile is a row; the buttons stack beside the picture */
+  .slot .pair .btn { flex: none; width: 100%; height: 36px; padding: 0 var(--s-12); gap: 6px; font-size: 13px; }
+  .slot .pair .btn svg { display: block; }
   .slot .pair .btn svg { width: 14px; height: 14px; }
   .slot .actions { padding-top: var(--s-4); }
   .slot .menu { left: var(--s-8); right: var(--s-8); bottom: calc(100% - 8px); }

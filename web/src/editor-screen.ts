@@ -24,7 +24,7 @@ export interface EditorCtx {
 export function editorScreen(root: HTMLElement, ctx: EditorCtx): () => void {
   let stopped = false;
   let editor: Editor | null = null;
-  const body = h("div", {});
+  const body = h("div", { class: "editor-wrap" });
   // The drafts' top bar (#367): Düzenle with "Verilerimi sil" while editing, Karşılaştır without it while comparing.
   let bar = topbar("edit", ctx.wipe);
   const setBar = (step: "edit" | "compare") => {
@@ -32,7 +32,8 @@ export function editorScreen(root: HTMLElement, ctx: EditorCtx): () => void {
     bar.replaceWith(next); bar = next;
   };
   let shown = false;
-  const showPage = () => { if (!shown) { shown = true; ctx.release?.(); root.replaceChildren(bar, h("h1", { class: "sr-only" }, t.editorTitle), body); } };
+  const title = h("h1", { class: "sr-only" }, t.editorTitle); // names the step a screen reader is on: edit or compare
+  const showPage = () => { if (!shown) { shown = true; ctx.release?.(); root.replaceChildren(bar, title, body); } };
   if (!ctx.keep) showPage();
 
   async function open() {
@@ -44,8 +45,13 @@ export function editorScreen(root: HTMLElement, ctx: EditorCtx): () => void {
       body.replaceChildren(h("p", { class: "status error", role: "alert" }, r.message), h("button", { onclick: open }, t.tryAgain));
       return;
     }
-    editor = createEditor(r.head, r.tools, r.views, r.landmarks, ctx.job.id.slice(0, 8));
-    editor.onMode((m) => setBar(editorStep(m)));
+    try {
+      editor = createEditor(r.head, r.tools, r.views, r.landmarks, ctx.job.id.slice(0, 8));
+    } catch { // no WebGL (or it failed): a message and Tekrar dene, never a blank page (DK code check J)
+      body.replaceChildren(h("p", { class: "status error", role: "alert" }, t.noWebgl), h("button", { onclick: open }, t.tryAgain));
+      return;
+    }
+    editor.onMode((m) => { const step = editorStep(m); setBar(step); title.textContent = step === "compare" ? t.compare : t.editorTitle; });
     body.replaceChildren(editor.el);
     // The compare footer (drafts/compare.html): Pafta indir and Dışa aktar both open the export sheet (#367).
     const ed = editor, deps = { jobId: ctx.job.id, changes: ed.changes, lines: ed.lines, makeSheet: () => ed.makeSheet() };
