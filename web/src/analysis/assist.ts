@@ -82,3 +82,19 @@ export async function videoFrames(file: Blob, times: number[]): Promise<{ time: 
     URL.revokeObjectURL(url);
   }
 }
+
+/**
+ * The upload screen's one frame search (the tile's "Videodan kare seç" and the video editor): frames of the video at
+ * `times`, each read with `analyze`, one by one. `going` is asked before each read and after the last, with the count
+ * read so far; false stops the search (Vazgeç, the sheet closed) and the answer is null.
+ */
+export async function readFrames(file: Blob, times: number[], analyze: (image: Blob) => Promise<Analysis | null>,
+  going: (n: number, total: number) => boolean): Promise<{ time: number; image: Blob; analysis: Analysis | null }[] | null> {
+  const frames = await videoFrames(file, times);
+  const out: { time: number; image: Blob; analysis: Analysis | null }[] = [];
+  for (const f of frames) {
+    if (!going(out.length, frames.length)) return null;
+    out.push({ ...f, analysis: await analyze(f.image) });
+  }
+  return going(out.length, frames.length) ? out : null;
+}

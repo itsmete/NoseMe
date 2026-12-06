@@ -1,0 +1,21 @@
+/* MC, 5 Dec: the forming head is the screen. No clock, no step list; one line of state and a thin bar. */
+.page { max-width: 880px; margin: 0 auto; padding: 0 var(--s-24) var(--s-56); display: grid; justify-items: center; gap: var(--s-16); text-align: center; }
+.stage { position: relative; width: 100%; height: min(66vh, 640px); }
+.stage::before { content: ""; position: absolute; inset: 6% 14% 4%; border-radius: 50%; background: radial-gradient(closest-side, var(--stage-1) 0%, var(--stage-2) 50%, transparent 100%); }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 1.2s var(--ease); }
+.stage.ready canvas { opacity: 1; }
+.info { display: grid; justify-items: center; gap: var(--s-12); width: min(420px, 100%); }
+.info .lead { margin: 0; color: var(--mid); min-height: 28px; }
+.bar { width: 100%; height: 4px; border-radius: 2px; background: var(--row); overflow: hidden; margin-top: var(--s-8); }
+.bar i { display: block; height: 100%; width: 0; background: var(--ink); border-radius: 2px; transition: width .6s linear; }
+.result { display: grid; justify-items: center; gap: var(--s-16); margin-top: var(--s-8); }
+.result[hidden] { display: none; }
+.result .msg { margin: 0; display: flex; gap: var(--s-8); align-items: flex-start; font: var(--t-body); color: var(--accent-dark); text-align: left; }
+.result .msg svg { flex: none; width: 16px; height: 16px; margin-top: 4px; }
+.result .acts { display: flex; gap: var(--s-8); flex-wrap: wrap; justify-content: center; }
+.done .bar, .failed .bar { visibility: hidden; }
+@media (max-width: 760px) {
+  .page { padding: 0 var(--s-16) var(--s-40); }
+  .stage { height: min(54vh, 460px); }
+  .result .acts { width: 100%; } .result .acts .btn { flex: 1; }
+}

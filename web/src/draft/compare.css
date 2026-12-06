@@ -1,0 +1,160 @@
+html, body { height: 100%; }
+body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
+.app { display: grid; grid-template-columns: 1fr var(--panel-w); gap: var(--s-24); min-height: 0; padding: 0 var(--s-24) var(--s-24); }
+
+/* Stage: the 3D view fills it; controls float on top */
+.stage { position: relative; min-height: 0; display: flex; flex-direction: column; }
+.canvas { position: absolute; inset: 0; touch-action: none; }
+.canvas canvas, .canvas svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.canvas svg { pointer-events: none; overflow: visible; }
+.state { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
+.controls { position: relative; z-index: 2; display: flex; align-items: center; gap: var(--s-16); flex-wrap: wrap; pointer-events: none; padding: var(--s-16) var(--s-16) 0; }
+.controls > * { pointer-events: auto; }
+.controls .toggles { display: flex; gap: var(--s-20); margin-left: auto; padding: 0 var(--s-20) 0 var(--s-16); border-radius: var(--r-pill); min-height: 52px; align-items: center;
+  background: color-mix(in srgb, var(--panel) 62%, transparent); backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1); }
+/* Back to the editor: inside the stage, first in the top row (MC, 5 Dec). A dark button, so it is found at once (MC, 6 Dec). */
+.controls .back { display: inline-flex; align-items: center; gap: var(--s-8); height: 52px; padding: 0 var(--s-20) 0 var(--s-16); border-radius: var(--r-pill);
+  font: var(--t-label); color: var(--panel); text-decoration: none; background: var(--deep); transition: background var(--t-fast), transform .12s var(--ease); }
+.controls .back:hover { background: var(--deep-hover); }
+.controls .back:active { transform: translateY(1px); }
+.controls .back:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.controls .back svg { width: 18px; height: 18px; flex: none; }
+/* Mode tabs carry an icon: two panes, or one pane with the curtain line. */
+#mode button { display: inline-flex; align-items: center; gap: var(--s-8); }
+#mode button svg { width: 18px; height: 18px; flex: none; }
+.views { position: relative; z-index: 2; margin-top: auto; margin-bottom: var(--s-16); align-self: center; }
+/* The bars over the head share one glass: view switch, mode tabs, overlay toggles. */
+.stage .tabs { background: color-mix(in srgb, var(--panel) 62%, transparent); backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1); }
+/* Before / after: a small text chip, 16 px in from its pane. */
+.label { position: absolute; z-index: 1; display: inline-flex; align-items: center; gap: var(--s-8); height: 32px; padding: 0 var(--s-12); border-radius: 16px;
+  font: var(--t-label); color: var(--ink); pointer-events: none; background: color-mix(in srgb, var(--panel) 70%, transparent);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+#l-before { color: var(--mid); }
+
+/* Overlay marks */
+.m-line { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.m-line.before { stroke: var(--mid); stroke-dasharray: 2 4; }
+.m-dot { fill: var(--ink); }
+.m-dot.before { fill: var(--mid); }
+.m-line.focus { stroke-width: 2.2; }
+.m-guide { fill: none; stroke: var(--lav-dark); stroke-width: 1.6; stroke-dasharray: 7 6; }
+.m-text { font: 500 13px/1 var(--font); fill: var(--ink); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+.m-text.before { fill: var(--mid); }
+
+/* Curtain handle */
+.curtain { position: absolute; z-index: 3; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--ink); touch-action: none; }
+.curtain[hidden] { display: none; }
+.curtain .knob { position: absolute; top: 50%; left: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%; background: var(--deep); cursor: ew-resize; display: grid; place-items: center; transition: transform var(--t-fast) var(--ease); }
+.curtain .knob:hover { transform: scale(1.06); }
+.curtain .knob svg { width: 26px; height: 26px; }
+
+/* Diff map legend: stepped, no gradient */
+.legend { position: absolute; z-index: 2; left: var(--s-16); bottom: 88px; display: grid; gap: var(--s-8); padding: var(--s-12) var(--s-16) var(--s-16); border-radius: var(--r-row);
+  background: color-mix(in srgb, var(--panel) 70%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.legend[hidden] { display: none; }
+/* The legend opens with motion: it rises and fades in, its swatches follow one by one from 0 outward (MC, 5 Dec). */
+.legend { opacity: 0; transform: translateY(10px) scale(.97); transform-origin: 0 100%; pointer-events: none; visibility: hidden;
+  transition: opacity .22s var(--ease), transform .32s var(--ease), visibility 0s .32s; }
+.legend.on { opacity: 1; transform: none; pointer-events: auto; visibility: visible; transition: opacity .22s var(--ease), transform .32s var(--ease), visibility 0s; }
+.legend.on .sw { animation: sw-in .3s var(--ease) both; animation-delay: calc(80ms + var(--i) * 35ms); }
+@keyframes sw-in { from { opacity: 0; transform: scaleX(.3); } }
+@media (prefers-reduced-motion: reduce) { .legend, .legend.on { transition: none; } .legend.on .sw { animation: none; } }
+/* Signed (DECISIONS row 21): inward on the cool scale, outward on the warm one, both stepped by size, mirrored round 0. */
+.legend .scale { display: flex; gap: var(--s-8); }
+.legend .side { display: grid; gap: 4px; }
+.legend .side-name { display: flex; align-items: center; gap: 4px; font: var(--t-tiny); color: var(--ink); }
+.legend .side.out .side-name { justify-content: flex-end; }
+.legend .side-name svg { width: 12px; height: 12px; }
+.legend .steps-row { display: flex; gap: 2px; }
+.legend .sw { width: 26px; height: 10px; border-radius: 2px; }
+.legend .ticks { display: flex; justify-content: space-between; font: var(--t-tiny); color: var(--mid); font-variant-numeric: tabular-nums; }
+
+/* Analysis panel */
+.panel { display: flex; flex-direction: column; min-height: 0; }
+.panel-head { padding: var(--s-24) var(--s-24) var(--s-8); display: grid; gap: var(--s-12); }
+.summary { display: flex; align-items: baseline; gap: var(--s-12); }
+.summary .big { font: var(--t-h1); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.list { flex: 1; overflow-y: auto; padding: 0 var(--s-12) var(--s-12); scrollbar-width: thin; scrollbar-color: var(--row-hover) transparent; }
+.measure { padding: var(--s-12) var(--s-12); border-radius: var(--r-row); display: grid; gap: var(--s-8); }
+.measure:hover, .measure.on { background: var(--sage); }
+.measure .top { display: grid; grid-template-columns: 18px 1fr auto; align-items: baseline; gap: var(--s-8); }
+.measure .top svg { width: 14px; height: 14px; color: var(--mid); align-self: center; }
+.measure .name { font: var(--t-label); color: var(--ink); }
+.measure .vals { font: var(--t-small); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.measure .vals b { font: 600 16px/22px var(--font); color: var(--ink); }
+.track { position: relative; height: 14px; margin-left: 26px; }
+.track .base { position: absolute; left: 0; right: 0; top: 6px; height: 2px; background: var(--line); }
+.track .band { position: absolute; top: 3px; height: 8px; border-radius: 4px; background: var(--row-hover); }
+.track .mk { position: absolute; top: 2px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; }
+.track .mk.before { border: 2px solid var(--mid); background: var(--panel); }
+.track .mk.after { background: var(--deep); }
+.measure .ideal { margin-left: 26px; font: var(--t-tiny); color: var(--muted); display: none; }
+.measure.on .ideal { display: block; }   /* the range shows on the row under the pointer only */
+.measure .note { margin-left: 26px; display: flex; gap: var(--s-8); font: var(--t-small); color: var(--body); }
+.measure .note svg { flex: none; width: 14px; height: 14px; margin-top: 3px; }
+.measure[data-id] { cursor: default; }
+.list h3 { margin: var(--s-16) var(--s-12) var(--s-4); }
+.raw .top { grid-template-columns: 1fr auto; }
+.hint { font: var(--t-tiny); color: var(--muted); margin: 0; }
+.caveat { padding: 0 var(--s-24); font: var(--t-tiny); color: var(--muted); }
+.panel-foot { display: flex; gap: var(--s-8); padding: var(--s-16) var(--s-20) var(--s-20); }
+.panel-foot .btn-primary { margin-left: auto; }
+.btn .ic { width: 18px; height: 18px; flex: none; }   /* Pafta and export carry an icon (MC, 6 Dec) */
+.empty { padding: var(--s-24); display: grid; gap: var(--s-16); }
+
+/* Export sheet */
+.sheet h2 { margin-bottom: var(--s-8); }
+.sheet .choices { display: grid; gap: var(--s-4); margin: var(--s-20) 0; }
+.sheet .choice b { display: block; font: var(--t-label); color: var(--ink); }
+.sheet .choice span { font: var(--t-small); color: var(--muted); }
+.sheet ul { margin: var(--s-8) 0 0; padding: 0; list-style: none; display: grid; gap: var(--s-4); }
+.sheet li { display: flex; justify-content: space-between; font: var(--t-small); color: var(--body); font-variant-numeric: tabular-nums; }
+.sheet .part + .part { margin-top: var(--s-24); padding-top: var(--s-24); box-shadow: 0 -1px 0 var(--line); }
+.sheet .row-inline { display: flex; align-items: center; gap: var(--s-12); margin-top: var(--s-12); flex-wrap: wrap; }
+
+/* Desktop: the overlay toggles sit top right of the preview, as first drawn (MC, 6 Dec). Only when the top row has no
+   room for them they wrap to a second line, still on the right; on a narrow stage they drop to the bottom. */
+.stage { container-type: inline-size; }
+@media (min-width: 861px) {
+  @container (max-width: 600px) {
+    .controls { position: static; }
+    #mode { position: relative; z-index: 2; }
+    .controls .toggles { position: absolute; z-index: 2; left: 50%; bottom: calc(var(--s-16) + 60px); transform: translateX(-50%); margin: 0; }
+    .legend { bottom: 152px; }
+  }
+}
+
+@media (max-width: 860px) {
+  body { overflow: auto; display: block; }
+  .app { grid-template-columns: 1fr; grid-template-rows: 56vh auto; gap: 0; padding: 0; }
+  .stage { position: sticky; top: 0; z-index: 4; background: var(--bg); padding: 0 var(--s-16) var(--s-12); overflow: hidden; }
+  .controls { flex-wrap: nowrap; flex-direction: column; align-items: stretch; gap: var(--s-8); padding: var(--s-8) 0 0; }
+  .controls .toggles { margin: 0; padding: 0 var(--s-16); gap: var(--s-16); overflow-x: auto; scrollbar-width: none; min-height: 48px; }
+  .controls .toggles .toggle { min-height: 36px; font-size: 14px; }
+  .controls .back { align-self: flex-start; height: 44px; }
+  .label { top: auto !important; bottom: 76px; }
+  #l-after { right: var(--s-16) !important; left: auto !important; }
+  #l-before { left: var(--s-16) !important; }
+  .views { align-self: stretch; overflow-x: auto; scrollbar-width: none; }
+  /* Phone (stacked heads, #450 finding T): the legend may not cover a head, so it is a one-line strip docked under the
+     viewer. While the diff map is on, the stage grows by the strip and the canvas stops above it: the heads keep
+     their size, the views switch and the chips move up with them. */
+  .app.diff-on { grid-template-rows: calc(56vh + 48px) auto; }
+  .app.diff-on .canvas, .app.diff-on .curtain { bottom: 48px; }
+  .app.diff-on .views { margin-bottom: 48px; }
+  .app.diff-on .label { bottom: 124px; }
+  .legend { left: var(--s-16); right: var(--s-16); bottom: var(--s-8); height: 40px; padding: 0 var(--s-12); display: flex; align-items: center; justify-content: center;
+    border-radius: var(--r-chip); background: var(--panel); backdrop-filter: none; -webkit-backdrop-filter: none; transform-origin: 50% 100%; }
+  .legend > .tiny { display: none; }   /* the toggle above already says Fark haritası */
+  .legend .scale { gap: var(--s-12); }
+  .legend .side { grid-template-columns: auto auto; align-items: center; column-gap: 6px; row-gap: 2px; }
+  .legend .side-name { grid-column: 1; grid-row: 1 / span 2; }
+  .legend .steps-row, .legend .ticks { grid-column: 2; }
+  .legend .side.out .side-name { grid-column: 2; }
+  .legend .side.out .steps-row, .legend .side.out .ticks { grid-column: 1; }
+  .legend .sw { width: 16px; height: 8px; }
+  .legend .ticks { font-size: 10px; line-height: 12px; }
+  .panel { border-radius: var(--r-panel) var(--r-panel) 0 0; }
+  .list { overflow: visible; }
+  .panel-foot { position: sticky; bottom: 0; background: var(--panel); }
+}

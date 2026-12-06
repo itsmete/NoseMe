@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deleteLink, editorStep, stepStates } from "./topbar";
+import { backLinks, deleteLink, editorStep, stepStates } from "./topbar";
 
 describe("stepStates", () => {
   it("marks the steps before the current one done, and the rest next", () => {
@@ -21,5 +21,16 @@ describe("editorStep (#367)", () => {
 describe("deleteLink (#369 review)", () => {
   it("shows Verilerimi sil while editing and keeps its empty place in compare, so the steps do not slide", () => {
     expect([deleteLink("edit"), deleteLink("compare")]).toEqual(["shown", "slot"]);
+  });
+});
+
+describe("backLinks (MC, 6 Dec)", () => {
+  it("links back to the photos once the model is there", () => {
+    expect(backLinks("edit")).toEqual(["photos"]);
+    expect(backLinks("compare")).toEqual(["photos"]);
+  });
+  it("has no link while choosing photos or while the model forms", () => {
+    expect(backLinks("photos")).toEqual([]);
+    expect(backLinks("model")).toEqual([]);
   });
 });

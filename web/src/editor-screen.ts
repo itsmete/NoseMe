@@ -67,3 +67,6 @@ export function editorScreen(root: HTMLElement, ctx: EditorCtx): () => void {
   open();
   return () => { stopped = true; editor?.dispose(); };
 }
+
+/** The editor and compare as MC's approved drafts (src/draft/editor.ts), loaded with three.js on demand. */
+export { editorPage } from "./draft/editor";

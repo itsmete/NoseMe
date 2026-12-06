@@ -1,0 +1,209 @@
+html, body { height: 100%; }
+body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
+.app { display: grid; grid-template-columns: 1fr var(--panel-w); gap: 24px; min-height: 0; padding: 0 24px 24px; }
+
+/* Viewport: the 3D head (FLAME template stands in for the person's textured head) */
+.stage { position: relative; display: flex; flex-direction: column; min-height: 0; }
+.canvas { position: absolute; inset: 0 0 -24px -24px; touch-action: none; }
+.canvas canvas, .canvas svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.canvas svg { pointer-events: none; overflow: visible; }
+.canvas .state { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 400 16px/24px var(--font); color: var(--muted); text-align: center; padding: 24px; }
+.boundary { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.guide { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 6; }
+.arrow { fill: none; stroke: var(--ink); stroke-width: 2.64; stroke-linecap: round; stroke-linejoin: round; transition: opacity .18s; }
+.arrow.dim { opacity: .22; }
+
+.views { position: relative; z-index: 1; margin-top: auto; align-self: center; display: flex; gap: 4px; padding: 4px; border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--panel) 62%, transparent); backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1); }   /* glass, like the compare bars */
+.views button { position: relative; z-index: 1; height: 44px; padding: 0 18px; border-radius: var(--r-pill); font: 500 15px/20px var(--font); color: var(--body); white-space: nowrap; transition: color .2s var(--ease); }
+.views button[aria-pressed="true"] { background: var(--deep); color: var(--panel); }
+.views .ghost { position: absolute; top: 4px; left: 0; height: 44px; border-radius: var(--r-pill); background: var(--row-hover); opacity: 0; transition: transform .26s var(--ease), width .26s var(--ease), opacity .16s; pointer-events: none; }
+.views .ghost.on { opacity: 1; }
+
+/* Hold to see the original nose (MC, 6 Dec). Glass like the view bar; pressed fills deep. Nothing is lost on release. */
+.peek-wrap { position: absolute; top: 12px; right: 0; z-index: 2; display: flex; flex-direction: row-reverse; align-items: center; gap: 8px; }   /* side by side (MC, 6 Dec) */
+.peek { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px 0 14px; border-radius: var(--r-pill); font: 500 15px/20px var(--font); color: var(--body);
+  background: color-mix(in srgb, var(--panel) 62%, transparent); backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1);
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; transition: background .15s, color .15s, opacity .2s, transform .12s var(--ease); }
+.peek svg { width: 18px; height: 18px; flex: none; }
+.peek kbd { font: 500 12px/16px var(--font); min-width: 20px; padding: 1px 5px; border: 1px solid currentColor; border-radius: 6px; text-align: center; opacity: .55; }
+.peek:not(:disabled):hover { background: color-mix(in srgb, var(--panel) 88%, transparent); }
+.peek[aria-pressed="true"] { background: var(--deep); color: var(--panel); transform: translateY(1px); }
+.peek:disabled { opacity: .4; cursor: default; }
+.peek:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.peek-tip { position: absolute; top: 50px; right: 0; white-space: nowrap; font: 400 13px/18px var(--font); color: var(--body); padding: 6px 12px; border-radius: var(--r-chip); background: color-mix(in srgb, var(--panel) 80%, transparent);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); opacity: 0; transform: translateY(-4px); transition: opacity .18s, transform .18s var(--ease); pointer-events: none; }
+.peek-tip.on { opacity: 1; transform: none; }
+/* The original profile line on its own switch, under Orijinal (MC, 6 Dec): a dashed line of the nose as it was, seen
+   from the side. Off by default; remembered in this browser. */
+.line-sw { display: inline-flex; align-items: center; gap: 10px; height: 40px; padding: 0 14px 0 12px; border-radius: var(--r-pill); font: 500 14px/20px var(--font); color: var(--body); cursor: pointer;
+  background: color-mix(in srgb, var(--panel) 62%, transparent); backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1); user-select: none; }
+.line-sw input { position: absolute; opacity: 0; pointer-events: none; }
+.line-sw .sw { width: 30px; height: 18px; border-radius: 9px; background: var(--row-hover); position: relative; transition: background .18s; flex: none; }
+.line-sw .sw::after { content: ""; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--panel); transition: transform .18s var(--ease); }
+.line-sw input:checked + .sw { background: var(--deep); }
+.line-sw input:checked + .sw::after { transform: translateX(12px); }
+.line-sw input:focus-visible + .sw { outline: 2px solid var(--accent); outline-offset: 2px; }
+.line-sw svg { width: 18px; height: 18px; flex: none; }
+.canvas svg { transition: opacity .14s; }
+.peeking .canvas svg { opacity: 0; }
+@media (hover: none) { .peek kbd { display: none; } }
+@media (prefers-reduced-motion: reduce) { .peek, .peek-tip, .canvas svg { transition: none; } }
+
+/* Tool panel */
+.panel { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-radius: var(--r-panel); }
+.panel-head { padding: 28px 28px 12px; }
+.panel-head h2 { margin: 0; font: 600 20px/26px var(--font); color: var(--ink); }
+.panel-head p { margin: 4px 0 0; font: 400 14px/20px var(--font); color: var(--muted); }
+/* İyileştir (MC, 6 Dec): the AI sparkle, one dark pill beside the title. It opens a menu of bands; the tools then glide
+   to the values that bring the measures into that band, as one step of the undo stack. */
+.panel-head .title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.improve-wrap { position: relative; }
+.improve { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px 0 12px; border-radius: var(--r-pill); background: var(--deep); color: var(--panel);
+  font: 500 14px/20px var(--font); transition: background var(--t-fast), transform .12s var(--ease); }
+.improve:hover { background: var(--deep-hover); }
+.improve:active { transform: translateY(1px); }
+.improve:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.improve svg { width: 18px; height: 18px; flex: none; }
+.improve.busy svg { animation: twinkle .9s var(--ease) infinite; }
+@keyframes twinkle { 50% { transform: scale(.78) rotate(18deg); opacity: .7; } }
+.improve-wrap .menu { right: 0; top: 48px; min-width: 280px; }
+@keyframes note-in { from { opacity: 0; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .improve.busy svg { animation: none; } }
+.tools { flex: 1; overflow-y: auto; padding: 4px 12px 12px; scrollbar-width: thin; scrollbar-color: var(--row-hover) transparent; }
+.kicker { margin: 16px 16px 6px; font: 500 12px/16px var(--font); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+
+.tool { border-radius: var(--r-row); transition: background .15s; }
+.tool + .tool { margin-top: 2px; }
+.tool:hover { background: var(--sage); }
+.tool.shown { background: var(--row); }
+.tool-head { width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-height: 52px; padding: 14px 16px; text-align: left; border-radius: var(--r-row); }
+.tool-name { font: 500 15px/20px var(--font); color: var(--ink); }
+.tool-value { font: 600 16px/22px var(--font); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tool.changed .tool-value { color: var(--ink); }
+.tool-value { transition: font-size .2s var(--ease); }
+.tool.shown .tool-value { font-size: 20px; line-height: 26px; }
+/* One slider shows at a time: the row under the pointer, else the chosen one. It slides open, no jump. */
+.tool-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .18s var(--ease); }
+.tool-body > .in { min-height: 0; overflow: hidden; padding: 0 16px; visibility: hidden; transition: visibility 0s .18s, padding .18s var(--ease); }
+.tool.shown .tool-body { grid-template-rows: 1fr; }
+.tool.shown .tool-body > .in { visibility: visible; padding-bottom: 14px; transition: visibility 0s, padding .18s var(--ease); }
+@media (prefers-reduced-motion: reduce) { .tool-body, .tool-body > .in { transition: none; } }
+#compare { display: inline-flex; align-items: center; gap: 10px; }
+#compare svg { width: 18px; height: 18px; flex: none; }
+
+.slider { position: relative; height: 44px; }
+.slider input { position: absolute; inset: 0; width: 100%; height: 44px; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; }
+.slider .track { position: absolute; left: 14px; right: 14px; top: 20px; height: 4px; border-radius: 2px; background: var(--line); pointer-events: none; }
+.slider .fill { position: absolute; top: 0; bottom: 0; background: var(--ink); border-radius: 2px; }
+.slider .zero { position: absolute; top: -6px; width: 2px; height: 16px; margin-left: -1px; background: var(--mid); border-radius: 1px; }
+.slider input::-webkit-slider-runnable-track { height: 44px; background: transparent; }
+.slider input::-moz-range-track { height: 44px; background: transparent; }
+.slider input::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: 8px; border-radius: 50%; background: var(--deep); border: 3px solid var(--panel); transition: transform .18s var(--ease), border-width .18s var(--ease); }
+.slider input::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: var(--deep); border: 3px solid var(--panel); }
+.slider input:hover::-webkit-slider-thumb { border-width: 6px; }
+.slider input:active::-webkit-slider-thumb { transform: scale(1.12); border-width: 5px; }
+.slider input:focus-visible { outline: none; }
+.slider input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--accent); }
+
+.steps { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.step { height: 40px; padding: 0 16px; border-radius: var(--r-chip); background: var(--sage); font: 500 15px/20px var(--font); color: var(--body); }
+.step:disabled { opacity: .4; cursor: default; }
+.reset-one { font: 500 14px/20px var(--font); color: var(--mid); padding: 8px 10px; border-radius: var(--r-chip); }
+.reset-one { transition: color .15s; }
+.reset-one:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+.reset-one[hidden] { display: inline-block; visibility: hidden; }
+
+.panel-foot { display: flex; gap: 8px; padding: 16px 20px 20px; }
+.btn { height: 48px; padding: 0 20px; white-space: nowrap; border-radius: var(--r-row); font: 500 15px/20px var(--font); }
+.btn-secondary { background: var(--sage); color: var(--body); }
+.btn-secondary:disabled { opacity: .4; cursor: default; }
+.btn-primary { margin-left: auto; background: var(--deep); color: var(--panel); }
+/* Hover: a darker tone rises from the bottom edge; press sinks 1 px. No shadow. */
+.step, .btn { position: relative; isolation: isolate; overflow: hidden; --fill: var(--row-hover); transition: transform .12s var(--ease); }
+.btn-primary { --fill: var(--deep-hover); }
+.step::before, .btn::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--fill); transform: scaleY(0); transform-origin: 50% 100%; transition: transform .22s var(--ease); }
+.step:not(:disabled):hover::before, .btn:not(:disabled):hover::before { transform: scaleY(1); }
+.step:not(:disabled):active, .btn:not(:disabled):active { transform: translateY(1px); }
+
+/* Phone: the head on top, the panel as a sheet below */
+@media (max-width: 860px) {
+  body { display: block; overflow: auto; }
+  .app { grid-template-columns: 1fr; grid-template-rows: 46vh auto; gap: 0; padding: 0 16px; }
+  .stage { position: sticky; top: 0; z-index: 1; background: var(--bg); margin: 0 -16px; padding: 12px 16px; }
+  .canvas { inset: 0; }
+  .stage { overflow: hidden; }
+  .views { align-self: stretch; overflow-x: auto; scrollbar-width: none; }
+  .views button { padding: 0 14px; }
+  .peek-wrap { top: 20px; right: 16px; }
+  .panel { border-radius: var(--r-panel) var(--r-panel) 0 0; margin: 0 -16px; }
+  .tools { overflow: visible; }
+  .panel-foot { position: sticky; bottom: 0; background: var(--panel); padding: 12px 16px 16px; }
+  .btn { padding: 0 14px; }
+}
+
+/* ---------- Idea trials (prototype only, MC 6 Dec): each one on its own switch, to say yes or no one by one ---------- */
+.ideas { position: absolute; left: 0; bottom: 64px; z-index: 3; width: 268px; padding: 12px 12px 8px; border-radius: var(--r-row);
+  background: color-mix(in srgb, var(--panel) 80%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.ideas h3 { margin: 0 4px 6px; font: 500 12px/16px var(--font); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; }
+.ideas h3 button { font: inherit; letter-spacing: 0; text-transform: none; color: var(--mid); }
+.ideas label { display: grid; grid-template-columns: 34px 1fr; gap: 2px 10px; align-items: start; padding: 7px 4px; border-radius: var(--r-chip); cursor: pointer; }
+.ideas label:hover { background: var(--row); }
+.ideas input { position: absolute; opacity: 0; pointer-events: none; }
+.ideas .sw { grid-row: span 2; width: 34px; height: 20px; margin-top: 1px; border-radius: 10px; background: var(--row-hover); position: relative; transition: background .18s; }
+.ideas .sw::after { content: ""; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--panel); transition: transform .18s var(--ease); }
+.ideas input:checked + .sw { background: var(--deep); }
+.ideas input:checked + .sw::after { transform: translateX(14px); }
+.ideas input:focus-visible + .sw { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ideas b { font: 500 14px/18px var(--font); color: var(--ink); }
+.ideas small { font: 400 12px/16px var(--font); color: var(--muted); }
+.ideas.min label { display: none; }
+@media (max-width: 860px) { .ideas { bottom: auto; top: 64px; width: 232px; } }
+
+/* 1. Live measure chips: the measures the open tool moves, updating as it moves; in band or not. */
+.mchips { position: absolute; left: 0; top: 12px; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.mchip { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px 0 10px; border-radius: var(--r-pill); font: 500 14px/18px var(--font); color: var(--body);
+  background: color-mix(in srgb, var(--panel) 72%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); transition: background .15s, color .15s; }
+.mchip .v { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.mchip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; transition: background .2s; }
+.mchip.in .dot { background: var(--ink); }
+.mchip .rg { color: var(--muted); font-weight: 400; font-size: 12px; }
+button.mchip:hover { background: color-mix(in srgb, var(--panel) 92%, transparent); }
+button.mchip[aria-pressed="true"] { background: var(--deep); color: var(--panel); }
+button.mchip[aria-pressed="true"] .v { color: var(--panel); }
+button.mchip[aria-pressed="true"] .rg { color: #A3A3A8; }
+button.mchip[aria-pressed="true"].in .dot { background: var(--panel); }
+.mchip.pop .v { animation: vpop .3s var(--ease); }
+@keyframes vpop { 40% { transform: translateY(-2px); } }
+
+/* 2. Realism band: on each slider, where the measures are best with the other tools as they are. */
+.slider .real { position: absolute; top: -6px; height: 16px; border-radius: 8px; background: var(--lav);
+  transition: left .25s var(--ease), width .25s var(--ease), opacity .2s, background .2s; }
+.slider .real.on { background: color-mix(in srgb, var(--lav-dark) 55%, var(--lav)); }
+
+.slider .real[hidden] { display: block; opacity: 0; }
+
+/* 3. Original profile line, 5. measure lines, 6. handle */
+.orig { fill: none; stroke: var(--mid); stroke-width: 1.6; stroke-dasharray: 4 5; stroke-linecap: round; opacity: .9; }
+.handle { pointer-events: all; cursor: grab; }
+.handle circle.ring { fill: var(--panel); stroke: var(--ink); stroke-width: 2.4; transition: r .15s; }
+.handle circle.core { fill: var(--ink); }
+.handle:hover circle.ring { r: 13px; }
+.handle.drag { cursor: grabbing; }
+.handle .halo { fill: var(--accent); opacity: .18; }
+
+/* 5. Measure rows at the end of the tool list: a click turns the camera to that measure and draws it. */
+/* 6. Clickable arrows: a little thicker, with a wide hit area; hover darkens, press sinks. */
+.arrows-on .arrow { stroke-width: 4; }
+.arrows-on .arrow.dim { opacity: .3; }
+.hit { fill: none; stroke: transparent; stroke-width: 26; stroke-linecap: round; pointer-events: stroke; cursor: pointer; }
+.hit:hover + .arrow, .hit.down + .arrow { opacity: 1; stroke: var(--deep); }
+.hit.down + .arrow { stroke-width: 5; }
+
+/* 4. Presets: one row of named shapes under the title; each glides like İyileştir, one undo step. */
+.presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.presets[hidden] { display: none; }
+.presets button { height: 32px; padding: 0 12px; border-radius: var(--r-pill); background: var(--sage); font: 500 13px/18px var(--font); color: var(--body); transition: background .15s, color .15s; }
+.presets button:hover { background: var(--row-hover); color: var(--ink); }
+.presets button.on { background: var(--deep); color: var(--panel); }
+@media (prefers-reduced-motion: reduce) { .slider .real, .mchip .dot { transition: none; } .mchip.pop .v { animation: none; } }

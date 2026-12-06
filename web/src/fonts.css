@@ -1,0 +1,4 @@
+/* The type, on every screen: our own copies (package-lock.json, pinned), never a third-party request. */
+@import "@fontsource/schibsted-grotesk/400.css";
+@import "@fontsource/schibsted-grotesk/500.css";
+@import "@fontsource/schibsted-grotesk/600.css";

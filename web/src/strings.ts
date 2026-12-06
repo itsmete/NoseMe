@@ -45,11 +45,44 @@ export const t = {
   checking: "Kontrol ediliyor",
   ok: "Uygun",
   start: "Modeli oluştur",
+  // Step by step, the upload screen's default view (strings.tr.json upload.guided, drafts/upload.html).
+  guided: {
+    step: (n: number, total: number) => `${n} / ${total}`,
+    titles: { front: "Önden bir fotoğraf", right45: "Sağ çaprazdan bir fotoğraf", left45: "Sol çaprazdan bir fotoğraf",
+      right90: "Sağ profilden bir fotoğraf", left90: "Sol profilden bir fotoğraf" } as Record<string, string>,
+    optional: "isteğe bağlı",
+    skip: "Atla",
+    profileWhy: "Zorunlu değil, ama burnun profilini çok daha doğru yapar. Çekmek istemezseniz atlayabilirsiniz.",
+    askCam: "Kamerayı açalım mı?",
+    openCam: "Kamerayı aç",
+    fromFolder: "Klasörden seç",
+    next: "Sonraki",
+    readyTitle: "Fotoğraflar hazır",
+    // While a 90° profile is empty (DECISIONS 35): the side that is missing, or both.
+    noProfile: { both: "Profil yok: burun profili daha az doğru olur.", right90: "Sağ profil yok: burun profili daha az doğru olur.",
+      left90: "Sol profil yok: burun profili daha az doğru olur." },
+    readyLead: "Modeli şimdi oluşturabilir ya da isteğe bağlı fotoğraf ekleyebilirsiniz.",
+    more: "Daha fazlasını ekle",
+    oneByOne: "Teker teker bak",
+    stepByStep: "Adım adım ekle",
+    help: "Nasıl çekilir?",
+    back: "Geri",
+    video: "Videodan al",
+    videoHint: "Ya da başınızı sağdan sola yavaşça çevirdiğiniz kısa bir video seçin; pozları videodan biz buluruz.",
+    or: "Ya da",
+    videoCard: "Başınızı sağdan sola yavaşça çevirdiğiniz kısa bir video. Pozları videodan biz buluruz.",
+    frame: "Kare seç",
+    camOff: "Kamerayı kapat",
+    camDenied: "Bu tarayıcı kameraya erişemiyor. Klasörden seçebilirsiniz.",
+  },
   deleteAll: "Verilerimi sil",
   deleteConfirm: "Fotoğraflar, model ve tüm değişiklikler silinecek. Bu geri alınamaz.",
   deleteDo: "Sil",
-  // The deleted state after "Verilerimi sil" (strings.tr.json states.deleted, #731 c).
-  deletedState: { title: "Verileriniz silindi", text: "Fotoğraflar, model ve tüm değişiklikler bu bilgisayardan silindi.", action: "Yeniden başla" },
+  // After "Verilerimi sil": home, with this note from below (strings.tr.json app.deletedToast, MC 6 Dec).
+  deletedToast: "Verileriniz silindi.",
+  // "Baştan başla" in the top bar (strings.tr.json app.restart, MC 6 Dec).
+  restart: { label: "Baştan başla", title: "Baştan başlansın mı?",
+    text: "Yeni fotoğraflarla en baştan başlarsınız. Şimdiki fotoğraflar, model ve değişiklikler silinir. Bu geri alınamaz.", do: "Baştan başla" },
   // Full-screen states (strings.tr.json states, web/design/drafts/states.html).
   states: {
     notFound: { title: "Kayıt bulunamadı", text: "Silinmiş ya da süresi dolmuş olabilir. Fotoğraflar en geç 12 saat sonra kendiliğinden silinir.", action: "Baştan başla" },
@@ -121,16 +154,6 @@ export const t = {
     ],
     "howTitle": "Üç adımda, kendi yüzünüzde.",
     "demoTool": "Burun sırtı kemeri",
-    "notes": [
-      {
-        "title": "Bu bir simülasyondur",
-        "text": "Model ameliyat sonucunun tahmini değildir; şişlik ve iyileşme modelde yoktur. Gördüklerinizi cerrahınızla konuşun."
-      },
-      {
-        "title": "Fotoğraflarınız bu bilgisayarda kalır",
-        "text": "Hiçbir fotoğraf ya da model internete gönderilmez. İşiniz bitince tek tıkla silinir, en geç 12 saat sonra kendiliğinden silinir."
-      }
-    ],
     "closing": "Kendi yüzünüzde görün."
   },
   steps: { photos: "Fotoğraflar", model: "Model", edit: "Düzenle", compare: "Karşılaştır" },
@@ -215,6 +238,32 @@ export const t = {
   curtain: "Perde çizgisi: solda orijinal, sağda sonrası",
   toolsEmpty: "Bu model için burun aracı yok. Modeli yine de döndürüp inceleyebilirsiniz.",
   toolsMismatch: "Burun araçları bu modele uymuyor, bu yüzden kapalı. Modeli yine de döndürüp inceleyebilirsiniz.",
+  // The video editor (strings.tr.json upload.videoEdit, drafts/upload.html openVideoEditor): trim, and frames for the poses.
+  videoEdit: {
+    title: "Videoyu düzenle",
+    lead: "Videoyu kırpın ya da içinden fotoğraf kareleri alın.",
+    edit: "Düzenle",
+    range: (a: string, b: string, n: number) => `${a} – ${b} · ${n} sn`,
+    limit: (max: number) => `En fazla ${max} sn`,
+    over: (n: number, max: number) => `Seçili bölüm ${n} sn. En fazla ${max} sn olabilir.`,
+    play: "Oynat",
+    pause: "Durdur",
+    trimDo: "Bu bölümü yükle",
+    autoReading: (n: number, total: number) => `${n} / ${total} kare okundu`,
+    autoNone: "Uygun kare yok",
+    autoUse: "Seçilenleri ekle",
+    angle: (deg: number) => `${deg}°`,
+    extra: "Ek fotoğraf",
+    added: (slot: string) => `${slot} için eklendi`,
+    close: "Kapat",
+    autoMissing: (list: string) => `Videoda bulunamadı: ${list}. Bunları fotoğrafla ekleyin.`,
+    framesHint: "Her poz için en uygun kareyi biz seçtik. Kaldırmak için kareye dokunun; değiştirmek için videoyu istediğiniz ana getirip “Bu anı koy”a basın.",
+    putNow: "Bu anı koy",
+    extraNow: "Bu anı ek fotoğraf yap",
+    hasPhoto: "Fotoğrafı var",
+    byHand: "elle",
+    rerun: "Yeniden bul",
+  },
   // Several photos at once and the wrong-slot suggestion (upload.many, upload.relocate in strings.tr.json, #196).
   moveAsk: (to: string) => `Bu fotoğraf ${midSentence(to)} gibi görünüyor. Oraya taşıyalım mı?`,
   swapAsk: (to: string) => `Bu fotoğraf ${midSentence(to)} gibi görünüyor. İki fotoğrafın yerini değiştirelim mi?`,
@@ -263,6 +312,7 @@ export const t = {
   camSteady: "Kıpırdamadan durun, görüntü bulanık.",
   camProfile: "Yavaşça tam yana dönün. Yüz okunamasa da “Çek”e basabilirsiniz.", // assist.guide.profile (#355)
   camHold: "Böyle kalın.",
+  camNoFace: "Yüzünüz görünmüyor. Kameraya dönün ve biraz yaklaşın.", // assist.guide.noFace: the camera in the card
   useShot: "Kullan",
   retake: "Yeniden çek",
   camDenied: "Bu tarayıcı kameraya erişemiyor. Dosyadan seçebilirsiniz.",
