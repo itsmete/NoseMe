@@ -114,11 +114,6 @@ export const glideAt = (from: Values, to: Values, e: number): Values =>
 /** The 650 ms glide's ease-out (cubic), from the time since it started; at once under reduced motion. */
 export const glideEase = (ms: number, reduced: boolean) => (reduced ? 1 : 1 - Math.pow(1 - Math.min(1, ms / 650), 3));
 
-/** The line under the title after a pick: done (before → after), nothing to do, or as near as the tools get. */
-export function improveNote(r: Pick<Ideal, "before" | "after" | "total" | "changed">, band: string): string {
-  if (r.changed) return t.improveDone(band, r.before, r.after, r.total);
-  return r.after === r.total ? t.improveNone(band) : t.improveStuck(band, r.after, r.total);
-}
 
 /** The menu's keys: up and down wrap, Home and End jump; the index to focus, or null for any other key. */
 export function menuKey(key: string, i: number, n: number): number | null {
