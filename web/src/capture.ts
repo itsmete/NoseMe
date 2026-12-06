@@ -111,11 +111,39 @@ export const aimName = (aim: Aim) => (aim === "extra" ? t.extras.asExtra : slotT
 /** The top line: "1 / 3" through the three, or the name for a single one. */
 export const shotCount = (only: Aim | undefined, i: number) => (only ? aimName(only) : t.capShot(i + 1, SHOTS.length));
 
+// MediaPipe reads a full profile as about 70, and usually loses the face on the way there.
+const PROFILE_READ = 62, PROFILE_LOST = 45;
+/** How far the head is turned to the slot's side, as MediaPipe reads it; below zero on the other side. */
+export const towardSide = (yaw: number, aim: PhotoSlot) => yaw * Math.sign(MEASURED_TARGET[aim]);
+
+/** A profile counts as reached when read far enough round, or lost while already well turned (`turned`: towardSide of
+ * the last face read for this shot). It ticks the row; the shot stays the person's (no automatic hold, #342). */
+export function fullProfile(a: Analysis | null, aim: Aim, turned: number): boolean {
+  if (aim === "extra" || !isProfile(aim)) return false;
+  return a && "slot" in a ? towardSide(a.angles.yaw, aim) >= PROFILE_READ : turned >= PROFILE_LOST;
+}
+
+/** The one thing to do next, from the last reading, or null when the guide's own line fits (no face yet, all well). */
+export function advice(a: Analysis | null, aim: Aim, turned: number): string | null {
+  if (!a || !("slot" in a)) return fullProfile(a, aim, turned) ? t.tipFullProfile : null;
+  if (a.faceCount > 1) return t.tipOne;
+  if (!lightOk(a.brightness)) return a.brightness < 0.5 ? t.tipDark : t.tipBright;
+  if (!bigEnough(a)) return t.tipCloser;
+  // The preview is a mirror: a face left of the middle in the frame shows on the right of the screen.
+  if (Math.abs(a.centerX - 0.5) > 0.15) return t.tipMove(a.centerX < 0.5 ? "sola" : "sağa");
+  if (aim === "extra") return null;
+  const target = MEASURED_TARGET[aim], side = target < 0 ? "sola" : "sağa";
+  if (target && towardSide(a.angles.yaw, aim) < -10) return t.tipOtherSide(side);
+  if (isProfile(aim)) return fullProfile(a, aim, turned) ? t.tipFullProfile : t.tipTurn(side);
+  const delta = a.angles.yaw - target; // above the target: turn left, as the ring cue says
+  return Math.abs(delta) > 5 ? t.tipTurn(delta > 0 ? "sola" : "sağa") : null;
+}
+
 /** The check rows: a profile says its angle (info, never a warning), drops one-face and shows light and centre only
  * once a face is found (#735); an extra takes any angle. */
-export function checkRows(c: Checks, aim: Aim): { state: "ok" | "warning" | "info"; text: string }[] {
+export function checkRows(c: Checks, aim: Aim, full = false): { state: "ok" | "warning" | "info"; text: string }[] {
   const row = (ok: boolean, text: string) => ({ state: ok ? "ok" as const : "warning" as const, text });
-  const light = row(c.light, t.capLight), center = row(c.center, t.capCenter), profile = { state: "info" as const, text: t.capFullProfile };
+  const light = row(c.light, t.capLight), center = row(c.center, t.capCenter), profile = { state: full ? "ok" as const : "info" as const, text: t.capFullProfile };
   if (isProfile(aim)) return c.yaw === null ? [profile] : [light, center, profile];
   const angle = aim === "extra" ? t.capAnyAngle : c.otherSide ? t.capOtherSide(Math.abs(TARGET[aim])) : t.capAngle(c.yaw === null ? "–" : String(c.yaw), Math.abs(TARGET[aim]));
   return [light, center, row(c.angle, angle), row(c.one, t.capOne)];
@@ -135,7 +163,7 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
   let auto = IDLE, holding = false;
   const recent: { at: number; s: number }[] = []; // sharpness of the last 2 s of readings
   let i = 0, shot: File | null = null, checks = captureChecks(null, slots[0]!), sharp = false, stopped = false, stream: MediaStream | null = null;
-  let lastUrl = "", stillUrl = "", seen: Analysis | null = null, drawn = "";
+  let lastUrl = "", stillUrl = "", seen: Analysis | null = null, drawn = "", turned = 0;
   const video = h("video", { autoplay: true, muted: true, playsinline: true }) as HTMLVideoElement;
   const still = h("img", { alt: "", hidden: true }) as HTMLImageElement;
   const flash = h("span", { class: "flash" });
@@ -157,7 +185,7 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
   const shutter = h("button", { type: "button", class: "shutter", "aria-label": t.capShutter, onclick: () => { unlockSound(); void take(); } }, h("i"));
   const aim = h("div", { class: "bottom" }, file, h("button", { type: "button", class: "gallery", onclick: () => (gallery ? gallery() : file.click()) }, t.capGallery), shutter, last);
   const use = h("button", { type: "button", class: "btn btn-primary", onclick: () => keep() }, t.useShot);
-  const choose = h("div", { class: "choose", hidden: true }, h("button", { type: "button", class: "btn", onclick: () => review(null) }, t.retake), use);
+  const choose = h("div", { class: "choose", hidden: true }, h("button", { type: "button", class: "btn", onclick: () => { turned = 0; review(null); } }, t.retake), use);
   root.replaceChildren(h("div", { class: "capture" }, h("div", { class: "cam" },
     h("div", { class: "top" }, h("button", { type: "button", class: "link", onclick: () => done(shots) }, t.cancel), count, bars),
     finder, guideText, list, note, aim, choose)));
@@ -170,7 +198,7 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
   function drawRing() {
     const { width, height } = finder.getBoundingClientRect();
     if (!width || !height) return;
-    const svg = ringSvg(width, height, shot ? { at: 0, half: 0 } : turnCue(seen, slots[i]!));
+    const svg = ringSvg(width, height, shot || fullProfile(seen, slots[i]!, turned) ? { at: 0, half: 0 } : turnCue(seen, slots[i]!));
     if (svg === drawn) return; // a redraw would restart the sweep and the breathing
     drawn = svg;
     ring.setAttribute("viewBox", `0 0 ${width} ${height}`);
@@ -186,14 +214,15 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
   };
 
   function render() {
-    const slot = slots[i]!, { ready, line } = aimState(checks, sharp, slot);
+    const slot = slots[i]!, { ready, line } = aimState(checks, sharp, slot), full = fullProfile(seen, slot, turned);
     count.textContent = shotCount(only, i);
     if (!only) bars.replaceChildren(...slots.map((_, k) => h("span", { class: k < i ? "done" : k === i ? "now" : "" })));
-    guideText.textContent = shot ? (only ? aimName(only) : t.capViews[slot]!) : holding ? t.camHold : line;
+    const say = shot ? (only ? aimName(only) : t.capViews[slot]!) : holding ? t.camHold : advice(seen, slot, turned) ?? line;
+    if (guideText.textContent !== say) guideText.textContent = say; // read out only when it changes
     // All checks passed: every tick goes white; during the 1.5 s hold a sweep fills them clockwise (#342).
-    finder.className = `finder${shot ? " review" : ready ? " ready" : ""}${holding && !shot ? " sweep" : ""}`;
+    finder.className = `finder${shot ? " review" : ready || full ? " ready" : ""}${holding && !shot ? " sweep" : ""}`;
     drawRing();
-    list.replaceChildren(...checkRows(checks, slot).map((r) => {
+    list.replaceChildren(...checkRows(checks, slot, full).map((r) => {
       const li = h("li", { class: r.state === "warning" ? "" : r.state }, h("span", {}, r.text));
       if (r.state === "info") li.insertAdjacentHTML("afterbegin", '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.5" fill="currentColor"/></svg>');
       else li.prepend(statusIcon(r.state));
@@ -239,6 +268,7 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
     checks = captureChecks(null, slots[i]!);
     sharp = false;
     seen = null;
+    turned = 0;
     review(null);
   }
 
@@ -251,6 +281,7 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
         if (!stopped && !shot && slot === slots[i]) {
           checks = captureChecks(a, slot);
           seen = a;
+          if (a && "slot" in a && slot !== "extra") turned = towardSide(a.angles.yaw, slot);
           sharp = !!a && "slot" in a && sharpOk(a.sharpness, recentBest(recent, performance.now(), a.sharpness)); // row 23
           const step = autoStep(auto, reading(a, aimState(checks, sharp, slot).ready), performance.now());
           if (step.act.kind === "hold" && step.act.since !== auto.holdSince) { // a new hold, or one restarted
