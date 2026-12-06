@@ -676,6 +676,11 @@ a.link:hover { color: var(--ink); text-decoration-color: currentColor; }
 @keyframes cap-out { to { opacity: 0; transform: scale(.985); } }
 @media (prefers-reduced-motion: reduce) { .guide-over > .capture, .guide-over.out > .capture { animation: none; } }
 body.cap-open { overflow: hidden; }
+/* The one dark screen: it keeps the light token values in either theme (it uses --panel as white), on itself only,
+   so the page behind never changes while the guide fades in or out (#418 review). */
+.capture { color-scheme: light; --panel: #F6F6F4; --row: #E0E0DD; --row-hover: #D4D4D0; --sage: #E7E7E4; --sage-hover: #DCDCD8;
+  --ink: #121212; --deep: #1D1D1F; --deep-hover: #38383C; --body: #363636; --mid: #56565B; --muted: #707070; --line: #1212121F;
+  --accent: #E8472C; --accent-dark: #A32913; }
 main > .capture, .guide-over > .capture { position: fixed; inset: 0; z-index: 10; max-width: none; overflow: auto; background: var(--ink); color: var(--panel);
   --dim: color-mix(in srgb, var(--panel) 60%, var(--ink)); }
 .capture .cam { width: min(440px, 100%); height: 100dvh; margin: 0 auto; display: grid; grid-template-rows: auto 1fr auto auto auto; gap: var(--s-12);
