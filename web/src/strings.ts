@@ -273,6 +273,7 @@ export const t = {
   capLight: "Işık eşit",
   capCenter: "Yüz ortada",
   capAngle: (now: string, target: number) => `Açı ${now}°, hedef ${target}°`,
+  capOtherSide: (target: number) => `Diğer yöne dönün, hedef ${target}°`,
   capOne: "Tek kişi", // capture.checks.oneFace
   capAnyAngle: "Her açı olur", // capture.checks.anyAngle: an extra takes any angle
   capFullProfile: "Tam profil", // capture.checks.fullProfile: said, never failed (design #342)

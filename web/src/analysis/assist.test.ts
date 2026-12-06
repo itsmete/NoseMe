@@ -43,9 +43,9 @@ describe("readableFrames", () => {
 });
 
 describe("frameAngle", () => {
-  it("shows whole degrees and ticks within 5 degrees", () => expect(frameAngle(-41.4, "right45")).toEqual({ deg: 41, target: 45, close: true }));
+  it("shows the real turn in whole degrees and ticks within 5 degrees", () => expect(frameAngle(-41.4, "right45")).toEqual({ deg: 48, target: 45, close: true }));
   it("does not tick at 6 degrees off the measured 39", () => expect(frameAngle(-33, "right45").close).toBe(false));
-  it("ticks the measured 39 for right45, as the capture guide does", () => expect(frameAngle(-39, "right45")).toEqual({ deg: 39, target: 45, close: true }));
+  it("ticks the measured 39 for right45, as the capture guide does", () => expect(frameAngle(-39, "right45")).toEqual({ deg: 45, target: 45, close: true }));
   it("does not tick the wrong side", () => expect(frameAngle(45, "right45").close).toBe(false));
 });
 

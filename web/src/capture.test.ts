@@ -104,7 +104,10 @@ describe("captureChecks", () => {
   it("accepts 5 degrees off the measured target", () => expect(captureChecks(face(-44), "right45").angle).toBe(true));
   it("refuses 6 degrees off the measured target", () => expect(captureChecks(face(-45), "right45").angle).toBe(false));
   it("refuses the other side's angle", () => expect(captureChecks(face(45), "right45").angle).toBe(false));
-  it("shows the angle as a whole number without sign", () => expect(captureChecks(face(-44.6), "right45").yaw).toBe(45));
+  it("shows the real turn without sign, so the target number is a tick", () => expect(captureChecks(face(-39), "right45")).toMatchObject({ yaw: 45, angle: true }));
+  it("shows more than the target past the accepted range", () => expect(captureChecks(face(-45), "right45")).toMatchObject({ yaw: 52, angle: false }));
+  it("asks for the other side instead of showing the target number", () =>
+    expect(checkRows(captureChecks(face(39), "right45"), "right45")[2]).toEqual({ state: "warning", text: t.capOtherSide(45) }));
   it("fails the light check when too dark or too bright", () => {
     expect(captureChecks(face(0, { brightness: 0.2 }), "front").light).toBe(false);
     expect(captureChecks(face(0, { brightness: 0.9 }), "front").light).toBe(false);
