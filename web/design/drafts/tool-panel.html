@@ -243,8 +243,34 @@ function deform() {
   const shown = peek ? Object.fromEntries(TOOLS.map(t => [t.id, state[t.id] * (1 - peek)])) : state;
   applyTools(head, shown, geo.attributes.position.array);
   geo.attributes.position.needsUpdate = true;
-  geo.computeVertexNormals();
+  if (nFaces) partialNormals(); else { geo.computeVertexNormals(); prepNormals(); }
   dirty = true;
+}
+// Normals only where the tools can move the surface (MC, 6 Dec: glides felt heavy). The whole head took about 10 ms a
+// frame; the nose region is a small part of it. Same sums as three.js (area-weighted face normals), so the result is
+// identical: every vertex of a face that touches a moved vertex, from all of its faces.
+let nFaces = null, nVerts = null, nMark = null;
+function prepNormals() {
+  const n = geo.attributes.position.count, idx = geo.index?.array; if (!idx) return;
+  const moved = new Uint8Array(n); for (const t of TOOLS) { const w = weights[t.id]; if (w) for (const i of w.idx) moved[i] = 1; }
+  nMark = new Uint8Array(n);
+  for (let f = 0; f < idx.length; f += 3) if (moved[idx[f]] || moved[idx[f + 1]] || moved[idx[f + 2]]) nMark[idx[f]] = nMark[idx[f + 1]] = nMark[idx[f + 2]] = 1;
+  const F = [], Vs = [];
+  for (let f = 0; f < idx.length; f += 3) if (nMark[idx[f]] || nMark[idx[f + 1]] || nMark[idx[f + 2]]) F.push(f);
+  for (let i = 0; i < n; i++) if (nMark[i]) Vs.push(i);
+  nFaces = Uint32Array.from(F); nVerts = Uint32Array.from(Vs);
+}
+function partialNormals() {
+  const p = geo.attributes.position.array, nr = geo.attributes.normal.array, idx = geo.index.array;
+  for (const i of nVerts) nr[3 * i] = nr[3 * i + 1] = nr[3 * i + 2] = 0;
+  for (const f of nFaces) {
+    const a = 3 * idx[f], b = 3 * idx[f + 1], c = 3 * idx[f + 2];
+    const ux = p[c] - p[b], uy = p[c + 1] - p[b + 1], uz = p[c + 2] - p[b + 2], vx = p[a] - p[b], vy = p[a + 1] - p[b + 1], vz = p[a + 2] - p[b + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    for (const v of [a, b, c]) if (nMark[v / 3]) { nr[v] += x; nr[v + 1] += y; nr[v + 2] += z; }
+  }
+  for (const i of nVerts) { const k = 3 * i, l = Math.hypot(nr[k], nr[k + 1], nr[k + 2]) || 1; nr[k] /= l; nr[k + 1] /= l; nr[k + 2] /= l; }
+  geo.attributes.normal.needsUpdate = true;
 }
 
 // The tool's region on the head: diagonal hatching at 25 % in the accent (MC, 5 Dec), drawn in the skin shader so
