@@ -84,6 +84,9 @@ export interface CardCamera {
   retake(): void;
   /** The shot to keep; the camera goes back to aiming. */
   use(): File | null;
+  /** Plays the preview again: moving a <video> into a new tree pauses it (main-rev1 on #473), and a paused preview
+   *  would freeze the finder and hand Çek an old frame. Called after every draw that moves the finder. */
+  resume(): void;
   stop(): void;
 }
 
@@ -198,10 +201,7 @@ export function cardCamera(analyze: Analyze, changed: () => void): CardCamera {
     get shot() { return shot; },
     get denied() { return denied; },
     aim(next) {
-      if (next === target) {
-        if (next && video.paused && stream) void video.play().catch(() => {}); // moved into a new card
-        return;
-      }
+      if (next === target) return;
       target = next;
       drawn = "";
       fresh();
@@ -209,6 +209,9 @@ export function cardCamera(analyze: Analyze, changed: () => void): CardCamera {
     },
     shoot: () => void take(),
     retake: () => review(null),
+    resume() {
+      if (!stopped && stream && video.paused) void video.play().catch(() => {});
+    },
     use() {
       const f = shot;
       review(null);
