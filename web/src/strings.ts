@@ -138,6 +138,7 @@ export const t = {
   retry: "Fotoğraflara dön",
   queuedLine: (n: number) => `Sırada bekliyor. Sıranız: ${n}.`,
   tryAgain: "Tekrar dene",
+  theme: { toDark: "Koyu tema", toLight: "Açık tema" },
   editorTitle: "Burnunuzu düzenleyin",
   modelLoadFailed: "Model açılamadı. Lütfen tekrar deneyin.",
   undo: "Geri al",
