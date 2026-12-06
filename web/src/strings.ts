@@ -157,7 +157,8 @@ export const t = {
   resetAll: "Tümünü sıfırla",
   resetOne: "Sıfırla",
   idealBand: (n: number, total: number) => `Ölçüler bu aralıkta en iyi (${n} / ${total})`,
-  peek: "Orijinal",
+  peek: "Orijinal görüntü",
+  origLine: "Orijinal çizgi",
   peekHint: "Basılı tutun, orijinal burun görünür.",
   toCompare: "Karşılaştır",
   // The verbs follow the "Positive value means" column of docs/ML_INTERFACE.md section 5 (#26); if a sign flips, flip its two labels.
