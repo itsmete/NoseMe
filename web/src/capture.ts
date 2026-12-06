@@ -2,7 +2,6 @@
 // another, or one slot or extra, with the Face ID style finder, the on-device checks of webcam.ts and a shutter that
 // always works. Shown only where the browser gives a camera (DECISIONS row 20); frames are measured in this tab and
 // never leave it. The kept shots go to the upload screen, which uploads them as if they were picked there.
-import { pinLight } from "./theme";
 import { analyzePhoto, type Analysis } from "./analysis/analyze";
 import type { PhotoSlot } from "./analysis/pose";
 import { autoStep, IDLE, reading, rearm } from "./autoshot";
@@ -158,7 +157,6 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
   const aim = h("div", { class: "bottom" }, file, h("button", { type: "button", class: "gallery", onclick: () => (gallery ? gallery() : file.click()) }, t.capGallery), shutter, last);
   const use = h("button", { type: "button", class: "btn btn-primary", onclick: () => keep() }, t.useShot);
   const choose = h("div", { class: "choose", hidden: true }, h("button", { type: "button", class: "btn", onclick: () => review(null) }, t.retake), use);
-  const unpin = pinLight(); // the camera keeps its own dark look in either theme (design #392)
   root.replaceChildren(h("div", { class: "capture" }, h("div", { class: "cam" },
     h("div", { class: "top" }, h("button", { type: "button", class: "link", onclick: () => done(shots) }, t.cancel), count, bars),
     finder, guideText, list, note, aim, choose)));
@@ -180,7 +178,6 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
 
   const stop = () => {
     stopped = true;
-    unpin();
     document.removeEventListener("keydown", onKey);
     sized.disconnect();
     stream?.getTracks().forEach((track) => track.stop());
