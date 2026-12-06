@@ -20,6 +20,7 @@ _SPARSE = {"csc_matrix", "csr_matrix", "coo_matrix", "csc_array", "csr_array", "
 _PLAIN = {
     ("collections", "OrderedDict"),
     ("builtins", "set"),
+    ("__builtin__", "set"),  # the same, as Python 2 wrote it (FLAME 2020); pickle maps it to builtins.set
     ("builtins", "frozenset"),
     ("_codecs", "encode"),  # protocol 2 writes array bytes through it
 }
