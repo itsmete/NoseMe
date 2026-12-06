@@ -52,6 +52,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   viewer.controls.addEventListener("start", () => show(null));
   const check = toolsCheck(head.base.length / 3, toolsFile);
   const tools = check === "ok" ? toolsFile.tools : [];
+  viewer.limitNormals(tools.flatMap((x) => x.indices)); // only the nose moves: its normals alone (design #416)
   let state = initial(tools);
   const out = applyTools(head.base, tools, state.values, new Float64Array(head.base.length)); // the edited head, mm
 

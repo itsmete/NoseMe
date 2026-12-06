@@ -8,7 +8,7 @@ import { type CompareMode, layout, paneFov, stacked } from "./compare";
 import { diffMaterial, fadeStep } from "./diffmap";
 import { applyLook } from "./look";
 import { mmFromMeters, writeMeters } from "./mesh";
-import { computeNormals, weldGroups } from "./tools";
+import { computeNormals, normalPlan, partialNormals, weldGroups, type NormalPlan } from "./tools";
 import type { View } from "./types";
 
 export interface Head {
@@ -35,6 +35,8 @@ export interface Viewer {
   el: HTMLElement;
   /** Show these positions (mm) on the head and light them with fresh normals. */
   setPositions(mm: Float64Array): void;
+  /** From now on only these vertices move: new normals are worked out round them alone (design #416). */
+  limitNormals(movable: Iterable<number>): void;
   /** Paint the head with the diff map from one move in mm per vertex instead of its texture, or back with null. */
   setDiff(mm: Float32Array | null): void;
   /** Draw positions (mm) from a view into a new canvas of this size. The screen and its positions do not change. */
@@ -167,9 +169,12 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
   resize.observe(el);
 
   let shown: Float64Array = head.base; // the positions on screen, restored after renderTo
+  // After the first full pass, only the part the tools can move gets new normals: ~1 ms instead of ~8 (design #416).
+  let plan: NormalPlan | null = null, acc: Float64Array<ArrayBuffer> | undefined;
   function write(mm: Float64Array) {
     writeMeters(mm, pos.array as Float32Array);
-    computeNormals(mm, index, group, normal.array as Float32Array);
+    if (plan) partialNormals(mm, index, group, plan, normal.array as Float32Array, acc);
+    else computeNormals(mm, index, group, normal.array as Float32Array);
     pos.needsUpdate = true;
     normal.needsUpdate = true;
   }
@@ -261,6 +266,7 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
 
   return {
     el, camera, controls, renderer, scene, render, setPositions, setDiff, renderTo, setCompare,
+    limitNormals(movable) { plan = normalPlan(index, group, movable); acc = new Float64Array(3 * plan.size); },
     onFrame(cb) {
       frameListeners.add(cb);
       return () => frameListeners.delete(cb);
