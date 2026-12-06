@@ -164,22 +164,8 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
 
 .slider .real[hidden] { display: block; opacity: 0; }
 
-/* The original profile line and a chosen measure's lines */
+/* The original profile line */
 .orig { fill: none; stroke: var(--mid); stroke-width: 1.6; stroke-dasharray: 4 5; stroke-linecap: round; opacity: .9; }
-.mline { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; }
-.mline.soft { stroke-dasharray: 3 4; opacity: .7; }
-.mdot { fill: var(--panel); stroke: var(--ink); stroke-width: 1.6; }
-.mlabel { font: 600 13px/1 var(--font); fill: var(--ink); paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
-/* Ölçümler rows at the end of the tool list: a click turns the camera to that measure and draws it. */
-.mrows[hidden] { display: none; }
-.mrow { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 16px; border-radius: var(--r-row); text-align: left; transition: background .15s; }
-.mrow:hover { background: var(--sage); }
-.mrow[aria-pressed="true"] { background: var(--deep); color: var(--panel); }
-.mrow .n { flex: 1; font: 500 14px/18px var(--font); }
-.mrow .v { font: 600 15px/20px var(--font); font-variant-numeric: tabular-nums; }
-.mrow .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
-.mrow.in .dot { background: var(--ink); }
-.mrow[aria-pressed="true"] .dot { outline: 2px solid var(--panel); }
 /* Clickable arrows: a little thicker, with a wide hit area; hover darkens, press sinks. */
 .arrows-on .arrow { stroke-width: 4; }
 .arrows-on .arrow.dim { opacity: .3; }
@@ -200,7 +186,7 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
 <header class="topbar">
   <a class="brand" href="index.html">NoseMe</a>
   <ol class="steps" id="steps"></ol>
-  <button class="link" id="delete"></button>
+  <button class="link del" id="delete"></button>
 </header>
 <div class="app">
   <section class="stage" aria-label="Model">
@@ -613,7 +599,7 @@ function setPeek(on) {
 }
 
 function openTool(id) {
-  openId = id; shownMeasure = null;
+  openId = id;
   view = TOOLS.find(t => t.id === id).view;   // F7: the camera turns to the reference view
   preview = null; renderViews(); goTo(view); sync();
 }
@@ -632,8 +618,8 @@ const PRESETS = [
   ['refined', { tip_width: -1.5, alar_base_width: -1 }],
   ['smaller', { nose_length: -2.5, tip_projection: -1.5, dorsal_hump: -1 }],
 ].map(([k, v]) => [k, S.presets[k], v]);
-const idea = { band: true, presets: true, mcam: true, arrows: true };
-let IDEA_BAND = 'general', measureOf = null, sens = {}, shownMeasure = null;
+const idea = { band: true, presets: true, arrows: true };   // the Ölçümler rows went (MC, 6 Dec)
+let IDEA_BAND = 'general', measureOf = null, sens = {};
 const MS = { ...J.analysis.measures, dorsum: S.dorsumLine };
 // The panel's measures plus the dorsal line (what the hump tool moves; İyileştir aims for it too).
 const CM = [...MEASURES, { id: 'dorsum', unit: 'mm', bands: DORSUM }];
@@ -654,11 +640,6 @@ function ideasInit() {
     else { press(b, true); presetFrom[k] = Object.fromEntries(Object.keys(vals).map(id => [id, state[id]])); glideTo({ ...state, ...vals }, done); }
     presetGlide = true;   // after glideTo, whose stopGlide clears it
   });
-  $('#tools').insertAdjacentHTML('beforeend', `<div class="mrows" id="mrows" hidden><p class="kicker">${S.measuresTitle}</p><div id="mrow-list"></div></div>`);
-  $('#mrows').addEventListener('click', e => { const b = e.target.closest('[data-measure]'); if (!b) return;
-    const id = b.dataset.measure; shownMeasure = shownMeasure === id ? null : id;
-    if (shownMeasure) { view = id === 'alarIntercanthal' ? 'front' : 'right90'; preview = null; renderViews(); goTo(view); }
-    renderRows(); dirty = true; });
   setupArrows();
   $('#orig-line-label').textContent = S.origLine;
   try { $('#orig-line').checked = localStorage.getItem('noseme.proto.origLine') === '1'; } catch {}
@@ -678,7 +659,6 @@ function ideasReady() {
 }
 function ideasApply() {
   $('#presets').hidden = !idea.presets;
-  $('#mrows').hidden = !idea.mcam;
   document.body.classList.toggle('arrows-on', idea.arrows);
   document.querySelectorAll('.slider .real').forEach(r => { r.hidden = !idea.band; });
   ideasAfterSync(); dirty = true;
@@ -687,24 +667,12 @@ let bandT = 0, lastSync = 0, presetGlide = false;
 function ideasAfterSync() {
   if (!measureOf) return;
   lastSync = performance.now();
-  renderRows();
   if (idea.band) { clearTimeout(bandT); bandT = setTimeout(renderBands, 160); }
   for (const b of document.querySelectorAll('[data-preset]')) {
     const vals = PRESETS.find(p => p[0] === b.dataset.preset)[2];
     if (presetGlide) continue;   // pressed state is set on the click itself, not when the glide lands
     const on = Object.entries(vals).every(([k, v]) => Math.abs(state[k] - v) < 1e-6);
     b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
-  }
-}
-function renderRows() {
-  if (!idea.mcam || !measureOf) return;
-  const now = measureOf(state), list = $('#mrow-list');
-  if (!list.children.length) list.innerHTML = CM.map(m => `<button type="button" class="mrow" data-measure="${m.id}" aria-pressed="false"><span class="dot" aria-hidden="true"></span><span class="n">${MS[m.id]}</span><span class="v"></span></button>`).join('');
-  for (const el of list.children) {
-    const m = CM.find(x => x.id === el.dataset.measure), x = now[m.id];
-    el.classList.toggle('in', inBand(m, x)); el.setAttribute('aria-pressed', shownMeasure === m.id);
-    el.querySelector('.v').textContent = fmtM(m, x);
-    el.title = `İdeal: ${fmtM(m, bandOf(m)[0])} – ${fmtM(m, bandOf(m)[1])}`;
   }
 }
 // The realism band: values of each tool (others as they are) where the most measures sit in band; the stretch that
@@ -746,7 +714,7 @@ function glideTo(to, after) {
   };
   requestAnimationFrame(tick);
 }
-// Overlay additions: the original profile line and the chosen measure's lines.
+// Overlay additions: the original profile line.
 let profile0 = null;
 function originalProfile() {
   if (profile0) return profile0;
@@ -758,32 +726,12 @@ function originalProfile() {
   }
   return profile0 = [...bins.entries()].sort((p, q) => q[0] - p[0]).map(([, v]) => v);
 }
-function measureLines(id) {
-  const P = landmarkPoints(head, geo.attributes.position.array), pr = v => project(v.x, v.y, v.z).map(Number);
-  const seg = (a, b, soft) => { const [x1, y1] = pr(a), [x2, y2] = pr(b); return `<path class="mline${soft ? ' soft' : ''}" d="M${x1} ${y1}L${x2} ${y2}"/>`; };
-  const ext = (a, b, k) => a.clone().add(b.clone().sub(a).multiplyScalar(k));
-  const dots = vs => vs.map(v => { const [x, y] = pr(v); return `<circle class="mdot" cx="${x}" cy="${y}" r="3.5"/>`; }).join('');
-  const crease = P.alar_crease_left.clone().add(P.alar_crease_right).multiplyScalar(.5);
-  const S = {
-    nasofrontal: [[P.glabella, P.nasion], [P.nasion, P.pronasale]], nasomental: [[P.nasion, P.pronasale], [P.pronasale, P.pogonion]],
-    nasolabial: [[P.subnasale, ext(P.columella, P.columella_tip, 2.2)], [P.subnasale, P.labrale_superius]],
-    nasofacial: [[P.glabella, P.pogonion, 1], [P.nasion, ext(P.nasion, P.pronasale, 1.15)]],
-    goode: [[P.nasion, P.pronasale], [V(0, P.pronasale.y, crease.z), P.pronasale]],
-    dorsum: [[P.nasion, P.pronasale, 1]],
-    eline: [[ext(P.pogonion, P.pronasale, 1.1), P.pogonion]], chin: [[P.nasion, V(0, P.pogonion.y - 4, P.nasion.z), 1]],
-    alarIntercanthal: [[P.alar_left, P.alar_right], [P.endocanthion_left, P.endocanthion_right]],
-  }[id] || [];
-  const pts = { eline: [P.labrale_superius], chin: [P.pogonion], nasolabial: [P.subnasale], nasofrontal: [P.nasion], nasomental: [P.pronasale] }[id] || [];
-  const m = CM.find(x => x.id === id), [lx, ly] = pr(id === 'alarIntercanthal' ? P.alar_right : P.pronasale);
-  return S.map(([a, b, soft]) => seg(a, b, soft)).join('') + dots(pts) + `<text class="mlabel" x="${lx + 18}" y="${ly - 14}">${fmtM(m, measureOf(state)[id])}</text>`;
-}
 function ideasOverlay(html, focus) {
   if (!head) return html;
   if ($('#orig-line').checked && TOOLS.some(t => state[t.id]) && Math.abs(camDir().x) > .75) {
     const pts = originalProfile().map(([x, y, z]) => project(x, y, z).join(' '));
     if (pts.length > 2) html += `<path class="orig" d="M${pts.join('L')}"/>`;
   }
-  if (idea.mcam && shownMeasure && !fly) html += measureLines(shownMeasure);
   return html;
 }
 // Clickable arrows: a press steps the open tool one step that way; held, it keeps stepping. One undo step per press.

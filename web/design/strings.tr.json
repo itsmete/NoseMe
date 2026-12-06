@@ -252,7 +252,6 @@
     "resetOne": "Sıfırla",
     "peek": "Orijinal görüntü",
     "origLine": "Orijinal çizgi",
-    "measuresTitle": "Ölçümler",
     "dorsumLine": "Sırt çizgisi",
     "presets": { "straight": "Düz sırt", "lifted": "Kalkık uç", "refined": "İnce uç", "smaller": "Küçük burun" },
     "peekHint": "Basılı tutun, orijinal burun görünür.",
