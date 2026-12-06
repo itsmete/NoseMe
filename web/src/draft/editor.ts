@@ -150,7 +150,7 @@ export function editorPage(ctx: DraftEditorCtx): () => void {
   function mount(which) {
     if (page === which && m) return;
     m?.done();
-    m = mountDraft(which);
+    m = mountDraft(which, which === "tool-panel" ? "arrows-on" : "");   // the clickable arrows MC kept from the idea trials (6 Dec)
     m.add(...(which === "tool-panel" ? E : C).nodes);
     page = which;
   }
