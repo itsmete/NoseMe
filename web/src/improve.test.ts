@@ -90,13 +90,13 @@ describe("İyileştir: the values that bring the measures into a band (#332)", (
   });
 
 
-  it("never pushes a measure further out of its band (past an unseen 0,1°), even to bring another one in", () => {
+  it("never pushes a measure further out of its band, even to bring another one in", () => {
     // Lifting the columella (Kadın wants it) also moves the nasion forward, opening a nasofrontal already above band.
     const both: Tool = { ...tool("both", [1, 4], [[0, 1, 0], [0, 0, 1]]) };
     const nf = (v: Record<string, number>) => MEASURES.find((m) => m.id === "nasofrontal")!.value(pointsAt(farFile, applyTools(far, [both, cheek], v)))!;
     expect(nf({ both: 1 })).toBeGreaterThan(nf({})); // a lift would open it further
     const r = idealValues(far, [both, cheek], farFile, { both: 0, cheek: 0 }, "female");
-    expect(nf(r.values)).toBeLessThanOrEqual(nf({}) + 0.1 + 1e-6); // at most an unseen 0,1°
+    expect(nf(r.values)).toBeLessThanOrEqual(nf({}) + 1e-6);
   });
 
   it("never ends with fewer in band, answers the same every time, and changes nothing on a second click (main-rev1 on #479)", () => {
