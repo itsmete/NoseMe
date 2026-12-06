@@ -525,7 +525,8 @@ def test_where_an_ear_s_photo_part_ends_its_colors_run_on_into_the_fill_not_in_a
     # The photo's part ends along a sawtooth, 4 texels deep; its colors are lighter than the fill's.
     seen = (x < 64 + 4 * ((y // 4) % 2)).float()
     color, fill = torch.full((len(x), 3), 0.8), torch.full((len(x), 3), 0.5)
-    seen, fill = baker._ear_seam(color, seen, fill, torch.zeros_like(seen))
+    fill = baker._ear_tint(color, seen, fill, torch.ones_like(seen))
+    seen = baker._ear_seam(seen)
     image = torch.zeros(size * size)
     image[baker.index] = (seen[:, None] * color + (1 - seen[:, None]) * fill)[:, 0]
     image = image.view(size, size)[16:112, 24:104]  # away from the square's edges
@@ -547,3 +548,16 @@ def test_the_part_of_an_ear_its_photo_shows_as_hair_is_filled_with_hair():
     hairy = baker._ear_hair(seen)[(y < 40) & (y > 16)]
     column = x[(y < 40) & (y > 16)]
     assert float(hairy[column < 45].max()) == 0.0 and float(hairy[column > 54].min()) > 0.99
+
+
+def test_two_photos_lit_differently_meet_on_an_ear_in_the_light_between_them():
+    import torch
+
+    baker, x, y = ear_baker(128)
+    # One photo sees the left two thirds of the ear, the other the right two thirds, 1.3 times as bright.
+    first, second = (x < 85).float(), (x > 43).float()
+    colors = torch.stack([torch.full((len(x), 3), 0.5), torch.full((len(x), 3), 0.65)])
+    matched = baker._ear_exposure(colors, torch.stack([first, second]))
+    middle = (x > 50) & (x < 78)
+    ratio = matched[1, middle, 0] / matched[0, middle, 0]
+    assert float((ratio - 1).abs().max()) < 0.1, ratio  # was 1.3: no line where they meet

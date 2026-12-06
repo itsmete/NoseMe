@@ -88,6 +88,10 @@ class BakeSettings:
     # (1.5 mm): that much, and no more, or the folds the photos show fade too.
     ear_fade_texels: float = 4.0
     ear_blend_texels: float = 12.0
+    ear_gain: tuple[float, float] = (
+        0.7,
+        1.4,
+    )  # a photo's light on the ears is matched to the others' this far
     ear_hair: tuple[float, float] = (0.4, 0.8)  # share of hair the photos show where an ear is hair fill
     # Lining each photo up with the head by its landmarks.
     shift_facing: tuple[float, float] = (-0.05, 0.2)  # a landmark counts from this facing, fully from that
@@ -626,6 +630,33 @@ class TextureBaker:
         weights, found = torch.stack(self.ear_weights), torch.stack(self.ear_found)
         return torch.where(found.any(0) & ~found, 0.0, weights)
 
+    def _ear_exposure(self, colors: torch.Tensor, weights: torch.Tensor) -> torch.Tensor:
+        """(V, T, 3) ``colors`` with each photo's light on and around the ears matched to the others' where
+        they overlap there: a smooth gain per channel (over about 12 mm), half of the way, at most
+        ``ear_gain`` either way. Each photo's exposure is matched to the front one's on the face, but the
+        ears are seen by the side photos, whose light there differs, and where one photo's part of an ear
+        met another's they met at a line."""
+        near = self.near_ear
+        if not bool((near > 0).any()) or len(colors) < 2:
+            return colors
+        sigma, (low, high) = 8 * self.cfg.smooth_texels, self.cfg.ear_gain
+        total = weights.sum(0)
+        out = colors.clone()
+        for i in range(len(colors)):
+            others = total - weights[i]
+            both = weights[i].clamp(max=1) * others.clamp(max=1) * near
+            if float((both > 0).float().sum()) < 2000:
+                continue
+            reference = (
+                (weights[:, :, None] * colors).sum(0) - weights[i, :, None] * colors[i]
+            ) / others.clamp_min(1e-8)[:, None]
+            mine, theirs = self._low(colors[i], both, sigma), self._low(reference, both, sigma)
+            share = self._low(both[:, None], torch.ones_like(both), sigma)[:, 0]
+            reach = (share / 0.1).clamp(0, 1)  # none far from any overlap
+            gain = (theirs / mine.clamp_min(0.02)).clamp(low, high).sqrt()
+            out[i] = (colors[i] * (1 + (near * reach)[:, None] * (gain - 1))).clamp(0, 1)
+        return out
+
     def _ear_feather(self, weights: torch.Tensor) -> torch.Tensor:
         """(V, T) ``weights`` with each photo's part on and around the ears fading in from its edge over
         about 2 * ``ear_fade_texels``. Where one photo's part ends, at the outline of the real ear in it or
@@ -664,21 +695,29 @@ class TextureBaker:
         off = (1 - close / 0.1).clamp(0, 1)
         return share * share * (3 - 2 * share) * off * ears
 
-    def _ear_seam(self, color: torch.Tensor, seen: torch.Tensor, fill: torch.Tensor, hairy: torch.Tensor):
-        """(T,) ``seen`` and (T, 3) ``fill`` on and around the ears, so that the photos' colors run on into
-        the fill: what is seen fades in from its edge over about 1 mm, and the skin filled next to it takes
-        the seen colors' difference from it, fading over about 6 mm. Where the photos' rim of an ear met the
-        filled one, its light front met a darker band in a sawtooth line, texel by texel."""
+    def _ear_seam(self, seen: torch.Tensor) -> torch.Tensor:
+        """(T,) ``seen`` on and around the ears fading in from its edge over about 1 mm. Where the photos'
+        rim of an ear met the filled one, its light front met a darker band in a sawtooth line, texel by
+        texel. The fill takes the photos' colors next to it (``_ear_tint``)."""
         near = self.near_ear
         if not bool((near > 0).any()):
-            return seen, fill
+            return seen
+        inner = self._low(seen[:, None], torch.ones_like(seen), self.cfg.ear_fade_texels)[:, 0]
+        return seen + near * (torch.minimum(seen, (2 * inner - 1).clamp(0, 1)) - seen)
+
+    def _ear_tint(self, color: torch.Tensor, seen: torch.Tensor, skin: torch.Tensor, shade: torch.Tensor):
+        """(T, 3) the skin filled on and around the ears with the colors the photos show next to it carried
+        on into it: their difference from it, whatever they show there (the ear's skin, the neck, or the
+        hair around the ear's back), fading over about 6 mm. The ear's fill is one tone lit by its folds,
+        and where it met the photos' ear, or the hair or the neck around the ear, it met them at a line."""
+        near = self.near_ear
+        if not bool((near > 0).any()):
+            return skin
         sigma, ones = self.cfg.ear_blend_texels, torch.ones_like(seen)
-        inner = self._low(seen[:, None], ones, self.cfg.ear_fade_texels)[:, 0]
-        seen = seen + near * (torch.minimum(seen, (2 * inner - 1).clamp(0, 1)) - seen)
-        skin = seen * (1 - hairy)  # hair keeps its own color: no pale skin tint over it
-        offset = self._low(color - fill, skin, 2 * sigma)
-        share = self._low(skin[:, None], ones, 2 * sigma)[:, 0]
-        return seen, fill + (near * (1 - hairy) * (2 * share).clamp(0, 1))[:, None] * offset
+        offset = self._low(color - skin * shade[:, None], seen, 2 * sigma)
+        share = self._low(seen[:, None], ones, 2 * sigma)[:, 0]
+        reach = near * (2 * share).clamp(0, 1)
+        return skin + reach[:, None] * offset / shade[:, None].clamp_min(0.3)
 
     def _ear_sight(self, nearest, at, depth, cell_px: int) -> torch.Tensor:
         """(T,) 0..1 how well the photo sees each ear texel's point, soft at the parts it hides. The nearest
@@ -730,6 +769,7 @@ class TextureBaker:
         front = weights[0] > 0
         if "eyeballs" in self.regions:  # each photo has its own reflections on the eyes: the front one only
             weights[1:, self.regions["eyeballs"] & front] = 0
+        colors = self._ear_exposure(colors, weights)
         weights = self._ear_feather(weights)
         detail = weights.clone()
         if "eyes" in self.regions:  # the lids' and lashes' detail from the front photo too
@@ -1349,6 +1389,8 @@ class TextureBaker:
             skin = self.near_ear[:, None] * ear_skin + (1 - self.near_ear[:, None]) * (skin + skin_quilt)
         else:
             skin = skin + skin_quilt
+        if ear is not None and "ears" in self.regions:
+            skin = self._ear_tint(color, seen, skin, shade)
         fill = hairy[:, None] * hair_fill * strands
         fill = fill + beardy[:, None] * (beard_fill + quilt(seen * is_beard, 2))
         fill = fill + (1 - hairy - beardy)[:, None] * skin
@@ -1363,7 +1405,7 @@ class TextureBaker:
             color = color * (1 + bare[:, None] * (lift.clamp(1, cfg.shadow_lift) - 1))
         fill = fill * shade[:, None]
         if ear is not None and "ears" in self.regions:
-            seen, fill = self._ear_seam(color, seen, fill, hairy)
+            seen = self._ear_seam(seen)
         return seen[:, None] * color + (1 - seen[:, None]) * fill
 
     def _ear_skin(self, ear_color, ear_known, shade, skin, skin_quilt, spread, light) -> torch.Tensor:
