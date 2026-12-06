@@ -404,8 +404,22 @@ function bind(E, C, r, jobId, mount, ctx, make = createViewer) {
 
   /* İyileştir: the draft's menu template, improve.ts's search and glide */
   const improveBtn = E.$('#improve'), menu = E.$('#improve-menu');
-  let glide = 0, gliding = false, presetGliding = false;
-  const byHand = () => { glide++; presetGliding = false; if (gliding) { gliding = false; state = { ...state, values: snapValues(tools, state.values) }; } };
+  let glide = 0, gliding = false, presetGliding = false, pending = null; // pending: the running glide's { to, after }
+  // A change by hand stops a glide where it is (#345 review); what is kept is the last committed step, until the hand's
+  // own change commits (QA on master 576231e: a reload must not bring back a glide's target that never landed).
+  const byHand = () => {
+    glide++; presetGliding = false;
+    if (gliding) { gliding = false; pending = null; state = { ...state, values: snapValues(tools, state.values) }; saveEdits(state.committed); }
+  };
+  // A new glide (İyileştir) over a running one (a preset) lands that one first, as its own undo step, so neither step
+  // is lost and the preset chips read the landed values (QA on master 576231e).
+  function finishGlide() {
+    if (!gliding) return;
+    const p = pending;
+    glide++; gliding = false; pending = null;
+    set(commit({ ...state, values: p.to }));
+    p.after?.();
+  }
   function improveMenu(open) {
     const m = menu, b = improveBtn;
     if (open) {
@@ -434,6 +448,7 @@ function bind(E, C, r, jobId, mount, ctx, make = createViewer) {
     rowBand = band;
     improveMenu(false);
     if (!landmarks) return;
+    finishGlide();
     improveBtn.classList.add('busy');
     const mine = ++glide;
     presetGliding = false; syncPresets();
@@ -447,12 +462,13 @@ function bind(E, C, r, jobId, mount, ctx, make = createViewer) {
   }
   function glideTo(to, total, after, mine = ++glide) {
     const from = state.values, t0 = performance.now(), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    gliding = true;
+    gliding = true; pending = { to, after };
+    saveEdits(to); // kept at once: a reload in the glide's 650 ms comes back with the values it is gliding to
     const tick = (now) => {
       if (mine !== glide) return;
       const e = glideEase(now - t0, calm, total);
       if (e < 1) { set({ ...state, values: glideAt(from, to, e) }); requestAnimationFrame(tick); return; }
-      gliding = false;
+      gliding = false; pending = null;
       set(commit({ ...state, values: to }));
       after?.();
     };
@@ -466,6 +482,7 @@ function bind(E, C, r, jobId, mount, ctx, make = createViewer) {
   E.$('#presets').hidden = !PRESETS.length;
   E.$('#presets').addEventListener('click', (e) => {
     const b = e.target.closest('[data-preset]'); if (!b) return;
+    finishGlide(); // a running İyileştir lands first, as its own undo step (main-rev1 on #485)
     const id = b.dataset.preset, vals = PRESETS.find((p) => p[0] === id)[2];
     const on = b.getAttribute('aria-pressed') === 'true', go = presetTarget(state.values, vals, on, presetFrom.get(id));
     byHand();
@@ -705,6 +722,8 @@ function bind(E, C, r, jobId, mount, ctx, make = createViewer) {
     if (!editing) peekEvent("disabled");
     mount(editing ? "tool-panel" : "compare");
     (editing ? E : C).$('#canvas').prepend(viewer.el);
+    // The tool outline, its arrows and the original line belong to editing; compare.css has no styles for them (QA, 6 Dec).
+    viewer.el.querySelectorAll('svg.region, svg.orig-line').forEach((s) => { s.style.display = editing ? '' : 'none'; });
     if (editing && diff) { C.$('#t-diff').checked = false; setDiff(false); }
     C.$('#mode').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === mode));
     sync();

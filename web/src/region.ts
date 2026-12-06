@@ -148,7 +148,8 @@ export function toolRegion(viewer: Viewer, mesh: THREE.Mesh) {
   let edges: [number, number, number][][] = [];
   const p = new THREE.Vector3(), q = new THREE.Vector3(), n = new THREE.Vector3(), eye = new THREE.Vector3();
   const off = viewer.onFrame((camera) => {
-    if (!edges.length) return path.removeAttribute("d");
+    // Nothing shown: the outline and the arrows both go, or the last arrows stay on screen (QA, 6 Dec).
+    if (!edges.length) { for (const e of [path, posArrow, neg, hitPos, hitNeg]) e.removeAttribute("d"); return; }
     const w = viewer.el.clientWidth, h = viewer.el.clientHeight, normals = geo.getAttribute("normal");
     const at = ([a, b, s]: [number, number, number]) => {
       p.fromBufferAttribute(pos, a);

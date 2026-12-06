@@ -61,7 +61,8 @@ export function homePage(begin: () => void, opts: { deleted?: boolean } = {}): (
   if (opts.deleted) deletedToast();
   copy();
   const stop = { on: true, free: [] as (() => void)[] };
-  void hero(stop);
+  // No WebGL: the hero stays empty and the copy shows; never an uncaught error (main-orchestrator, 6 Dec).
+  hero(stop).catch((e) => console.warn("home: the 3D hero could not start", e));
   return () => { stop.on = false; stop.free.forEach((f) => f()); m.done(); };
 }
 
@@ -86,7 +87,8 @@ document.querySelectorAll('.walk > li').forEach(li => io.observe(li));
 }
 
 async function hero(stop) {
-const requestAnimationFrame = (f) => (stop.on ? window.requestAnimationFrame(f) : 0);
+// A frame asked for before home was left never runs: its elements are gone (main-orchestrator, 6 Dec).
+const requestAnimationFrame = (f) => (stop.on ? window.requestAnimationFrame((t) => { if (stop.on) f(t); }) : 0);
 const setTimeout = (f, ms) => window.setTimeout(() => { if (stop.on) f(); }, ms);
 const $ = s => document.querySelector(s);
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;

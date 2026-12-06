@@ -1,0 +1,5 @@
+/* Kept out of style.css: the drafted screens switch style.css off (src/draft/page.ts), and these dialogs open over them
+   too (QA, 6 Dec: the export sheet over compare had the browser's own dialog frame, a grey panel and two scrollbars). */
+/* Confirm sheet (components.css .scrim/.sheet, drafts/states.html?s=confirm): a <dialog> filling the screen is the scrim. */
+dialog.scrim { max-width: none; max-height: none; width: 100%; height: 100%; margin: 0; border: 0; color: inherit; }
+dialog.scrim::backdrop { background: transparent; }

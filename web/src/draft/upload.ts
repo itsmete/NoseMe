@@ -278,6 +278,8 @@ function slot(id, small) {
   if (d.state === 'ok' && d.message) extra = `<p class="msg">${d.message}</p>`;
   if (['ok', 'warning', 'error'].includes(d.state) && d.bytes)
     actions = `<span class="tiny muted">${d.type} · ${d.bytes < 1048576 ? Math.max(1, Math.round(d.bytes / 1024)) + ' KB' : mb(d.bytes) + ' MB'}</span><span style="flex:1"></span><button class="link" data-act="choose">${S.upload.replace}</button><button class="link" data-act="remove">${S.upload.remove}</button>`;
+  // Refused before anything was kept (the server could not open it): another file, or empty the slot (QA, 6 Dec).
+  if (d.state === 'error' && !d.bytes) actions = `<button class="btn btn-small" data-act="choose">${isVideo ? S.upload.menu.chooseOtherVideo : S.upload.menu.chooseOther}</button><button class="link" data-act="remove">${S.upload.remove}</button>`;
   // A frame from the video can stand in for a missing or weak required photo, when there is a video.
   const vid = scene.video, hasVideo = vid && ['ok', 'warning'].includes(vid.state) && !!videoFile;
   if (hasVideo && REQUIRED.includes(id) && ['empty', 'warning', 'error'].includes(d.state))
@@ -612,7 +614,7 @@ function gSwap(key, fn) {
   // (MC, 6 Dec: "bir anda geliyorlar"), not a plain cross-fade.
   const view = move && gKey.split('|')[0] !== key.split('|')[0], root = document.documentElement;
   gKey = key;
-  if (move) { if (view) root.classList.add('vt-view'); const vt = document.startViewTransition(run); vt.finished.finally(() => root.classList.remove('vt-view')); setTimeout(run, 400); } else run();
+  if (move) { if (view) root.classList.add('vt-view'); const vt = document.startViewTransition(run); vt.ready.catch(() => {}); vt.finished.catch(() => {}).finally(() => root.classList.remove('vt-view')); setTimeout(run, 400); } else run();   // an aborted move (back, a new move) is not an error (QA, 6 Dec)
 }
 function gFrame() {
   document.body.classList.add('guided');
@@ -1016,9 +1018,15 @@ function fillPlacement(el, reading) {
       <p class="small muted" style="margin:0">${reading ? `${done} / ${DROP.length}` : M.lead}</p></div>
     <div class="place">${reading ? DROP.map(x => placeRow(x, true)).join('') : placed.map(x => placeRow(x)).join('') + (skipped.length ? `<h3 class="kicker">${M.skippedTitle}</h3>` + skipped.map(x => placeRow(x)).join('') : '')}</div>
     <div class="foot"><button class="btn" data-close>${S.app.cancel}</button><button class="btn btn-primary" id="place-go" ${reading ? 'disabled' : ''}>${M.confirm} (${placed.length})</button></div>`;
+  // One photo per place (QA, 6 Dec): choosing a place another photo has swaps the two, so no photo is ever lost.
+  const sels = [...el.querySelectorAll('select')];
+  sels.forEach(s2 => { s2.dataset.was = s2.value; s2.addEventListener('change', () => {
+    const other = s2.value && s2.value !== 'extra' && sels.find(o => o !== s2 && o.value === s2.value);
+    if (other) { other.value = s2.dataset.was; other.dataset.was = other.value; }
+    s2.dataset.was = s2.value; }); });
   el.querySelector('#place-go').onclick = () => {   // the draft: the tiles fill; the app uploads each file to its slot
     // each real file goes to the place chosen in its row
-    el.querySelectorAll('select').forEach((sel, i) => { const f = placed[i].file; if (!f || !sel.value) return; sel.value === 'extra' ? sendExtra(f) : take(sel.value, f); });
+    const used = new Set(); el.querySelectorAll('select').forEach((sel, i) => { const f = placed[i].file; if (!f || !sel.value) return; if (sel.value === 'extra' || used.has(sel.value)) return sendExtra(f); used.add(sel.value); take(sel.value, f); });   // a place twice: the second photo goes in as an extra, never lost
     closeSheet(el, { remove: true });
   };
   return el;
@@ -1251,6 +1259,9 @@ document.addEventListener('dragover', e => { const m = $('#many'); if (e.target.
 // Drag over a slot: the tile darkens one tone.
 document.addEventListener('dragover', e => { const s = e.target.closest('.slot'); document.querySelectorAll('.slot.drag').forEach(x => x !== s && x.classList.remove('drag')); if (s) { e.preventDefault(); s.classList.add('drag'); } }, sig);
 document.addEventListener('drop', e => { e.preventDefault(); if (e.target.closest('#many')) { bulk([...e.dataTransfer.files]); } const s = e.target.closest('.slot'); document.querySelectorAll('.slot.drag').forEach(x => x.classList.remove('drag')); if (s && s.dataset.slot !== 'extra' && e.dataTransfer.files[0]) take(s.dataset.slot, e.dataTransfer.files[0]); }, sig);
+// A file let go outside the drop places stays on this page: the browser would leave the app to show it (QA, 6 Dec).
+document.addEventListener('dragover', e => { if (!e.dataTransfer?.types?.includes('Files')) return; e.preventDefault(); if (!e.target.closest?.('.slot, #many, .g-pose:not(.cam), #md-zone, #x-drop')) e.dataTransfer.dropEffect = 'none'; }, sig);
+document.addEventListener('drop', e => { if (e.dataTransfer?.types?.includes('Files')) e.preventDefault(); }, sig);
 // Drop a photo on the step's pose (MC, 6 Dec): it goes to that step's slot, as Klasörden seç would.
 document.addEventListener('dragover', e => { const p = e.target.closest?.('.g-pose:not(.cam)'); document.querySelectorAll('.g-pose.over').forEach(x => x !== p && x.classList.remove('over')); if (p) { e.preventDefault(); p.classList.add('over'); } }, sig);
 document.addEventListener('dragleave', e => { const p = e.target.closest?.('.g-pose'); if (p && !p.contains(e.relatedTarget)) p.classList.remove('over'); }, sig);

@@ -1,5 +1,6 @@
 // Upload screen (F1, F2): three required photo slots with pose drawings, optional profiles and video,
 // QC warnings per slot, compress or clip before upload, start the job. docs/API.md 3.1 to 3.3.
+import "./dialog-scrim.css"; // its own file: also on the drafted screens, where style.css is off
 import { analyzePhoto, visionReady } from "./analysis/analyze";
 import type { Aim } from "./capture";
 import { camButton, type CardCamera, cardCamera, cameraSheet, liveButtons } from "./card-camera";
