@@ -422,6 +422,8 @@ main:has(.upload) > :not(.topbar) { max-width: 1320px; } /* three 300 px tiles b
   min-height: var(--hit); padding: var(--s-8) var(--s-12); border-radius: 14px; background: none; color: var(--pop-ink); font: var(--t-label); }
 .menu button::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--pop-hover); transform: scaleY(0); transform-origin: 50% 100%; transition: transform .2s var(--ease); }
 .menu button:hover::before, .menu button:focus-visible::before { transform: scaleY(1); }
+/* The global button hover paints a light sage fill over the dark menu and hides the dark sweep; menus keep only the sweep. */
+.menu button:not(:disabled):hover { background: none; }
 .menu button:focus-visible { outline: none; }
 .menu button svg { width: 18px; height: 18px; grid-row: span 2; align-self: start; margin-top: 1px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .menu button small { grid-column: 2; font: var(--t-small); color: var(--pop-muted); }
