@@ -210,7 +210,13 @@ def hair_thickness(
         fitted = np.clip(thickness + cfg.fit_step * push / np.maximum(votes, 1), 0, cfg.max_mm)
         low = nearby(fitted, moved) if moved.any() else 0.0
         between = np.maximum(spread(fitted, moved), low) * covered
-        thickness = np.where(scalp, np.where(moved, fitted, between) * fade, 0.0)
+        # On the temples an outline vertex takes the outline's thickness only as far as the photos that
+        # face it show hair there: from the side the hair behind a bare temple stands out past it, and the
+        # temple grew into a bump that the front photo paints as skin. Behind the ears and on top the
+        # photos see the scalp too much from the side for that share, and it cut bare or dark patches.
+        temple = (normals[:, 2] > 0) & (np.abs(normals[:, 0]) > 0.5)
+        own = np.where(temple, covered, 1.0)
+        thickness = np.where(scalp, np.where(moved, fitted * own, between) * fade, 0.0)
         for _ in range(cfg.round_steps):  # so no vertex sticks out and no corner stays
             thickness = np.where(scalp, rounding @ thickness, 0.0)
         thickness = thickness * np.where(to_low < to_front, fade, 1.0)
