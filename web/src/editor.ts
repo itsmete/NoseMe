@@ -14,7 +14,7 @@ import { splitLevels, toolsCheck } from "./panel";
 import { drawSheet, type SheetChange, sheetChanges } from "./sheet";
 import { t } from "./strings";
 import { toolRegion } from "./region";
-import { type End, hoverDelay, shownRow, toolRow } from "./tool-row";
+import { type End, hoverDelay, shownRow, stepFrom, toolRow } from "./tool-row";
 import { usablePresets, presetOn, presetTarget, type PresetId } from "./presets";
 import { glideAt, glideEase, idealValues, measurer, menuKey, snapValues } from "./improve";
 import { BAND_STEPS, bandScores, pickBand, TOTAL_ROWS } from "./ideal-band";
@@ -60,6 +60,17 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   const measureOf = landmarks ? measurer(head.base, tools, landmarks) : null;
   let rowBand: BandSet = "general";
   let state = initial(tools);
+  // Clickable arrows on the nose (design #394): a press steps the shown tool one step that way; held, it keeps
+  // stepping; the whole press is one undo step. The head does not turn meanwhile.
+  let pressFrom: EditorState | null = null;
+  region.onPress({
+    start: () => { byHand(); viewer.controls.enabled = false; pressFrom = state; },
+    step: (end) => {
+      const tool = tools.find((x) => x.id === shownRow(hoverId, openId));
+      if (tool) set(preview(state, tool, stepFrom(tool, state.values[tool.id] ?? 0, end === "pos" ? 1 : -1)));
+    },
+    end: () => { viewer.controls.enabled = true; if (pressFrom && state !== pressFrom) set(commit(state)); pressFrom = null; },
+  });
   const out = applyTools(head.base, tools, state.values, new Float64Array(head.base.length)); // the edited head, mm
 
   // Slider events come faster than the screen; apply the tools at most once per frame.

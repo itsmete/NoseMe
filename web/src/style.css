@@ -971,6 +971,14 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
   body.printing-sheet .sheet-page { width: 297mm; height: 210mm; max-width: none; max-height: none; box-shadow: none; }
 }
 
+/* Clickable arrows (design #394): a little thicker, with a 26 px hit area; hover darkens, a press sinks. Not while the
+   original is shown. */
+.region path.arrow { stroke-width: 4; }
+.region path.arrow.dim { opacity: .3; }
+.region path.hit { fill: none; stroke: transparent; stroke-width: 26; stroke-linecap: round; pointer-events: stroke; cursor: pointer; touch-action: none; }
+.region path.hit:hover + .arrow, .region path.hit.down + .arrow { opacity: 1; stroke: var(--deep); }
+.region path.hit.down + .arrow { stroke-width: 5; }
+.viewer.peeking .region path.hit { pointer-events: none; }
 /* "Orijinal çizgi" (design #394): a switch beside Orijinal görüntü; the original profile as a dashed line, from the side. */
 .line-sw { position: relative; display: inline-flex; align-items: center; gap: 10px; height: 40px; padding: 0 14px 0 12px; border-radius: var(--r-pill); font: 500 14px/20px var(--font);
   color: var(--body); cursor: pointer; background: color-mix(in srgb, var(--panel) 62%, transparent); backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1); user-select: none; }

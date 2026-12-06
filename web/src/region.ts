@@ -97,6 +97,10 @@ export function dimmed(value: number, end: End | null): { pos: boolean; neg: boo
   return end ? { pos: end !== "pos", neg: end !== "neg" } : { pos: value < 0, neg: value > 0 };
 }
 
+/** A press on an arrow (design #394): `start` once, `step` at once and every 90 ms after 380 ms while held, `end` on
+ *  release. The editor makes the whole press one undo step. */
+export interface ArrowPress { start(): void; step(end: End): void; end(): void }
+
 /** The region of one tool on the editor's head: `show(tool)` hatches and outlines it, `show(null)` clears it. */
 export function toolRegion(viewer: Viewer, mesh: THREE.Mesh) {
   const geo = mesh.geometry as THREE.BufferGeometry;
@@ -111,7 +115,34 @@ export function toolRegion(viewer: Viewer, mesh: THREE.Mesh) {
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
   const arrowPath = (cls: string) => { const a = document.createElementNS("http://www.w3.org/2000/svg", "path"); a.setAttribute("class", cls); return a; };
   const neg = arrowPath("arrow"), posArrow = arrowPath("arrow");
-  el.append(path, neg, posArrow);
+  // A wide, unseen stroke under each arrow takes the press (26 px), so a 4 px arrow is easy to hit (design #394).
+  const hitNeg = arrowPath("hit"), hitPos = arrowPath("hit");
+  hitNeg.dataset.hit = "neg"; hitPos.dataset.hit = "pos";
+  el.append(path, hitNeg, neg, hitPos, posArrow);
+  let press: ArrowPress | null = null, held: SVGPathElement | null = null, repeat = 0;
+  const release = () => {
+    if (!held) return;
+    clearTimeout(repeat);
+    held.classList.remove("down");
+    held = null;
+    press?.end();
+  };
+  el.addEventListener("pointerdown", (e) => {
+    const hit = (e.target as Element).closest?.("[data-hit]") as SVGPathElement | null;
+    if (!hit || !press || e.button) return;
+    e.preventDefault();
+    e.stopPropagation(); // the head does not turn
+    const end = hit.dataset.hit as End;
+    held = hit;
+    hit.classList.add("down");
+    press.start();
+    press.step(end);
+    const again = () => { if (held !== hit) return; press?.step(end); repeat = window.setTimeout(again, 90); };
+    repeat = window.setTimeout(again, 380);
+  });
+  addEventListener("pointerup", release);
+  addEventListener("pointercancel", release);
+  addEventListener("blur", release);
   let arrows: Arrow[] = [];
   viewer.el.append(el);
   let edges: [number, number, number][][] = [];
@@ -162,6 +193,7 @@ export function toolRegion(viewer: Viewer, mesh: THREE.Mesh) {
       }
     }
     posArrow.setAttribute("d", dp); neg.setAttribute("d", dn);
+    hitPos.setAttribute("d", dp); hitNeg.setAttribute("d", dn);
   });
   let shown: string | null = null;
   return {
@@ -181,6 +213,8 @@ export function toolRegion(viewer: Viewer, mesh: THREE.Mesh) {
       posArrow.classList.toggle("dim", dim.pos);
       neg.classList.toggle("dim", dim.neg);
     },
-    dispose() { off(); el.remove(); },
+    /** What a press on an arrow does; the region only reports it. */
+    onPress(p: ArrowPress) { press = p; },
+    dispose() { release(); off(); el.remove(); removeEventListener("pointerup", release); removeEventListener("pointercancel", release); removeEventListener("blur", release); },
   };
 }
