@@ -728,6 +728,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         for (const k of [...extraPics.keys()]) if (!extras.some((e) => e.key === k)) { URL.revokeObjectURL(extraPics.get(k)!); extraPics.delete(k); } // gone on the server
       } catch (e) {
         if (closed) return;
+        if (e instanceof ApiError && e.code === "not_found" && ctx.gone) return ctx.gone(); // the capture is gone (DK E)
         topError = e instanceof ApiError ? e.message : t.netLostText;
         if (!x.id) dropExtra(key); // an add that failed leaves nothing on the server
       }
