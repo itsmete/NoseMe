@@ -11,7 +11,8 @@ VGGT-1B gives a depth map, a confidence and a camera per photo, up to one unknow
    with their prior, and a new similarity. The scan has no metric size, so the size stays with the prior.
 
 The result is a neutral head (5023, 3) mm for ``common.given_fitter``. ``assets/vggt/`` holds ``repo/`` (git
-clone), ``weights/model.pt`` (``facebook/VGGT-1B``) and ``pylib/`` (einops).
+clone), ``weights/model.pt`` or ``weights/model.safetensors`` (``facebook/VGGT-1B``) and ``pylib/`` (einops,
+or in ``assets/smirk/pylib/``).
 """
 
 from __future__ import annotations
@@ -40,7 +41,8 @@ def _gm_weight(r: np.ndarray, c: float) -> np.ndarray:
 class Vggt:
     def __init__(self, device: str):
         root = assets_dir() / "vggt"
-        sys.path[:0] = [str(root / "pylib"), str(root / "repo")]
+        pylibs = [root / "pylib", assets_dir() / "smirk" / "pylib"]  # einops: either place
+        sys.path[:0] = [str(p) for p in [*pylibs, root / "repo"] if p.is_dir()]
         hub = types.ModuleType("huggingface_hub")
         hub.PyTorchModelHubMixin = type("PyTorchModelHubMixin", (), {})  # no hub: the weights are on disk
         sys.modules.setdefault("huggingface_hub", hub)
@@ -50,8 +52,14 @@ class Vggt:
 
         self._cameras = pose_encoding_to_extri_intri
         # Built in bf16 (2.5 GB of RAM, not 5), the heads turned back to fp32 before the weights go in; the
-        # weights read from the memory-mapped file.
-        state = torch.load(root / "weights" / "model.pt", map_location="cpu", weights_only=True, mmap=True)
+        # weights read from the memory-mapped file: model.pt, or the hub's model.safetensors.
+        weights = root / "weights" / "model.pt"
+        if weights.is_file():
+            state = torch.load(weights, map_location="cpu", weights_only=True, mmap=True)
+        else:
+            from safetensors.torch import load_file
+
+            state = load_file(str(root / "weights" / "model.safetensors"))
         default = torch.get_default_dtype()
         torch.set_default_dtype(torch.bfloat16)
         try:
