@@ -71,7 +71,7 @@ class BakeSettings:
     edge_cells: int = 10  # the weight rises from 0 at such an edge to full this many cells away
     mask_cells: tuple[int, int] = (2, 8)  # the same ramp away from background, clothes and accessories
     eye_margin_mm: float = 5.0  # around the eyes, the other photos' detail comes back over about this far
-    lid_reach_mm: tuple[float, float] = (7.0, 11.0)  # the lids end this far off the eyeball: fully, not at all
+    lid_reach_mm: tuple[float, float] = (7.0, 11.0)  # the lids reach this far off the eyeball: fully, not
     ear_margin_mm: float = 8.0  # around the ear, about 2.3x this far, the scalp takes hair pixels only
     ear_photo: bool = True  # the ears take the photos' own ears, moved onto the fitted ones (``_ear_move``)
     ear_reach_mm: float = 14.0  # the photo's ear is looked for at most this far from the fitted one
@@ -123,6 +123,29 @@ class BakeSettings:
     open_shade: tuple[float, float, float] = (0.2, 0.75, 0.15)  # openness at which the fill is darkest, at
     # which it is not darkened at all, and that darkest factor
     pad_texels: int = 8  # each UV island is padded outward this far with its own border colors
+
+
+def under_chin(
+    vertices_mm: np.ndarray,
+    normals: np.ndarray,
+    neck: np.ndarray,
+    zone: np.ndarray,
+    reach_mm: float = 45.0,
+    down: float = 0.5,
+) -> np.ndarray:
+    """(V,) bool: the beard zone with the whole underside of the chin. ``hair.beard_zone`` ends 15 mm below
+    the jaw's edge, but the skin between the chin and the throat runs 4 to 5 cm back, and a beard grows
+    over all of it. That skin faces down (``normals`` (V, 3), -Y below ``-down``), more than the front of
+    the throat below it does; it is taken up to ``reach_mm`` from the zone. ``neck``: FLAME's neck mask."""
+    from scipy.spatial import cKDTree
+
+    if not zone.any():
+        return zone
+    facing_down = neck & ~zone & (normals[:, 1] < -down)
+    near, _ = cKDTree(vertices_mm[zone]).query(vertices_mm[facing_down])
+    out = zone.copy()
+    out[np.flatnonzero(facing_down)[near <= reach_mm]] = True
+    return out
 
 
 class TextureBaker:
@@ -1046,9 +1069,14 @@ class TextureBaker:
         hair_ref = _median(color[well & (is_hair > 0)], fallback=dark)
         beard_ref = _median(color[well & (is_beard > 0)], fallback=dark)
         albedo = (color / shade[:, None]).clamp(0, 1.5)  # the seen colors are shaded already: undo it
-        skin = self._mesh_fill(albedo, seen * is_skin, skin_ref, cfg.fill_reach_mm)
+        # Under the jaw the photos' light, which comes from in front and above, leaves the skin in the
+        # chin's shadow: darker and yellower. That is no color to carry on over the underside of the chin,
+        # which the app lights itself. The fill there comes from the surfaces that face the light.
+        under = self._underside()
+        lit = seen * (1 - under)
+        skin = self._mesh_fill(albedo, lit * is_skin, skin_ref, cfg.fill_reach_mm)
         hair_fill = self._mesh_fill(albedo, seen * is_hair, hair_ref, cfg.fill_reach_mm)
-        beard_fill = self._mesh_fill(albedo, seen * is_beard, beard_ref, cfg.fill_reach_mm)
+        beard_fill = self._mesh_fill(albedo, lit * is_beard, beard_ref, cfg.fill_reach_mm)
 
         # Where the unseen part is hair: the scalp, if the person has hair. An ear is never hair, and its
         # skin says nothing about the scalp next to it.
@@ -1057,8 +1085,11 @@ class TextureBaker:
         hairy = self._material(is_hair, seen * not_ear, hair_prior) * not_ear
         strands, hairy = self._strands(color, well & (is_hair > 0), hairy, hair_ref)
         # Where it is beard: the beard zone, if the person has a beard there.
-        beard_prior = self._prior("beard", seen, is_beard, cfg.has_beard)
-        beardy = self._material(is_beard, seen * zone, beard_prior) * (1 - hairy)
+        # The beard under the chin goes by the jaw's underside where the photos show it, not by the cheeks.
+        rim = seen * under if (seen * under * zone).sum() > 0.02 * zone.sum() else seen
+        beard_prior = self._prior("beard", rim, is_beard, cfg.has_beard)
+        # What little the photos show of the underside is too flat and too dim to tell stubble from skin.
+        beardy = self._material(is_beard, seen * zone * (1 - under), beard_prior) * (1 - hairy)
 
         image = self._image(color)
 
@@ -1102,6 +1133,15 @@ class TextureBaker:
                 relief = (lit[side] / lit[sampled].median().clamp_min(1e-3)).clamp(0.6, 1.3)
                 out[side] = tone * relief[:, None] + fine[side]
         return out
+
+    def _underside(self) -> torch.Tensor:
+        """(T,) 1 where the lower face and the neck face down (the underside of the jaw and the chin), 0
+        where they face forward or up, and everywhere above the mouth."""
+        if "beard" not in self.regions or not self.regions["beard"].any():
+            return torch.zeros_like(self.open_texels)
+        mouth = self.points[self.regions["beard"], 1].max()  # the beard zone starts below the mouth
+        down = ((-self.normals[:, 1] - 0.1) / 0.3).clamp(0, 1)
+        return down * (self.points[:, 1] <= mouth)
 
     def _lighting(self, color: torch.Tensor, skin: torch.Tensor) -> torch.Tensor:
         """(4,) the photos' light as brightness = c0 + c . normal (Lambert, first order), fitted on the

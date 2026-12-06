@@ -199,9 +199,10 @@ def _texture(job: Job):
         job.texture = np.full((FLAT_SIZE, FLAT_SIZE, 3), SKIN_GREY, dtype=np.uint8)
         return
     import torch
+    import trimesh
 
     from noseme_ml.export.mesh import vertex_normals
-    from noseme_ml.texture.bake import TextureBaker
+    from noseme_ml.texture.bake import TextureBaker, under_chin
     from noseme_ml.texture.hair import beard_zone, grow_hair, hair_thickness, hair_zone
     from noseme_ml.texture.locks import hair_locks, lock_shade
 
@@ -221,7 +222,9 @@ def _texture(job: Job):
         )
         scalp = hair_zone(vertices, masks["scalp"], ears)
         named = {"scalp": scalp, "eyes": masks["eye_region"] | eyeballs, "eyeballs": eyeballs, "ears": ears}
-        named["beard"] = beard_zone(vertices, mesh.flame_faces, masks)
+        flat = trimesh.Trimesh(vertices, mesh.flame_faces, process=False).vertex_normals
+        zone = beard_zone(vertices, mesh.flame_faces, masks)
+        named["beard"] = under_chin(vertices, np.asarray(flat), masks["neck"], zone)
         regions = {name: mesh.split(mask.astype(float)) for name, mask in named.items()}
         if models.segmenter is not None:
             shown = [(classes[view], camera) for view, camera in zip(job.views, cameras, strict=True)]

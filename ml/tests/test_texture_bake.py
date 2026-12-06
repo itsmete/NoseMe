@@ -313,6 +313,37 @@ def test_the_iris_goes_where_the_photo_shows_it_between_the_corners_and_lids():
     assert abs(float(spot[0] / (DISTANCE - spot[2]) * DISTANCE) - 5.0) < 0.1 and abs(float(spot[1])) < 0.1
 
 
+def test_the_underside_of_the_chin_is_filled_from_lit_skin_not_from_the_shadow_at_its_rim():
+    import torch
+
+    # Lit skin (a square facing the light) and the jaw's underside (a second one, facing down), which the
+    # photos show only at its rim, in the chin's shadow. Apart in the UV map: no edge between their colors.
+    mesh, points, normals = scene(square(20, 0, 0, 0.4), square(20, 0, 0.6, 1))
+    points[4:] = np.c_[points[4:, 0] + 50, np.full(4, -60.0), points[4:, 1]]  # level, 60 mm lower
+    normals = np.r_[normals[:4], np.tile([0.0, -1.0, 0.0], (4, 1))]
+    regions = {"beard": np.r_[np.zeros(4), np.ones(4)]}
+    baker = TextureBaker(build_texel_map(mesh, 256), mesh, points, normals, "cpu", regions=regions)
+    zone = baker.regions["beard"]
+    rim = zone & (baker.points[:, 0] < 45)  # the part of the underside that the photos show
+    color = torch.full((len(baker.index), 3), 0.6)
+    color[zone] = 0.3
+    out = baker._with_fill(color, (~zone | rim).float(), torch.zeros(len(baker.index)))
+    unseen = zone & (baker.points[:, 0] > 55)
+    shade = baker._on_texels(baker._shade())[unseen].mean()  # a flat square counts as half open
+    assert out[unseen].mean() > 0.55 * shade, float(out[unseen].mean())  # the skin's 0.6, not the 0.3
+
+
+def test_the_beard_zone_takes_in_the_skin_under_the_chin_that_faces_down():
+    from noseme_ml.texture.bake import under_chin
+
+    # A jaw vertex in the zone, then neck vertices: under the chin (facing down), the throat (facing
+    # forward), and one facing down but far off.
+    vertices = np.array([[0.0, 0, 0], [0, -5, -20], [0, -30, -30], [0, -5, -80]])
+    normals = np.array([[0.0, 0, 1], [0, -1, 0], [0, -0.2, 0.98], [0, -1, 0]])
+    zone, neck = np.array([True, False, False, False]), np.array([False, True, True, True])
+    assert under_chin(vertices, normals, neck, zone).tolist() == [True, True, False, False]
+
+
 def test_only_rough_and_dark_skin_in_the_beard_zone_counts_as_beard(monkeypatch):
     import torch
 
