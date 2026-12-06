@@ -2,6 +2,8 @@
 
 `Hackathon_3D_Burun_Sunum_Sablonu.pptx`: organizatörün takım sunum şablonu. 5 dakika, 7 içerik slaytı; ilk slayt kullanım notu, sunumdan önce silinir. Her slaytın konuşmacı notunda ne söyleneceği yazıyor. Puanlar: A benzerlik 40, B araçlar 30, C karşılaştırma 20, D sunum ve teknik derinlik 10.
 
+`NoseMe_sunum_ornek.pptx`: şablonun bu taslakla doldurulmuş örneği. Kullanım slaytı çıkarıldı, süre etiketleri prova için duruyor. Doldurulan alanlar düz metin, açık kalanlar (takım adları, Kişi 1 süresi, Kişi 1 fotoğrafları ve modelleri, en çok süren adım, kendi eğittiğimiz model, iletişim) yeşil kesik çizgili kutuda.
+
 Aşağıdakiler slayt slayt fikir taslağı. Sayılar `docs/DECISIONS.md`, `docs/EVAL.md` ve `docs/LICENSES.md`'den. Köşeli parantezler hâlâ açık. Gönüllü fotoğrafları ve Kişi 1 görüntüleri bu dosyaya ve repoya hiç girmez; slayta sunumdan hemen önce, yerelde konur.
 
 ## 1. Kapak (15 sn)
