@@ -608,7 +608,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
         st.search ? h("div", { class: "meter" }, h("i", { style: `width:${st.search.total ? (st.search.n / st.search.total) * 100 : 0}%` })) : null,
         st.search?.total ? h("p", { class: "small mid num" }, t.searchCount(st.search.n, st.search.total)) : null,
         filled ? moveBox(slot) : null,
-        h("div", { class: "actions" }, file, ...slotActions(slot, st, filled, input, () => file.click()))),
+        h("div", { class: "actions", "data-act": slot }, file, ...slotActions(slot, st, filled, input, () => file.click()))),
       st.ask ? manageMenu(slot, st.ask, () => file.click()) : null);
     return card;
   }
@@ -792,10 +792,19 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   const photoAccept = () => [...ctx.limits.photo.types, ".heic", ".heif"].join(",");
   // The control that had the focus can go with a redraw (Kullan, Kaldır): it goes here instead, until the person moves.
   let focusAt: string | null = null;
+  // Whatever already has one of these keeps its place across the plain redraws that progress ticks every 50 ms force
+  // (DK I): no destructive action chose a different target, so the same kind of control in the same slot does.
+  function routineFocus(el: Element): string | null {
+    for (const attr of ["data-head", "data-cam", "data-menu"]) { const v = el.getAttribute(attr); if (v !== null) return `[${attr}="${v}"]`; }
+    const act = el.closest<HTMLElement>("[data-act]")?.dataset.act;
+    const cls = el.className.trim().split(/\s+/).filter(Boolean).join(".");
+    return act && el.tagName === "BUTTON" && cls ? `[data-act="${act}"] button.${cls}` : null;
+  }
   function render() {
     if (closed) return;
     const was = document.activeElement;
     if (focusAt && was && root.contains(was) && !was.matches(focusAt)) focusAt = null;
+    if (!focusAt && was instanceof HTMLElement && root.contains(was)) focusAt = routineFocus(was);
     const c = ctx.capture;
     const busy = SLOTS.some((s) => state[s].busy);
     root.replaceChildren(topbar("photos", ctx.wipe), screen = h("div", { class: "upload" },
