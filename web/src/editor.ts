@@ -15,7 +15,8 @@ import { t } from "./strings";
 import { toolRegion } from "./region";
 import { type End, hoverDelay, shownRow, toolRow } from "./tool-row";
 import { usablePresets, presetOn, presetTarget, type PresetId } from "./presets";
-import { glideAt, glideEase, idealValues, menuKey, snapValues } from "./improve";
+import { glideAt, glideEase, idealValues, measurer, menuKey, snapValues } from "./improve";
+import { BAND_STEPS, bandScores, pickBand, TOTAL_ROWS } from "./ideal-band";
 import { applyTools, computeNormals, weldGroups } from "./tools";
 import type { Tool, ToolsFile, Vec3, View, ViewId, ViewsFile } from "./types";
 import { createViewer, type Head } from "./viewer";
@@ -54,6 +55,9 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   const check = toolsCheck(head.base.length / 3, toolsFile);
   const tools = check === "ok" ? toolsFile.tools : [];
   viewer.limitNormals(tools.flatMap((x) => x.indices)); // only the nose moves: its normals alone (design #416)
+  // The ideal band (design #394): the measurer behind it, and the band set İyileştir last asked for.
+  const measureOf = landmarks ? measurer(head.base, tools, landmarks) : null;
+  let rowBand: BandSet = "general";
   let state = initial(tools);
   const out = applyTools(head.base, tools, state.values, new Float64Array(head.base.length)); // the edited head, mm
 
@@ -189,6 +193,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   }
   const closeOutside = (e: Event) => { if (!improveMenu.hidden && !(e.target as Element).closest?.(".improve-wrap")) openImprove(false); };
   function improve(band: BandSet) {
+    rowBand = band; // the ideal band follows the set last asked for
     openImprove(false);
     if (!landmarks) return;
     improveBtn.classList.add("busy");
@@ -239,6 +244,29 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   }
   const compareBtn = h("button", { type: "button", class: "primary compare-btn", onclick: () => setMode("side") }, icon(COMPARE_ICON), t.toCompare);
 
+  // The ideal band (design #394): only on the shown row, and only once nothing has moved for a moment, so a glide or
+  // a drag never pays for it (MC, 6 Dec: the presets stuttered). Scores are kept per the other tools' values.
+  let bandTimer = 0, lastMove = 0;
+  const bandCache = new Map<string, number[]>();
+  function bandSoon() {
+    lastMove = performance.now();
+    clearTimeout(bandTimer);
+    bandTimer = window.setTimeout(drawBand, 160);
+  }
+  function drawBand() {
+    if (!measureOf) return;
+    if (performance.now() - lastMove < 140) return bandSoon();
+    const shown = shownRow(hoverId, openId);
+    for (const tool of tools) {
+      const r = rows.get(tool.id);
+      if (tool.id !== shown || !r) { r?.band(null, BAND_STEPS, TOTAL_ROWS); continue; }
+      const key = `${tool.id}|${rowBand}|${JSON.stringify({ ...state.values, [tool.id]: 0 })}`; // its own value doesn't move its band
+      let score = bandCache.get(key);
+      if (!score) { score = bandScores(tool, state.values, measureOf, rowBand); if (bandCache.size > 200) bandCache.clear(); bandCache.set(key, score); }
+      r.band(pickBand(score, tool, state.values[tool.id] ?? 0), BAND_STEPS, TOTAL_ROWS);
+    }
+  }
+
   /** Show a new state: the rows, the buttons and the model. */
   function set(next: EditorState) {
     if (next === state) return;
@@ -249,6 +277,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   function sync() {
     const shown = shownRow(hoverId, openId);
     for (const tool of tools) rows.get(tool.id)?.sync(state.values[tool.id], tool.id === shown);
+    bandSoon();
     region.show(editing && !held.down ? tools.find((x) => x.id === shown) ?? null : null);
     if (shown) region.mark(state.values[shown] ?? 0, hoverId && hoverId !== openId ? null : hoverEnd);
     const n = changes(state, tools).length;
@@ -472,7 +501,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     dispose() {
       glide++; document.removeEventListener("click", closeOutside);
       document.removeEventListener("keydown", onKey); document.removeEventListener("keyup", onKeyUp); window.removeEventListener("blur", onBlur);
-      cancelAnimationFrame(peekFrame); clearTimeout(tipTimer); cancelAnimationFrame(frame); clearTimeout(intent); fit.disconnect(); lines?.dispose(); region.dispose(); viewer.dispose(); el.remove();
+      cancelAnimationFrame(peekFrame); clearTimeout(tipTimer); clearTimeout(bandTimer); cancelAnimationFrame(frame); clearTimeout(intent); fit.disconnect(); lines?.dispose(); region.dispose(); viewer.dispose(); el.remove();
     },
   };
 }

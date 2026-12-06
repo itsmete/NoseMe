@@ -30,7 +30,7 @@ export function pollJob(o: PollOptions): () => void {
       try {
         job = await o.getJob(job.id);
       } catch (e) {
-        if (e instanceof ApiError && e.code === "not_found") return o.back(e.message);
+        if (e instanceof ApiError && e.code === "not_found") return stopped ? undefined : o.back(e.message); // left meanwhile: nothing (DK F)
         netError = e instanceof ApiError ? e.message : t.unexpectedError; // keep polling: the LAN may come back
       }
       if (stopped) return;

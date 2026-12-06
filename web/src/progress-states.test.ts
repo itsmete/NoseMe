@@ -1,3 +1,4 @@
+import type { StartResult } from "./start";
 import { describe, expect, it, vi } from "vitest";
 import { HANDOFF_MS, handOff, openEditor, retryJob, screenState } from "./progress";
 import type { Job } from "./types";
@@ -44,9 +45,9 @@ describe("handOff", () => {
 });
 
 describe("retryJob", () => {
-  const deps = (start: () => Promise<{ kind: "job"; job: Job } | { kind: "error"; message: string }>, closed = false) => {
-    const calls = { restart: [] as Job[], errors: [] as string[] };
-    return { calls, d: { start, closed: () => closed, restart: (j: Job) => calls.restart.push(j), showError: (m: string) => calls.errors.push(m) } };
+  const deps = (start: () => Promise<StartResult>, closed = false) => {
+    const calls = { restart: [] as Job[], errors: [] as string[], gone: 0 };
+    return { calls, d: { start, closed: () => closed, restart: (j: Job) => calls.restart.push(j), showError: (m: string) => calls.errors.push(m), gone: () => { calls.gone++; } } };
   };
   it("follows the new job", async () => {
     const { calls, d } = deps(async () => ({ kind: "job", job: job("queued") }));
@@ -57,12 +58,17 @@ describe("retryJob", () => {
   it("does nothing when the screen was left before the answer came", async () => {
     const { calls, d } = deps(async () => ({ kind: "job", job: job("queued") }), true);
     await retryJob(d);
-    expect(calls).toEqual({ restart: [], errors: [] });
+    expect(calls).toEqual({ restart: [], errors: [], gone: 0 });
   });
   it("shows the message of a failed start so the button can be pressed again", async () => {
     const { calls, d } = deps(async () => ({ kind: "error", message: "Sistem şu an dolu." }));
     await retryJob(d);
-    expect(calls).toEqual({ restart: [], errors: ["Sistem şu an dolu."] });
+    expect(calls).toEqual({ restart: [], errors: ["Sistem şu an dolu."], gone: 0 });
+  });
+  it("hands a capture that is gone (404) to the app, which forgets it (DK code check E)", async () => {
+    const { calls, d } = deps(async () => ({ kind: "gone" }));
+    await retryJob(d);
+    expect(calls).toEqual({ restart: [], errors: [], gone: 1 });
   });
 });
 

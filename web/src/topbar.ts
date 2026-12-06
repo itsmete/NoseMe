@@ -2,6 +2,7 @@
 // Shared by every screen; each passes its step.
 import { h } from "./dom";
 import { t } from "./strings";
+import { themeButton } from "./theme";
 
 export const STEPS = ["photos", "model", "edit", "compare"] as const;
 export type Step = (typeof STEPS)[number];
@@ -21,8 +22,9 @@ export function topbar(current: Step, onDelete: (() => void) | null, keepSlot = 
     h("ol", { class: "steps" }, ...STEPS.map((s, i) =>
       h("li", { class: states[i] === "done" ? "done" : "", "aria-current": states[i] === "current" ? "step" : false },
         h("span", { class: "num" }, String(i + 1)), h("span", {}, t.steps[s])))),
-    onDelete ? h("button", { type: "button", class: "link", onclick: onDelete }, t.deleteAll)
-      : keepSlot ? h("button", { type: "button", class: "link", style: "visibility:hidden", "aria-hidden": "true", tabindex: "-1" }, t.deleteAll) : null);
+    onDelete ? h("button", { type: "button", class: "link del", onclick: onDelete }, t.deleteAll)
+      : keepSlot ? h("button", { type: "button", class: "link del", style: "visibility:hidden", "aria-hidden": "true", tabindex: "-1" }, t.deleteAll) : null,
+    themeButton(t.theme)); // the sun / moon at the right end (design #399)
 }
 
 /** The step the top bar marks for an editor mode: Düzenle while editing, Karşılaştır in either compare mode (#367). */
