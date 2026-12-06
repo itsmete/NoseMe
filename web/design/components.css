@@ -163,6 +163,8 @@ button { border: 0; background: none; cursor: pointer; padding: 0; }
 .theme-btn:hover { color: var(--ink); background: var(--row); }
 .theme-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .theme-btn svg { width: 20px; height: 20px; }
+/* It sits 8 px past the link before it: the top bar's gap less 8, at both gaps (24, and 12 at 860 px and under). */
+@media (max-width: 860px) { .theme-btn { margin-left: calc(var(--s-8) - var(--s-12)); } }
 /* On a phone the theme follows the system and the switch steps aside, so the top bar fits at 320 px. */
 @media (max-width: 480px) { .theme-btn { display: none; } }
 :root { transition: background-color .25s var(--ease); }
