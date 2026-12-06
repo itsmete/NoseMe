@@ -138,6 +138,7 @@ export const t = {
   retry: "Fotoğraflara dön",
   queuedLine: (n: number) => `Sırada bekliyor. Sıranız: ${n}.`,
   tryAgain: "Tekrar dene",
+  noWebgl: "Bu tarayıcı 3B modeli gösteremiyor. WebGL açık bir tarayıcıda (Chrome, Edge ya da Safari) açın.",
   editorTitle: "Burnunuzu düzenleyin",
   modelLoadFailed: "Model açılamadı. Lütfen tekrar deneyin.",
   undo: "Geri al",

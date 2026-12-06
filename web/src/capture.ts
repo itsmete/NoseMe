@@ -2,7 +2,6 @@
 // another, or one slot or extra, with the Face ID style finder, the on-device checks of webcam.ts and a shutter that
 // always works. Shown only where the browser gives a camera (DECISIONS row 20); frames are measured in this tab and
 // never leave it. The kept shots go to the upload screen, which uploads them as if they were picked there.
-import { pinLight } from "./theme";
 import { analyzePhoto, type Analysis } from "./analysis/analyze";
 import { MEASURED_YAW, otherSide, shownDegrees, type PhotoSlot } from "./analysis/pose";
 import { autoStep, IDLE, reading, rearm } from "./autoshot";
@@ -11,7 +10,7 @@ import { playShutter, playTick, unlockSound } from "./shutter";
 import { slotText, t } from "./strings";
 import { REQUIRED_SLOTS } from "./types";
 import { statusIcon } from "./upload-view";
-import { bigEnough, CAMERA, grab, largest, lightOk, MIN_SHARPNESS, requestCamera, TARGET } from "./webcam";
+import { bigEnough, CAMERA, freeze, jpeg, largest, lightOk, MIN_SHARPNESS, reading as readFrame, requestCamera, TARGET } from "./webcam";
 
 export const SHOTS = REQUIRED_SLOTS as readonly PhotoSlot[];
 /** What the guide aims at: a photo slot, or an extra photo from any angle (row 25). */
@@ -187,7 +186,6 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
   const aim = h("div", { class: "bottom" }, file, h("button", { type: "button", class: "gallery", onclick: () => (gallery ? gallery() : file.click()) }, t.capGallery), shutter, last);
   const use = h("button", { type: "button", class: "btn btn-primary", onclick: () => keep() }, t.useShot);
   const choose = h("div", { class: "choose", hidden: true }, h("button", { type: "button", class: "btn", onclick: () => { turned = 0; review(null); } }, t.retake), use);
-  const unpin = pinLight(); // the camera keeps its own dark look in either theme (design #392)
   root.replaceChildren(h("div", { class: "capture" }, h("div", { class: "cam" },
     h("div", { class: "top" }, h("button", { type: "button", class: "link", onclick: () => done(shots) }, t.cancel), count, bars),
     finder, guideText, list, note, aim, choose)));
@@ -209,7 +207,6 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
 
   const stop = () => {
     stopped = true;
-    unpin();
     document.removeEventListener("keydown", onKey);
     sized.disconnect();
     stream?.getTracks().forEach((track) => track.stop());
@@ -250,9 +247,9 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
   }
 
   // `ready` is the frame that just passed the automatic hold. Every shot, automatic or not, waits for Kullan (row 23).
-  async function take(ready?: Blob) {
+  async function take(ready?: HTMLCanvasElement) {
     if (video.readyState < 2) return;
-    const image = ready ?? await grab(video);
+    const image = await jpeg(ready ?? freeze(video)); // the shot is full size
     if (!image || stopped || shot) return; // a gallery pick may have come first
     flash.classList.remove("go");
     void flash.offsetWidth; // restart the flash
@@ -279,8 +276,8 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
     while (!stopped) {
       const slot = slots[i]!;
       if (!shot && video.readyState >= 2) {
-        const image = await grab(video);
-        const a = image ? await analyze(image) : null;
+        const frame = freeze(video);
+        const a = await readFrame(frame, analyze);
         if (!stopped && !shot && slot === slots[i]) {
           checks = captureChecks(a, slot);
           seen = a;
@@ -295,7 +292,7 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
           auto = step.state;
           holding = step.act.kind === "hold";
           render();
-          if (step.act.kind === "shoot") await take(image ?? undefined);
+          if (step.act.kind === "shoot") await take(frame);
         }
       }
       await new Promise((ok) => setTimeout(ok, holding ? 100 : 300)); // read faster while a hold runs
