@@ -1,6 +1,7 @@
-/* Copy of web/design/tokens.css (MC's design, #139). The product never loads files from web/design/; when
-   MC changes the tokens there, copy them here. */
+/* Copy of web/design/tokens.css (MC's design, #139; dark theme from design #392). The product never loads files from
+   web/design/; when MC changes the tokens there, copy them here. */
 :root {
+  color-scheme: light;
   /* Surfaces: depth comes from tone, not from boxes or shadows */
   --bg: #ECECEA;          /* page */
   --panel: #F6F6F4;       /* side panels, sheets */
@@ -26,6 +27,19 @@
   /* One accent, used rarely: focus ring, the highlighted nose region, the single highest value */
   --accent: #E8472C;
   --accent-dark: #A32913; /* failed text, always with a diamond */
+
+  /* Pop-overs (menus): a dark surface on the light page */
+  --pop: #1D1D1F;
+  --pop-ink: #F6F6F4;
+  --pop-muted: #A3A3A8;
+  --pop-hover: #38383C;
+  --scrim: #1212122E;
+  --shadow: 18, 18, 18;   /* rgb of shadows: rgba(var(--shadow), a) */
+
+  /* 3D stages: the soft studio glow behind a head, bright centre to page tone */
+  --stage-1: #FBFBFA;
+  --stage-2: #F2F2F0;
+  --stage-3: #E6E6E3;
 
   /* Type: Schibsted Grotesk only, 400 500 600 */
   --font: "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -60,4 +74,70 @@
   /* Sizes: a doctor and a patient look together, so targets are large */
   --hit: 44px;            /* smallest touch target */
   --panel-w: 420px;       /* desktop side panel */
+}
+
+/* Dark (MC, 6 Dec: one consistent dark mode, following the system setting). The same names, so every page follows
+   without its own rules. data-theme="light" pins a page light (the Pafta is paper; the camera screen is dark either
+   way); data-theme="dark" forces dark for review (drafts/theme.js, ?theme=dark). */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #121213;
+    --panel: #1C1C1E;
+    --row: #2A2A2D;
+    --row-hover: #37373B;
+    --sage: #252528;
+    --sage-hover: #313135;
+    --ink: #F2F2F0;
+    --deep: #ECECEA;        /* the one bright button: inverted, so its text (var(--panel)) stays dark */
+    --deep-hover: #D4D4D0;
+    --body: #D4D4D1;
+    --mid: #A3A3A8;
+    --muted: #8A8A90;
+    --line: #FFFFFF24;
+    --lav: #46526B;
+    --lav-dark: #9DAACA;
+    --mint: #3C4859;
+    --accent: #F0583D;
+    --accent-dark: #FF7F63;
+    --pop: #2C2C30;
+    --pop-ink: #F2F2F0;
+    --pop-muted: #9A9AA0;
+    --pop-hover: #3A3A3F;
+    --scrim: #00000080;
+    --shadow: 0, 0, 0;
+    --stage-1: #2B2B2E;
+    --stage-2: #202023;
+    --stage-3: #17171A;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #121213;
+  --panel: #1C1C1E;
+  --row: #2A2A2D;
+  --row-hover: #37373B;
+  --sage: #252528;
+  --sage-hover: #313135;
+  --ink: #F2F2F0;
+  --deep: #ECECEA;        /* the one bright button: inverted, so its text (var(--panel)) stays dark */
+  --deep-hover: #D4D4D0;
+  --body: #D4D4D1;
+  --mid: #A3A3A8;
+  --muted: #8A8A90;
+  --line: #FFFFFF24;
+  --lav: #46526B;
+  --lav-dark: #9DAACA;
+  --mint: #3C4859;
+  --accent: #F0583D;
+  --accent-dark: #FF7F63;
+  --pop: #2C2C30;
+  --pop-ink: #F2F2F0;
+  --pop-muted: #9A9AA0;
+  --pop-hover: #3A3A3F;
+  --scrim: #00000080;
+  --shadow: 0, 0, 0;
+  --stage-1: #2B2B2E;
+  --stage-2: #202023;
+  --stage-3: #17171A;
 }

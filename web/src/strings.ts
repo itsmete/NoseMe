@@ -234,6 +234,7 @@ export const t = {
     duplicate: "Aynı dosya iki kez seçildi.",
     notPhoto: "Fotoğraf değil.",
     unreadable: "Bu tarayıcı fotoğrafı okuyamadı. Tek tek yükleyin.",
+    noModel: "Açılar bu bilgisayarda okunamadı. Fotoğrafları tek tek yükleyin.",
     noFace: "Yüz bulunamadı. Tam profilse profil alanına tek tek yükleyin.",
     unsure: "Baş açısı hiçbir alana net uymuyor. Tek tek yükleyin.",
     taken: "O alanda zaten fotoğraf var.",

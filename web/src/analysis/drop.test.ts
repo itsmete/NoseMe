@@ -35,6 +35,7 @@ describe("placeDrops", () => {
   it.each([
     ["notPhoto", item(null, undefined, false)],
     ["unreadable", item(null)],
+    ["noModel", { ...item(null), noModel: true }],
     ["noFace", item({ faceCount: 0 })],
     ["unsure", item(face(null))],
   ] as const)("gives the reason %s for a file it cannot place", (reason, it) =>
