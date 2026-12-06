@@ -101,3 +101,31 @@ def test_the_doctor_says_smirk_is_ready_when_its_files_and_timm_are_there(empty_
 
     out = capsys.readouterr().out
     assert "Optional, for NOSEME_SHAPE=smirk (set)" in out and "SMIRK shape: ready" in out
+
+
+def test_the_vggt_files_are_listed_as_optional_and_ready_with_einops_read_from_the_pylib_folder(
+    empty_assets, capsys, monkeypatch
+):
+    monkeypatch.setenv("NOSEME_SHAPE", "vggt")
+    monkeypatch.setattr(
+        doctor.md, "version", lambda name: (_ for _ in ()).throw(doctor.md.PackageNotFoundError())
+    )
+
+    assert doctor.check_vggt(empty_assets) is False
+    out = capsys.readouterr().out
+    assert "Optional, for NOSEME_SHAPE=vggt (set; it needs SMIRK's files too)" in out
+    assert "absent   vggt/weights/model.safetensors" in out and "absent   einops" in out
+    assert "VGGT points: not available, SMIRK's head is used as it is" in out
+
+    for asset in doctor.VGGT_ASSETS:
+        (empty_assets / asset.rel).parent.mkdir(parents=True, exist_ok=True)
+        (empty_assets / asset.rel).write_bytes(b"x")
+    (empty_assets / "vggt" / "pylib" / "einops").mkdir(parents=True)
+
+    assert doctor.check_vggt(empty_assets) is True
+    out = capsys.readouterr().out
+    assert "einops, not installed: read from" in out and "VGGT points: ready" in out
+    doctor.check_smirk(empty_assets)
+    assert (
+        "Optional, for NOSEME_SHAPE=smirk (set)" in capsys.readouterr().out
+    )  # vggt starts from SMIRK's head

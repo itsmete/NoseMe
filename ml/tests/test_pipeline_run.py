@@ -18,7 +18,7 @@ import noseme_ml.export
 from noseme_ml import CaptureSet, PhotoRejected, ReconstructionError, reconstruct
 from noseme_ml.doctor import assets_dir
 from noseme_ml.export import UVMesh
-from noseme_ml.fit import smirk
+from noseme_ml.fit import smirk, vggt
 from noseme_ml.fit.frame import DEFAULT_ANCHORS
 from noseme_ml.fit.observation import FitError
 from noseme_ml.pipeline import run
@@ -261,6 +261,49 @@ def test_a_fit_error_on_a_smirk_head_names_the_photo_too(capture, tmp_path, monk
     assert raised.value.stage == "fit" and raised.value.message.startswith("Sol çapraz (45°) fotoğrafındaki")
 
 
+def test_with_vggt_the_fit_gets_smirks_head_refined_by_vggt_and_the_report_names_the_source(
+    capture, tmp_path, monkeypatch, models
+):
+    smirks, refined, seen, fitted = models.mean_head_mm * 1.1, models.mean_head_mm * 1.2, [], []
+
+    def vggt_head(head_mm, images, views, observations):
+        seen.append((head_mm is smirks, sorted(images), list(views), len(observations)))
+        return refined
+
+    def fit_given_head(views, head_mm, vggt=False):
+        fitted.append((head_mm is refined, vggt))
+        return HeadFit(head_mm)
+
+    monkeypatch.setattr(run, "smirk_head", lambda rgb, landmarks_px: smirks)
+    monkeypatch.setattr(run, "vggt_head", vggt_head)
+    monkeypatch.setattr(run, "fit_given_head", fit_given_head)
+
+    reconstruct(capture, tmp_path / "out")
+
+    assert seen == [(True, ["front", "left45", "right45"], ["front", "right45", "left45"], 3)]
+    assert fitted == [(True, True)]  # the refined head, neutral and with the size factor
+    assert read_report(tmp_path / "out")["versions"]["shape"] == vggt.VERSION
+
+
+def test_vggt_asked_for_but_absent_keeps_smirks_head(capture, tmp_path, monkeypatch, models):
+    monkeypatch.setenv("NOSEME_SHAPE", "vggt")
+    monkeypatch.setenv("NOSEME_ASSETS", str(tmp_path / "no assets"))
+    monkeypatch.setattr(vggt, "_LOADED", {})
+    fitted = []
+
+    def fit_given_head(views, head_mm, vggt=False):
+        fitted.append(vggt)
+        return HeadFit(head_mm)
+
+    monkeypatch.setattr(run, "smirk_head", lambda rgb, landmarks_px: models.mean_head_mm)
+    monkeypatch.setattr(run, "fit_given_head", fit_given_head)
+
+    reconstruct(capture, tmp_path / "out")
+
+    assert fitted == [False]
+    assert read_report(tmp_path / "out")["versions"]["shape"] == smirk.VERSION
+
+
 def camera(azimuth_deg: float, elevation_deg: float = 0.0) -> SimpleNamespace:
     """A camera on a circle around the head, ``elevation_deg`` above the Frankfurt plane."""
     a, e = np.radians([azimuth_deg, elevation_deg])
@@ -447,3 +490,57 @@ def test_the_real_flame_head_is_written_with_the_tragion_midpoint_at_the_origin(
     assert gltf.accessors[0].count == 5118
     for name in ("landmarks", "report", "tools", "views"):
         validate(name, tmp_path / "out" / f"{name}.json")
+
+
+def test_a_90_degree_slot_photo_without_a_face_waits_to_be_posed_by_its_outline(capture, tmp_path):
+    Image.fromarray(textured(420, H)).save(tmp_path / "right90.png")  # the stand-in detector finds no face
+    capture = capture.model_copy(update={"right90": tmp_path / "right90.png"})
+    job = run.Job(capture=capture, out_dir=tmp_path / "out")
+    run._qc(job)
+    list(run._landmarks(job))
+    assert job.waiting == []  # without a segmenter there is no outline to pose it by
+    job = run.Job(capture=capture, out_dir=tmp_path / "out")
+    run._qc(job)
+    job.models = dataclasses.replace(job.models, segmenter=SimpleNamespace())
+    list(run._landmarks(job))
+    assert job.views == ["front", "right45", "left45"]
+    assert job.waiting == [("right90", None, 0.0)] and job.faceless["right90"][0] == (420, H)
+    assert job.images["right90"].shape == (H, 420, 3) and job.inputs[3]["view"] == "right90"
+
+
+def test_a_photo_without_landmarks_takes_the_pose_its_photo_bears_out_best(monkeypatch):
+    def pose(tag, depth):
+        return SimpleNamespace(
+            tag=tag,
+            rotation=np.eye(3),
+            translation=np.array([0.0, 0.0, depth]),
+            focal_px=500.0,
+            center_px=(32, 32),
+        )
+
+    asked = []
+
+    def below(job, trusted, name, seen):
+        asked.append("below")
+        return pose("below", 400.0)
+
+    def side(job, trusted, name, seen):
+        asked.append("side")
+        return pose("side", 401.0)
+
+    monkeypatch.setattr(run, "_from_below", below)
+    monkeypatch.setattr(run, "_from_side", side)
+    monkeypatch.setattr(run, "below_the_jaw", lambda vertices, masks: np.zeros(len(vertices), bool))
+    scores = {"below": 0.5, "side": 0.7}
+    trusted = SimpleNamespace(agreement=lambda picture, scale, camera, counted: scores[camera.tag])
+    photo = np.zeros((64, 64, 3), np.uint8)
+    job = SimpleNamespace(
+        images={"extra_0": photo, "right90": photo},
+        models=SimpleNamespace(masks={}),
+        fit=SimpleNamespace(vertices_mm=np.zeros((10, 3))),
+    )
+    assert run._without_landmarks(job, trusted, "extra_0", None).tag == "side" and asked == ["below", "side"]
+    scores["below"] = 0.9
+    assert run._without_landmarks(job, trusted, "extra_0", None).tag == "below"
+    asked.clear()
+    assert run._without_landmarks(job, trusted, "right90", None).tag == "side" and asked == ["side"]

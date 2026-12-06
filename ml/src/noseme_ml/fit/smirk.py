@@ -52,8 +52,9 @@ class SmirkUnavailable(RuntimeError):
 
 
 def wanted() -> bool:
-    """``NOSEME_SHAPE=smirk``. Anything else, or nothing, keeps the landmark fit's shape."""
-    return os.environ.get(ENV, "").strip().lower() == "smirk"
+    """``NOSEME_SHAPE=smirk``, or ``vggt`` (SMIRK's head refined by VGGT, ``fit.vggt``). Anything else, or
+    nothing, keeps the landmark fit's shape."""
+    return os.environ.get(ENV, "").strip().lower() in ("smirk", "vggt")
 
 
 def crop_face(rgb: np.ndarray, landmarks_px: np.ndarray) -> np.ndarray:
@@ -175,8 +176,9 @@ def get_smirk() -> SmirkShape | None:
                 _LOADED["smirk"] = load()
             except Exception as error:  # noqa: BLE001 - whatever is wrong, the landmark fit still works
                 _LOADED["smirk"] = None
+                asked = os.environ.get(ENV, "").strip().lower()
                 log.warning(
-                    "%s=smirk, but SMIRK is unavailable: %s. Using the landmark fit's shape.", ENV, error
+                    "%s=%s, but SMIRK is unavailable: %s. Using the landmark fit's shape.", ENV, asked, error
                 )
         return _LOADED["smirk"]
 
