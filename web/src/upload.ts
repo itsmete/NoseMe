@@ -5,7 +5,8 @@ import { type Aim, captureScreen, guideEnd } from "./capture";
 import { frameAngle, frameTimes, frameWanted, nearestFrame, readableFrames, retryable, retryPending, videoFrames } from "./analysis/assist";
 import { placeDrops, type DropPlan } from "./analysis/drop";
 import type { PhotoSlot } from "./analysis/pose";
-import { applyMove, suggestMove, type Suggestion } from "./analysis/relocate";
+import { applyMove, frozenFiles, suggestMove, type Suggestion } from "./analysis/relocate";
+import { dropKey } from "./drop-key";
 import { api, ApiError } from "./api";
 import { angleChip, applyCapture, type Extra, extrasApi, newExtraId, setExtrasApi, slotAngle } from "./extras";
 import { extraTiles, optionalFoot, optionalHead } from "./extras-view";
@@ -195,14 +196,19 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
 
   function move(suggestion: Suggestion) {
     const put = async (slot: PhotoSlot, file: File) => {
-      ctx.setCapture(await api.upload((await capture()).id, slot, file, file.name));
+      const c = await api.upload((await capture()).id, slot, file, file.name);
+      if (closed) throw new Error("closed"); // deleted meanwhile: nothing is kept (DK code check A)
+      ctx.setCapture(c);
       remember(slot, file);
     };
+    const file = frozenFiles(suggestion, (slot) => files.get(slot)); // a retry swaps the same two files (DK C)
     run(suggestion.from, t.moving, () => applyMove(suggestion, {
-      file: (slot) => files.get(slot),
+      file,
       upload: put,
       remove: async (slot) => {
-        ctx.setCapture(await api.removeInput(ctx.capture!.id, slot));
+        const c = await api.removeInput(ctx.capture!.id, slot);
+        if (closed) throw new Error("closed");
+        ctx.setCapture(c);
         remember(slot, null);
       },
     }));
@@ -227,10 +233,9 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     render();
     const items = [];
     for (const file of list) { // one by one: MediaPipe runs one image at a time
-      const photo = ctx.limits.photo.types.includes(fileType(file));
-      const hash = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
-      const key = Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
-      items.push({ key, photo, analysis: photo ? await analyze(file) : null });
+      let photo = ctx.limits.photo.types.includes(fileType(file));
+      const key = await dropKey(file).catch(() => { photo = false; return `${file.name}:${file.size}`; }); // a folder: not a photo
+      items.push({ key, photo, analysis: photo ? await analyze(file).catch(() => null) : null });
       if (reading !== mine) return; // Vazgeç while reading
       mine.done++;
       syncSheet();
@@ -448,7 +453,14 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   }
 
   async function capture(): Promise<Capture> {
-    if (!ctx.capture) ctx.setCapture(await api.createCapture());
+    if (!ctx.capture) {
+      const c = await api.createCapture();
+      if (closed) { // "Verilerimi sil" came while it was being made: delete it too, upload nothing (DK code check A)
+        void api.deleteCapture(c.id).catch(() => {});
+        throw new Error("closed");
+      }
+      ctx.setCapture(c);
+    }
     return ctx.capture!;
   }
 
@@ -482,6 +494,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   const upload = (slot: Slot, file: File) =>
     run(slot, t.uploading, async () => {
       const c = await api.upload((await capture()).id, slot, file, file.name, progressOf(slot));
+      if (closed) return; // no preview URL after the cleanup (DK A)
       remember(slot, file);
       return c;
     });
@@ -524,6 +537,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       set(slot, { busy: t.uploading });
       render();
       const c = await api.upload((await capture()).id, slot, file, file.name, progressOf(slot));
+      if (closed) return; // no preview URL after the cleanup (DK A)
       remember(slot, file);
       return c;
     });
