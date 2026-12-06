@@ -69,6 +69,7 @@ Python 3.12, uv, and an NVIDIA GPU with a current driver (CUDA 13.0 wheels, RTX 
    ```bash
    git clone https://github.com/facebookresearch/vggt assets/vggt/repo
    uv pip install --no-deps --target assets/smirk/pylib timm==0.9.16 huggingface_hub safetensors pyyaml
+   uv pip install --no-deps --target assets/vggt/pylib einops
    ```
 
    VGGT needs a CUDA GPU (about 3 GB more on it). The doctor lists these files and prints the face shape in
@@ -80,9 +81,10 @@ Python 3.12, uv, and an NVIDIA GPU with a current driver (CUDA 13.0 wheels, RTX 
 1. **Photos.** The web app takes three required photos (front and both 45°) and optional profiles, extra photos
    and a short video. Each photo is checked in the browser (MediaPipe: one face, angle, sharpness) and again on
    the server (`docs/API.md`).
-2. **Head shape.** The head is a FLAME mesh. Today `master` fits it to MediaPipe landmarks from all photos, with
-   the size taken from the iris. MC has decided to move to SMIRK's head refined by VGGT's face points
-   (`docs/DECISIONS.md` rows 32 to 34); the ML orchestrator is integrating it.
+2. **Head shape.** The head is a FLAME mesh. SMIRK predicts its shape from the photos, and VGGT's 3D points of
+   the face refine it (`docs/DECISIONS.md` rows 32, 33 and 36); the size comes from the iris (row 34). With the
+   90° profiles, a nose step fits the nose to the photo's profile line, from the root between the eyes to the
+   tip (row 35). Without SMIRK's or VGGT's files the pipeline falls back to the landmark fit.
 3. **Texture.** The photos are projected onto the head's UV map and blended. Face parsing keeps hair, glasses and
    background out of the skin. Parts the photos do not show are filled from similar skin of the same person
    (decision 26).
@@ -110,7 +112,7 @@ change. At the end of the event run `uv run python -m noseme_api.purge`.
 ## Hardware
 
 Developed and tested on one laptop: NVIDIA RTX 5080 Laptop GPU (16 GB), Linux, CUDA 13.0 wheels. The API process
-with today's pipeline holds about 4.5 GB of GPU memory; VGGT adds about 3 GB at its peak. The code stays
+with SMIRK and VGGT loaded holds about 6 to 7 GB of GPU memory (about 4.5 GB without VGGT). The code stays
 device-portable (decision 11). CPU-only runs work for the tests but are too slow for the demo.
 
 ## Models and licenses
@@ -131,9 +133,11 @@ FLAME 2023 Open, the base head model, is CC-BY-4.0.
 ## Limitations
 
 - **Size is the largest error.** One photo set has no ruler, so the head's size comes from the iris and is only
-  partly right (`docs/EVAL.md`). A fixed correction calibrated on real scans is being added (decision 34).
+  partly right (`docs/EVAL.md`). A fixed correction calibrated on real scans did not help and is not used
+  (decision 34).
 - **Measured shape error.** On 18 real people with 3D scans (NoW validation), the median scan-to-mesh error,
-  scale-aligned, is 1.24 mm for today's landmark fit, 1.00 mm for SMIRK and 0.83 mm for SMIRK with VGGT.
+  scale-aligned, is 1.24 mm for the landmark fit, 1.00 mm for SMIRK and 0.82 mm for SMIRK with VGGT, the
+  shape in use (1.52, 1.22 and 1.10 mm at the head's own size).
   Synthetic heads misled us once: a setting that won there did not win on real scans.
 - **Texture.** Parts no photo shows (under the chin, behind the ears, the scalp under hair) are filled, not seen.
   Hair is an approximation on the head, not strands.
