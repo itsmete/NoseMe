@@ -18,9 +18,9 @@ export function formatRange([lo, hi]: [number, number], unit: Unit): string {
   return lo < 0 ? `${a} ile ${b}` : `${a}–${b}`;
 }
 
-/** The summary line (#186): "3 / 8", then "ideal aralıkta", then "Öncesi 5" in a quieter tone. */
+/** The summary line (#186, design #415): "3 / 8", then "Orijinal 5" in a quieter tone. */
 export function summaryParts(s: { total: number; after: number; before: number }) {
-  return { big: `${s.after} / ${s.total}`, text: t.inRangeShort, before: t.beforeCount(s.before) };
+  return { big: `${s.after} / ${s.total}`, before: t.beforeCount(s.before) };
 }
 
 /** Where a value sits on the row's track, 0 to 100. The track widens past the band to hold both values. */
@@ -92,7 +92,7 @@ export function measurePanel(landmarks: LandmarksFile, backToEdit: () => void, o
           h("span", { class: "values" }, `${formatMeasure(b, m.unit)} → `, h("strong", {}, formatMeasure(a, m.unit))))];
     });
     body.replaceChildren(
-      h("p", { class: "summary" }, h("strong", { class: "big" }, s.big), h("span", {}, s.text), h("span", { class: "was" }, s.before)),
+      h("p", { class: "summary" }, h("strong", { class: "big" }, s.big), h("span", { class: "was" }, s.before)),
       tabBar,
       h("div", { class: "list" }, // scrolls under the pinned title, summary and band tabs (compare.html .list)
         h("ul", { class: "measures", onpointerleave: (e) => { if ((e as PointerEvent).pointerType === "mouse") focus(null); } },

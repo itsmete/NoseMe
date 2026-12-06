@@ -1,7 +1,7 @@
 // The CC0 demo head's parts, on an invented scene in meters like the GLB (no file, no WebGL).
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { bakeParts, demoHead, pictureCamera, pictureCenter, headPart, heightRange, noseMorphs, noseTip, partKind, partMaterials } from "./demo-head";
+import { bakeParts, demoHead, pictureCamera, pictureCenter, headPart, heightRange, noseMorphs, noseTip, partKind, partMaterials, retryDue } from "./demo-head";
 
 /** A mesh from vertex positions in meters, with optional morphs (position and normal deltas in meters). */
 function mesh(name: string, pts: number[][], morphs: Record<string, { pos: number[][]; nrm?: number[][] }> = {}) {
@@ -136,4 +136,12 @@ describe("the pictures' framing (renderYaws, #354 review)", () => {
     const p = new THREE.Vector3(c.x, c.y - 14, c.z).project(cam);
     expect(Math.abs(p.x) + Math.abs(p.y)).toBeLessThan(1e-6);
   });
+});
+
+describe("retryDue (DK V): a failed load's cooldown before loadDemoHead tries again", () => {
+  it("is not due before any failure (0 means none yet)", () => expect(retryDue(0, 100)).toBe(false));
+  it("is not due inside the cooldown, home's hero and its own step pictures a moment apart share the failure", () =>
+    expect(retryDue(1000, 1000 + 1200, 5000)).toBe(false));
+  it("is due once the cooldown has passed", () => expect(retryDue(1000, 1000 + 5000, 5000)).toBe(true));
+  it("is not due the instant it fails", () => expect(retryDue(1000, 1000, 5000)).toBe(false));
 });
