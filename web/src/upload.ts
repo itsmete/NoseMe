@@ -758,26 +758,37 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     heicExtras.delete(key);
   }
   function addExtras(files: File[]) {
-    for (const file of files) {
-      const key = `x${extraKeys++}`;
-      if (!isHeic(file)) extraPics.set(key, URL.createObjectURL(file));
-      else { // decoded first, like the slots (#811)
-        heicExtras.set(key, "decoding");
-        heicPreview(file).then((jpeg) => {
-          if (closed || !extras.some((e) => e.key === key)) return;
-          extraPics.set(key, URL.createObjectURL(jpeg));
-          heicExtras.delete(key);
-          render();
-        }, () => { if (!closed && heicExtras.has(key)) { heicExtras.set(key, "failed"); render(); } });
-      }
-      extras.push({ key, file, state: "uploading", progress: 0 }); // "Yükleniyor %n", then "Açı ölçülüyor" until QC answers
-      extraCall(key, async (x) => {
-        const c = await extrasApi()!.add(file, (done) => { Object.assign(x, extraUpState(done)); redrawSoon(); });
-        x.id = newExtraId(c, extras.map((e) => e.id)) ?? undefined;
-        if (!extras.includes(x) && x.id) return extrasApi()!.remove(x.id); // removed while it went up
-        return c;
-      });
+    for (const file of files) void addOneExtra(file);
+  }
+  // Checked like a slot photo (DK P): the wrong type is refused, a big one is shrunk first; "front" only picks the
+  // photo branch of checkFile, extras are never video.
+  async function addOneExtra(file: File) {
+    const check = checkFile(file, "front", ctx.limits, null);
+    if (check.kind === "wrong_type") {
+      topError = t.wrongType(ctx.limits.photo.types.map((x) => x.split("/")[1].toUpperCase()).join(", "));
+      render();
+      return;
     }
+    const picked = check.kind === "photo_too_big" ? await compressPhoto(file, ctx.limits.photo.max_bytes).catch(() => file) : file;
+    if (closed) return;
+    const key = `x${extraKeys++}`;
+    if (!isHeic(picked)) extraPics.set(key, URL.createObjectURL(picked));
+    else { // decoded first, like the slots (#811)
+      heicExtras.set(key, "decoding");
+      heicPreview(picked).then((jpeg) => {
+        if (closed || !extras.some((e) => e.key === key)) return;
+        extraPics.set(key, URL.createObjectURL(jpeg));
+        heicExtras.delete(key);
+        render();
+      }, () => { if (!closed && heicExtras.has(key)) { heicExtras.set(key, "failed"); render(); } });
+    }
+    extras.push({ key, file: picked, state: "uploading", progress: 0 }); // "Yükleniyor %n", then "Açı ölçülüyor" until QC answers
+    extraCall(key, async (x) => {
+      const c = await extrasApi()!.add(picked, (done) => { Object.assign(x, extraUpState(done)); redrawSoon(); });
+      x.id = newExtraId(c, extras.map((e) => e.id)) ?? undefined;
+      if (!extras.includes(x) && x.id) return extrasApi()!.remove(x.id); // removed while it went up
+      return c;
+    });
     render();
   }
   function removeExtra(key: string) {
