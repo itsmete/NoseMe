@@ -29,6 +29,14 @@ function setCapture(c: Capture | null) {
   else sessionStorage.removeItem(KEY);
 }
 
+/** Every job's saved edits (DK U, editor.ts) live in this tab's sessionStorage too; Verilerimi sil clears them all. */
+function clearEdits() {
+  for (let i = sessionStorage.length - 1; i >= 0; i--) {
+    const k = sessionStorage.key(i);
+    if (k?.startsWith("noseme.edits.")) sessionStorage.removeItem(k);
+  }
+}
+
 async function wipe() {
   if (!(await confirmDelete())) return; // the same sheet every time, also before anything was uploaded (states.html)
   if (capture) {
@@ -36,6 +44,7 @@ async function wipe() {
     if (result.kind === "error") return showWipeError(result.message); // keep the id: the photos may still be there
   }
   setCapture(null);
+  clearEdits();
   stop();
   stop = deletedScreen(root, showHome); // the deleted state, then home (#731 c): never straight to upload
   scrollTo({ top: 0 });
