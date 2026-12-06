@@ -41,6 +41,6 @@ describe("trackPlace", () => {
 });
 
 describe("summaryParts", () => {
-  it("leads with after over total, then the words, then the count before", () =>
-    expect(summaryParts({ total: 8, after: 3, before: 5 })).toEqual({ big: "3 / 8", text: "ideal aralıkta", before: "Öncesi 5" }));
+  it("leads with after over total, then the count before (design #415)", () =>
+    expect(summaryParts({ total: 8, after: 3, before: 5 })).toEqual({ big: "3 / 8", before: "Orijinal 5" }));
 });

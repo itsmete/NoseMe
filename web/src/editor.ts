@@ -14,6 +14,7 @@ import { drawSheet, type SheetChange, sheetChanges } from "./sheet";
 import { t } from "./strings";
 import { toolRegion } from "./region";
 import { type End, hoverDelay, shownRow, toolRow } from "./tool-row";
+import { usablePresets, presetOn, presetTarget, type PresetId } from "./presets";
 import { glideAt, glideEase, idealValues, menuKey, snapValues } from "./improve";
 import { applyTools, computeNormals, weldGroups } from "./tools";
 import type { Tool, ToolsFile, Vec3, View, ViewId, ViewsFile } from "./types";
@@ -156,7 +157,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   // undo step. Only with landmarks.json.
   let glide = 0, gliding = false;
   const byHand = () => { // any change by hand stops a glide where it is, on the tools' grid (#345 review)
-    glide++;
+    glide++; presetGliding = false;
     if (gliding) { gliding = false; state = { ...state, values: snapValues(tools, state.values) }; }
   };
   const improveMenu = h("div", { class: "menu improve-menu", role: "menu", id: "improve-menu", hidden: true,
@@ -192,22 +193,49 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     if (!landmarks) return;
     improveBtn.classList.add("busy");
     const mine = ++glide;
+    presetGliding = false; // this glide replaces any preset's glide, which never lands now (#431 review)
+    syncPresets();
     setTimeout(() => { // let the sparkle start before the search
       improveBtn.classList.remove("busy");
       if (mine !== glide) return;
       const r = idealValues(head.base, tools, landmarks, state.values, band);
       if (!r.changed) return; // nothing to move: no line under the title (MC via design #394)
-      const from = state.values, t0 = performance.now(), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      gliding = true;
-      const tick = (now: number) => {
-        if (mine !== glide) return; // stopped by hand: the values stay where the glide was
-        const e = glideEase(now - t0, calm);
-        if (e < 1) { set({ ...state, values: glideAt(from, r.values, e) }); requestAnimationFrame(tick); return; }
-        gliding = false;
-        set(commit({ ...state, values: r.values })); // one undo step
-      };
-      requestAnimationFrame(tick);
+      glideTo(r.values, 650, syncPresets, mine);
     }, 30);
+  }
+  /** The tools glide to `to` in `total` ms, one undo step at the end; a change by hand stops it where it is. */
+  function glideTo(to: Record<string, number>, total: number, after?: () => void, mine = ++glide) {
+    const from = state.values, t0 = performance.now(), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    gliding = true;
+    const tick = (now: number) => {
+      if (mine !== glide) return; // stopped by hand: the values stay where the glide was
+      const e = glideEase(now - t0, calm, total);
+      if (e < 1) { set({ ...state, values: glideAt(from, to, e) }); requestAnimationFrame(tick); return; }
+      gliding = false;
+      set(commit({ ...state, values: to })); // one undo step
+      after?.();
+    };
+    requestAnimationFrame(tick);
+  }
+
+  // Hazır stiller (design #394): a press darkens the chip at once and glides its tools in 380 ms; pressed again, they
+  // glide back to where they were. While a preset glides, the chips keep what the click set.
+  let presetGliding = false;
+  const presetFrom = new Map<PresetId, Record<string, number>>();
+  const presetBtns = usablePresets(tools).map(([id, vals]) => {
+    const b = h("button", { type: "button", "aria-pressed": "false", onclick: () => {
+      const on = b.getAttribute("aria-pressed") === "true", go = presetTarget(state.values, vals, on, presetFrom.get(id));
+      byHand();
+      if (go.from) presetFrom.set(id, go.from); else presetFrom.delete(id);
+      b.setAttribute("aria-pressed", String(!on));
+      presetGliding = true;
+      glideTo(go.to, 380, () => { presetGliding = false; syncPresets(); });
+    } }, t.presets[id]) as HTMLButtonElement;
+    return { b, vals };
+  });
+  function syncPresets() {
+    if (presetGliding) return;
+    for (const { b, vals } of presetBtns) b.setAttribute("aria-pressed", String(presetOn(state.values, vals)));
   }
   const compareBtn = h("button", { type: "button", class: "primary compare-btn", onclick: () => setMode("side") }, icon(COMPARE_ICON), t.toCompare);
 
@@ -227,6 +255,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     undoBtn.disabled = !canUndo(state);
     resetBtn.disabled = n === 0;
     peekBtn.disabled = peekDisabled(n);
+    syncPresets();
     if (peekBtn.disabled) peekEvent("disabled"); // back to no change: the original is all there is
   }
 
@@ -256,7 +285,8 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   const body = check === "ok"
     ? [
       h("header", { class: "panel-head" },
-        h("div", { class: "title-row" }, h("h2", {}, t.toolsTitle), landmarks ? h("div", { class: "improve-wrap" }, improveBtn, improveMenu) : null)),
+        h("div", { class: "title-row" }, h("h2", {}, t.toolsTitle), landmarks ? h("div", { class: "improve-wrap" }, improveBtn, improveMenu) : null),
+        presetBtns.length ? h("div", { class: "presets", role: "group", "aria-label": t.presetsTitle }, ...presetBtns.map((p) => p.b)) : null),
       h("div", { class: "tool-list", onpointerleave: (e) => { if ((e as PointerEvent).pointerType === "mouse") hover(null); } },
         h("p", { class: "kicker" }, t.coreTools), ...core.map(row),
         ...(extra.length ? [h("p", { class: "kicker" }, t.extraTools), ...extra.map(row)] : [])),
@@ -298,8 +328,8 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   // Before and after (F8, F9). The labels and the curtain sit over the canvas, so a drag on them never turns the head.
   let mode: CompareMode = "single";
   let split = 0.5;
-  // Before and after as small glass chips with the panel's marks: a ring for before, a disc for after (#186).
-  const tags = [h("span", { class: "tag before" }, mark(RING), t.before), h("span", { class: "tag after" }, mark(DISC), t.after)];
+  // Before and after as small glass chips, text only (MC, 6 Dec, design #421).
+  const tags = [h("span", { class: "tag before" }, t.before), h("span", { class: "tag after" }, t.after)];
   const handle = h("div", {
     class: "curtain", role: "slider", tabindex: "0", "aria-label": t.curtain, "aria-valuemin": "0", "aria-valuemax": "100",
   }, h("span", { class: "knob", "aria-hidden": "true" }));
@@ -394,9 +424,15 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   // The before and after chips sit 16 px under the controls, which wrap to two rows on a narrow stage.
   const controls = h("div", { class: "controls" }, backBtn, compareBar, toggles);
   const stage = h("div", { class: "stage" }, controls, viewer.el, diffLegend, viewBar);
-  // The before/after chips sit under the mode tabs; on desktop the toggles moved down over the views (#230).
-  const fit = new ResizeObserver(() => stage.style.setProperty("--controls-h", `${compareBar.offsetHeight + 32}px`));
+  // The before/after chips sit 16 px under the top row of controls, however many lines it wraps to (design #421);
+  // when the toggles drop to the bottom (a narrow stage), under the mode tabs.
+  const fit = new ResizeObserver(() => {
+    const low = getComputedStyle(toggles).position === "absolute", rowH = low ? compareBar.offsetHeight + 32 : toggles.offsetTop + toggles.offsetHeight + 16;
+    stage.style.setProperty("--controls-h", `${Math.max(84, rowH)}px`);
+  });
   fit.observe(compareBar);
+  fit.observe(toggles);
+  fit.observe(stage); // the 600 px container query flips toggles to absolute without resizing it (main-rev2 #434)
   const el = h("section", { class: "editor" }, stage,
     h("div", { class: "panel" }, analysis?.el ?? null, ...body));
   // Ctrl+Z is "Geri al" from the keyboard, except in a text field, which keeps its own undo. O holds "Orijinal".
@@ -446,24 +482,12 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
 const SPARK = '<svg viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path d="M7.5 2c.5 3.1 2 4.6 5.1 5.1-3.1.5-4.6 2-5.1 5.1-.5-3.1-2-4.6-5.1-5.1C5.5 6.6 7 5.1 7.5 2z"/><path d="M13.8 10.6c.25 1.5 1 2.25 2.5 2.5-1.5.25-2.25 1-2.5 2.5-.25-1.5-1-2.25-2.5-2.5 1.5-.25 2.25-1 2.5-2.5z"/></svg>';
 const COMPARE_ICON = '<rect x="2" y="3" width="14" height="12" rx="2.5"/><path d="M9 1.5v15"/><path d="M5 7.5L3.8 9 5 10.5M13 7.5l1.2 1.5-1.2 1.5"/>';
 
-// The mode tabs' icons (#186): two panes, or one pane with the curtain line. The chips' marks: ring and disc.
+// The mode tabs' icons (#186): two panes, or one pane with the curtain line.
 const SIDE_ICON = '<rect x="1.8" y="3.5" width="6.2" height="11" rx="1.6"/><rect x="10" y="3.5" width="6.2" height="11" rx="1.6"/>';
 const CURTAIN_ICON = '<rect x="1.8" y="3.5" width="14.4" height="11" rx="2"/><path d="M9 1.5v15M6.2 7.6L4.8 9l1.4 1.4M11.8 7.6L13.2 9l-1.4 1.4"/>';
 // The eye of the #307 draft for "Orijinal".
 const EYE_ICON = '<path d="M1.5 9s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5S1.5 9 1.5 9z"/><circle cx="9" cy="9" r="2.3"/>';
 const BACK_ICON = '<path d="M15 9H3.5M7.5 5L3.5 9l4 4"/>'; // the back arrow of the #246 draft
-const RING = '<circle cx="7" cy="7" r="5.2" fill="none" stroke="currentColor" stroke-width="2"/>';
-const DISC = '<circle cx="7" cy="7" r="6" fill="currentColor"/>';
-
-/** A 14 px mark for the before and after chips, from fixed markup in this file. */
-function mark(shape: string): SVGElement {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 14 14");
-  svg.setAttribute("aria-hidden", "true");
-  svg.innerHTML = shape;
-  return svg;
-}
-
 /** An 18 px line icon from fixed markup in this file, never data. */
 function icon(paths: string, width = 1.6): SVGElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
