@@ -1,9 +1,9 @@
 // Upload screen (F1, F2): three required photo slots with pose drawings, optional profiles and video,
 // QC warnings per slot, compress or clip before upload, start the job. docs/API.md 3.1 to 3.3.
-import { analyzePhoto, type Analysis, visionReady } from "./analysis/analyze";
+import { analyzePhoto, visionReady } from "./analysis/analyze";
 import type { Aim } from "./capture";
 import { camButton, type CardCamera, cardCamera, cameraSheet, liveButtons } from "./card-camera";
-import { frameAngle, frameTimes, frameWanted, nearestFrame, readableFrames, retryable, retryPending, videoFrames } from "./analysis/assist";
+import { frameAngle, frameTimes, frameWanted, nearestFrame, readableFrames, readFrames, retryable, retryPending } from "./analysis/assist";
 import { placeDrops, type DropPlan } from "./analysis/drop";
 import type { PhotoSlot } from "./analysis/pose";
 import { applyMove, frozenFiles, suggestMove, type Suggestion } from "./analysis/relocate";
@@ -17,6 +17,7 @@ import { closeMs, onScrim } from "./confirm";
 import { h } from "./dom";
 import { heicPreview, isHeic, markUnreadable } from "./heic";
 import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, videoSeconds } from "./media";
+import { videoEditor } from "./video-edit";
 import { hasError, warningsFor } from "./qc";
 import { startOutcome } from "./start";
 import { topbar } from "./topbar";
@@ -388,16 +389,14 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     set(slot, { search });
     render();
     try {
-      const frames = await videoFrames(from, frameTimes((await videoSeconds(from)) ?? 0, 12));
-      search.total = frames.length;
-      const measured: (Analysis | null)[] = [];
-      for (const f of frames) {
-        if (!mine()) return;
-        measured.push(await analyze(f.image));
-        search.n = measured.length;
+      const frames = await readFrames(from, frameTimes((await videoSeconds(from)) ?? 0, 12), analyze, (n, total) => {
+        if (!mine()) return false;
+        Object.assign(search, { n, total });
         render();
-      }
-      if (!mine()) return;
+        return true;
+      });
+      if (!frames) return;
+      const measured = frames.map((f) => f.analysis);
       const pick = nearestFrame(measured, slot);
       // The strip shows only frames whose angle can be read; the nearest to the target comes selected.
       const readable = readableFrames(measured);
@@ -584,7 +583,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     render();
   }
 
-  function accept(ask: NonNullable<SlotState["ask"]>, slot: Slot) {
+  function accept(ask: Pick<Ask, "mode" | "total" | "run">, slot: Slot) {
     const work: Work = { mode: ask.mode, done: 0, total: ask.total };
     run(slot, workView(work).label, async () => {
       const file = await ask.run();
@@ -658,6 +657,39 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     return card;
   }
 
+  // The video editor (video-edit.ts): from the video tile's Düzenle and the step card's Kare seç. It edits the video in
+  // this tab, the one uploaded or the one waiting on "Yönet" (too long or too big).
+  let editing: { close(): void } | null = null;
+  const editFile = () => video ?? state.video.ask?.file;
+  function editVideo() {
+    const file = editFile();
+    if (!file || editing) return;
+    const was = document.activeElement, back = was ? routineFocus(was) : null; // Düzenle or Kare seç, redrawn meanwhile
+    editing = videoEditor(file, {
+      analyze, maxSeconds: ctx.limits.video.max_seconds, canClip: canClip(),
+      filled: (slot) => !!ctx.capture?.inputs[slot] || !!state[slot].busy,
+      use: (picks) => { auto = true; for (const p of picks) if (!state[p.slot].busy) upload(p.slot, p.file); }, // the steps follow what is still missing
+      extra: (f) => addExtras([f]),
+      trim: (from, to) => uploadPart(file, from, to),
+      spent: (slots) => slots.forEach((s) => tried.set(s, file)),
+      closed: () => {
+        editing = null;
+        render();
+        if (back) screen?.querySelector<HTMLElement>(back)?.focus();
+      },
+    });
+  }
+  // "Bu bölümü yükle": the kept part recorded in the browser, then uploaded as the video, as "Kırp ve yükle" does.
+  function uploadPart(file: File, from: number, to: number) {
+    const { max_bytes: maxBytes, max_seconds: maxSec } = ctx.limits.video;
+    const progress = (done: number) => {
+      const w = state.video.work;
+      if (w && Math.floor(done) !== w.done) { w.done = Math.floor(done); render(); }
+    };
+    accept({ mode: "clip", total: Math.round(to - from),
+      run: () => clipVideo(file, videoFix(to - from, maxSec).seconds, maxBytes, progress, from).catch(() => Promise.reject(new ApiError("clip", t.clipFailed))) }, "video");
+  }
+
   // A frame from the video already in can fill this slot: empty, refused, or with a warning, and not searched in vain.
   const frameOffer = (slot: Slot, filled: boolean) => !!video && frameWanted(slot, filled, warningsFor(ctx.capture?.qc ?? null, slot).map((w) => w.code),
     filled && hasError(ctx.capture!.qc, slot), tried.get(slot) === video);
@@ -668,7 +700,8 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     const kind = slotActionKinds(st, filled);
     if (kind === "retry") return [h("button", { class: "btn btn-small", "data-key": `${slot}:retry`, onclick: st.retry! }, t.tryAgain),
       h("button", { class: "link", "data-key": `${slot}:remove`, onclick: () => { set(slot, {}); render(); } }, t.remove)];
-    if (kind === "ask") return [h("button", { class: "btn btn-small", "aria-haspopup": "menu", "aria-expanded": String(menuOpen === slot),
+    const edit = isVideo && editFile() ? h("button", { class: "btn btn-small", "data-key": "video:edit", onclick: editVideo }, t.videoEdit.edit) : null;
+    if (kind === "ask") return [edit, h("button", { class: "btn btn-small", "aria-haspopup": "menu", "aria-expanded": String(menuOpen === slot),
       "data-menu": slot, onclick: () => {
         menuOpen = menuOpen === slot ? null : slot;
         render();
@@ -685,7 +718,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     // Choose and take side by side (design #269): two equal buttons in one row.
     if (kind === "empty") return [h("span", { class: "pair" }, h("button", { class: "btn btn-small btn-cam", "data-key": `${slot}:pick`, onclick: choose },
       svgIcon(FILE, "0 0 16 16"), isVideo ? t.pickVideo : t.pick), cam), frame];
-    return [input ? h("span", { class: "tiny muted" }, fileMeta(input)) : null, h("span", { class: "grow" }),
+    return [edit, input ? h("span", { class: "tiny muted" }, fileMeta(input)) : null, h("span", { class: "grow" }),
       h("button", { class: "link", "data-key": `${slot}:replace`, onclick: choose }, t.replace),
       h("button", { class: "link", "data-key": `${slot}:remove`, onclick: () => clear(slot) }, t.remove), frame];
   }
@@ -730,7 +763,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   };
   const onKey = (e: KeyboardEvent) => {
     if (!screen?.isConnected) return document.removeEventListener("keydown", onKey);
-    if (camSheet) return; // the camera sheet has the keys (Esc is its Vazgeç)
+    if (camSheet || editing) return; // the sheet over this screen has the keys (Esc is its Vazgeç)
     if (e.key === "Escape" && (reading || (drop && drop !== "busy"))) return cancelPlace(); // Escape cancels a placement
     if (e.key === "Escape") return closeMenu(true);
     const items = [...(screen.querySelectorAll<HTMLElement>(".menu:not([hidden]) [role=menuitem]"))];
@@ -993,7 +1026,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     const fromVideo = add("g:video", lineIcon(FILM, "1.6", false), t.guided.video, () => clip.click());
     return [cameraAvailable() ? h("button", { type: "button", class: "btn btn-primary", "data-cam": slot, disabled: busy, onclick: openCardCamera }, lineIcon(CAM, "1.6", false), t.guided.openCam) : null,
       add("g:file", lineIcon(FILE, "1.6", false), t.guided.fromFolder, () => photo.click()),
-      kind === "addPair" ? h("span", { class: "g-vpair" }, fromVideo, add("g:frame", null, t.guided.frame, () => takeFrame(slot, video!), t.fromVideo)) : fromVideo];
+      kind === "addPair" ? h("span", { class: "g-vpair" }, fromVideo, add("g:frame", null, t.guided.frame, editVideo, t.fromVideo)) : fromVideo];
   }
 
   // The live card's buttons: Çek, Klasörden seç and Kamerayı kapat; with a shot under review, Kullan and Yeniden çek.
@@ -1192,6 +1225,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     closed = true;
     closeCardCamera();
     camSheet?.close();
+    editing?.close();
     clearInterval(turnTimer);
     clearTimeout(holdTimer);
     window.removeEventListener("resize", onResize);
