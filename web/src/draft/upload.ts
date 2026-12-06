@@ -306,8 +306,8 @@ function slot(id, small) {
   if (d.state === 'moving') status = `<span class="status">${ICON.uploading}${S.upload.relocate.moving}</span>`;
   let pic = pose(YAW[id]);
   if (d.preview) pic = `<img class="face" src="${d.preview}" alt="">`;
-  else if (IMG && !isVideo) pic = `<img class="face" src="${IMG[filled && d.yaw !== undefined ? d.yaw : YAW[id]]}" alt="">`;
-  if (IMG && isVideo && !d.preview) pic = `<img class="face" data-turn src="${IMG[0]}" alt="">${TURN_SVG}`
+  else if (!isVideo && filled && d.yaw !== undefined) pic = pose(d.yaw);
+  if (isVideo && !d.preview) pic = `${pose(0)}${TURN_SVG}`
     + (filled && d.seconds ? `<span class="chip len">${d.seconds} sn</span>` : '');
   if (isVideo && d.preview && filled && d.seconds) pic += `<span class="chip len">${d.seconds} sn</span>`;
   if (filled && !isVideo && d.yaw_deg !== undefined && IMG) pic += `<span class="chip ang">${ang(d.yaw_deg)}</span>`;
@@ -338,7 +338,7 @@ const PLUS = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-
 function xslot(x, i) {
   const bad = x.state === 'noFace', name = `${X.asExtra} ${i + 1}`;
   const pic = x.preview ? `<img class="face" src="${x.preview}" alt="">` : x.pic === null ? `<span class="pict">${PICT}</span>`
-    : IMG ? `<img class="face" src="${IMG[near(x.pic)]}" alt="">` : pose(x.pic);
+    : pose(x.pic);
   const status = x.state === 'uploading' ? `<span class="status">${ICON.uploading}${S.upload.uploading} %${Math.round(x.progress * 100)}</span>`
     : x.state === 'checking' ? `<span class="status">${ICON.checking}${X.measuring}</span>`
     : x.state === 'ok' ? ''
@@ -757,13 +757,6 @@ const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 renderYaws(DEMO_GLB, [...new Set([0, 45, -45, 90, -90, -8, ...TURN, ...FRAMES])])
   .then(r => { if (!life.on) return; IMG = r; render(); example(); }).catch(e => console.warn('demo head not found, keeping the glyphs', e));
 
-// Video tile: the rendered head turns right to left and back, about eight frames a second.
-let f = 0, dir = 1;
-life.free.push(clearInterval.bind(null, setInterval(() => {
-  const img = document.querySelector('img[data-turn]'); if (!img || !IMG || still) return;
-  f += dir; if (f === TURN.length - 1 || f === 0) dir = -dir;
-  img.src = IMG[TURN[f]];
-}, 125)));
 // Tips example: front, right, left, as the three photos; the frame breathes in CSS.
 function example() {
   const seq = [0, 45, -45], a = $('#ex-a'), b = $('#ex-b'); let k = 0;

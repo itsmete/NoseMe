@@ -157,7 +157,8 @@ body.cap-open { overflow: hidden; }
 
 /* Loading silhouette: the demo head's own outline, colourless and breathing until its picture replaces it. It sits
    where the picture will (same box, same contain fit). */
-.slot .pose svg.sil { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* The tiles keep the flat silhouette (MC, 6 Dec: no 3D heads in Teker teker bak), still, as on the step card. */
+.slot .pose svg.sil { position: absolute; inset: 0; width: 100%; height: 100%; animation: none; }
 .sil { fill: var(--row-hover); animation: breathe 1.4s var(--ease) infinite; }
 @keyframes breathe { 50% { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .sil { animation: none; } }
