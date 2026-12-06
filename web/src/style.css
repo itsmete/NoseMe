@@ -915,6 +915,9 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
 
 /* Side by side stacked on a tall stage (#367): the after label sits at the top left of the lower pane. */
 .viewer[data-compare="side"][data-stacked="true"] .tag.after { left: var(--s-16); right: auto; top: calc(50% + var(--s-16)); }
+/* Stacked, the legend moves up to the seam between the panes, in the upper (before) one: at the stage's own bottom
+   it covered most of the lower (Sonrası) head, which is only half as tall there (DK T). */
+.viewer[data-compare="side"][data-stacked="true"] ~ .legend { bottom: calc(50% + var(--s-8)); }
 /* The view bar's hover pill (drafts/tool-panel.html .views .ghost, #367): it glides under the pointer, the buttons sit
    on it; the selected view stays the dark pill. */
 .views { position: relative; }
