@@ -138,6 +138,9 @@ export const t = {
   retry: "Fotoğraflara dön",
   queuedLine: (n: number) => `Sırada bekliyor. Sıranız: ${n}.`,
   tryAgain: "Tekrar dene",
+  presetsTitle: "Hazır stiller",
+  presets: { straight: "Düz sırt", lifted: "Kalkık uç", refined: "İnce uç", smaller: "Küçük burun" },
+  noWebgl: "Bu tarayıcı 3B modeli gösteremiyor. WebGL açık bir tarayıcıda (Chrome, Edge ya da Safari) açın.",
   editorTitle: "Burnunuzu düzenleyin",
   modelLoadFailed: "Model açılamadı. Lütfen tekrar deneyin.",
   undo: "Geri al",
@@ -148,9 +151,6 @@ export const t = {
   improveLead: "Araçları en az değişiklikle seçtiğiniz aralığa getirir, burun sırtını düzleştirir.",
   improveBand: (lo: number, hi: number) => `Nazolabial açı ${lo}–${hi}°`,
   improveGeneral: "Cinsiyetten bağımsız aralıklar",
-  improveDone: (band: string, before: number, n: number, total: number) => `${band} aralığı: aralıktaki ölçümler ${before} → ${n} / ${total}. Geri al ile dönebilirsiniz.`,
-  improveNone: (band: string) => `${band} aralığı: ölçümler zaten aralıkta.`,
-  improveStuck: (band: string, n: number, total: number) => `${band} aralığı: araçlarla daha yakına getirilemedi (${n} / ${total} ölçüm aralıkta).`,
   coreTools: "Temel araçlar",
   extraTools: "Ek araçlar",
   resetAll: "Tümünü sıfırla",
@@ -176,7 +176,7 @@ export const t = {
   views: "Standart görünümler",
   sheetTitle: "Pafta: öncesi ve sonrası",
   sheetNoChanges: "Değişiklik yok.",
-  sheetPageTitle: "Öncesi ve sonrası", // strings.tr.json sheet.*
+  sheetPageTitle: "Orijinal ve sonrası", // strings.tr.json sheet.*
   sheetCase: "Vaka",
   sheetDate: "Tarih",
   sheetChanges: "Değişiklikler",
@@ -184,13 +184,14 @@ export const t = {
   sheetIdeal: "İdeal", // the measure table's column over the ideal range
   sheetCaveat: "İdeal aralıklar yaşa, cinsiyete ve kökene göre değişir.",
   sheetFooter: "NoseMe görsel simülasyonudur, ameliyat sonucunun tahmini değildir. Ölçümler modelden alınmıştır.",
-  sheetPopupBlocked: "Yazdırma penceresi açılamadı. Tarayıcının açılır pencere iznini verin.",
   diffMap: "Fark haritası", // strings.tr.json compare.diffMap
   diffLegend: "Değişim, mm",
   diffIn: "İçeri", // DECISIONS row 21: the sign of the change (compare.diffIn / diffOut, #216)
   diffOut: "Dışarı",
   exportTitle: "Dışa aktar",
   sheetButton: "Pafta indir",
+  // The Pafta page (strings.tr.json sheet, app.back; drafts/sheet.html, #367).
+  sheetPage: { back: "Geri dön", rendering: "Görünümler çiziliyor", print: "Yazdır", pdf: "PDF olarak kaydet" },
   toolsChanged: (n: number) => `${n} araç değişti`,
   // The export sheet (strings.tr.json export, drafts/compare.html openSheet, #367).
   exportSheet: {
@@ -198,7 +199,7 @@ export const t = {
     obj: "OBJ ve doku", objHint: "Model, malzeme ve doku ayrı dosyalarda.",
     contains: "İçinde", changesFile: "Değişiklik listesi (JSON)", changesNone: "Değişiklik yok. Yalnız model iner.",
     download: "İndir", noCopy: "Dosya bu bilgisayara iner. Sunucu bir kopya tutmaz.",
-    sheetTitle: "Pafta", sheetHint: "6 görünümün öncesi ve sonrası tek sayfada", png: "PNG", pdf: "PDF",
+    sheetTitle: "Pafta", sheetHint: "6 görünümün orijinali ve sonrası tek sayfada", png: "PNG", pdf: "PDF",
   },
   exportHint: "Düzenlenmemiş model dokusuyla birlikte ve yaptığınız değişikliklerin listesi bir zip dosyasında iner.",
   exporting: "Dosya hazırlanıyor…",
@@ -206,7 +207,7 @@ export const t = {
   compare: "Öncesi ve sonrası",
   sideBySide: "Yan yana",
   curtainMode: "Perde",
-  before: "Öncesi",
+  before: "Orijinal",
   after: "Sonrası",
   curtain: "Perde çizgisi: solda öncesi, sağda sonrası",
   toolsEmpty: "Bu model için burun aracı yok. Modeli yine de döndürüp inceleyebilirsiniz.",
@@ -233,6 +234,7 @@ export const t = {
     duplicate: "Aynı dosya iki kez seçildi.",
     notPhoto: "Fotoğraf değil.",
     unreadable: "Bu tarayıcı fotoğrafı okuyamadı. Tek tek yükleyin.",
+    noModel: "Açılar bu bilgisayarda okunamadı. Fotoğrafları tek tek yükleyin.",
     noFace: "Yüz bulunamadı. Tam profilse profil alanına tek tek yükleyin.",
     unsure: "Baş açısı hiçbir alana net uymuyor. Tek tek yükleyin.",
     taken: "O alanda zaten fotoğraf var.",
@@ -240,7 +242,7 @@ export const t = {
   } satisfies Record<DropReason, string>,
   fromVideo: "Videodan kare seç", // strings.tr.json assist.*
   fromVideoTitle: (slot: string) => `Videodan kare seç: ${slot}`,
-  fromVideoLead: (slot: string) => `Videoda ${midSentence(slot)} açısına en yakın kare seçildi. Başka bir kareye dokunarak değiştirebilirsiniz.`,
+  fromVideoLead: (slot: string) => `Videoda ${midSentence(slot)} açısına en yakın kare seçildi. Kaydırarak başka bir kare seçebilirsiniz.`,
   frameAngle: (deg: number, target: number) => `Baş açısı ${deg}°, hedef ${target}°`,
   frameScrub: "Videodaki kare", // the frame slider's name for screen readers (#388)
   videoStays: "Video olduğu gibi yüklenir, bu kare ayrıca eklenir.",
@@ -272,9 +274,19 @@ export const t = {
   capLight: "Işık eşit",
   capCenter: "Yüz ortada",
   capAngle: (now: string, target: number) => `Açı ${now}°, hedef ${target}°`,
+  capOtherSide: (target: number) => `Diğer yöne dönün, hedef ${target}°`,
   capOne: "Tek kişi", // capture.checks.oneFace
   capAnyAngle: "Her açı olur", // capture.checks.anyAngle: an extra takes any angle
   capFullProfile: "Tam profil", // capture.checks.fullProfile: said, never failed (design #342)
+  // The guide line says the one thing to do next (TM's phone test, 6 Dec).
+  tipOne: "Karede yalnız siz olun.",
+  tipDark: "Daha aydınlık bir yere geçin.",
+  tipBright: "Çok parlak, biraz gölgeye geçin.",
+  tipCloser: "Ekrana biraz yaklaşın.",
+  tipMove: (side: "sola" | "sağa") => `Biraz ${side} kayın.`,
+  tipTurn: (side: "sola" | "sağa") => `Başınızı biraz daha ${side} çevirin.`,
+  tipOtherSide: (side: "sola" | "sağa") => `Diğer yöne, ${side} dönün.`,
+  tipFullProfile: "Tam profildesiniz. Sabit durun ve “Çek”e basın.",
   capShutter: "Çek",
   capGallery: "Galeriden seç",
   capCamera: "Kamera görüntüsü",
@@ -285,8 +297,7 @@ export const t = {
   inRange: (total: number, n: number) => `${total} ölçümden ${n} tanesi ideal aralıkta`,
   band: "Aralık",
   bands: { general: "Genel", female: "Kadın", male: "Erkek" },
-  inRangeShort: "ideal aralıkta", // the summary after "3 / 8" (#186)
-  beforeCount: (n: number) => `Öncesi ${n}`,
+  beforeCount: (n: number) => `Orijinal ${n}`,
   ideal: (range: string) => `İdeal ${range}`,
   caveatShort: "Aralıklar kişiye göre değişir. Bu bir simülasyondur.", // under the compare panel (#186)
   measures: {

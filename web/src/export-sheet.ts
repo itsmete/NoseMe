@@ -5,7 +5,8 @@ import { closeMs, onScrim } from "./confirm";
 import { h } from "./dom";
 import { downloadZip, type ExportFormat, IC_EXPORT } from "./export";
 import type { Change } from "./editor-state";
-import { IC_SHEET, type SheetChange, sheetPdf, sheetPng } from "./sheet";
+import { IC_SHEET, type SheetChange, sheetPng } from "./sheet";
+import { openSheetPreview } from "./sheet-preview";
 import { t } from "./strings";
 
 export interface ExportDeps {
@@ -49,7 +50,8 @@ export function openExport(d: ExportDeps, toSheet: boolean): void {
   };
   tabs.append(tab("png", E.png), tab("pdf", E.pdf));
   const sheetBtn = withIcon(IC_SHEET, t.sheetButton, { class: "btn" });
-  sheetBtn.onclick = () => (sheetAs === "png" ? sheetPng : sheetPdf)(d.makeSheet, (m) => say("error", m));
+  // PNG downloads at once; PDF opens the Pafta page (drafts/sheet.html, #367), where Yazdır and PDF olarak kaydet print it.
+  sheetBtn.onclick = () => { say("", ""); if (sheetAs === "png") sheetPng(d.makeSheet, (m) => say("error", m)); else close(() => openSheetPreview(d.makeSheet, opener)); };
   const cancel = h("button", { type: "button", class: "btn btn-quiet" }, t.cancel);
   const dialog = h("dialog", { class: "scrim", "aria-labelledby": "x-title" },
     h("div", { class: "sheet export-sheet" },
@@ -66,12 +68,13 @@ export function openExport(d: ExportDeps, toSheet: boolean): void {
         h("p", { class: "small muted" }, E.sheetHint),
         h("div", { class: "row-inline" }, tabs, sheetBtn)),
       h("div", { class: "sheet-foot" }, cancel))) as HTMLDialogElement;
-  const close = () => {
+  // `then` runs instead of the focus going back (the Pafta page opens once the sheet is gone).
+  const close = (then?: () => void) => {
     if (dialog.classList.contains("out")) return;
     dialog.classList.add("out");
-    setTimeout(() => { dialog.close(); dialog.remove(); opener?.focus(); }, closeMs(matchMedia("(prefers-reduced-motion: reduce)").matches));
+    setTimeout(() => { dialog.close(); dialog.remove(); if (then) then(); else opener?.focus(); }, closeMs(matchMedia("(prefers-reduced-motion: reduce)").matches));
   };
-  cancel.addEventListener("click", close);
+  cancel.addEventListener("click", () => close());
   dialog.addEventListener("click", (e) => { if (onScrim(e.target, dialog)) close(); });
   dialog.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
   document.body.append(dialog);

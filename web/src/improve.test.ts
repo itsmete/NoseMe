@@ -1,7 +1,7 @@
 // İyileştir's search (DECISIONS row 30) on an invented profile: three landmarks for the nasolabial angle and a
 // tool that lifts the columella. Expected angles are worked out from the points, not from the code.
 import { describe, expect, it } from "vitest";
-import { DORSUM, dorsalRise, glideAt, glideEase, idealValues, improveNote, landmarkHead, menuKey, snapValues } from "./improve";
+import { DORSUM, dorsalRise, glideAt, glideEase, idealValues, landmarkHead, menuKey, snapValues } from "./improve";
 import { type LandmarksFile, MEASURES, pointsAt } from "./measure";
 import { applyTools } from "./tools";
 import type { Tool, Vec3 } from "./types";
@@ -32,6 +32,28 @@ describe("İyileştir: the values that bring the measures into a band (#332)", (
     const d = [0, 15 + out[1]!, 10 + out[0]!];
     expect(dorsalRise([...n, ...t, ...d], 0, 1, [2])).toBeCloseTo(1, 6);
     expect(dorsalRise([...n, ...t], 0, 1, [])).toBe(0);
+  });
+
+  it("finds the front from the ears, so a head facing −z measures the same rise (design #1102)", () => {
+    const n = [0, 30, 0], t = [0, 0, 20], len = Math.hypot(20, 30), out = [30 / len, 20 / len];
+    const d = [0, 15 + out[1]!, 10 + out[0]!], ear = [70, 10, -90];
+    const flip = (p: number[]) => [p[0]!, p[1]!, -p[2]!];
+    expect(dorsalRise([...n, ...t, ...d, ...ear], 0, 1, [2], [3])).toBeCloseTo(1, 6);
+    expect(dorsalRise([...flip(n), ...flip(t), ...flip(d), ...flip(ear)], 0, 1, [2], [3])).toBeCloseTo(1, 6);
+  });
+
+  it("never raises the hump tool above where it was, even when a measure would like it higher (design #1102)", () => {
+    const hump = { ...lift, id: "dorsal_hump" }; // raising it would bring Kadın's angle into band
+    const r = idealValues(base, [hump, cheek], file, { dorsal_hump: 0, cheek: 0 }, "female");
+    expect(r.values.dorsal_hump).toBeLessThanOrEqual(0);
+    const lowered = idealValues(base, [hump, cheek], file, { dorsal_hump: -1, cheek: 0 }, "female");
+    expect(lowered.values.dorsal_hump).toBeLessThanOrEqual(-1);
+  });
+
+  it("does not round an off-grid start up past it (#427 review)", () => {
+    const hump = { ...lift, id: "dorsal_hump" };
+    for (const band of ["female", "male", "general"] as const)
+      for (const at of [-0.04, 0.06]) expect(idealValues(base, [hump, cheek], file, { dorsal_hump: at, cheek: 0 }, band).values.dorsal_hump).toBeLessThanOrEqual(at);
   });
 
   it("lifts the columella into the Kadın band (100–105°)", () => {
@@ -78,11 +100,6 @@ describe("İyileştir in the editor (#332, #337)", () => {
     expect(glideEase(325, false)).toBeCloseTo(0.875, 6); // 1 − 0,5³
     expect(glideEase(900, false)).toBe(1);
     expect(glideEase(0, true)).toBe(1);
-  });
-  it("says before → after, nothing to do, or how near the tools got", () => {
-    expect(improveNote({ changed: true, before: 3, after: 7, total: 8 }, "Kadın")).toBe("Kadın aralığı: aralıktaki ölçümler 3 → 7 / 8. Geri al ile dönebilirsiniz.");
-    expect(improveNote({ changed: false, before: 8, after: 8, total: 8 }, "Genel")).toBe("Genel aralığı: ölçümler zaten aralıkta.");
-    expect(improveNote({ changed: false, before: 5, after: 5, total: 8 }, "Erkek")).toBe("Erkek aralığı: araçlarla daha yakına getirilemedi (5 / 8 ölçüm aralıkta).");
   });
   it("moves through the menu with the arrow keys, wrapping, and jumps with Home and End", () => {
     expect([menuKey("ArrowDown", 2, 3), menuKey("ArrowUp", 0, 3), menuKey("Home", 2, 3), menuKey("End", 0, 3), menuKey("a", 1, 3)]).toEqual([0, 2, 0, 2, null]);

@@ -1,6 +1,7 @@
-// Camera helpers for the capture guide (capture.ts): the on-device limits, the camera request and one preview frame.
+// Camera helpers for the capture guide (capture.ts): the on-device limits, the camera request and the preview frames.
 // Frames are measured in this tab only; nothing leaves it until the person keeps a shot, which then goes through the
 // normal upload. The small camera sheet that lived here is gone: one guide on every device (design #342).
+import type { Analysis } from "./analysis/analyze";
 import type { PhotoSlot } from "./analysis/pose";
 import { h } from "./dom";
 
@@ -28,14 +29,39 @@ export async function largest(stream: MediaStream): Promise<void> {
   await track.applyConstraints({ width: { ideal: caps.width.max }, height: { ideal: caps.height.max } }).catch(() => {});
 }
 
-/** One preview frame as a full-size JPEG (quality 0.92), measured and kept in this tab only. */
-export function grab(video: HTMLVideoElement): Promise<Blob | null> {
+/** The preview frame as it is now, at full size. */
+export function freeze(video: HTMLVideoElement): HTMLCanvasElement {
   const canvas = h("canvas") as HTMLCanvasElement;
   canvas.width = video.videoWidth;
   canvas.height = video.videoHeight;
   canvas.getContext("2d")!.drawImage(video, 0, 0);
-  return new Promise((ok) => canvas.toBlob(ok, "image/jpeg", 0.92));
+  return canvas;
 }
+
+/** A frame as a JPEG (quality 0.92), kept in this tab only. */
+export const jpeg = (canvas: HTMLCanvasElement) => new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", 0.92));
+
+/** A reading needs no more than analyzePhoto looks at; encoding 12 MP for every one slows a phone down. */
+export const readScale = (width: number, height: number) => Math.min(1, 1024 / Math.max(width, height));
+
+/** The frame's copy for a reading: `facePx` is turned back into the frame's own pixels by atFullSize. */
+export async function reading(frame: HTMLCanvasElement, analyze: (image: Blob) => Promise<Analysis | null>): Promise<Analysis | null> {
+  const scale = readScale(frame.width, frame.height);
+  let small = frame;
+  if (scale < 1) {
+    small = h("canvas") as HTMLCanvasElement;
+    small.width = Math.round(frame.width * scale);
+    small.height = Math.round(frame.height * scale);
+    const ctx = small.getContext("2d")!;
+    ctx.imageSmoothingQuality = "high"; // or the copy reads up to 14 % sharper than the frame (main-rev1 on #422)
+    ctx.drawImage(frame, 0, 0, small.width, small.height);
+  }
+  const image = await jpeg(small);
+  return image ? atFullSize(await analyze(image), scale) : null;
+}
+
+export const atFullSize = (a: Analysis | null, scale: number): Analysis | null =>
+  a && "facePx" in a ? { ...a, facePx: a.facePx / scale } : a;
 
 /** Set once the browser refused the camera in this tab; the take buttons stay hidden from then on. */
 export const cameraState = { refused: false };

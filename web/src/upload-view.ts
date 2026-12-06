@@ -233,7 +233,7 @@ export function finalPlacement<S extends string>(placed: { slot: S; index: numbe
   return placed.flatMap((p, k) => {
     const slot = choice[k] === undefined ? p.slot : choice[k];
     if (!slot || taken.has(slot) || !open(slot)) return [];
-    taken.add(slot);
+    if (slot !== "extra") taken.add(slot); // any number of extras (#367), one photo per slot
     return [{ slot, index: p.index }];
   });
 }
@@ -249,6 +249,22 @@ export function turnNext(f: number, dir: 1 | -1, n = TURN.length): [number, 1 | 
 
 /** The tips example shows front, right, left in turn, as the three photos are taken. */
 export const EXAMPLE = [0, 45, -45];
+
+/** Why a dropped photo can still be an extra: no slot took it, or MediaPipe lost the face at a steep angle
+ *  (drafts/upload.html DROP, row 25). A photo with no face is often exactly the useful one for the model
+ *  (a profile past 80°, a shot from below), so it is offered too, with the angle left unknown (MC, bus #1180). */
+export const EXTRA_REASONS = ["unsure", "taken", "sharper", "noFace"] as const;
+
+/** The placement rows: the photos with a slot, then, when extras are on, every remaining photo that is a real,
+ *  readable picture (even with no face found), as an extra (#367). The rest (duplicate, not a photo, unreadable)
+ *  stay under "Yerleştirilemedi". */
+export function placeRows<S extends string>(plan: { placed: { slot: S; index: number }[]; unplaced: { index: number; reason: string }[] }, extrasOn: boolean) {
+  const asExtra = extrasOn ? plan.unplaced.filter((u) => (EXTRA_REASONS as readonly string[]).includes(u.reason)) : [];
+  return {
+    rows: [...plan.placed.map((p) => ({ slot: p.slot as S | "extra", index: p.index })), ...asExtra.map((u) => ({ slot: "extra" as S | "extra", index: u.index }))],
+    skipped: plan.unplaced.filter((u) => !asExtra.includes(u)),
+  };
+}
 
 /** The busy line: "Yükleniyor %62" while a file goes up with a known share, else the busy word as it is (#367). */
 export const busyLabel = (busy: string, progress: number | undefined) =>

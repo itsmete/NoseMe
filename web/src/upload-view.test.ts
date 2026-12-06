@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Capture, Limits, QcWarning, Slot } from "./types";
-import { barText, busyIcon, fileMeta, fileSize, finalPlacement, limitChips, menuStep, removeKind, searchSpent, SIL, silhouetteClass, silhouetteMarkup, silYaw, slotActionKinds, slotLook, slotStatus, stripText, tileEnter, tileKeys, tooBigView, TURN, turnNext, workView, busyLabel, extraUpState } from "./upload-view";
+import { barText, busyIcon, busyLabel, extraUpState, fileMeta, fileSize, finalPlacement, limitChips, menuStep, placeRows, removeKind, searchSpent, SIL, silhouetteClass, silhouetteMarkup, silYaw, slotActionKinds, slotLook, slotStatus, stripText, tileEnter, tileKeys, tooBigView, TURN, turnNext, workView } from "./upload-view";
 
 const input = { type: "image/jpeg", bytes: 2_483_021, uploaded_at: "" };
 function capture(filled: Slot[], warnings: QcWarning[] = [], ready = true): Capture {
@@ -178,6 +178,27 @@ describe("a tile eases in only where it changed (design #319)", () => {
     expect(tileEnter(tileKeys(undefined, "busy", {}), tileKeys(undefined, "busy", {}))).toEqual([]));
   it("lifts the text when an error appears", () =>
     expect(tileEnter(empty, tileKeys(undefined, null, { error: "Desteklenmeyen dosya" }))).toEqual(["enter-meta"]));
+});
+
+describe("placement rows: a photo no slot takes becomes an extra (#367, drafts/upload.html DROP)", () => {
+  const plan = { placed: [{ slot: "front" as const, index: 0 }], unplaced: [
+    { index: 1, reason: "taken" }, { index: 2, reason: "noFace" }, { index: 3, reason: "unsure" }, { index: 4, reason: "duplicate" }, { index: 5, reason: "sharper" }] };
+  it("adds every readable photo with no slot as an extra row, even with no face, the rest stay skipped", () => {
+    const { rows, skipped } = placeRows(plan, true);
+    expect(rows).toEqual([{ slot: "front", index: 0 }, { slot: "extra", index: 1 }, { slot: "extra", index: 2 },
+      { slot: "extra", index: 3 }, { slot: "extra", index: 5 }]);
+    expect(skipped.map((s) => s.reason)).toEqual(["duplicate"]);
+  });
+  it("keeps the old rows when extras are not wired", () => {
+    const { rows, skipped } = placeRows(plan, false);
+    expect(rows).toEqual([{ slot: "front", index: 0 }]);
+    expect(skipped).toHaveLength(5);
+  });
+  it("uploads any number of extras but each slot once", () => {
+    const rows = [{ slot: "front", index: 0 }, { slot: "extra", index: 1 }, { slot: "extra", index: 3 }];
+    expect(finalPlacement(rows, ["extra", "extra", "front"])).toEqual([{ slot: "extra", index: 0 }, { slot: "extra", index: 1 }, { slot: "front", index: 3 }]);
+    expect(finalPlacement(rows, ["front", "front", null])).toEqual([{ slot: "front", index: 0 }]);
+  });
 });
 
 describe("upload progress (#367, drafts/upload.html)", () => {
