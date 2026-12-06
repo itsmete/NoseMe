@@ -1,5 +1,5 @@
 // Home (MC's drafts in #185, #252): the promise, one start call, three facts, how it works as three rows with
-// pictures of the demo head, two notes (a simulation; photos stay here) and a closing call. The head comes from the
+// pictures of the demo head and a closing call (the two note cards are gone, MC 6 Dec). The head comes from the
 // API (docs/API.md 3.7, decision 20) and is drawn by home-head.ts, loaded on its own so this screen stays light.
 import { h } from "./dom";
 import { t } from "./strings";
@@ -12,10 +12,6 @@ const ARROW = '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9h11M10 4
 const disc = () => { const s = h("span", { class: "go", "aria-hidden": "true" }); s.innerHTML = ARROW; return s; };
 const cta = (label: string, go: () => void) =>
   h("button", { type: "button", class: "btn btn-cta", onclick: go }, disc(), h("span", { class: "label" }, label));
-
-// The notes keep their shapes: a half disc for "a simulation, not a result", a screen for "stays on this computer".
-const NOTE_IC = ['<svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="11" r="8"/><path d="M11 3a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></svg>',
-  '<svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="3" y="5" width="16" height="11" rx="2"/><path d="M8 19h6M11 16v3"/></svg>'];
 
 /** The step counter of how it works: "1 / 3". */
 export const stepCount = (i: number, n: number) => `${i + 1} / ${n}`;
@@ -47,11 +43,6 @@ export function homeScreen(root: HTMLElement, start: () => void): () => void {
     h("div", { class: "txt" }, h("span", { class: "step" }, stepCount(i, H.steps.length)), h("h3", {}, s.title),
       h("p", { class: "mid" }, s.text)),
     vis[i]!));
-  const notes = H.notes.map((n, i) => {
-    const ic = h("span", { class: "ic", "aria-hidden": "true" });
-    ic.innerHTML = NOTE_IC[i] ?? "";
-    return h("div", { class: "note" }, ic, h("div", {}, h("h3", { class: "h2" }, n.title), h("p", { class: "mid" }, n.text)));
-  });
   let hero: HTMLElement;
   root.replaceChildren(h("div", { class: "home" },
     h("header", { class: "topbar" }, brand(), h("span", { class: "grow" }),
@@ -64,7 +55,6 @@ export function homeScreen(root: HTMLElement, start: () => void): () => void {
     h("section", { class: "how", id: "how", "aria-labelledby": "how-title" },
       h("div", { class: "how-head" }, h("p", { class: "kicker" }, H.how), h("h2", { class: "display", id: "how-title" }, H.howTitle)),
       h("ol", { class: "walk" }, ...walk)),
-    h("section", { class: "notes" }, ...notes),
     h("section", { class: "closing" }, h("h2", {}, H.closing), cta(H.start, start))));
   // Each row rises into place once it is in sight; with reduced motion the CSS shows them at once.
   const io = new IntersectionObserver((es) => es.forEach((e) => {

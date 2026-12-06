@@ -15,16 +15,27 @@ export const onScrim = (target: EventTarget | null, scrim: EventTarget) => targe
 /** The exit motion (design #319, style.css `.scrim.out`): 180 ms, none under reduced motion. */
 export const closeMs = (reduced: boolean) => (reduced ? 0 : 180);
 
-/** Opens the sheet; resolves true for "Sil". Focus returns to the element that opened it. */
+/** Opens the delete sheet; resolves true for "Sil". Focus returns to the element that opened it. */
 export function confirmDelete(): Promise<boolean> {
+  return confirmSheet({ title: t.deleteAll, text: t.deleteConfirm, items: [t.steps.photos, t.steps.model, t.sheetChanges], doLabel: t.deleteDo });
+}
+
+/** "Baştan başla" (MC, 6 Dec): the same sheet; resolves true for "Baştan başla". */
+export function confirmRestart(): Promise<boolean> {
+  return confirmSheet({ title: t.restart.title, text: t.restart.text, doLabel: t.restart.do });
+}
+
+interface SheetText { title: string; text: string; items?: string[]; doLabel: string }
+
+function confirmSheet(s: SheetText): Promise<boolean> {
   const opener = document.activeElement as HTMLElement | null;
   const cancel = h("button", { type: "button", class: "btn btn-quiet" }, t.cancel);
-  const del = h("button", { type: "button", class: "btn btn-primary" }, t.deleteDo);
-  const dialog = h("dialog", { class: "scrim", "aria-labelledby": "delete-title", "aria-describedby": "delete-text" },
+  const del = h("button", { type: "button", class: "btn btn-primary" }, s.doLabel);
+  const dialog = h("dialog", { class: "scrim", "aria-labelledby": "sheet-title", "aria-describedby": "sheet-text" },
     h("div", { class: "sheet" },
-      h("h2", { class: "h2", id: "delete-title" }, t.deleteAll),
-      h("p", { class: "body", id: "delete-text" }, t.deleteConfirm),
-      h("ul", {}, ...[t.steps.photos, t.steps.model, t.sheetChanges].map((x) => h("li", {}, x))),
+      h("h2", { class: "h2", id: "sheet-title" }, s.title),
+      h("p", { class: "body", id: "sheet-text" }, s.text),
+      s.items ? h("ul", {}, ...s.items.map((x) => h("li", {}, x))) : null,
       h("div", { class: "sheet-foot" }, cancel, del))) as HTMLDialogElement;
   return new Promise((resolve) => {
     const close = (how: SheetClose) => {

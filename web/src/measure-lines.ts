@@ -121,13 +121,16 @@ export function measureLines(viewer: Viewer, mesh: THREE.Object3D, landmarks: La
       };
       const s = pass.scissor; // GL rects count y from the bottom
       const pane = svg("svg", { class: pass.side, x: s.x, y: h - s.y - s.h, width: s.w, height: s.h,
-        viewBox: `${s.x} ${h - s.y - s.h} ${s.w} ${s.h}`, overflow: "hidden" });
+        viewBox: `${s.x} ${h - s.y - s.h} ${s.w} ${s.h}`, overflow: "hidden",
+        style: `width:${s.w}px;height:${s.h}px` }); // the compare draft sizes every svg in .canvas to the whole box: the pane keeps its own
       const all = marks(pointsAt(landmarks, mm[pass.side]), f, focus, balance);
       for (const m of on || focus ? all : all.filter((x) => x.kind === "balance")) {
         const [lx, ly] = xy(m.label.at);
         const g = svg("g", { class: `${m.kind}${focus ? " focus" : ""}` },
-          ...m.paths.map((path) => svg("polyline", { points: path.map((p) => xy(p).join(",")).join(" ") })),
-          svg("text", labelAt(lx, ly, m.label.open, flip)));
+          // The compare draft's classes (compare.html marks): m-line, m-guide and m-text, "before" dashed and quieter.
+          ...m.paths.map((path) => svg("polyline", { points: path.map((p) => xy(p).join(",")).join(" "),
+            class: m.kind === "balance" ? "m-guide" : `m-line${pass.side === "before" ? " before" : ""}${focus ? " focus" : ""}` })),
+          svg("text", { ...labelAt(lx, ly, m.label.open, flip), class: `m-text${pass.side === "before" ? " before" : ""}` }));
         g.lastChild!.textContent = m.label.text;
         pane.append(g);
       }

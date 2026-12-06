@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { h } from "./dom";
 import { type DemoCopy, loadDemoHead, pictureCenter, pictureStudio, studio } from "./demo-head";
+import { BUNDLES, strandsAndMotes } from "./forming";
 
 export const DEMO = "/api/v1/demo/";
 const FPS = 30;
@@ -38,9 +39,11 @@ export function curtainSpan(tipX: number, midX: number): [number, number] {
 /** The draft's demo change (#185): a smaller hump, the tip turned up and a little forward. */
 export const DEMO_CHANGE = { dorsal_hump: -3.4, tip_rotation: 8, tip_projection: 1 };
 
-/** The scan-in runs on wall time from the moment the head is ready, 1.5 s at most (design #266): a slow machine or a
- * hidden tab skips ahead and shows the head at once instead of playing the scan late. */
-export const SCAN_MS = 1500;
+/** Loading (MC, 6 Dec: like the model screen, slower and smooth): first the head as a net of fine lines with strands
+ * and dots round it for NET_MS, then the skin builds from the top down over SCAN_MS, taking the net's place line by
+ * line. Wall time from the moment the head is ready (design #266): a slow machine or a hidden tab skips ahead. */
+export const NET_MS = 1800;
+export const SCAN_MS = 1800;
 
 /** The scan line's span in world mm. The pivot sits at the centre and the head at minus the centre, so the world
  * height is the head's own (about 1400 to 1850 mm on the CC0 file); a little room past both ends for the band. */
@@ -61,6 +64,69 @@ function still(stage: HTMLElement, none: () => void) {
   img.onerror = () => { img.remove(); none(); };
   img.src = DEMO + "hero.png";
   stage.append(img);
+}
+
+interface Net { step(ms: number, cut: number): boolean; free(): void }
+const smooth = (a: number, b: number, v: number) => ease(Math.min(1, Math.max(0, (v - a) / (b - a))));
+const dark = () => { const d = document.documentElement.dataset.theme; return d ? d === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; };
+
+/**
+ * The loading layer: the skin as the model screen's net of contour lines (a light band running down it), drawn only
+ * where the skin has not come yet, and four strand bundles with a light dusting of dots, as on the model screen but
+ * fewer. A depth pass first, so the net shows only its outer surface. `step` returns false once all of it is gone.
+ */
+function netLayer(copy: DemoCopy, pivot: THREE.Group, range: [number, number]): Net {
+  const NU = { uA: { value: 0 }, uT: { value: 0 }, uScan: { value: -1 }, uCut: { value: 1e4 }, uLo: { value: range[0] },
+    uHi: { value: range[1] }, uDark: { value: 0 } };
+  const mat = new THREE.ShaderMaterial({ uniforms: NU, transparent: true, depthWrite: false, depthFunc: THREE.LessEqualDepth,
+    vertexShader: `varying vec3 vW, vN; varying float vRim;
+      void main() { vec4 w = modelMatrix * vec4(position, 1.), mv = modelViewMatrix * vec4(position, 1.); vec3 n = normalize(normalMatrix * normal);
+        vRim = 1. - abs(dot(n, normalize(-mv.xyz))); vW = w.xyz; vN = n; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform float uA, uT, uScan, uCut, uLo, uHi, uDark; varying vec3 vW, vN; varying float vRim;
+      float grid(float v) { float w = fwidth(v); return 1. - smoothstep(0., w * 1.15, abs(fract(v - .5) - .5)); }
+      void main() {
+        if (vW.y > uCut) discard; // the skin has this part already
+        vec3 p = vW - vec3(0., (uLo + uHi) * .5, 0.);
+        float line = max(grid(p.y / 5.5), grid(atan(p.x, p.z) / (6.2831853 / 64.)) * smoothstep(.98, .8, abs(p.y) / 130.));
+        float wave = .6 + .4 * sin(dot(p, vec3(.026, .05, .018)) - uT * 1.1);
+        float y = (vW.y - uLo) / (uHi - uLo), scan = exp(-pow((y - uScan) / .03, 2.));
+        float key = clamp(dot(vN, normalize(vec3(-.75, .45, .45))) * .6 + .45, 0., 1.);
+        vec3 lav = mix(vec3(.46, .53, .66), vec3(.66, .72, .84), uDark), ink = mix(vec3(.11, .11, .12), vec3(.93, .93, .92), uDark);
+        vec3 base = mix(mix(vec3(.66, .67, .71), vec3(.97, .97, .96), key), mix(vec3(.16, .16, .18), vec3(.32, .33, .37), key), uDark);
+        float aBase = (.22 + .18 * (1. - key)) + .25 * pow(vRim, 3.), aLine = line * clamp(wave + scan * .8, 0., 1.) * .85;
+        gl_FragColor = vec4(mix(base, mix(lav, ink, scan * .6), aLine / max(aLine + aBase * (1. - aLine), 1e-3)), clamp(aBase + aLine, 0., 1.) * uA);
+      }` });
+  // modelViewMatrix as the depth pass uses it: viewMatrix * modelMatrix rounds differently on a real GPU, the net then
+  // lies a hair behind its own depth and LessEqual hides all of it (seen in Brave on the Radeon, not in SwiftShader).
+  const depth = new THREE.MeshBasicMaterial({ colorWrite: false });
+  const mesh = new THREE.Mesh(copy.head.geometry, mat), pre = new THREE.Mesh(copy.head.geometry, depth);
+  pre.renderOrder = -1;
+  copy.head.add(pre, mesh); // the skin's own place and turn
+  const uT = { value: 0 }, uL = { value: 1 }, R = (range[1] - range[0]) * 0.42;
+  const fx = strandsAndMotes(R, uT, uL, { bundles: BUNDLES.slice(0, 4), motes: 260 });
+  pivot.add(...fx.rings.map((r) => r.grp), fx.motes);
+  let last = 0;
+  return {
+    step(ms, cut) {
+      const dt = Math.min(0.1, Math.max(0, ms - last) / 1000); last = ms;
+      const inA = smooth(0, 600, ms), a = inA * (1 - smooth(NET_MS + SCAN_MS * 0.5, NET_MS + SCAN_MS, ms));
+      const f = inA * (1 - smooth(NET_MS - 200, NET_MS + SCAN_MS * 0.45, ms)), d = dark();
+      NU.uA.value = a; NU.uT.value = uT.value = (ms / 1000) * 1.4; NU.uCut.value = cut; NU.uDark.value = d ? 1 : 0;
+      NU.uScan.value = ms < NET_MS ? 1.05 - 1.15 * smooth(0, NET_MS, ms) : -1;
+      fx.uLav.value.setRGB(...((d ? [0.62, 0.68, 0.8] : [0.3, 0.36, 0.52]) as [number, number, number]));
+      fx.uInk.value.setRGB(...((d ? [0.93, 0.93, 0.92] : [0.11, 0.11, 0.12]) as [number, number, number]));
+      for (const r of fx.rings) { r.grp.rotation.y += dt * r.spin; r.mat.uniforms.uA!.value = r.alpha * 0.8 * f; }
+      (fx.motes.material as THREE.ShaderMaterial).uniforms.uA!.value = 0.75 * f;
+      mesh.visible = pre.visible = a > 0.001;
+      for (const o of [...fx.rings.map((r) => r.grp), fx.motes]) o.visible = f > 0.001;
+      return a > 0.001 || f > 0.001;
+    },
+    free() {
+      mesh.removeFromParent(); pre.removeFromParent(); mat.dispose(); depth.dispose();
+      for (const r of fx.rings) { r.grp.removeFromParent(); (r.grp.children[0] as THREE.LineSegments).geometry.dispose(); r.mat.dispose(); }
+      fx.motes.removeFromParent(); fx.motes.geometry.dispose(); (fx.motes.material as THREE.Material).dispose();
+    },
+  };
 }
 
 /** Puts the head into `stage`; `none` runs when neither the head nor its still can be shown. Returns a cleanup that
@@ -88,6 +154,7 @@ export function showHead(stage: HTMLElement, none: () => void = () => {}): () =>
   let frame = 0, last = 0, free = () => {}, stopped = false, t0 = 0, W = 1, H = 1, span: [number, number] = [0, 0], shadows = false;
   let key: THREE.DirectionalLight | null = null, keyHome = new THREE.Vector3();
   let before: DemoCopy | null = null, after: DemoCopy | null = null, tip = new THREE.Vector3(), lo = 0, hi = 0;
+  let net: Net | null = null, settled = false;
   const center = new THREE.Vector3();
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const resize = () => {
@@ -110,13 +177,20 @@ export function showHead(stage: HTMLElement, none: () => void = () => {}): () =>
     renderer.clear();
     renderer.render(scene, camera);
   };
-  // Scan-in first (the head builds from the top down, all "before"), then shadows and the curtain sweeps by itself.
+  // The net first, then the scan-in (the head builds from the top down, all "before"), then shadows and the curtain.
   const render = (ms: number) => {
-    const y = calm ? null : scanCut(ms, lo, hi);
+    const y = calm ? null : scanCut(Math.max(0, ms - NET_MS), lo, hi);
+    if (net) {
+      const shown = net.step(calm ? 1e6 : ms, ms < NET_MS ? 1e4 : y === null ? -1e4 : y + 2);
+      pivot.rotation.y = POSE_YAW + 0.32 * (1 - ease(Math.min(1, Math.max(0, ms) / (NET_MS + SCAN_MS)))); // a slow turn into the pose
+      // Gone only once its time is over: on a fast GPU the first frame comes at ~0 ms, when the net has not faded in yet,
+      // and freeing it there dropped the whole effect (MC in Brave, 6 Dec; SwiftShader's late first frame hid this).
+      if (!shown && ms >= NET_MS && !settled) { settled = true; net.free(); net = null; resize(); }
+    }
     cut.constant = y === null ? 1e4 : -y;
     if (y === null && !shadows) { shadows = true; before!.castShadows(true); after!.castShadows(true); }
     curtain.classList.toggle("on", y === null);
-    const t = calm || y !== null ? 0 : (ms - SCAN_MS) / 1000;
+    const t = calm || y !== null ? 0 : (ms - NET_MS - SCAN_MS) / 1000;
     key!.position.copy(keyHome).sub(center).applyAxisAngle(up, Math.sin(t * 0.35) * 0.16).add(center); // the light moves, not the head
     const x = y !== null ? W : span[0] + (span[1] - span[0]) * (calm ? 0.5 : sweep(t));
     curtain.style.setProperty("--x", `${x}px`);
@@ -127,7 +201,7 @@ export function showHead(stage: HTMLElement, none: () => void = () => {}): () =>
   };
   const tick = (now: number) => {
     frame = requestAnimationFrame(tick);
-    if (!frameDue(now, last)) return;
+    if (!frameDue(now, last, settled ? FPS : 60)) return; // smooth while it forms, then the usual 30
     last = now;
     render(performance.now() - t0);
   };
@@ -141,6 +215,7 @@ export function showHead(stage: HTMLElement, none: () => void = () => {}): () =>
     pivot.position.copy(center);
     for (const c of [b, a]) { c.group.position.copy(center).negate(); c.clip([cut]); c.castShadows(false); pivot.add(c.group); }
     [lo, hi] = scanRange(head.range);
+    if (!calm) net = netLayer(b, pivot, head.range);
     const s = studio(renderer, scene, center);
     key = s.key; keyHome = key.position.clone(); free = s.free;
     camera.position.set(center.x, center.y + 40, center.z + 1340);
@@ -149,14 +224,15 @@ export function showHead(stage: HTMLElement, none: () => void = () => {}): () =>
     stage.append(curtain);
     observer.observe(stage);
     resize();
-    t0 = performance.now();
-    if (!calm) frame = requestAnimationFrame(tick);
+    // The clock starts once the shaders are built: a slow first compile would otherwise use up the net's time.
+    const go = () => { if (stopped) return; t0 = performance.now(); if (!calm) frame = requestAnimationFrame(tick); };
+    renderer.compileAsync(scene, camera).then(go, go);
   }).catch(() => { if (!stopped) still(stage, none); });
   return () => {
     stopped = true;
     cancelAnimationFrame(frame);
     observer.disconnect();
-    before?.dispose(); after?.dispose(); free();
+    net?.free(); before?.dispose(); after?.dispose(); free();
     renderer.dispose();
     renderer.forceContextLoss();
   };

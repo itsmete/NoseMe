@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Capture, Limits, QcWarning, Slot } from "./types";
-import { barText, busyIcon, busyLabel, extraUpState, fileMeta, fileSize, finalPlacement, limitChips, menuStep, placeRows, removeKind, searchSpent, SIL, silhouetteClass, silhouetteMarkup, silYaw, slotActionKinds, slotLook, slotStatus, stripText, tileEnter, tileKeys, tooBigView, TURN, turnNext, workView } from "./upload-view";
+import { barText, busyIcon, busyLabel, extraUpState, fileMeta, fileSize, finalPlacement, guideStep, helpLimits, limitChips, menuStep, nextStep, placeRows, profileMissing, removeKind, searchSpent, SIL, silhouetteClass, silhouetteMarkup, silYaw, slotActionKinds, slotLook, slotStatus, stepActions, stepDone, stripText, tileEnter, tileKeys, tooBigView, TURN, turnNext, workView } from "./upload-view";
 
 const input = { type: "image/jpeg", bytes: 2_483_021, uploaded_at: "" };
 function capture(filled: Slot[], warnings: QcWarning[] = [], ready = true): Capture {
@@ -214,4 +214,62 @@ describe("upload progress (#367, drafts/upload.html)", () => {
     expect(extraUpState(0.3)).toEqual({ state: "uploading", progress: 0.3 });
     expect(extraUpState(1)).toEqual({ state: "checking" });
   });
+});
+
+describe("step by step", () => {
+  it("counts a photo QC finds ok or usable as in, and keeps a refused or busy one open", () => {
+    expect(stepDone("ok")).toBe(true);
+    expect(stepDone("usable")).toBe(true);
+    expect(stepDone("notOk")).toBe(false);
+    expect(stepDone("busy")).toBe(false);
+    expect(stepDone("empty")).toBe(false);
+  });
+  // The five steps: three required, then the two profiles; "d" in, "s" skipped, "." neither.
+  const steps = (marks: string) => [...marks].map((m, i) => ({ done: m === "d", required: i < 3, skipped: m === "s" }));
+  it("follows the first required photo still missing", () => {
+    expect(guideStep(steps("....."), null)).toBe(0);
+    expect(guideStep(steps("d.d.."), null)).toBe(1);
+    expect(guideStep(steps("dd.d."), null)).toBe(2);
+  });
+  it("asks for a required photo before any profile, even with profiles in", () => expect(guideStep(steps("d.ddd"), null)).toBe(1));
+  it("goes on to the profiles once the three are in", () => {
+    expect(guideStep(steps("ddd.."), null)).toBe(3);
+    expect(guideStep(steps("dddd."), null)).toBe(4);
+  });
+  it("names the 90° profile still missing, skipped or not, or both (hub and main-rev1 on #470)", () => {
+    expect(profileMissing(steps("ddd.."))).toBe("both");
+    expect(profileMissing(steps("dddss"))).toBe("both");
+    expect(profileMissing(steps("dddsd"))).toBe("right90");
+    expect(profileMissing(steps("dddd."))).toBe("left90");
+    expect(profileMissing(steps("ddddd"))).toBe(null);
+  });
+  it("passes over a skipped profile", () => {
+    expect(guideStep(steps("ddds."), null)).toBe(4);
+    expect(nextStep(steps("ddds."))).toBe(4);
+  });
+  it("shows the ready card once the profiles are in or skipped", () => {
+    expect(guideStep(steps("ddddd"), null)).toBe(5);
+    expect(guideStep(steps("dddss"), null)).toBe(5);
+    expect(guideStep(steps("dddsd"), null)).toBe(5);
+  });
+  it("keeps a step the person picked, even one already in or skipped", () => {
+    expect(guideStep(steps("d...."), 0)).toBe(0);
+    expect(guideStep(steps("ddddd"), 1)).toBe(1);
+    expect(guideStep(steps("dddss"), 3)).toBe(3);
+  });
+  it("shows the ready card when asked for with only profiles missing", () => expect(guideStep(steps("ddd.."), 5)).toBe(5));
+  it("never shows the ready card with a required photo missing, even when asked for", () => expect(guideStep(steps("d.ddd"), 5)).toBe(4));
+  it("offers Sonraki once the photo is in, the ways to add it while open or redone", () => {
+    expect(stepActions(true, false, false)).toBe("next");
+    expect(stepActions(false, false, false)).toBe("add");
+    expect(stepActions(true, true, false)).toBe("add");
+  });
+  it("joins Videodan al and Kare seç only when the video can give this pose a frame", () => {
+    expect(stepActions(false, false, true)).toBe("addPair");
+    expect(stepActions(true, true, true)).toBe("addPair");
+    expect(stepActions(true, false, true)).toBe("next");
+  });
+  it("writes the photo limits under the help in one line", () =>
+    expect(helpLimits({ photo: { types: ["image/jpeg", "image/png", "image/heic"], max_bytes: 20 * 1024 * 1024 },
+      video: { types: ["video/mp4"], max_bytes: 100 * 1024 * 1024, max_seconds: 15 } } as unknown as Limits)).toBe("Fotoğraf: JPEG, PNG, HEIC · Maks 20 MB"));
 });

@@ -1,0 +1,194 @@
+/* NoseMe components. Needs tokens.css first. Static, framework-free; TM wires the behavior.
+   Rules: sentence case, buttons start with a verb, no box inside a box, one dark button per screen,
+   status is a shape, no shadows (hover is a tone that rises from the bottom edge). */
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--body); font: var(--t-body); -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; color: inherit; }
+button { border: 0; background: none; cursor: pointer; padding: 0; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Type helpers */
+.display { font: var(--t-display); letter-spacing: -2px; color: var(--ink); margin: 0; }
+.h1 { font: var(--t-h1); letter-spacing: -.5px; color: var(--ink); margin: 0; }
+.h2 { font: var(--t-h2); color: var(--ink); margin: 0; }
+.h3 { font: var(--t-h3); color: var(--ink); margin: 0; }
+.lead { font: var(--t-lead); color: var(--body); margin: 0; }
+.small { font: var(--t-small); }
+.tiny { font: var(--t-tiny); }
+.muted { color: var(--muted); }
+.mid { color: var(--mid); }
+.kicker { font: var(--t-kicker); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* Moving between screens cross-fades instead of flashing a blank page (MC, 6 Dec: "yumuşat"). Same-origin page loads
+   only; the app itself changes screens in place. */
+@view-transition { navigation: auto; }
+@media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
+
+/* Top bar: brand, the four steps, one action */
+.topbar { display: flex; align-items: center; gap: var(--s-24); padding: var(--s-20) var(--s-24); }
+.brand { font: 600 22px/28px var(--font); letter-spacing: -.4px; color: var(--ink); text-decoration: none; }   /* MC, 6 Dec: larger */
+.brand { display: inline-flex; align-items: center; gap: .35em; }
+.brand .mark { width: 1.3em; height: 1.3em; flex: none; }   /* drafts/theme.js puts the mark before the name */
+.topbar > .link { white-space: nowrap; }
+.steps { display: flex; gap: var(--s-4); margin: 0 auto; padding: 0; list-style: none; }
+.steps li { display: flex; align-items: center; gap: var(--s-8); height: 36px; padding: 0 var(--s-12); border-radius: var(--r-chip); font: var(--t-small); color: var(--muted); }
+.steps li[aria-current="step"] { color: var(--ink); background: var(--row); font-weight: 500; }
+.steps li.done { color: var(--mid); }
+
+/* Buttons. Hover: a darker tone rises from the bottom edge. Press: sinks 1 px. */
+.btn { position: relative; isolation: isolate; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; gap: var(--s-8);
+  height: 48px; padding: 0 var(--s-20); border-radius: var(--r-row); font: var(--t-label); white-space: nowrap; text-decoration: none;
+  background: var(--sage); color: var(--body); --fill: var(--row-hover); transition: transform .12s var(--ease), opacity var(--t-fast), background-color var(--t-fast), color var(--t-fast); }
+.btn::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--fill); transform: scaleY(0); transform-origin: 50% 100%; transition: transform .22s var(--ease); }
+.btn:not(:disabled):hover::before { transform: scaleY(1); }
+.btn:not(:disabled):active { transform: translateY(1px); }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn-primary { background: var(--deep); color: var(--panel); --fill: var(--deep-hover); }
+.btn-small { height: 40px; padding: 0 var(--s-16); border-radius: var(--r-chip); }
+.btn-quiet { background: none; color: var(--mid); --fill: var(--sage); }
+.btn-cta { position: relative; height: 64px; padding: 0 var(--s-40) 0 80px; border-radius: 32px; font: 600 17px/1 var(--font);
+  background: var(--deep); color: var(--panel); --fill: var(--deep-hover); }
+/* Start call: the arrow disc waits on the left; on hover it slides to the right end and the word moves over. One per site. */
+.btn-cta .go { position: absolute; z-index: 1; top: 8px; left: 8px; width: 48px; height: 48px; border-radius: 50%; background: var(--panel); color: var(--ink);
+  display: grid; place-items: center; transition: left .46s var(--ease), transform var(--t-med) var(--ease); }
+.btn-cta .go svg { width: 18px; height: 18px; }
+.btn-cta .label { position: relative; z-index: 1; transition: transform .46s var(--ease); }
+.btn-cta:hover .go, .btn-cta:focus-visible .go { left: calc(100% - 56px); }
+.btn-cta:hover .label, .btn-cta:focus-visible .label { transform: translateX(-40px); }
+.btn-cta:active .go { transform: scale(.94); }
+.btn-cta:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .btn-cta .go, .btn-cta .label { transition: none; } }
+/* Links: the colour deepens and the underline fades in (MC, 6 Dec: nothing switches without motion). */
+.link { font: var(--t-label); color: var(--mid); padding: var(--s-8) var(--s-4); text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 4px;
+  transition: color var(--t-fast), text-decoration-color var(--t-fast); }
+.link:hover { color: var(--ink); text-decoration-color: currentColor; }
+
+/* Tabs: a track; the selected tab is the dark pill; a light pill glides under the pointer */
+.tabs { position: relative; display: inline-flex; gap: var(--s-4); padding: var(--s-4); background: var(--row); border-radius: var(--r-pill); }
+.tabs button { position: relative; z-index: 1; height: var(--hit); padding: 0 18px; border-radius: var(--r-pill); font: var(--t-label); color: var(--body); white-space: nowrap;
+  transition: background-color var(--t-fast), color var(--t-fast); }
+.tabs button[aria-pressed="true"], .tabs button[aria-selected="true"] { background: var(--deep); color: var(--panel); }
+.tabs .ghost { position: absolute; top: var(--s-4); left: 0; height: var(--hit); border-radius: var(--r-pill); background: var(--row-hover); opacity: 0;
+  transition: transform var(--t-med) var(--ease), width var(--t-med) var(--ease), opacity var(--t-fast); pointer-events: none; }
+.tabs .ghost.on { opacity: 1; }
+.tabs-small button { height: 36px; padding: 0 14px; }
+.tabs-small .ghost { height: 36px; }
+
+/* Panel: a tone, not a box. Rows on a panel use --row. */
+.panel { background: var(--panel); border-radius: var(--r-panel); }
+.row { border-radius: var(--r-row); padding: var(--s-12) var(--s-16); transition: background var(--t-fast); }
+.row:hover { background: var(--sage); }
+
+/* Toggle: a small track with a knob; on = deep */
+.toggle { white-space: nowrap; display: inline-flex; align-items: center; gap: var(--s-12); min-height: var(--hit); font: var(--t-label); color: var(--body); cursor: pointer; }
+.toggle input { appearance: none; -webkit-appearance: none; width: 40px; height: 24px; margin: 0; border-radius: 12px; background: var(--row-hover); position: relative; cursor: pointer; transition: background var(--t-fast); }
+.toggle input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--panel); transition: transform var(--t-med) var(--ease); }
+.toggle input:checked { background: var(--deep); }
+.toggle input:checked::after { transform: translateX(16px); }
+
+/* Choice: a large radio row */
+.choice { display: flex; align-items: flex-start; gap: var(--s-12); padding: var(--s-16); border-radius: var(--r-row); cursor: pointer; transition: background var(--t-fast); }
+.choice:hover { background: var(--sage); }
+.choice input { appearance: none; -webkit-appearance: none; flex: none; width: 22px; height: 22px; margin: 1px 0 0; border-radius: 50%; border: 2px solid var(--mid);
+  transition: border-width var(--t-med) var(--ease), border-color var(--t-fast); }
+.choice input:checked { border-width: 7px; border-color: var(--deep); }
+.choice:has(input:checked) { background: var(--row); }
+
+/* Status is a shape. The name appears next to it or on hover. */
+.status { display: inline-flex; align-items: center; gap: var(--s-8); font: var(--t-small); color: var(--body); }
+.status svg { flex: none; width: 16px; height: 16px; }
+.status.failed { color: var(--accent-dark); }
+/* Chip: a fact, not a button (file types, limits). Row tone, small text. */
+.chips { display: flex; flex-wrap: wrap; gap: var(--s-4); }
+.chip { display: inline-flex; align-items: center; height: 28px; padding: 0 var(--s-12); border-radius: 14px; background: var(--row); font: var(--t-small); color: var(--body); white-space: nowrap; }
+.chip.soft { background: transparent; box-shadow: inset 0 0 0 1px var(--row-hover); color: var(--mid); }
+
+/* Menu: the dark surface that opens from a button for a choice of a few actions. Esc or a click outside closes it. */
+.menu { position: absolute; z-index: 20; min-width: 260px; padding: var(--s-8); border-radius: var(--r-row); background: var(--pop); color: var(--pop-ink);
+  box-shadow: 0 18px 48px rgba(var(--shadow), .22); display: grid; gap: 2px; transform-origin: 24px 100%;
+  animation: menu-in .22s var(--ease) both; }
+.menu[hidden] { display: none; }
+.menu .menu-head { padding: var(--s-8) var(--s-12) var(--s-4); font: var(--t-small); color: var(--pop-muted); }
+.menu button { position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: 20px 1fr; gap: 2px var(--s-12); align-items: center; text-align: left;
+  min-height: var(--hit); padding: var(--s-8) var(--s-12); border-radius: 14px; color: var(--pop-ink); font: var(--t-label); }
+.menu button::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--pop-hover); transform: scaleY(0); transform-origin: 50% 100%; transition: transform .2s var(--ease); }
+.menu button:hover::before, .menu button:focus-visible::before { transform: scaleY(1); }
+.menu button:focus-visible { outline: none; }
+.menu button svg { width: 18px; height: 18px; grid-row: span 2; align-self: start; margin-top: 1px; }
+.menu button small { grid-column: 2; font: var(--t-small); color: var(--pop-muted); }
+@keyframes menu-in { from { opacity: 0; transform: translateY(6px) scale(.97); } }
+@media (prefers-reduced-motion: reduce) { .menu { animation: none; } }
+
+/* Sheet: a dialog that rises from the bottom on phones and sits centered on desktop */
+.scrim { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: var(--s-24); background: var(--scrim); }
+.scrim[hidden] { display: none; }
+/* Boxes open with motion (MC, 5 Dec): the scrim fades in and the sheet rises a little. */
+.scrim:not([hidden]) { animation: scrim-in .2s var(--ease) both; }
+.scrim:not([hidden]) > .sheet { animation: sheet-in .3s var(--ease) both; }
+@keyframes scrim-in { from { opacity: 0; } }
+@keyframes sheet-in { from { opacity: 0; transform: translateY(14px) scale(.98); } }
+@media (prefers-reduced-motion: reduce) { .link, .tabs button, .row, .choice, .choice input { transition: none; } }
+/* Closing: the sheet sinks and fades, then the scrim (drafts/sheets.js closeSheet adds .out for 180 ms). */
+.scrim.out { animation: scrim-out .18s var(--ease) forwards; pointer-events: none; }
+.scrim.out > .sheet { animation: sheet-out .18s var(--ease) forwards; }
+@keyframes scrim-out { to { opacity: 0; } }
+@keyframes sheet-out { to { opacity: 0; transform: translateY(10px) scale(.98); } }
+@media (prefers-reduced-motion: reduce) { .scrim:not([hidden]), .scrim:not([hidden]) > .sheet, .scrim.out, .scrim.out > .sheet { animation: none; } }
+.sheet { width: min(560px, 100%); max-height: calc(100vh - 48px); overflow: auto; padding: var(--s-32); background: var(--panel); border-radius: var(--r-panel); }
+/* A short list in a sheet: a dot, then the item (the delete confirmation). */
+.sheet-list { margin: var(--s-16) 0 0; padding: 0; list-style: none; display: grid; gap: var(--s-4); }
+.sheet-list li { display: flex; align-items: center; gap: var(--s-8); font: var(--t-small); color: var(--body); }
+.sheet-list li::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--mid); }
+.sheet-foot { display: flex; gap: var(--s-8); justify-content: flex-end; margin-top: var(--s-24); }
+@media (max-width: 860px) {
+  .scrim { place-items: end stretch; padding: 0; }
+  .sheet { width: 100%; border-radius: var(--r-panel) var(--r-panel) 0 0; padding: var(--s-24) var(--s-20); }
+  .topbar { padding: var(--s-12) var(--s-16); gap: var(--s-12); }
+  .steps li { padding: 0 var(--s-8); }
+  .steps li:not([aria-current="step"]) { display: none; }
+}
+
+/* The theme switch at the right end of the top bar (drafts/theme.js): an icon only, the moon in light, the sun in dark. */
+.theme-btn { display: inline-grid; place-items: center; width: 40px; height: 40px; margin-left: calc(var(--s-8) - var(--s-24)); border-radius: 50%; color: var(--mid); flex: none;
+  transition: color var(--t-fast), background var(--t-fast); }
+.theme-btn:hover { color: var(--ink); background: var(--row); }
+.theme-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.theme-btn svg { width: 20px; height: 20px; }
+/* It sits 8 px past the link before it: the top bar's gap less 8, at both gaps (24, and 12 at 860 px and under). */
+@media (max-width: 860px) { .theme-btn { margin-left: calc(var(--s-8) - var(--s-12)); } }
+/* On a phone the theme follows the system and the switch steps aside, so the top bar fits at 320 px. */
+@media (max-width: 480px) { .theme-btn { display: none; } }
+:root { transition: background-color .25s var(--ease); }
+
+/* "Verilerimi sil" carries a trash can (MC, 6 Dec), in the link's own colour: a mask, so one rule serves every page. */
+.link.del { display: inline-flex; align-items: center; gap: 6px; }
+.link.del[hidden] { display: none; }
+/* "Baştan başla" (MC, 6 Dec), before "Verilerimi sil", with a turn-back arrow drawn the same way; icon only on a phone. */
+.link.restart { display: inline-flex; align-items: center; gap: 6px; }
+.link.restart::before { content: ""; width: 16px; height: 16px; flex: none; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.8 8a5.2 5.2 0 1 0 1.6-3.8'/%3E%3Cpath d='M2.6 2.2v2.6h2.6'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.8 8a5.2 5.2 0 1 0 1.6-3.8'/%3E%3Cpath d='M2.6 2.2v2.6h2.6'/%3E%3C/svg%3E") center / contain no-repeat; }
+@media (max-width: 480px) { .link.restart { font-size: 0; gap: 0; width: 40px; height: 40px; justify-content: center; } .link.restart::before { width: 18px; height: 18px; } }
+/* A step already passed is a link back to its screen. */
+.steps li.back { padding: 0; }
+.steps li.back a { display: flex; align-items: center; gap: var(--s-8); height: 100%; padding: 0 var(--s-12); border-radius: inherit; color: inherit; text-decoration: none; transition: background var(--t-fast), color var(--t-fast); }
+.steps li.back a:hover { background: var(--row); color: var(--ink); }
+.steps li.back a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Narrow screens show only the current step; the one just before it stays as its number, so going back is a tap away. */
+@media (max-width: 860px) { .steps li.back.prev { display: flex; } .steps li.back.prev .step-name { display: none; } .steps li.back a { padding: 0 var(--s-12); } }
+/* A phone keeps the can and drops the words (they stay as its name), so the top bar fits at 320 px. */
+@media (max-width: 480px) { .link.del { font-size: 0; gap: 0; width: 40px; height: 40px; justify-content: center; } .link.del::before { width: 18px; height: 18px; } }
+.link.del::before { content: ""; width: 16px; height: 16px; flex: none; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5h11M6.2 4.5V3a1 1 0 0 1 1-1h1.6a1 1 0 0 1 1 1v1.5M3.8 4.5l.7 8.6a1 1 0 0 0 1 .9h5a1 1 0 0 0 1-.9l.7-8.6M6.6 7.2v4M9.4 7.2v4'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5h11M6.2 4.5V3a1 1 0 0 1 1-1h1.6a1 1 0 0 1 1 1v1.5M3.8 4.5l.7 8.6a1 1 0 0 0 1 .9h5a1 1 0 0 0 1-.9l.7-8.6M6.6 7.2v4M9.4 7.2v4'/%3E%3C/svg%3E") center / contain no-repeat; }
+
+/* A toast from below (MC, 6 Dec: after deleting, the home page says so): rises in, stays 3 s, sinks away. */
+.toast { position: fixed; z-index: 70; left: 50%; bottom: max(var(--s-24), env(safe-area-inset-bottom)); display: inline-flex; align-items: center; gap: var(--s-8);
+  max-width: calc(100vw - 32px); padding: var(--s-12) var(--s-20); border-radius: var(--r-pill); background: var(--pop); color: var(--pop-ink); font: var(--t-label);
+  box-shadow: 0 18px 48px rgba(var(--shadow), .22); transform: translate(-50%, calc(100% + 48px)); transition: transform .38s var(--ease); }
+.toast.on { transform: translate(-50%, 0); }
+.toast svg { flex: none; width: 18px; height: 18px; color: #6FC596; }
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }

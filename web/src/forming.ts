@@ -116,6 +116,60 @@ function disposeTree(root: THREE.Object3D) {
   });
 }
 
+/** A shared uniform: one time or "live" value read by every strand and dot. */
+type Num = { value: number };
+export interface Strand { grp: THREE.Group; mat: THREE.ShaderMaterial; spin: number; alpha: number }
+
+/**
+ * Strand bundles and particles round a head of radius `R` (MC's draft in #273), for the forming head and the home
+ * head's loading (MC, 6 Dec: "yükleniyordakine benzeyebilir"). Each bundle is a few thin lines close together whose
+ * radius and height swell slowly with angle and time (strandPoint, here in the shader); a bright arc runs along each.
+ * The dots sit on a loose shell, swept round with the strands; each drifts up and down and twinkles. `lav` and `ink`
+ * are the two line colours (the caller may change them, e.g. with the theme).
+ */
+export function strandsAndMotes(R: number, uTime: Num, uLive: Num, opts: { bundles?: Bundle[]; motes?: number;
+  lav?: THREE.Color; ink?: THREE.Color } = {}): { rings: Strand[]; motes: THREE.Points; uLav: { value: THREE.Color }; uInk: { value: THREE.Color } } {
+  const uLav = { value: opts.lav ?? new THREE.Color(0.3, 0.36, 0.52) }, uInk = { value: opts.ink ?? new THREE.Color(0.11, 0.11, 0.12) };
+  const bundle = ([r, tilt, spin, run, alpha, phase, count]: Bundle): Strand => {
+    const { u, k } = strandAttributes(count, 200);
+    const bg = new THREE.BufferGeometry();
+    bg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(3 * u.length), 3));
+    bg.setAttribute("aU", new THREE.BufferAttribute(u, 1)); bg.setAttribute("aK", new THREE.BufferAttribute(k, 1));
+    const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false,
+      uniforms: { uT: uTime, uL: uLive, uA: { value: 0 }, uS: { value: run }, uP: { value: phase }, uR: { value: r * R }, uLav, uInk },
+      vertexShader: `attribute float aU, aK; uniform float uT, uL, uP, uR; varying float vU, vF, vK;
+        void main() { float a = aU * 6.2831853, w = uT, amp = .35 + .65 * uL;
+          float rr = uR * (1. + amp * (.022 * sin(3. * a + w * .8 + uP * 6.) + .012 * sin(2. * a - w * .6 + aK * 1.3))) + aK * 2.2;
+          float yy = amp * uR * .035 * sin(2. * a - w * .7 + uP * 4. + aK * .5);
+          vec4 mv = modelViewMatrix * vec4(cos(a) * rr, yy, sin(a) * rr, 1.), c = modelViewMatrix * vec4(0., 0., 0., 1.);
+          vF = clamp((mv.z - c.z) / uR * .5 + .5, 0., 1.); vU = aU; vK = aK; gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `uniform float uT, uA, uS, uP; uniform vec3 uLav, uInk; varying float vU, vF, vK;
+        void main() { float h = fract(vU - uT * uS + uP + vK * .025), arc = smoothstep(.0, .28, h) * (1. - smoothstep(.28, .32, h));
+          gl_FragColor = vec4(mix(uLav, uInk, arc * .75), min(1., uA * (.35 + .65 * vF) * (.55 + .45 * arc) * (1. - .35 * abs(vK)))); }` });
+    const grp = new THREE.Group(); grp.rotation.set(tilt[0], 0, tilt[1]); grp.add(new THREE.LineSegments(bg, mat));
+    return { grp, mat, spin, alpha };
+  };
+  const rings = (opts.bundles ?? BUNDLES).map(bundle);
+  [10, -6, 0, 4].forEach((y, i) => { if (rings[i]) rings[i]!.grp.position.y = y; });
+  const n = opts.motes ?? 520, seeds = moteSeeds(n, R, Math.random);
+  const pg = new THREE.BufferGeometry();
+  pg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(3 * n), 3));
+  for (const [name, arr] of Object.entries(seeds)) pg.setAttribute(name, new THREE.BufferAttribute(arr, 1));
+  const motes = new THREE.Points(pg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false,
+    uniforms: { uT: uTime, uL: uLive, uA: { value: 1 }, uR: { value: R }, uPx: { value: Math.min(devicePixelRatio, 2) }, uLav, uInk },
+    vertexShader: `attribute float aA, aR, aY, aS, aZ, aP; uniform float uT, uL, uR, uPx; varying float vF, vTw;
+      void main() { float a = aA + uT * aS * .8, r = uR * aR * (1. + .02 * sin(a * 3. + uT * .9 + aP * 6.3));
+        float y = aY + 3.5 * sin(uT * .8 + aP * 6.3) * (.4 + .6 * uL);
+        vec4 mv = modelViewMatrix * vec4(cos(a) * r, y, sin(a) * r, 1.), c = modelViewMatrix * vec4(0., 0., 0., 1.);
+        vF = clamp((mv.z - c.z) / uR * .5 + .5, 0., 1.); vTw = .45 + .55 * sin(uT * 3.3 + aP * 40.);
+        gl_PointSize = aZ * uPx * (.7 + .5 * vF); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform float uA; uniform vec3 uLav, uInk; varying float vF, vTw;
+      void main() { float d = length(gl_PointCoord - .5); if (d > .5) discard;
+        gl_FragColor = vec4(mix(uLav, uInk, .35 * vF), uA * (1. - smoothstep(.3, .5, d)) * (.4 + .6 * vF) * vTw); }` }));
+  motes.rotation.set(0.12, 0, 0.06);
+  return { rings, motes, uLav, uInk };
+}
+
 export interface Forming { setJob(job: Job): void; stop(): void }
 
 /** Starts the forming head in `stage`; resolves to null (and draws nothing) when there is no demo head or no WebGL. */
@@ -174,48 +228,8 @@ export async function formingHead(stage: HTMLElement, url = DEMO_GLB): Promise<F
   }));
   skin.position.copy(C).negate(); pivot.add(skin);
 
-  // Strand bundles and particles (MC's draft in #273): each bundle is a few thin lines close together whose radius
-  // and height swell slowly with angle and time (strandPoint, here in the shader); a bright arc runs along each.
   const R = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
-  const LAV = "vec3(.30, .36, .52)", INK = "vec3(.11, .11, .12)";
-  const bundle = ([r, tilt, spin, run, alpha, phase, count]: Bundle) => {
-    const { u, k } = strandAttributes(count, 200);
-    const bg = new THREE.BufferGeometry();
-    bg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(3 * u.length), 3));
-    bg.setAttribute("aU", new THREE.BufferAttribute(u, 1)); bg.setAttribute("aK", new THREE.BufferAttribute(k, 1));
-    const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false,
-      uniforms: { uT: U.uTime, uL: U.uLive, uA: { value: 0 }, uS: { value: run }, uP: { value: phase }, uR: { value: r * R } },
-      vertexShader: `attribute float aU, aK; uniform float uT, uL, uP, uR; varying float vU, vF, vK;
-        void main() { float a = aU * 6.2831853, w = uT, amp = .35 + .65 * uL;
-          float rr = uR * (1. + amp * (.022 * sin(3. * a + w * .8 + uP * 6.) + .012 * sin(2. * a - w * .6 + aK * 1.3))) + aK * 2.2;
-          float yy = amp * uR * .035 * sin(2. * a - w * .7 + uP * 4. + aK * .5);
-          vec4 mv = modelViewMatrix * vec4(cos(a) * rr, yy, sin(a) * rr, 1.), c = modelViewMatrix * vec4(0., 0., 0., 1.);
-          vF = clamp((mv.z - c.z) / uR * .5 + .5, 0., 1.); vU = aU; vK = aK; gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `uniform float uT, uA, uS, uP; varying float vU, vF, vK;
-        void main() { float h = fract(vU - uT * uS + uP + vK * .025), arc = smoothstep(.0, .28, h) * (1. - smoothstep(.28, .32, h));
-          gl_FragColor = vec4(mix(${LAV}, ${INK}, arc * .75), min(1., uA * (.35 + .65 * vF) * (.55 + .45 * arc) * (1. - .35 * abs(vK)))); }` });
-    const grp = new THREE.Group(); grp.rotation.set(tilt[0], 0, tilt[1]); grp.add(new THREE.LineSegments(bg, mat));
-    return { grp, mat, spin, alpha };
-  };
-  const rings = BUNDLES.map(bundle);
-  rings[0]!.grp.position.y = 10; rings[1]!.grp.position.y = -6; rings[3]!.grp.position.y = 4;
-  // Particles: dots on a loose shell, swept round the head with the strands; each drifts up and down and twinkles.
-  const seeds = moteSeeds(520, R, Math.random);
-  const pg = new THREE.BufferGeometry();
-  pg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(3 * 520), 3));
-  for (const [name, arr] of Object.entries(seeds)) pg.setAttribute(name, new THREE.BufferAttribute(arr, 1));
-  const motes = new THREE.Points(pg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false,
-    uniforms: { uT: U.uTime, uL: U.uLive, uA: { value: 1 }, uR: { value: R }, uPx: { value: Math.min(devicePixelRatio, 2) } },
-    vertexShader: `attribute float aA, aR, aY, aS, aZ, aP; uniform float uT, uL, uR, uPx; varying float vF, vTw;
-      void main() { float a = aA + uT * aS * .8, r = uR * aR * (1. + .02 * sin(a * 3. + uT * .9 + aP * 6.3));
-        float y = aY + 3.5 * sin(uT * .8 + aP * 6.3) * (.4 + .6 * uL);
-        vec4 mv = modelViewMatrix * vec4(cos(a) * r, y, sin(a) * r, 1.), c = modelViewMatrix * vec4(0., 0., 0., 1.);
-        vF = clamp((mv.z - c.z) / uR * .5 + .5, 0., 1.); vTw = .45 + .55 * sin(uT * 3.3 + aP * 40.);
-        gl_PointSize = aZ * uPx * (.7 + .5 * vF); gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `uniform float uA; varying float vF, vTw;
-      void main() { float d = length(gl_PointCoord - .5); if (d > .5) discard;
-        gl_FragColor = vec4(mix(${LAV}, ${INK}, .35 * vF), uA * (1. - smoothstep(.3, .5, d)) * (.4 + .6 * vF) * vTw); }` }));
-  motes.rotation.set(0.12, 0, 0.06);
+  const { rings, motes } = strandsAndMotes(R, U.uTime, U.uLive);
   pivot.add(...rings.map((r) => r.grp), motes);
 
   const size = () => {

@@ -92,17 +92,18 @@ export function clipBitrate(maxBytes: number, seconds: number): number {
 }
 
 /**
- * The first `seconds` of the video as MP4, recorded in real time, so it takes `seconds` to run. The recorder
- * only aims at a bitrate, so a result over `maxBytes` is recorded once more, lower. Throws if that fails too.
+ * `seconds` of the video from `start` (the first seconds by default; the video editor's kept part) as MP4, recorded
+ * in real time, so it takes `seconds` to run. The recorder only aims at a bitrate, so a result over `maxBytes` is
+ * recorded once more, lower. Throws if that fails too.
  */
 export async function clipVideo(
-  file: File, seconds: number, maxBytes: number, onProgress: (done: number) => void = () => {},
+  file: File, seconds: number, maxBytes: number, onProgress: (done: number) => void = () => {}, start = 0,
 ): Promise<File> {
   // Stop a little early: the recorder runs a few frames past the timer.
   const length = Math.max(1, seconds - 0.2);
   const bits = clipBitrate(maxBytes, seconds);
-  let out = await record(file, length, bits, onProgress);
-  if (out.size > maxBytes) out = await record(file, length, Math.floor((bits * maxBytes * 0.85) / out.size), onProgress);
+  let out = await record(file, length, bits, onProgress, start);
+  if (out.size > maxBytes) out = await record(file, length, Math.floor((bits * maxBytes * 0.85) / out.size), onProgress, start);
   if (out.size > maxBytes) throw new Error("clip");
   return out;
 }
@@ -115,18 +116,22 @@ export function within<T>(work: Promise<T>, ms: number): Promise<T> {
   });
 }
 
-async function record(file: File, seconds: number, bits: number, onProgress: (done: number) => void): Promise<File> {
+async function record(file: File, seconds: number, bits: number, onProgress: (done: number) => void, start = 0): Promise<File> {
   const video = document.createElement("video") as CaptureVideo;
   const url = URL.createObjectURL(file);
   video.src = url;
   video.muted = true;
   video.playsInline = true;
-  video.ontimeupdate = () => onProgress(Math.min(seconds, video.currentTime));
+  video.ontimeupdate = () => onProgress(Math.min(seconds, Math.max(0, video.currentTime - start)));
   // Both released in `finally`, even on a stalled or timed-out take: a capture stream run on is a live camera-less
   // pipeline, and a recorder never stopped keeps it open (DK R).
   let stream: MediaStream | undefined;
   let recorder: MediaRecorder | undefined;
   try {
+    if (start > 0) { // the kept part begins later: go there before the recording starts
+      await within(new Promise((ok, fail) => { video.onloadedmetadata = ok; video.onerror = fail; }), 8000);
+      await within(new Promise((ok) => { video.onseeked = ok; video.currentTime = start; }), 8000);
+    }
     await within(video.play(), 8000);
     stream = video.captureStream!();
     stream.getAudioTracks().forEach((track) => stream!.removeTrack(track)); // no sound: voices can carry names
@@ -136,7 +141,7 @@ async function record(file: File, seconds: number, bits: number, onProgress: (do
     const stopped = new Promise((ok) => (recorder!.onstop = ok));
     recorder.start();
     await new Promise((ok) => { setTimeout(ok, seconds * 1000); video.onended = ok; });
-    if (video.currentTime === 0) throw new Error("stalled"); // nothing played, the recording would be empty
+    if (video.currentTime <= start) throw new Error("stalled"); // nothing played, the recording would be empty
     recorder.stop();
     await within(stopped, 8000);
     return new File(chunks, "video.mp4", { type: "video/mp4" });

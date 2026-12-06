@@ -1,6 +1,7 @@
 // The top bar from MC's drafts (#139): the brand, the four steps with the current one marked, and "Verilerimi sil".
 // Shared by every screen; each passes its step.
 import { h } from "./dom";
+import { go, PATHS } from "./router";
 import { t } from "./strings";
 import { themeButton } from "./theme";
 
@@ -18,6 +19,14 @@ export function brand(): HTMLElement {
   return h("span", { class: "brand" }, mark, t.title);
 }
 
+// "Baştan başla" (MC, 6 Dec): main.ts sets what it does; every top bar with "Verilerimi sil" shows it before that link.
+let restart: (() => void) | null = null;
+export const setRestart = (fn: () => void) => { restart = fn; };
+
+/** The steps that link back from `current` (MC, 6 Dec): the photos, once the model is there (editing or comparing).
+ * The model step has no screen to go back to, and while it forms the photos cannot change. */
+export const backLinks = (current: Step): Step[] => (current === "edit" || current === "compare" ? ["photos"] : []);
+
 /** Each step's state for `current`: the ones before it are done. */
 export function stepStates(current: Step): ("done" | "current" | "next")[] {
   const at = STEPS.indexOf(current);
@@ -27,12 +36,15 @@ export function stepStates(current: Step): ("done" | "current" | "next")[] {
 /** `onDelete` null leaves out "Verilerimi sil"; `keepSlot` keeps its place empty instead, so the steps never shift
  * when compare hides it (#369 review). */
 export function topbar(current: Step, onDelete: (() => void) | null, keepSlot = false): HTMLElement {
-  const states = stepStates(current);
+  const states = stepStates(current), back = backLinks(current);
+  const item = (s: Step, i: number) => [h("span", { class: "num" }, String(i + 1)), h("span", { class: "step-name" }, t.steps[s])];
   return h("header", { class: "topbar" },
     brand(),
-    h("ol", { class: "steps" }, ...STEPS.map((s, i) =>
-      h("li", { class: states[i] === "done" ? "done" : "", "aria-current": states[i] === "current" ? "step" : false },
-        h("span", { class: "num" }, String(i + 1)), h("span", {}, t.steps[s])))),
+    h("ol", { class: "steps" }, ...STEPS.map((s, i) => back.includes(s)
+      // A passed step is a link back to its screen; on narrow screens it stays as its number (`prev`).
+      ? h("li", { class: "done back prev" }, h("a", { href: PATHS.upload, onclick: (e: Event) => { e.preventDefault(); go("upload"); } }, ...item(s, i)))
+      : h("li", { class: states[i] === "done" ? "done" : "", "aria-current": states[i] === "current" ? "step" : false }, ...item(s, i)))),
+    onDelete && restart ? h("button", { type: "button", class: "link restart", "data-key": "restart", onclick: restart }, t.restart.label) : null,
     onDelete ? h("button", { type: "button", class: "link del", "data-key": "wipe", onclick: onDelete }, t.deleteAll)
       : keepSlot ? h("button", { type: "button", class: "link del", style: "visibility:hidden", "aria-hidden": "true", tabindex: "-1" }, t.deleteAll) : null,
     themeButton(t.theme)); // the sun / moon at the right end (design #399)

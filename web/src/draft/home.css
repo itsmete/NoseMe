@@ -1,0 +1,126 @@
+html { scroll-behavior: smooth; }
+.hero { max-width: 1320px; margin: 0 auto; min-height: calc(100vh - 80px); display: grid; grid-template-columns: minmax(360px, 1fr) 1.15fr; align-items: center; gap: var(--s-40); padding: 0 var(--s-24); }
+.copy { display: grid; gap: var(--s-24); max-width: 560px; }
+.copy .display { font-size: 64px; line-height: 66px; letter-spacing: -2.5px; }
+.copy .acts { display: flex; align-items: center; gap: var(--s-24); margin-top: var(--s-8); flex-wrap: wrap; }
+
+/* The stage: a shop-window tile. Light falls from the upper left, the floor of the tile is a shade darker. */
+.stage3d { position: relative; height: min(82vh, 800px); border-radius: 36px; overflow: hidden;
+  background: radial-gradient(80% 70% at 42% 30%, var(--stage-1) 0%, var(--stage-2) 48%, var(--stage-3) 100%); }
+.stage3d::after { content: ""; position: absolute; left: 22%; right: 22%; bottom: 7%; height: 26px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(var(--shadow), .10), transparent); }     /* contact shadow under the bust */
+.stage3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 1;
+  -webkit-mask-image: linear-gradient(to bottom, #000 64%, transparent 86%); mask-image: linear-gradient(to bottom, #000 64%, transparent 86%); }   /* ends above the inside of the neck cut */
+/* Curtain: a fine light line that moves over the nose by itself; left of it the face as it is, right of it changed. */
+.curtain { position: absolute; z-index: 2; top: 6%; bottom: 14%; left: 0; width: 0; transform: translateX(var(--x, 50%)); opacity: 0; transition: opacity .8s var(--ease); pointer-events: none; }
+.curtain.on { opacity: 1; }
+.curtain::before { content: ""; position: absolute; top: 0; bottom: 0; left: -.75px; width: 1.5px;
+  background: linear-gradient(to bottom, transparent, #fff 18%, #fff 82%, transparent); box-shadow: 0 0 0 .5px rgba(18, 18, 18, .08), 0 0 18px rgba(255, 255, 255, .9); }
+.curtain::after { content: ""; position: absolute; top: 50%; left: -4px; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: #fff;
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, .35), 0 2px 8px rgba(18, 18, 18, .18); }
+/* Facts under the call: three numbers, no boxes. */
+.facts { display: flex; gap: var(--s-32); margin: var(--s-16) 0 0; padding: var(--s-24) 0 0; list-style: none; border-top: 1px solid var(--line); }
+.facts li { display: grid; gap: 2px; }
+.facts b { font: 600 28px/32px var(--font); letter-spacing: -.8px; color: var(--ink); }
+.facts span { font: var(--t-small); color: var(--mid); }
+.display .soft { color: var(--muted); }
+
+/* Entrance: words come up from under a line, the rest fades up after them. */
+.w { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: .08em; margin-bottom: -.08em; }
+.w > span { display: inline-block; transform: translateY(105%); animation: up .9s var(--ease) both; animation-delay: calc(120ms + var(--i) * 55ms); }
+.rise { animation: rise .9s var(--ease) both; animation-delay: calc(450ms + var(--i) * 90ms); }
+@keyframes up { to { transform: none; } }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+/* How it works (MC, 5 Dec: less generic, more landing page): three rows, each a short text and a real picture of the
+   step made from the demo head: the three photos, the head becoming a mesh, the editor's tool on the profile. */
+.how { max-width: 1320px; margin: 0 auto; padding: var(--s-80) var(--s-24) var(--s-40); }
+.how-head { display: grid; gap: var(--s-12); max-width: 720px; margin-bottom: var(--s-56); }
+.walk { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-80); }
+.walk > li { display: grid; grid-template-columns: 1fr 1.15fr; gap: var(--s-56); align-items: center;
+  opacity: 0; transform: translateY(24px); transition: opacity .8s var(--ease), transform .8s var(--ease); }
+.walk > li.in { opacity: 1; transform: none; }
+.walk > li:nth-child(even) .vis { order: -1; }
+.walk .txt { display: grid; gap: var(--s-16); max-width: 470px; }
+.walk .step { font: var(--t-label); color: var(--muted); }
+.walk h3 { margin: 0; font: 600 40px/44px var(--font); letter-spacing: -1.2px; color: var(--ink); }
+.walk p { margin: 0; }
+.vis { position: relative; aspect-ratio: 4 / 3; border-radius: 36px; overflow: hidden;
+  background: radial-gradient(80% 70% at 42% 30%, var(--stage-1) 0%, var(--stage-2) 48%, var(--stage-3) 100%); }
+.vis .wait { position: absolute; inset: 0; background: var(--sage); animation: breathe 1.4s var(--ease) infinite; }
+@keyframes breathe { 50% { opacity: .55; } }
+/* 1: three photos laid down like prints */
+.prints { position: absolute; inset: 0; }
+.print { position: absolute; top: 22%; width: 30%; aspect-ratio: 3 / 4; border-radius: 18px; overflow: hidden; background: var(--sage);
+  box-shadow: 0 1px 2px rgba(var(--shadow), .06), 0 14px 32px rgba(var(--shadow), .10); }
+.print img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 32%; display: block; }
+.print span { white-space: nowrap; position: absolute; left: 10px; bottom: 10px; height: 26px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 13px;
+  background: color-mix(in srgb, var(--panel) 82%, transparent); backdrop-filter: blur(8px); font: var(--t-tiny); color: var(--ink); }
+.print span svg { width: 12px; height: 12px; }
+.print:nth-child(1) { left: 6%; transform: rotate(-5deg); }
+.print:nth-child(2) { left: 35%; top: 18%; z-index: 1; }
+.print:nth-child(3) { left: 64%; transform: rotate(5deg); }
+/* 2: the head, its left half drawn as the measured mesh */
+.mesh { position: absolute; inset: 6% 0 0; }
+.mesh img, .mesh i { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.mesh i { --grid: rgba(86, 101, 138, .55);
+  background: repeating-linear-gradient(0deg, var(--grid) 0 1px, transparent 1px 11px), repeating-linear-gradient(90deg, var(--grid) 0 1px, transparent 1px 11px), rgba(200, 208, 222, .35);
+  -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; clip-path: inset(0 50% 0 0); }
+.mesh .g { filter: grayscale(1) brightness(1.18) contrast(.85); clip-path: inset(0 50% 0 0); }
+.mesh b { position: absolute; top: 8%; bottom: 8%; left: 50%; width: 1.5px; background: #fff; box-shadow: 0 0 14px rgba(255, 255, 255, .9); }
+/* 3: the profile with the editor's tool row on glass */
+.edit img, .edit canvas { position: absolute; top: 4%; left: 0; width: 100%; height: 104%; object-fit: contain; transform: translateX(-9%); }
+.edit canvas { -webkit-mask: linear-gradient(#000 70%, transparent 94%); mask: linear-gradient(#000 70%, transparent 94%); }
+.edit .row { position: absolute; left: 6%; bottom: 7%; width: min(300px, 56%); display: grid; gap: 10px; padding: 14px 16px; border-radius: 20px;
+  background: color-mix(in srgb, var(--panel) 80%, transparent); backdrop-filter: blur(12px); }
+.edit .row div { white-space: nowrap; gap: 12px; display: flex; justify-content: space-between; font: var(--t-small); color: var(--ink); }
+.edit .row b { font-weight: 600; }
+/* The live slider (MC, 5 Dec): the fill runs from 0 to the value, as in the editor; the thumb breathes until first used. */
+.edit .row input { -webkit-appearance: none; appearance: none; width: 100%; height: 20px; margin: 0; background: none; cursor: pointer; touch-action: none; }
+.edit .row input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--fill), var(--row-hover); }
+.edit .row input::-moz-range-track { height: 4px; border-radius: 2px; background: var(--fill), var(--row-hover); }
+.edit .row input::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -7px; border: 0; border-radius: 50%; background: var(--ink); transition: box-shadow var(--t-fast); }
+.edit .row input::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: var(--ink); }
+.edit .row input:focus-visible { outline: none; }
+.edit .row input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--panel), 0 0 0 6px var(--ink); }
+.edit .row.hint input::-webkit-slider-thumb { animation: halo 1.6s var(--ease) infinite; }
+.edit .row.hint input::-moz-range-thumb { animation: halo 1.6s var(--ease) infinite; }
+@keyframes halo { 0%, 100% { box-shadow: 0 0 0 0 rgba(18, 18, 18, .18); } 50% { box-shadow: 0 0 0 8px rgba(18, 18, 18, .10); } }
+/* One rule per pseudo-element: a browser drops a whole rule that names a pseudo-element it does not know. */
+@media (prefers-reduced-motion: reduce) { .edit .row.hint input::-webkit-slider-thumb { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .edit .row.hint input::-moz-range-thumb { animation: none; } }
+.edit .chips { position: absolute; left: 6%; top: 7%; display: flex; gap: 8px; }
+.edit .chips button { border: 0; cursor: pointer; height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 15px; font: var(--t-label); color: var(--ink);
+  background: color-mix(in srgb, var(--panel) 80%, transparent); backdrop-filter: blur(8px); }
+.edit .chips svg { width: 12px; height: 12px; }
+.edit .chips button[aria-pressed="true"] { background: var(--panel); }
+/* Closing call */
+.closing { max-width: 1320px; margin: 0 auto; padding: var(--s-80) var(--s-24); display: flex; align-items: center; justify-content: space-between; gap: var(--s-24); flex-wrap: wrap; }
+.closing h2 { margin: 0; font: 600 48px/52px var(--font); letter-spacing: -1.6px; color: var(--ink); }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .w > span, .rise { animation: none; transform: none; }
+  .walk > li { opacity: 1; transform: none; transition: none; }
+  .vis .wait { animation: none; }
+}
+@media (max-width: 960px) {
+  .hero { grid-template-columns: 1fr; min-height: 0; gap: 0; padding: 0 var(--s-16); }
+  .stage3d { order: -1; height: 50vh; margin: 0 0 var(--s-16); border-radius: 28px; }
+  .facts { gap: var(--s-20); margin-top: var(--s-8); padding-top: var(--s-16); }
+  .facts b { font-size: 22px; line-height: 26px; }
+  .copy { gap: var(--s-16); }
+  .copy .display { font-size: 40px; line-height: 44px; letter-spacing: -1.4px; }
+  .copy .acts .btn-cta { flex: 1; justify-content: flex-start; }
+  .how { padding: var(--s-56) var(--s-16) var(--s-24); }
+  .how-head { margin-bottom: var(--s-32); }
+  .walk { gap: var(--s-56); }
+  .walk > li { grid-template-columns: 1fr; gap: var(--s-20); }
+  .walk > li .vis, .walk > li:nth-child(even) .vis { order: -1; border-radius: 28px; }
+  .walk h3 { font-size: 30px; line-height: 34px; letter-spacing: -.8px; }
+  .closing { padding: var(--s-56) var(--s-16); }
+  .closing h2 { font-size: 34px; line-height: 38px; }
+  .closing .btn-cta { flex: 1; justify-content: flex-start; }
+  .print span { left: 6px; bottom: 6px; height: 22px; padding: 0 7px; gap: 4px; font-size: 10px; }
+  .print span svg { width: 9px; height: 9px; }
+  .edit .row { width: 72%; padding: 10px 12px; }
+}
