@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Karşılaştırma taslağı</title>
+<script src="theme.js"></script>
 <!-- Our own copies (web/package-lock.json, pinned and hash-checked): no third-party request on a page that can hold a face. -->
 <link rel="stylesheet" href="../../node_modules/@fontsource/schibsted-grotesk/400.css">
 <link rel="stylesheet" href="../../node_modules/@fontsource/schibsted-grotesk/500.css">
@@ -167,7 +168,7 @@ body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
     <div class="label" id="l-after"></div>
     <div class="curtain" id="curtain" hidden>
       <div class="knob" id="knob" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="100">
-        <svg viewBox="0 0 26 26" fill="none" stroke="#F6F6F4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 8l-5 5 5 5M16 8l5 5-5 5"/></svg>
+        <svg viewBox="0 0 26 26" fill="none" style="stroke: var(--panel)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 8l-5 5 5 5M16 8l5 5-5 5"/></svg>
       </div>
     </div>
     <div class="controls">

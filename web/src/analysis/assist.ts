@@ -5,14 +5,14 @@ import type { Analysis } from "./analyze";
 import type { PhotoSlot } from "./pose";
 
 /** Codes that a frame from the video can fix: the slot is empty, or its photo is blurry. */
-const FIXABLE = new Set(["missing_photo", "blurry"]);
-
 /**
- * Offered on an empty slot, a blurry photo, or any photo marked "Uygun değil" (`unusable`), but only once per video:
- * `tried` says this slot already searched the current video (MC, #150).
+ * A frame from the video stands in for a missing or weak photo (drafts/upload.html for the required slots; MC via TM,
+ * 6 Dec: the profiles too): offered on a photo slot that is empty, has any warning ("Kullanılabilir") or is marked
+ * "Uygun değil" (`unusable`), but only once per video: `tried` says this slot already searched the current video
+ * (MC, #150).
  */
 export function frameWanted(slot: Slot, filled: boolean, codes: string[], unusable = false, tried = false): slot is PhotoSlot {
-  return !tried && slot !== "video" && (!filled || unusable || codes.some((code) => FIXABLE.has(code)));
+  return !tried && slot !== "video" && (!filled || unusable || codes.some((code) => code !== "missing_photo"));
 }
 
 /** Target head angle per slot, sign as in pose.ts (negative: the right cheek shows). */

@@ -43,6 +43,39 @@ export function handOff(job: Job, ms: number, open: (job: Job) => void): () => v
   return () => clearTimeout(id);
 }
 
+export interface OpenDeps<M> {
+  /** Stops the screen before. */
+  prev(): void;
+  /** True when that screen is the processing screen: it stays (title, "Model açılıyor", the head) while the editor loads. */
+  keep: boolean;
+  /** Otherwise (a reload on a done job, Tekrar dene after no connection) this shows "Model açılıyor" meanwhile. */
+  notice(): void;
+  load(): Promise<M>;
+  /** Draws the editor; returns its stop. It calls `release` once it shows, which stops the screen before then, so the
+   *  processing head stays until the editor can draw (no blink). */
+  open(mod: M, release: () => void): () => void;
+  /** The editor module did not load and nobody left meanwhile. */
+  failed(): void;
+}
+
+/**
+ * The hand-off (README Processing row, draft: processing goes straight into the editor): until the editor can draw,
+ * the processing screen stays on as it is, never a bare notice. Returns the stop for whatever is on screen.
+ */
+export function openEditor<M>(d: OpenDeps<M>): () => void {
+  let closed = false;
+  let current = d.prev;
+  if (!d.keep) { d.prev(); d.notice(); current = () => {}; }
+  d.load().then((mod) => {
+    if (closed) return;
+    let released = false;
+    const prev = current, release = () => { if (!released) { released = true; prev(); } };
+    const stopEditor = d.open(mod, release);
+    current = () => { release(); stopEditor(); };
+  }, () => { if (!closed) d.failed(); });
+  return () => { closed = true; current(); };
+}
+
 export interface RetryDeps {
   start(): Promise<{ kind: "job"; job: Job } | { kind: "error"; message: string }>;
   /** True once the screen is gone (Fotoğraflara dön, Verilerimi sil, a reload): then nothing may follow. */
@@ -103,7 +136,7 @@ export function progressScreen(root: HTMLElement, ctx: ProgressCtx): () => void 
   // Failed in place: the error with a diamond, "Fotoğraflara dön" and "Tekrar dene".
   function showFailed(j: Job) {
     const msg = h("p", { class: "msg" }, failedIcon(), h("span", {}, j.error?.message ?? t.unexpectedError));
-    const retry = h("button", { type: "button", class: "primary", onclick: () => {
+    const retry = h("button", { type: "button", class: "btn btn-primary", onclick: () => {
       retry.setAttribute("disabled", "");
       return retryJob({
         start: () => startOutcome(j.capture_id, api), closed: () => closed, restart: ctx.restart,
@@ -111,7 +144,7 @@ export function progressScreen(root: HTMLElement, ctx: ProgressCtx): () => void 
       });
     } }, t.tryAgain) as HTMLButtonElement;
     result.replaceChildren(msg, h("div", { class: "acts" },
-      h("button", { type: "button", onclick: () => ctx.back("") }, t.retry), retry));
+      h("button", { type: "button", class: "btn", onclick: () => ctx.back("") }, t.retry), retry));
     result.hidden = false;
     page.classList.add("failed"); // the head gets smaller so the actions fit above the fold
     retry.focus({ preventScroll: true }); // keyboard users land on the actions

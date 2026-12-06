@@ -72,3 +72,32 @@ def test_require_gpu_passes_on_the_real_gpu(empty_assets, capsys):
     assert doctor.main(["--require-gpu"]) == 0
     out = capsys.readouterr().out
     assert "scatter_add" in out and "FAIL" not in out
+
+
+def test_the_smirk_files_are_listed_as_optional_and_never_count_as_missing(empty_assets, capsys, monkeypatch):
+    monkeypatch.setattr("torch.cuda.is_available", lambda: False)
+    monkeypatch.delenv("NOSEME_SHAPE", raising=False)
+    (empty_assets / "flame" / "FLAME2020").mkdir(parents=True)
+    (empty_assets / "flame" / "FLAME2020" / "generic_model.pkl").write_bytes(b"x" * 1024)
+
+    assert doctor.main([]) == 0
+
+    out = capsys.readouterr().out
+    assert "Optional, for NOSEME_SHAPE=smirk (not set: the landmark fit is used)" in out
+    assert "absent   smirk/weights/SMIRK_em1.pt" in out
+    assert "OK       flame/FLAME2020/generic_model.pkl (1.0 KB)" in out
+    assert "SMIRK shape: not available, the landmark fit is used" in out
+    assert out.count("MISSING") == len(doctor.ASSETS)  # the required ones only
+
+
+def test_the_doctor_says_smirk_is_ready_when_its_files_and_timm_are_there(empty_assets, capsys, monkeypatch):
+    monkeypatch.setenv("NOSEME_SHAPE", "smirk")
+    for asset in doctor.SMIRK_ASSETS:
+        (empty_assets / asset.rel).parent.mkdir(parents=True, exist_ok=True)
+        (empty_assets / asset.rel).write_bytes(b"x")
+    (empty_assets / "smirk" / "pylib").mkdir()  # where timm is read from when it is not installed
+
+    assert doctor.check_smirk(empty_assets) is True
+
+    out = capsys.readouterr().out
+    assert "Optional, for NOSEME_SHAPE=smirk (set)" in out and "SMIRK shape: ready" in out

@@ -58,6 +58,15 @@ ASSETS = (
     ),
 )
 
+# Only for NOSEME_SHAPE=smirk (DECISIONS row 32). Without them the pipeline uses the landmark fit's shape.
+SMIRK_ASSETS = (
+    Asset(
+        "smirk/weights/SMIRK_em1.pt",
+        "by hand: the Google Drive link in the README of https://github.com/georgeretsi/smirk",
+    ),
+    Asset("flame/FLAME2020/generic_model.pkl", "by hand: log in at https://flame.is.tue.mpg.de/, FLAME 2020"),
+)
+
 
 def assets_dir() -> Path:
     return Path(os.environ.get("NOSEME_ASSETS") or REPO_ROOT / "assets")
@@ -162,7 +171,36 @@ def check_assets() -> int:
             missing += 1
             print(f"  MISSING  {asset.rel}\n           get it: {asset.where}")
     print(f"{len(ASSETS) - missing} of {len(ASSETS)} assets present")
+    check_smirk(root)
     return missing
+
+
+def check_smirk(root: Path) -> bool:
+    """List what ``NOSEME_SHAPE=smirk`` needs. Nothing here is required, so nothing counts as missing."""
+    asked = os.environ.get("NOSEME_SHAPE", "").strip().lower() == "smirk"
+    print(f"\nOptional, for NOSEME_SHAPE=smirk ({'set' if asked else 'not set: the landmark fit is used'})")
+    ready = True
+    for asset in SMIRK_ASSETS:
+        path = root / asset.rel
+        if path.is_file():
+            print(f"  OK       {asset.rel} ({human_size(path.stat().st_size)})")
+        else:
+            ready = False
+            print(f"  absent   {asset.rel}\n           get it: {asset.where}")
+    pylib = root / "smirk" / "pylib"
+    try:
+        print(f"  OK       timm {md.version('timm')}")
+    except md.PackageNotFoundError:
+        if pylib.is_dir():
+            print(f"  OK       timm, not installed: read from {pylib}")
+        else:
+            ready = False
+            print(
+                "  absent   timm\n           get it: uv pip install --no-deps --target <assets>/smirk/pylib "
+                "timm==0.9.16 huggingface_hub safetensors pyyaml"
+            )
+    print("SMIRK shape: ready" if ready else "SMIRK shape: not available, the landmark fit is used")
+    return ready
 
 
 def main(argv: list[str] | None = None) -> int:

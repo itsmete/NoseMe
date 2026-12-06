@@ -80,6 +80,17 @@ def test_chumpy_array_is_read_without_chumpy_installed(tmp_path):
     np.testing.assert_array_equal(data.shapedirs, raw["shapedirs"])
 
 
+def test_a_set_pickled_by_python_2_is_read_as_in_the_flame_2020_file(tmp_path):
+    raw = tiny_flame_dict(np.random.default_rng(2))
+    path = tmp_path / "flame2020.pkl"
+    path.write_bytes(pickle.dumps({**raw, "bs_style": {"lbs"}}, protocol=2))  # protocol 2 writes __builtin__
+    assert b"__builtin__" in path.read_bytes()
+
+    data = load_flame(path, n_shape=N_SHAPE)
+
+    np.testing.assert_array_equal(data.v_template, raw["v_template"])
+
+
 def test_pickle_without_flame_keys_names_what_is_missing(tmp_path):
     path = tmp_path / "other.pkl"
     path.write_bytes(pickle.dumps({"v_template": np.zeros((4, 3))}))

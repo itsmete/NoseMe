@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { ease, type Pose, poseAt } from "./camera";
-import { type CompareMode, layout, paneFov } from "./compare";
+import { type CompareMode, layout, paneFov, stacked } from "./compare";
 import { diffMaterial, fadeStep } from "./diffmap";
 import { applyLook } from "./look";
 import { mmFromMeters, writeMeters } from "./mesh";
@@ -87,16 +87,19 @@ export const diffFits = (mm: ArrayLike<number>, vertexCount: number) => mm.lengt
 
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** The tone behind the head in the sheet's renders (the old stage colour). */
+const SHEET_BG = new THREE.Color(0xeef0f3);
+
 export function createViewer(head: Head, fovDeg: number): Viewer {
   const el = document.createElement("div");
   el.className = "viewer";
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); // the head sits on the page (#367)
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); // sharp enough, and a phone keeps its battery
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   el.append(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xeef0f3);
+  scene.background = null; // transparent on screen; the sheet's renders keep their tone (renderTo)
   scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.6), head.scene);
   const camera = new THREE.PerspectiveCamera(fovDeg, 1, 0.01, 10);
   const light = new THREE.DirectionalLight(0xffffff, 1.4); // follows the camera, so the side in view is lit
@@ -116,6 +119,7 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
   const render = () => {
     renderer.getSize(size);
     const passes = layout(before ? mode : "single", size.x, size.y, split);
+    el.dataset.stacked = String(mode === "side" && stacked(size.x, size.y)); // the after label moves to the lower pane
     renderer.setScissorTest(passes.length > 1);
     for (const p of passes) {
       head.mesh.visible = p.side === "after";
@@ -238,7 +242,9 @@ export function createViewer(head: Head, fovDeg: number): Viewer {
     scene.add(cam);
     write(mm);
     renderer.setSize(width, height, false);
+    scene.background = SHEET_BG; // the Pafta cells take this tone from the render's corner
     renderer.render(scene, cam);
+    scene.background = null;
     const out = document.createElement("canvas");
     out.width = width;
     out.height = height;

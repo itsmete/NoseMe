@@ -7,7 +7,7 @@ from typing import Any
 
 from noseme_ml import __version__
 from noseme_ml.export.vertices import LANDMARK_RULES
-from noseme_ml.pipeline.fit import FIT_VERSION
+from noseme_ml.pipeline.fit import FIT_VERSION, SHAPE_FROM_FIT
 from noseme_ml.pipeline.messages import STAGES
 
 
@@ -73,6 +73,7 @@ def build_report(job: Any) -> dict[str, Any]:
             "noseme_ml": __version__,
             "head_model": "FLAME 2023 Open",
             "fit": FIT_VERSION,
+            "shape": getattr(job, "shape_source", SHAPE_FROM_FIT),
             "landmark_rules": LANDMARK_RULES,
         },
     }

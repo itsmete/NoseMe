@@ -10,13 +10,13 @@ import { measurePanel } from "./measure-panel";
 import { canUndo, changes, commit, type Change, type EditorState, initial, isUndoKey, preview, reset, setValue, undo } from "./editor-state";
 import { endsHold, HINT_MS, hold, type HoldKey, holdKeyOf, idle, isPeekKey, peekAt, peekDisabled, type Release, shownValues } from "./peek";
 import { splitLevels, toolsCheck } from "./panel";
-import { drawSheet, sheetChanges, sheetPanel } from "./sheet";
+import { drawSheet, type SheetChange, sheetChanges } from "./sheet";
 import { t } from "./strings";
 import { toolRegion } from "./region";
-import { hoverDelay, shownRow, toolRow } from "./tool-row";
+import { type End, hoverDelay, shownRow, toolRow } from "./tool-row";
 import { glideAt, glideEase, idealValues, improveNote, menuKey, snapValues } from "./improve";
 import { applyTools, computeNormals, weldGroups } from "./tools";
-import type { Tool, ToolsFile, ViewId, ViewsFile } from "./types";
+import type { Tool, ToolsFile, Vec3, View, ViewId, ViewsFile } from "./types";
 import { createViewer, type Head } from "./viewer";
 
 export interface Editor {
@@ -24,6 +24,14 @@ export interface Editor {
   state(): EditorState;
   /** The changes list for the export (changes.schema.json). */
   changes(): Change[];
+  /** Called on every switch between editing and the compare modes (the top bar follows it). */
+  onMode(cb: (mode: CompareMode) => void): void;
+  /** Adds a block to the panel that shows only while comparing (the Pafta / Dışa aktar footer). */
+  addCompareBlock(block: HTMLElement): void;
+  /** The changed tools by name and value, for the export sheet. */
+  lines(): SheetChange[];
+  /** Draws the Pafta (F17), always with the texture. */
+  makeSheet(): HTMLCanvasElement;
   dispose(): void;
 }
 
@@ -134,6 +142,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   const rows = new Map<string, ReturnType<typeof toolRow>>();
   let openId: string | null = null;
   let hoverId: string | null = null;
+  let hoverEnd: End | null = null; // the step button under the pointer: only that end's arrow stays ink
   let intent = 0;
   const hover = (id: string | null) => {
     clearTimeout(intent);
@@ -216,6 +225,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     const shown = shownRow(hoverId, openId);
     for (const tool of tools) rows.get(tool.id)?.sync(state.values[tool.id], tool.id === shown);
     region.show(editing && !held.down ? tools.find((x) => x.id === shown) ?? null : null);
+    if (shown) region.mark(state.values[shown] ?? 0, hoverId && hoverId !== openId ? null : hoverEnd);
     const n = changes(state, tools).length;
     undoBtn.disabled = !canUndo(state);
     resetBtn.disabled = n === 0;
@@ -234,6 +244,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
       input: (v) => { byHand(); set(preview(state, tool, v)); },
       change: () => set(commit(state)),
       set: (v) => { byHand(); set(setValue(state, tool, v)); },
+      end: (e) => { hoverEnd = e; sync(); },
     });
     rows.set(tool.id, r);
     r.el.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") hover(tool.id); });
@@ -243,6 +254,8 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   }
 
   const { core, extra } = splitLevels(tools);
+  // The panel per mode (#367): editing shows the tools, comparing shows the analysis and its blocks (Pafta, export).
+  const editOnly: HTMLElement[] = [], compareBlocks: HTMLElement[] = [];
   const body = check === "ok"
     ? [
       h("header", { class: "panel-head" },
@@ -252,21 +265,9 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
         h("p", { class: "kicker" }, t.coreTools), ...core.map(row),
         ...(extra.length ? [h("p", { class: "kicker" }, t.extraTools), ...extra.map(row)] : [])),
       h("footer", { class: "panel-foot" }, undoBtn, resetBtn, compareBtn),
-      sheetPanel(() => { // F17, always with the texture: the diff map is taken off for the sheet and put back
-        if (diff) viewer.setDiff(null);
-        region.show(null); // the hatch lives in the skin material: never on the sheet
-        try {
-          const after = applyTools(head.base, tools, state.values, out), band = analysis?.band() ?? "general";
-          return drawSheet(viewer, views.views, head.base, after, { caseId, date: new Date(), band,
-            changes: sheetChanges(changes(state, tools), tools),
-            rows: landmarks ? analyse(pointsAt(landmarks, head.base), pointsAt(landmarks, after), band) : [] });
-        } finally {
-          if (diff) paintDiff(); // also when drawing failed
-          sync(); // the shown tool's region comes back
-        }
-      }),
     ]
     : [h("p", { class: "status warning", role: "status" }, check === "empty" ? t.toolsEmpty : t.toolsMismatch)];
+  if (check === "ok") editOnly.push(...body.slice(0, 3));
   if (check === "ok") sync();
 
   // Aesthetic analysis (F15): only while comparing, and only with landmarks.json.
@@ -331,7 +332,9 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     viewer.setCompare(mode, split);
   }
   const modeButtons = new Map<CompareMode, HTMLElement>();
+  let modeCb: (mode: CompareMode) => void = () => {};
   function setMode(next: CompareMode) {
+    if (next !== mode) queueMicrotask(() => modeCb(next));
     mode = next;
     editing = mode === "single";
     if (!editing) peekEvent("disabled"); // 'Orijinal' is editor-only (#307): compare already shows the original
@@ -343,6 +346,13 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     if (analysis) analysis.el.hidden = mode === "single";
     for (const el of compareOnly) el.hidden = mode === "single";
     backBtn.hidden = mode === "single";
+    // The editor stage has only Orijinal and the views (#367): no compare tabs or diff map while editing.
+    compareBar.hidden = editing;
+    toggles.hidden = editing;
+    const diffInput = diffToggle.querySelector("input");
+    if (editing && diffInput?.checked) diffInput.click();
+    for (const b of editOnly) b.hidden = !editing;
+    for (const b of compareBlocks) b.hidden = editing;
     measure();
   }
   viewer.el.append(...tags, handle);
@@ -356,9 +366,30 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   const backBtn = h("button", { type: "button", class: "back", onclick: () => { setMode("single"); compareBtn.focus(); } }, icon(BACK_ICON, 1.8), t.backToEdit); // back where compare was opened
   setMode("single");
 
-  const viewBar = h("div", { class: "tabs views", role: "group", "aria-label": t.views },
+  // The view bar (drafts/tool-panel.html #367): hovering a view previews it, leaving the bar flies back to where the
+  // camera was (420 ms), a click keeps it; a light pill glides under the pointer. Mouse only: touch just clicks.
+  const ghost = h("span", { class: "ghost", "aria-hidden": "true" });
+  let hoverBack: View | null = null; // the camera before the first hover, to fly back to
+  const here = (): View => ({ ...views.views[0]!, position: mmOf(viewer.camera.position), target: mmOf(viewer.controls.target), up: viewer.camera.up.toArray() as Vec3 });
+  const moveGhost = (b: HTMLElement | null) => {
+    ghost.classList.toggle("on", !!b);
+    if (b) { ghost.style.width = `${b.offsetWidth}px`; ghost.style.transform = `translateX(${b.offsetLeft}px)`; }
+  };
+  const viewBar = h("div", { class: "tabs views", role: "group", "aria-label": t.views,
+    onpointerleave: (e) => {
+      if ((e as PointerEvent).pointerType !== "mouse") return;
+      moveGhost(null);
+      if (hoverBack) { viewer.flyTo(hoverBack, 420); hoverBack = null; }
+    } },
+    ghost,
     ...views.views.map((v) => {
-      const b = h("button", { type: "button", "aria-pressed": "false", onclick: () => show(v.id) }, v.label.tr);
+      const b = h("button", { type: "button", "aria-pressed": "false", onclick: () => { hoverBack = null; show(v.id); },
+        onpointerenter: (e) => {
+          if ((e as PointerEvent).pointerType !== "mouse") return;
+          moveGhost(b);
+          hoverBack ??= here();
+          viewer.flyTo(v);
+        } }, v.label.tr);
       viewButtons.set(v.id, b);
       return b;
     }));
@@ -392,6 +423,22 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     el,
     state: () => state,
     changes: () => changes(state, tools),
+    onMode: (cb) => { modeCb = cb; },
+    lines: () => sheetChanges(changes(state, tools), tools),
+    makeSheet() { // the diff map and the hatch are taken off for the sheet and put back
+      if (diff) viewer.setDiff(null);
+      region.show(null);
+      try {
+        const after = applyTools(head.base, tools, state.values, out), band = analysis?.band() ?? "general";
+        return drawSheet(viewer, views.views, head.base, after, { caseId, date: new Date(), band,
+          changes: sheetChanges(changes(state, tools), tools),
+          rows: landmarks ? analyse(pointsAt(landmarks, head.base), pointsAt(landmarks, after), band) : [] });
+      } finally {
+        if (diff) paintDiff();
+        sync();
+      }
+    },
+    addCompareBlock: (block) => { compareBlocks.push(block); block.hidden = editing; el.querySelector(".panel")!.append(block); },
     dispose() {
       glide++; document.removeEventListener("click", closeOutside);
       document.removeEventListener("keydown", onKey); document.removeEventListener("keyup", onKeyUp); window.removeEventListener("blur", onBlur);
@@ -445,3 +492,6 @@ function toggle(label: string, on: boolean, change: (on: boolean) => void): HTML
   input.checked = on;
   return h("label", { class: "toggle" }, input, h("span", {}, label));
 }
+
+/** A position in meters (the scene) as mm (views.json). */
+const mmOf = (v: { x: number; y: number; z: number }): Vec3 => [v.x * 1000, v.y * 1000, v.z * 1000];

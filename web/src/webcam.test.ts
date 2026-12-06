@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Analysis } from "./analysis/analyze";
-import { aimLine, autoText, cameraAvailable, cameraKey, guide, lastingRefusal, requestCamera, shutterLeads } from "./webcam";
-import { t } from "./strings";
-
-type Extra = Partial<{ faceCount: number; brightness: number; sharpness: number; faceFraction: number; facePx: number }>;
-const face = (yaw: number, extra: Extra = {}): Analysis =>
-  ({ faceCount: 1, angles: { yaw, pitch: 0, roll: 0 }, slot: null, sharpness: 20, brightness: 0.5, faceFraction: 0.5, facePx: 600, centerX: 0.5, ...extra });
+import { cameraAvailable, largest, lastingRefusal, requestCamera } from "./webcam";
 const withCamera = { mediaDevices: { getUserMedia: async () => new MediaStream() } } as unknown as Navigator;
 
 describe("cameraAvailable", () => {
@@ -36,55 +30,24 @@ describe("cameraAvailable", () => {
   });
 });
 
-describe("guide", () => {
-  it("counts a frame at the slot's angle", () => expect(guide(face(-40), "right45")).toEqual({ good: true, text: t.camHold }));
-  it("asks for a face when none is found", () => {
-    expect(guide(null, "front").text).toBe(t.camNoFace);
-    expect(guide({ faceCount: 0 }, "front").text).toBe(t.camNoFace);
+describe("largest", () => {
+  const stream = (caps: object | null) => {
+    const asked: object[] = [];
+    const track = { getCapabilities: caps ? () => caps : undefined, applyConstraints: async (c: object) => { asked.push(c); } };
+    return { s: { getVideoTracks: () => [track] } as unknown as MediaStream, asked };
+  };
+  it("asks the camera for its largest size (TM's phone opened at 478 × 850)", async () => {
+    const { s, asked } = stream({ width: { max: 1920 }, height: { max: 1080 } });
+    await largest(s);
+    expect(asked).toEqual([{ width: { ideal: 1920 }, height: { ideal: 1080 } }]);
   });
-  it("asks for one person only", () => expect(guide(face(0, { faceCount: 2 }), "front").text).toBe(t.camOneFace));
-  it("asks for more light", () => expect(guide(face(0, { brightness: 0.1 }), "front").text).toBe(t.camDark));
-  it("asks for less light", () => expect(guide(face(0, { brightness: 0.95 }), "front").text).toBe(t.camBright));
-  it("says turn left when the head is not turned far enough for right45", () =>
-    expect(guide(face(-10), "right45")).toEqual({ good: false, text: t.camTurnLeft }));
-  it("says turn right when the head is turned too far to the left for front", () =>
-    expect(guide(face(-30), "front").text).toBe(t.camTurnRight));
-  it("says turn right for left90 when the head faces the camera", () => expect(guide(face(0), "left90").text).toBe(t.camTurnRight));
-  it("asks to come closer when the face is under a quarter of the picture", () =>
-    expect(guide(face(0, { faceFraction: 0.2 }), "front")).toEqual({ good: false, text: t.camCloser }));
-  it("asks to come closer when the face is under 400 pixels high", () =>
-    expect(guide(face(0, { facePx: 390 }), "front").text).toBe(t.camCloser));
-  it("asks to hold still when the frame is soft", () =>
-    expect(guide(face(0, { sharpness: 9 }), "front")).toEqual({ good: false, text: t.camSteady }));
-  it("tells how to shoot a profile, where the face is often not found", () =>
-    expect(guide({ faceCount: 0 }, "right90").text).toBe(t.camProfile));
-});
-
-describe("shutterLeads", () => {
-  it("makes Şimdi çek lead on a profile the reader cannot see", () => {
-    expect(shutterLeads(null, "right90")).toBe(true);
-    expect(shutterLeads({ faceCount: 0 }, "left90")).toBe(true);
+  it("leaves the camera as it is when the browser cannot tell its sizes", async () => {
+    const { s, asked } = stream(null);
+    await largest(s);
+    expect(asked).toEqual([]);
   });
-  it("does not lead on a profile that is read", () => expect(shutterLeads(face(-70), "right90")).toBe(false));
-  it("does not lead on the front or 45° views, even without a face", () =>
-    expect([shutterLeads(null, "front"), shutterLeads({ faceCount: 0 }, "left45")]).toEqual([false, false]));
-});
-
-describe("autoText", () => {
-  it("says hold still while a pose is held", () => expect(autoText({ good: true, text: t.camHold }, { kind: "hold", since: 0 })).toBe(t.camHold));
-  it("shows the guidance otherwise", () => expect(autoText({ good: false, text: t.camCloser }, { kind: "wait" })).toBe(t.camCloser));
-});
-
-describe("cameraKey", () => {
-  it("closes the open camera on Esc", () => expect(cameraKey("Escape", { stopped: false, onPage: true })).toBe("close"));
-  it("ignores Esc once the camera stopped", () => expect(cameraKey("Escape", { stopped: true, onPage: true })).toBeNull());
-  it("ignores Esc after the layer left the page, even with no stream", () =>
-    expect(cameraKey("Escape", { stopped: false, onPage: false })).toBeNull());
-  it("ignores other keys", () => expect(cameraKey("Enter", { stopped: false, onPage: true })).toBeNull());
-});
-
-describe("aimLine", () => {
-  it("says the camera is starting before any reading", () => expect(aimLine(null)).toBe(t.camStarting));
-  it("shows the last guidance again after Yeniden çek", () => expect(aimLine({ good: false, text: t.camNoFace })).toBe(t.camNoFace));
-  it("stays empty after a good reading, as the hold starts over", () => expect(aimLine({ good: true, text: t.camHold })).toBe(""));
+  it("keeps going when the camera refuses", async () => {
+    const track = { getCapabilities: () => ({ width: { max: 4000 }, height: { max: 3000 } }), applyConstraints: () => Promise.reject(new Error("no")) };
+    await expect(largest({ getVideoTracks: () => [track] } as unknown as MediaStream)).resolves.toBeUndefined();
+  });
 });

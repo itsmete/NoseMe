@@ -18,6 +18,7 @@ import noseme_ml.export
 from noseme_ml import CaptureSet, PhotoRejected, ReconstructionError, reconstruct
 from noseme_ml.doctor import assets_dir
 from noseme_ml.export import UVMesh
+from noseme_ml.fit import smirk
 from noseme_ml.fit.frame import DEFAULT_ANCHORS
 from noseme_ml.fit.observation import FitError
 from noseme_ml.pipeline import run
@@ -205,6 +206,59 @@ def test_the_report_holds_every_stage_time_the_views_used_and_the_versions(captu
         for view in WIDTH
     ]
     assert report["versions"]["landmark_rules"] == "template rules v0, approximate"
+    assert report["versions"]["shape"] == "multi-view landmark fit (FLAME 2023 shape)"  # the default
+
+
+def test_with_smirk_the_fit_gets_the_head_of_the_front_photo_and_the_report_names_the_source(
+    capture, tmp_path, monkeypatch, models
+):
+    asked, fitted = [], []
+    head = models.mean_head_mm * 1.1
+
+    def smirk_head(rgb, landmarks_px):
+        asked.append((rgb.shape, landmarks_px.shape))
+        return head
+
+    def fit_given_head(views, head_mm):
+        fitted.append((len(views), head_mm))
+        return HeadFit(head_mm)
+
+    monkeypatch.setattr(run, "smirk_head", smirk_head)
+    monkeypatch.setattr(run, "fit_given_head", fit_given_head)
+    monkeypatch.setattr(run, "fit_head", lambda views, models: pytest.fail("the landmark fit ran"))
+
+    reconstruct(capture, tmp_path / "out")
+
+    assert asked == [((H, WIDTH["front"], 3), (478, 3))]  # the front photo and its landmarks, once
+    assert len(fitted) == 1 and fitted[0][0] == 3 and fitted[0][1] is head
+    assert read_report(tmp_path / "out")["versions"]["shape"] == smirk.VERSION
+    for name in ("landmarks", "report", "tools", "views"):
+        validate(name, tmp_path / "out" / f"{name}.json")
+    assert GLTF2.load(str(tmp_path / "out" / "head.glb")).accessors[0].count == 5118  # the same topology
+
+
+def test_smirk_asked_for_but_absent_falls_back_to_the_landmark_fit(capture, tmp_path, monkeypatch):
+    monkeypatch.setenv("NOSEME_SHAPE", "smirk")
+    monkeypatch.setenv("NOSEME_ASSETS", str(tmp_path / "no assets"))
+    monkeypatch.setattr(smirk, "_LOADED", {})
+    monkeypatch.setattr(run, "fit_given_head", lambda views, head: pytest.fail("there is no SMIRK head"))
+
+    reconstruct(capture, tmp_path / "out")
+
+    assert read_report(tmp_path / "out")["versions"]["shape"] == "multi-view landmark fit (FLAME 2023 shape)"
+
+
+def test_a_fit_error_on_a_smirk_head_names_the_photo_too(capture, tmp_path, monkeypatch, models):
+    def refuse(views, head_mm):
+        raise FitError(2, "no head pose fits")
+
+    monkeypatch.setattr(run, "smirk_head", lambda rgb, landmarks_px: models.mean_head_mm)
+    monkeypatch.setattr(run, "fit_given_head", refuse)
+
+    with pytest.raises(ReconstructionError) as raised:
+        reconstruct(capture, tmp_path / "out")
+
+    assert raised.value.stage == "fit" and raised.value.message.startswith("Sol çapraz (45°) fotoğrafındaki")
 
 
 def camera(azimuth_deg: float, elevation_deg: float = 0.0) -> SimpleNamespace:

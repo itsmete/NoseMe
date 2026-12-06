@@ -139,7 +139,6 @@ export const t = {
   queuedLine: (n: number) => `Sırada bekliyor. Sıranız: ${n}.`,
   tryAgain: "Tekrar dene",
   editorTitle: "Burnunuzu düzenleyin",
-  loadingModel: "Model yükleniyor",
   modelLoadFailed: "Model açılamadı. Lütfen tekrar deneyin.",
   undo: "Geri al",
   // Tool panel (#139, web/design/drafts/tool-panel.html), from strings.tr.json "editor" and "tools".
@@ -176,8 +175,6 @@ export const t = {
   } as Record<string, { min: string; max: string }>,
   views: "Standart görünümler",
   sheetTitle: "Pafta: öncesi ve sonrası",
-  sheetPng: "PNG indir",
-  sheetPdf: "PDF (yazdır)",
   sheetNoChanges: "Değişiklik yok.",
   sheetPageTitle: "Öncesi ve sonrası", // strings.tr.json sheet.*
   sheetCase: "Vaka",
@@ -187,15 +184,24 @@ export const t = {
   sheetIdeal: "İdeal", // the measure table's column over the ideal range
   sheetCaveat: "İdeal aralıklar yaşa, cinsiyete ve kökene göre değişir.",
   sheetFooter: "NoseMe görsel simülasyonudur, ameliyat sonucunun tahmini değildir. Ölçümler modelden alınmıştır.",
-  sheetPopupBlocked: "Yazdırma penceresi açılamadı. Tarayıcının açılır pencere iznini verin.",
   diffMap: "Fark haritası", // strings.tr.json compare.diffMap
   diffLegend: "Değişim, mm",
   diffIn: "İçeri", // DECISIONS row 21: the sign of the change (compare.diffIn / diffOut, #216)
   diffOut: "Dışarı",
   exportTitle: "Dışa aktar",
+  sheetButton: "Pafta indir",
+  // The Pafta page (strings.tr.json sheet, app.back; drafts/sheet.html, #367).
+  sheetPage: { back: "Geri dön", rendering: "Görünümler çiziliyor", print: "Yazdır", pdf: "PDF olarak kaydet" },
+  toolsChanged: (n: number) => `${n} araç değişti`,
+  // The export sheet (strings.tr.json export, drafts/compare.html openSheet, #367).
+  exportSheet: {
+    glb: "GLB", glbHint: "Tek dosya, dokusu içinde. Çoğu 3B görüntüleyici açar.",
+    obj: "OBJ ve doku", objHint: "Model, malzeme ve doku ayrı dosyalarda.",
+    contains: "İçinde", changesFile: "Değişiklik listesi (JSON)", changesNone: "Değişiklik yok. Yalnız model iner.",
+    download: "İndir", noCopy: "Dosya bu bilgisayara iner. Sunucu bir kopya tutmaz.",
+    sheetTitle: "Pafta", sheetHint: "6 görünümün öncesi ve sonrası tek sayfada", png: "PNG", pdf: "PDF",
+  },
   exportHint: "Düzenlenmemiş model dokusuyla birlikte ve yaptığınız değişikliklerin listesi bir zip dosyasında iner.",
-  exportGlb: "GLB indir",
-  exportObj: "OBJ + doku indir",
   exporting: "Dosya hazırlanıyor…",
   exported: "İndirme başladı.",
   compare: "Öncesi ve sonrası",
@@ -236,16 +242,11 @@ export const t = {
   fromVideo: "Videodan kare seç", // strings.tr.json assist.*
   fromVideoTitle: (slot: string) => `Videodan kare seç: ${slot}`,
   fromVideoLead: (slot: string) => `Videoda ${midSentence(slot)} açısına en yakın kare seçildi. Başka bir kareye dokunarak değiştirebilirsiniz.`,
-  nearest: "En yakın kare",
   frameAngle: (deg: number, target: number) => `Baş açısı ${deg}°, hedef ${target}°`,
+  frameScrub: "Videodaki kare", // the frame slider's name for screen readers (#388)
   videoStays: "Video olduğu gibi yüklenir, bu kare ayrıca eklenir.",
   netLost: "Bağlantı koptu",
   netLostText: "Fotoğraf yüklenemedi. Dosya sizde duruyor, tekrar deneyebilirsiniz.",
-  webcamTitle: (slot: string) => `Kamerayla çek: ${slot}`,
-  webcamLead: (slot: string) => `Kameraya ${midSentence(slot)} açısıyla bakın. Doğru açıda kısa bir an sabit durunca kendiliğinden çeker.`,
-  shotIn: "Çekiliyor",
-  closeCamera: "Kamerayı kapat",
-  orFile: "Dosyadan seç",
   searching: "Videoda kare aranıyor",
   searchCount: (n: number, total: number) => `${n} / ${total} kare okundu`,
   useFrame: "Bu kareyi kullan",
@@ -254,19 +255,9 @@ export const t = {
   videoUnreadableTitle: "Video açılamadı",
   videoUnreadable: "Video bu tarayıcıda açılamadı. Bir fotoğraf seçin.",
   takePhoto: "Fotoğraf çek", // strings.tr.json upload.takePhoto
-  camStarting: "Kamera açılıyor",
-  camNoFace: "Yüzünüz görünmüyor. Kameraya dönün ve biraz yaklaşın.",
-  camOneFace: "Kadrajda yalnızca siz olun.",
-  camCloser: "Biraz yaklaşın.",
   camSteady: "Kıpırdamadan durun, görüntü bulanık.",
-  camProfile: "Yavaşça tam yana dönün. Yüz okunamazsa çekmek için “Şimdi çek”e basın.",
-  camDark: "Çok karanlık. Daha aydınlık bir yere geçin.",
-  camBright: "Çok parlak. Işığı biraz azaltın.",
+  camProfile: "Yavaşça tam yana dönün. Yüz okunamasa da “Çek”e basabilirsiniz.", // assist.guide.profile (#355)
   camHold: "Böyle kalın.",
-  camTurnLeft: "Başınızı biraz sola çevirin.",
-  camTurnRight: "Başınızı biraz sağa çevirin.",
-  camShoot: "Şimdi çek",
-  camTaken: "Çekildi",
   useShot: "Kullan",
   retake: "Yeniden çek",
   camDenied: "Bu tarayıcı kameraya erişemiyor. Dosyadan seçebilirsiniz.",
@@ -276,12 +267,15 @@ export const t = {
     right45: "Başınızı yavaşça sola çevirin, sağ yanağınız görünsün.",
     left45: "Başınızı yavaşça sağa çevirin, sol yanağınız görünsün.",
     right90: "Başınızı tam sola çevirin, sağ yanınız görünsün.",
-    left90: "Başınızı tam sağa çevirin, sol yanınız görünsün." } as Record<string, string>,
+    left90: "Başınızı tam sağa çevirin, sol yanınız görünsün.",
+    extra: "Başınızı biraz çevirin, sonra çekin. Her açı işe yarar." } as Record<string, string>,
   capViews: { front: "Ön", right45: "Sağ 45°", left45: "Sol 45°" } as Record<string, string>, // strings.tr.json views
   capLight: "Işık eşit",
   capCenter: "Yüz ortada",
   capAngle: (now: string, target: number) => `Açı ${now}°, hedef ${target}°`,
   capOne: "Tek kişi", // capture.checks.oneFace
+  capAnyAngle: "Her açı olur", // capture.checks.anyAngle: an extra takes any angle
+  capFullProfile: "Tam profil", // capture.checks.fullProfile: said, never failed (design #342)
   capShutter: "Çek",
   capGallery: "Galeriden seç",
   capCamera: "Kamera görüntüsü",
