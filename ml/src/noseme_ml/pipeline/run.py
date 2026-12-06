@@ -283,6 +283,12 @@ def _texture(job: Job):
         # A photo from below has the head tipped back: it shows the chin's underside, but the neck is not
         # where the head model has it.
         named["bent"] = below_the_jaw(vertices, masks) & ~named["beard"]
+        named["nose"] = masks["nose"]  # its underside and nostrils get their own colors (bake.py)
+        if models.flame is not None:  # where the nostrils open: on the template, whose nostrils are tubes
+            from noseme_ml.nose.nostrils import nostril_insides
+
+            template = np.asarray(models.flame.template.cpu(), float)
+            named["nostrils"] = nostril_insides(template, mesh.flame_faces, masks["nose"])
         regions = {name: mesh.split(mask.astype(float)) for name, mask in named.items()}
         if models.segmenter is not None:
             # The hair goes by the photos that landmarks posed: from below the hair hardly shows, and the

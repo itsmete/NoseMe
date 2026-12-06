@@ -430,6 +430,33 @@ def test_the_texture_stage_reports_progress_at_least_once_a_second(monkeypatch):
     assert max(np.diff(stamps)) < 1.0
 
 
+def test_the_nose_s_underside_takes_the_lit_tip_s_tone_and_its_nostrils_are_dark():
+    import torch
+
+    # The nose's lit front (a square facing the camera) and its underside (a second one, facing down, out
+    # of the photos' sight, in shadow), half of which is a nostril's inside.
+    mesh, points, normals = scene(square(20, 0, 0, 0.4), square(20, 0, 0.6, 1))
+    points[4:] = np.c_[points[4:, 0] + 50, np.full(4, -60.0), points[4:, 1] - 25]  # lower, behind the tip
+    normals = np.r_[normals[:4], np.tile([0.0, -1.0, 0.0], (4, 1))]
+    regions = {"nose": np.ones(8), "nostrils": np.r_[0.0, 0, 0, 0, 1, 1, 0, 0]}
+    baker = TextureBaker(build_texel_map(mesh, 256), mesh, points, normals, "cpu", regions=regions)
+    underside = baker.normals[:, 1] < -0.5
+    assert (baker.nose_under[underside] > 0.99).all() and (baker.nose_under[~underside] == 0).all()
+    # A photo that sees the underside at a slant gives it nothing; one from below does.
+    slant, square_on = torch.full_like(baker.nose_under, 0.3), torch.full_like(baker.nose_under, 0.9)
+    assert (baker._nose_facing(slant)[underside] == 0).all()
+    assert (baker._nose_facing(slant)[~underside] == 1).all()
+    assert (baker._nose_facing(square_on) == 1).all()
+    color = torch.full((len(baker.index), 3), 0.7)
+    color[underside] = 0.3
+    out = baker._nose_underside(color, (~underside).float())
+    skin = underside & (baker.nostrils < 0.05)
+    hole = underside & (baker.nostrils > 0.95)
+    assert out[skin].mean() > 0.6 * 0.7, float(out[skin].mean())  # the tip's 0.7, a little shaded; not 0.3
+    assert out[hole].max() < 0.7 * 0.15, float(out[hole].max())  # dark inside
+    assert torch.allclose(out[~underside], color[~underside])  # the front is left as it is
+
+
 def test_an_ear_reads_the_photo_s_own_ear_a_few_mm_off_the_fitted_one():
     # The fitted ear: a 30 mm square at x = 20..50 mm, pixels 120..150. The photo's ear is 6 px further
     # right, skin on background, green in its left half and blue in its right half.

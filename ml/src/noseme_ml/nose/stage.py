@@ -7,6 +7,9 @@ offsets are added to the fit, each from what measures it best:
   photo's MediaPipe points, with their fixed error taken out (``nose.lateral``);
 - the nose's profile (dorsum, tip, columella) from the outline of each 90 degree photo, when there is one;
 - the eyelids from the front photo's lid points (``nose.eyelids``).
+
+Then the crease under each wing goes onto the photos' (``nose.alar``), and the nostrils' tubes are pressed
+toward their openings, so the app shows them dark (``nose.nostrils``).
 """
 
 from __future__ import annotations
@@ -17,6 +20,7 @@ from noseme_ml.nose.alar import alar_base_offsets
 from noseme_ml.nose.eyeballs import eyeball_offsets
 from noseme_ml.nose.eyelids import eyelid_offsets
 from noseme_ml.nose.lateral import lateral_targets
+from noseme_ml.nose.nostrils import nostril_insides, nostril_offsets
 from noseme_ml.nose.profile import midline, profile_camera
 from noseme_ml.nose.refine import OffsetConfig, region_offsets
 
@@ -107,4 +111,6 @@ def refine_head(fit, observations: list, models, views: list, images: dict | Non
         for view, camera in zip(views, fit.cameras, strict=True)
         if view in (images or {})
     ]
-    return head + alar_base_offsets(head, faces, photos) + lids
+    head = head + alar_base_offsets(head, faces, photos)
+    inside = nostril_insides(template, faces, masks["nose"])
+    return head + nostril_offsets(head, faces, inside) + lids
