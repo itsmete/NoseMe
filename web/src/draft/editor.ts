@@ -705,6 +705,8 @@ function bind(E, C, r, jobId, mount, ctx, make = createViewer) {
     if (!editing) peekEvent("disabled");
     mount(editing ? "tool-panel" : "compare");
     (editing ? E : C).$('#canvas').prepend(viewer.el);
+    // The tool outline, its arrows and the original line belong to editing; compare.css has no styles for them (QA, 6 Dec).
+    viewer.el.querySelectorAll('svg.region, svg.orig-line').forEach((s) => { s.style.display = editing ? '' : 'none'; });
     if (editing && diff) { C.$('#t-diff').checked = false; setDiff(false); }
     C.$('#mode').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === mode));
     sync();

@@ -1,6 +1,7 @@
 // The export sheet of the compare draft (drafts/compare.html openSheet, gap list #367): a modal sheet over a scrim.
 // The model (GLB, or OBJ with its texture) with the changes list as a zip, and below it the Pafta part (PNG or PDF).
 // It closes with Vazgeç, Esc or a click on the scrim, with the exit motion; focus goes back to the button that opened it.
+import "./dialog-scrim.css"; // its own file: also on the drafted screens, where style.css is off
 import { closeMs, onScrim } from "./confirm";
 import { h } from "./dom";
 import { downloadZip, type ExportFormat, IC_EXPORT } from "./export";
