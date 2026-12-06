@@ -26,6 +26,13 @@ export interface Slots {
   file(slot: PhotoSlot): File | undefined;
 }
 
+/** The two files as they are now. A retry after a failed swap must upload these, not what the first try left in the
+ *  slots: the target already holds the moving file then, and it would go to both (DK code check C). */
+export function frozenFiles({ from, to }: Suggestion, file: (slot: PhotoSlot) => File | undefined): (slot: PhotoSlot) => File | undefined {
+  const keep = new Map([[from, file(from)], [to, file(to)]]);
+  return (slot) => (keep.has(slot) ? keep.get(slot) : file(slot));
+}
+
 /** The target is written before the source is emptied, so a failure never loses a photo. */
 export async function applyMove({ from, to, swap }: Suggestion, slots: Slots): Promise<void> {
   const moving = slots.file(from);
