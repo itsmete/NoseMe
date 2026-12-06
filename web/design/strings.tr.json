@@ -10,6 +10,7 @@
     },
     "privacy": "Fotoğraflar ve model bu bilgisayardan çıkmaz.",
     "deleteData": "Verilerimi sil",
+    "theme": { "toDark": "Koyu tema", "toLight": "Açık tema" },
     "deleteConfirm": "Fotoğraflar, model ve tüm değişiklikler silinecek. Bu geri alınamaz.",
     "deleteDo": "Sil",
     "cancel": "Vazgeç",
