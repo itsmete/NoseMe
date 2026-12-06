@@ -25,6 +25,11 @@ describe("startOutcome", () => {
     expect(await startOutcome("cap", api)).toEqual({ kind: "error", message: t.networkError });
   });
 
+  it("says the capture is gone on 404, so the screen can start again (DK code check E)", async () => {
+    const api = { startJob: vi.fn().mockRejectedValue(new ApiError("not_found", "Kayıt bulunamadı.", 404)), getJob: vi.fn() };
+    expect(await startOutcome("cap", api)).toEqual({ kind: "gone" });
+  });
+
   it("shows the API's message for any other error", async () => {
     const api = { startJob: vi.fn().mockRejectedValue(new ApiError("not_ready", "Önce üç zorunlu fotoğrafı yükleyin ve hataları düzeltin.", 409)), getJob: vi.fn() };
     expect(await startOutcome("cap", api)).toEqual({ kind: "error", message: "Önce üç zorunlu fotoğrafı yükleyin ve hataları düzeltin." });
