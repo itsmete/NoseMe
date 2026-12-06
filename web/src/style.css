@@ -251,7 +251,21 @@ button:disabled { opacity: .4; cursor: default; }
   .toggle { min-height: 36px; font-size: 14px; }
   .views { overflow-x: auto; scrollbar-width: none; }
   .views button { padding: 0 12px; }
-  .legend { bottom: 72px; left: var(--s-16); gap: var(--s-4); padding: var(--s-8) var(--s-12); }
+  /* A one-line strip docked under the viewer, in the stage's own flow (design #452, DK T): a floating card could
+     cover a head, especially stacked where each pane is only half as tall. The strip's own height is what grows
+     the (sticky) stage, pushing the views bar down; the viewer keeps its height, so the heads keep their size. */
+  .legend { position: static; left: auto; bottom: auto; height: 0; margin: 0; padding: 0 var(--s-12); overflow: hidden;
+    display: flex; align-items: center; justify-content: center; gap: var(--s-12);
+    background: var(--panel); backdrop-filter: none; -webkit-backdrop-filter: none; border-radius: var(--r-chip); }
+  .legend.on { height: 40px; margin: var(--s-8) 0; }
+  .legend .title { display: none; } /* the Fark haritası toggle above already says it */
+  .legend .side { grid-template-columns: auto auto; align-items: center; column-gap: 6px; row-gap: 0; }
+  .legend .side-name { grid-column: 1; grid-row: 1 / span 2; }
+  .legend .steps-row, .legend .ticks { grid-column: 2; }
+  .legend .side.out .side-name { grid-column: 2; }
+  .legend .side.out .steps-row, .legend .side.out .ticks { grid-column: 1; }
+  .legend .sw { width: 16px; height: 8px; }
+  .legend .ticks { font-size: 10px; line-height: 12px; }
   .toggles { padding: 0 var(--s-16); gap: var(--s-16); min-height: 48px; }
 }
 
@@ -915,9 +929,6 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
 
 /* Side by side stacked on a tall stage (#367): the after label sits at the top left of the lower pane. */
 .viewer[data-compare="side"][data-stacked="true"] .tag.after { left: var(--s-16); right: auto; top: calc(50% + var(--s-16)); }
-/* Stacked, the legend moves up to the seam between the panes, in the upper (before) one: at the stage's own bottom
-   it covered most of the lower (Sonrası) head, which is only half as tall there (DK T). */
-.viewer[data-compare="side"][data-stacked="true"] ~ .legend { bottom: calc(50% + var(--s-8)); }
 /* The view bar's hover pill (drafts/tool-panel.html .views .ghost, #367): it glides under the pointer, the buttons sit
    on it; the selected view stays the dark pill. */
 .views { position: relative; }
