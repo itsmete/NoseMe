@@ -67,7 +67,9 @@ SIZE_FACTOR = 1.0
 # The nose's own refinement to VGGT's points (``refine_nose``), after the offsets. Off by default; on with
 # NOSEME_VGGT_NOSE=1. Each nose-mask vertex moves along its normal; the move fades to zero over NOSE_RINGS
 # rings of vertices at the mask's edge, a Laplacian term keeps neighbours together (no folds), and a weak
-# prior and a clamp keep it small.
+# prior and a clamp keep it small. Measured on NoW (18 people, nose-only, scaled): 0.913 mm with the best
+# setting taken leave-one-out, against 0.900 off; VGGT's nose points lie behind the scans' noses, so it stays
+# off.
 NOSE_ENV = "NOSEME_VGGT_NOSE"
 NOSE_NEAR_MM = 4.0  # points farther than this from the head are not the nose's
 NOSE_RINGS = 3
