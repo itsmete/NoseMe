@@ -70,6 +70,8 @@ export const t = {
     or: "Ya da",
     videoCard: "Başınızı sağdan sola yavaşça çevirdiğiniz kısa bir video. Pozları videodan biz buluruz.",
     frame: "Kare seç",
+    camOff: "Kamerayı kapat",
+    camDenied: "Bu tarayıcı kameraya erişemiyor. Klasörden seçebilirsiniz.",
   },
   deleteAll: "Verilerimi sil",
   deleteConfirm: "Fotoğraflar, model ve tüm değişiklikler silinecek. Bu geri alınamaz.",
@@ -289,6 +291,7 @@ export const t = {
   camSteady: "Kıpırdamadan durun, görüntü bulanık.",
   camProfile: "Yavaşça tam yana dönün. Yüz okunamasa da “Çek”e basabilirsiniz.", // assist.guide.profile (#355)
   camHold: "Böyle kalın.",
+  camNoFace: "Yüzünüz görünmüyor. Kameraya dönün ve biraz yaklaşın.", // assist.guide.noFace: the camera in the card
   useShot: "Kullan",
   retake: "Yeniden çek",
   camDenied: "Bu tarayıcı kameraya erişemiyor. Dosyadan seçebilirsiniz.",

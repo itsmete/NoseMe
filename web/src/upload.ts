@@ -1,7 +1,8 @@
 // Upload screen (F1, F2): three required photo slots with pose drawings, optional profiles and video,
 // QC warnings per slot, compress or clip before upload, start the job. docs/API.md 3.1 to 3.3.
 import { analyzePhoto, type Analysis, visionReady } from "./analysis/analyze";
-import { type Aim, captureScreen, guideEnd } from "./capture";
+import type { Aim } from "./capture";
+import { camButton, type CardCamera, cardCamera, cameraSheet, liveButtons } from "./card-camera";
 import { frameAngle, frameTimes, frameWanted, nearestFrame, readableFrames, retryable, retryPending, videoFrames } from "./analysis/assist";
 import { placeDrops, type DropPlan } from "./analysis/drop";
 import type { PhotoSlot } from "./analysis/pose";
@@ -10,6 +11,7 @@ import { dropKey } from "./drop-key";
 import { api, ApiError } from "./api";
 import { angleChip, applyCapture, type Extra, extraQc, extrasApi, newExtraId, setExtrasApi, slotAngle } from "./extras";
 import { extraTiles, optionalFoot, optionalHead } from "./extras-view";
+import { unlockSound } from "./shutter";
 import { cameraAvailable } from "./webcam";
 import { closeMs, onScrim } from "./confirm";
 import { h } from "./dom";
@@ -156,7 +158,6 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   const measured = new Map<Slot, PhotoSlot | null>();
   const analyze = ctx.analyze ?? analyzePhoto;
   let screen: HTMLElement | undefined;
-  let guide: { host: HTMLElement; stop: () => void } | null = null; // the phone's full-screen guide, kept across renders
   let video: File | undefined; // kept to offer frames from it; it is uploaded unchanged
   const tried = new Map<Slot, File>(); // the video each slot searched in vain: not offered again (MC, #150)
   // A reading drop, or its plan: per placed row the slot the person keeps (null: "Yüklenmesin") and the measured yaw.
@@ -462,43 +463,43 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     return box;
   }
 
-  // One capture guide on every device (designs #336, #342): a slot's or the add tile's Çek opens it for that one slot
-  // or an extra. Kullan uploads the shot here; Vazgeç or a refused camera comes back with nothing. The guide lives on
-  // the body, outside this screen's re-renders, and the screen behind it is inert until it closes.
-  function openCamera(aim: Aim) {
-    if (guide) return;
-    const host = h("div", { class: "guide-over" });
-    const g = { host, stop: () => {} };
-    g.stop = captureScreen(host, (shots, notice) => {
-      closeGuide(g);
-      const end = guideEnd(shots, aim, notice);
-      if (end.kind === "notice") topError = end.text;
-      if (end.kind === "keep") focusAt = aim === "extra" ? '[data-cam="extra"]' : `[data-head="${aim}"]`; // its Çek goes
+  // The camera in place (card-camera.ts, drafts/upload.html): "Kamerayı aç" turns the step card's picture into the
+  // finder, which stays on from step to step until Kamerayı kapat, the ready card or the tiles. A tile's "Fotoğraf çek"
+  // opens the same finder in a sheet, for that slot or an extra. One camera at a time.
+  let cam: CardCamera | null = null;
+  let camSheet: { close(): void } | null = null;
+  let camRefused = false; // the card's camera was refused: the card says so and offers the folder
+  const pickerFor = (aim: Aim) => screen?.querySelector<HTMLInputElement>(aim === "extra" ? ".slot.add:not(.vcard) input[type=file]" : `input[data-pick="${aim}"]`);
+
+  function openCardCamera() {
+    if (cam || camSheet) return;
+    unlockSound(); // inside the tap, so iOS lets the shutter sound play later
+    camRefused = false;
+    const mine = cam = cardCamera(analyze, () => {
+      if (mine.denied) { closeCardCamera(); camRefused = true; }
       render();
-      if (end.kind === "keep") void (aim === "extra" ? addExtras([end.file]) : picked(aim, end.file));
-      else if (end.kind === "notice") scrollTo({ top: 0 }); // the refusal sits at the top of the page
-      else screen?.querySelector<HTMLElement>(`[data-cam="${aim}"]`)?.focus(); // back where the person was
-    }, analyze, aim, () => { // Galeriden seç (#355): this screen's own picker for the slot, or the extras picker
-      closeGuide(g);
-      render();
-      screen?.querySelector<HTMLInputElement>(aim === "extra" ? ".slot.add input[type=file]" : `input[data-pick="${aim}"]`)?.click();
     });
-    guide = g;
-    root.inert = true;
-    document.body.classList.add("cap-open"); // the page behind does not scroll (#355)
-    document.body.append(host);
-    host.querySelector<HTMLElement>(".shutter")?.focus();
+    render();
+  }
+  function closeCardCamera() {
+    cam?.stop();
+    cam = null;
   }
 
-  // The camera stops at once; the guide fades out (#355), then leaves the page.
-  function closeGuide(g: { host: HTMLElement; stop: () => void }) {
-    g.stop();
-    g.host.classList.add("out");
-    setTimeout(() => g.host.remove(), matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 240);
-    if (guide !== g) return;
-    guide = null;
-    root.inert = false;
-    document.body.classList.remove("cap-open");
+  function openCamera(aim: Aim) {
+    if (camSheet) return;
+    unlockSound();
+    closeCardCamera();
+    camSheet = cameraSheet(aim, analyze, {
+      use: (file) => void (aim === "extra" ? addExtras([file]) : picked(aim, file)),
+      file: () => pickerFor(aim)?.click(),
+      closed: () => {
+        camSheet = null;
+        render();
+        const at = (sel: string) => screen?.querySelector<HTMLElement>(sel);
+        (at(`[data-cam="${aim}"]`) ?? at(`[data-head="${aim}"]`))?.focus(); // back where the person was, or its tile once filled
+      },
+    });
   }
 
   async function capture(): Promise<Capture> {
@@ -729,7 +730,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   };
   const onKey = (e: KeyboardEvent) => {
     if (!screen?.isConnected) return document.removeEventListener("keydown", onKey);
-    if (guide) return; // the guide over this screen has the keys (Esc is its Vazgeç)
+    if (camSheet) return; // the camera sheet has the keys (Esc is its Vazgeç)
     if (e.key === "Escape" && (reading || (drop && drop !== "busy"))) return cancelPlace(); // Escape cancels a placement
     if (e.key === "Escape") return closeMenu(true);
     const items = [...(screen.querySelectorAll<HTMLElement>(".menu:not([hidden]) [role=menuitem]"))];
@@ -957,33 +958,54 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     const look = slotLook(ctx.capture, slot, !!st.busy);
     const busy = look === "busy" || !!st.search || !!st.frames;
     const kind = stepActions(done, redo === slot, frameOffer(slot, look !== "empty" && look !== "busy"));
-    const open = kind !== "next" && !busy;
+    const open = kind !== "next" && !busy, live = !!cam && open; // the camera shows only where a photo is wanted
+    cam?.aim(live ? slot : null);
     const photo = fileInput(photoAccept(), slot, slot), clip = videoInput();
-    const add = (key: string, icon: SVGElement | null, text: string, act: () => void, label?: string) =>
-      h("button", { type: "button", class: "btn", "data-key": key, disabled: busy, onclick: act, ...(label ? { "aria-label": label } : {}) }, icon, text);
-    const fromVideo = add("g:video", lineIcon(FILM, "1.6", false), t.guided.video, () => clip.click());
-    const actions = kind === "next"
-      ? [h("button", { type: "button", class: "btn btn-primary", "data-key": "g:next", onclick: () => goTo(nextStep(steps)) }, t.guided.next, lineIcon(ARROW, "1.8")),
-        h("button", { type: "button", class: "btn", "data-key": "g:redo", onclick: () => goTo(i, slot) }, lineIcon(CAM, "1.6", false), t.replace)]
-      : [h("button", { type: "button", class: "btn btn-primary", "data-cam": slot, disabled: busy, onclick: () => (cameraAvailable() ? openCamera(slot as PhotoSlot) : photo.click()) },
-          lineIcon(CAM, "1.6", false), t.guided.openCam),
-        add("g:file", lineIcon(FILE, "1.6", false), t.guided.fromFolder, () => photo.click()),
-        kind === "addPair" ? h("span", { class: "g-vpair" }, fromVideo, add("g:frame", null, t.guided.frame, () => takeFrame(slot as PhotoSlot, video!), t.fromVideo)) : fromVideo];
+    const noCamera = !cameraAvailable() || camRefused;
     return h("section", { class: "g-card", "data-slot": slot },
-      h("div", { class: "g-pose" }, stepPicture(slot), look === "ok" ? h("span", { class: "chip okc" }, statusIcon("ok"), t.ok) : null),
+      live ? h("div", { class: "g-pose cam" }, cam!.finder)
+        : h("div", { class: "g-pose" }, stepPicture(slot), look === "ok" ? h("span", { class: "chip okc" }, statusIcon("ok"), t.ok) : null),
       h("div", { class: "g-body" },
         h("span", { class: "kicker" }, t.guided.step(i + 1, STEPS.length), required ? "" : ` · ${t.guided.optional}`),
         h("div", { class: "g-title" }, h("h1", { class: "h1", tabindex: "-1", "data-head": slot }, t.guided.titles[slot]!), helpPop()),
-        h("p", { class: "lead" }, slotText[slot].hint),
-        required ? null : h("p", { class: "g-why" }, t.guided.profileWhy),
-        stepManage(slot, done),
-        open ? h("p", { class: "g-ask" }, t.guided.askCam) : null),
-      st.frames ? frameBox(slot as PhotoSlot, st) : null,
-      h("div", { class: "g-actions" }, backButton(i), ...actions, photo, clip),
-      open && required ? h("p", { class: "small muted g-vhint" }, t.guided.videoHint) : null,
+        h("p", { class: "lead" }, live ? t.capGuides[slot]! : slotText[slot].hint),
+        required || live ? null : h("p", { class: "g-why" }, t.guided.profileWhy),
+        live ? cam!.hint : null,
+        noCamera && open ? h("p", { class: "g-msg" }, t.guided.camDenied) : null,
+        live ? null : stepManage(slot, done),
+        open && !live && !noCamera ? h("p", { class: "g-ask" }, t.guided.askCam) : null),
+      st.frames ? frameBox(slot, st) : null,
+      h("div", { class: "g-actions" }, backButton(i), ...(live ? liveActions(slot, photo) : stepButtons(i, steps, kind, busy, photo, clip)), photo, clip),
+      open && !live && required ? h("p", { class: "small muted g-vhint" }, t.guided.videoHint) : null,
       required ? null : h("div", { class: "g-skiprow" },
         done ? null : h("button", { type: "button", class: "btn btn-quiet", "data-key": "g:skip", onclick: () => skip(slot) }, t.guided.skip),
         h("button", { type: "button", class: "btn g-go", "data-key": "g:start", disabled: !canStart, onclick: start }, starting ? t.checking : t.start, lineIcon(ARROW, "1.8"))));
+  }
+
+  // The card's buttons: Sonraki and Değiştir once the photo is in, else Kamerayı aç (only where there is a camera),
+  // Klasörden seç and Videodan al, or Videodan al and Kare seç joined.
+  function stepButtons(i: number, steps: StepState[], kind: ReturnType<typeof stepActions>, busy: boolean, photo: HTMLInputElement, clip: HTMLInputElement) {
+    const slot = STEPS[i]!;
+    const add = (key: string, icon: SVGElement | null, text: string, act: () => void, label?: string) =>
+      h("button", { type: "button", class: "btn", "data-key": key, disabled: busy, onclick: act, ...(label ? { "aria-label": label } : {}) }, icon, text);
+    if (kind === "next") return [h("button", { type: "button", class: "btn btn-primary", "data-key": "g:next", onclick: () => goTo(nextStep(steps)) }, t.guided.next, lineIcon(ARROW, "1.8")),
+      h("button", { type: "button", class: "btn", "data-key": "g:redo", onclick: () => goTo(i, slot) }, lineIcon(CAM, "1.6", false), t.replace)];
+    const fromVideo = add("g:video", lineIcon(FILM, "1.6", false), t.guided.video, () => clip.click());
+    return [cameraAvailable() ? h("button", { type: "button", class: "btn btn-primary", "data-cam": slot, disabled: busy, onclick: openCardCamera }, lineIcon(CAM, "1.6", false), t.guided.openCam) : null,
+      add("g:file", lineIcon(FILE, "1.6", false), t.guided.fromFolder, () => photo.click()),
+      kind === "addPair" ? h("span", { class: "g-vpair" }, fromVideo, add("g:frame", null, t.guided.frame, () => takeFrame(slot, video!), t.fromVideo)) : fromVideo];
+  }
+
+  // The live card's buttons: Çek, Klasörden seç and Kamerayı kapat; with a shot under review, Kullan and Yeniden çek.
+  // Kullan uploads it as if it were picked, and the camera goes on to the next photo wanted.
+  function liveActions(slot: PhotoSlot, photo: HTMLInputElement) {
+    const c = cam!;
+    const acts = {
+      shoot: () => c.shoot(), retake: () => c.retake(), file: () => photo.click(), cancel: () => {},
+      use: () => { const f = c.use(); if (f) void picked(slot, f); },
+      off: () => { closeCardCamera(); render(); },
+    };
+    return liveButtons("card", !!c.shot, true).map((k) => camButton(k, acts[k]));
   }
 
   // The photos in: their thumbnails (each goes back to its step), Modeli oluştur, and more photos on request.
@@ -1049,9 +1071,9 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     const tok = ++moveTok;
     let did = false;
     const run = () => { if (did || tok !== moveTok || closed) return; did = true; draw(); };
-    // An open sheet or the camera guide would blink in a page-wide snapshot.
+    // An open sheet would blink in a page-wide snapshot.
     const move = !!moveKey && key !== moveKey && typeof document.startViewTransition === "function" && !document.hidden && !calm
-      && !guide && !reading && !drop && !document.querySelector("dialog[open]");
+      && !camSheet && !reading && !drop && !document.querySelector("dialog[open]");
     const change = move && moveKey.split("|")[0] !== key.split("|")[0]; // steps and tiles: out fast, then each part rises in
     moveKey = key;
     if (!move) return run();
@@ -1131,14 +1153,16 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     follow(steps.map((x) => x.done));
     const step = guideStep(steps, hold ?? (auto ? null : chosen));
     if (view === "guide") shown = step;
+    if (view !== "guide" || step === STEPS.length) closeCardCamera(); // the camera goes off on the ready card and the tiles
     const next = view === "guide" ? guideScreen(step, steps, canStart) : tilesScreen(canStart);
-    swap(view === "guide" ? `guide|${step}|${more}` : "list", () => {
+    const camKey = cam && next.contains(cam.finder) ? (cam.shot ? "shot" : "cam") : "still"; // opening it and a shot move softly
+    swap(view === "guide" ? `guide|${step}|${more}|${camKey}` : "list", () => {
       const from = band();
       root.replaceChildren(topbar("photos", ctx.wipe), screen = next);
       glide(from);
       syncSheet();
       const now = document.activeElement; // an open sheet keeps its own focus
-      if (focusAt && (!now || now === document.body || now.closest(".guide-over"))) root.querySelector<HTMLElement>(focusAt)?.focus({ preventScroll: true });
+      if (focusAt && (!now || now === document.body)) root.querySelector<HTMLElement>(focusAt)?.focus({ preventScroll: true });
     });
   }
 
@@ -1166,7 +1190,8 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   }, () => {});
   return () => {
     closed = true;
-    if (guide) closeGuide(guide);
+    closeCardCamera();
+    camSheet?.close();
     clearInterval(turnTimer);
     clearTimeout(holdTimer);
     window.removeEventListener("resize", onResize);

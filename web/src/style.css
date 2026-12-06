@@ -1207,3 +1207,35 @@ html.vt-up::view-transition-group(*), html.vt-up::view-transition-old(*), html.v
   .or-sep { grid-template-rows: none; grid-template-columns: 1fr auto 1fr; align-items: center; order: var(--o); }
   .or-sep::before, .or-sep::after { width: auto; height: 1px; justify-self: stretch; }   /* centred items would shrink the lines to nothing */
 }
+
+/* ---------- The camera in place (drafts/upload.html, MC 6 Dec): Kamerayı aç turns the step card's picture into the
+   finder; a tile's Fotoğraf çek opens the same finder in a sheet. Ring, dim and colours are the capture finder's
+   (.capture .finder, design #342). ---------- */
+.g-pose.cam { background: radial-gradient(120% 80% at 50% 38%, #38383C 0%, #1D1D1F 60%, #121212 100%); }
+.g-finder { position: absolute; inset: 0; }
+.g-finder video, .g-finder .still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }   /* a mirror, as people expect */
+.g-finder .still[hidden] { display: none; }
+.g-finder svg.ring { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.g-finder .dim { fill: #121212; fill-opacity: .55; transition: fill-opacity var(--t-med) var(--ease); }
+.g-finder .tk { stroke: #F6F6F4; stroke-opacity: .22; stroke-width: 3; stroke-linecap: round; transition: stroke-opacity .25s var(--ease); }
+.g-finder .tk.cue { stroke-opacity: 1; stroke-width: 4.5; animation: g-breathe 1.2s var(--ease) infinite; }
+.g-finder.ready .tk { stroke-opacity: .6; animation: none; }
+.g-finder.sweep .tk { animation: g-fill 1ms linear calc(var(--i) * 25ms) forwards, g-hue 1.5s linear forwards; }   /* 60 × 25 ms = the 1.5 s hold */
+@keyframes g-fill { to { stroke-opacity: 1; } }
+@keyframes g-hue { 0% { stroke: #CF7A74; } 50% { stroke: #D9C07A; } 100% { stroke: #6FAE8C; } }
+@keyframes g-breathe { 50% { stroke-opacity: .55; } }
+.g-finder.review .dim { fill-opacity: 0; }
+.g-finder.review .tk { stroke-opacity: 0; }
+.g-finder .flash { position: absolute; inset: 0; background: #F6F6F4; opacity: 0; pointer-events: none; }
+.g-finder .flash.go { animation: g-flash .38s var(--ease); }
+@keyframes g-flash { from { opacity: .85; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .g-finder .tk.cue { animation: none; } .g-finder.sweep .tk { animation: none; stroke-opacity: 1; stroke: #6FAE8C; } .g-finder .flash.go { animation: none; } }
+.g-hint { margin: 0; min-height: 22px; font: var(--t-label); color: var(--ink); }
+.g-msg { margin: 0; font: var(--t-small); color: var(--error); }
+.g-actions .link { align-self: center; margin-left: auto; }
+.g-actions .btn svg, .pick.camera .foot .btn svg { width: 18px; height: 18px; flex: none; }
+/* The camera sheet from a tile: the same finder, the hint under it, the buttons in the foot. */
+.pick.camera .sheet { width: min(620px, 100%); max-height: calc(100dvh - 32px); overflow: auto; }
+.pick.camera .cs-finder { height: min(58vh, 520px); }
+.pick.camera .g-hint { min-height: 22px; margin: 0; }
+@media (max-width: 760px) { .g-actions .link { margin: 0 auto; } }
