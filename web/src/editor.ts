@@ -14,7 +14,7 @@ import { drawSheet, type SheetChange, sheetChanges } from "./sheet";
 import { t } from "./strings";
 import { toolRegion } from "./region";
 import { type End, hoverDelay, shownRow, toolRow } from "./tool-row";
-import { glideAt, glideEase, idealValues, improveNote, menuKey, snapValues } from "./improve";
+import { glideAt, glideEase, idealValues, menuKey, snapValues } from "./improve";
 import { applyTools, computeNormals, weldGroups } from "./tools";
 import type { Tool, ToolsFile, Vec3, View, ViewId, ViewsFile } from "./types";
 import { createViewer, type Head } from "./viewer";
@@ -152,12 +152,10 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   const resetBtn = h("button", { type: "button", class: "ghost", onclick: () => { byHand(); set(reset(state, tools)); } }, t.resetAll) as HTMLButtonElement;
 
   // İyileştir (DECISIONS row 30, design #332/#337): a menu of bands; the tools glide to idealValues in 650 ms as one
-  // undo step, and a line under the title says how many measures are in band. Only with landmarks.json.
+  // undo step. Only with landmarks.json.
   let glide = 0, gliding = false;
-  const note = h("p", { class: "improve-note", role: "status", hidden: true });
-  const say = (text: string) => { note.hidden = !text; note.textContent = text; };
   const byHand = () => { // any change by hand stops a glide where it is, on the tools' grid (#345 review)
-    glide++; say("");
+    glide++;
     if (gliding) { gliding = false; state = { ...state, values: snapValues(tools, state.values) }; }
   };
   const improveMenu = h("div", { class: "menu improve-menu", role: "menu", id: "improve-menu", hidden: true,
@@ -196,9 +194,8 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     setTimeout(() => { // let the sparkle start before the search
       improveBtn.classList.remove("busy");
       if (mine !== glide) return;
-      const r = idealValues(head.base, tools, landmarks, state.values, band), name = t.bands[band];
-      if (!r.changed) return say(improveNote(r, name));
-      say("");
+      const r = idealValues(head.base, tools, landmarks, state.values, band);
+      if (!r.changed) return; // nothing to move: no line under the title (MC via design #394)
       const from = state.values, t0 = performance.now(), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
       gliding = true;
       const tick = (now: number) => {
@@ -207,7 +204,6 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
         if (e < 1) { set({ ...state, values: glideAt(from, r.values, e) }); requestAnimationFrame(tick); return; }
         gliding = false;
         set(commit({ ...state, values: r.values })); // one undo step
-        say(improveNote(r, name));
       };
       requestAnimationFrame(tick);
     }, 30);
@@ -259,8 +255,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   const body = check === "ok"
     ? [
       h("header", { class: "panel-head" },
-        h("div", { class: "title-row" }, h("h2", {}, t.toolsTitle), landmarks ? h("div", { class: "improve-wrap" }, improveBtn, improveMenu) : null),
-        note),
+        h("div", { class: "title-row" }, h("h2", {}, t.toolsTitle), landmarks ? h("div", { class: "improve-wrap" }, improveBtn, improveMenu) : null)),
       h("div", { class: "tool-list", onpointerleave: (e) => { if ((e as PointerEvent).pointerType === "mouse") hover(null); } },
         h("p", { class: "kicker" }, t.coreTools), ...core.map(row),
         ...(extra.length ? [h("p", { class: "kicker" }, t.extraTools), ...extra.map(row)] : [])),
@@ -379,7 +374,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     onpointerleave: (e) => {
       if ((e as PointerEvent).pointerType !== "mouse") return;
       moveGhost(null);
-      if (hoverBack) { viewer.flyTo(hoverBack, 420); hoverBack = null; }
+      if (hoverBack) { viewer.flyTo(hoverBack, 420, true); hoverBack = null; } // the zoom stays as it was (DK O)
     } },
     ghost,
     ...views.views.map((v) => {
@@ -405,7 +400,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     h("div", { class: "panel" }, analysis?.el ?? null, ...body));
   // Ctrl+Z is "Geri al" from the keyboard, except in a text field, which keeps its own undo. O holds "Orijinal".
   const onKey = (e: KeyboardEvent) => {
-    if (!el.isConnected) return;
+    if (!el.isConnected || document.querySelector("dialog[open], .sheet-view")) return; // not behind a sheet (DK M)
     const field = fieldOf(document.activeElement);
     if (editing && isPeekKey(e, field)) { e.preventDefault(); peekEvent("press", "o"); return; }
     if (!canUndo(state) || !isUndoKey(e, field)) return;
@@ -425,8 +420,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     changes: () => changes(state, tools),
     onMode: (cb) => { modeCb = cb; },
     lines: () => sheetChanges(changes(state, tools), tools),
-    makeSheet() { // the diff map and the hatch are taken off for the sheet and put back
-      if (diff) viewer.setDiff(null);
+    makeSheet() { // the hatch is taken off for the sheet and put back; the renders never show the diff map (viewer)
       region.show(null);
       try {
         const after = applyTools(head.base, tools, state.values, out), band = analysis?.band() ?? "general";
@@ -434,7 +428,6 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
           changes: sheetChanges(changes(state, tools), tools),
           rows: landmarks ? analyse(pointsAt(landmarks, head.base), pointsAt(landmarks, after), band) : [] });
       } finally {
-        if (diff) paintDiff();
         sync();
       }
     },

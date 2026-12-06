@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PhotoSlot } from "./pose";
-import { applyMove, suggestMove } from "./relocate";
+import { applyMove, frozenFiles, suggestMove } from "./relocate";
 
 const none = () => undefined;
 
@@ -55,5 +55,22 @@ describe("applyMove", () => {
     const api = fake({ front: "a" }, "left45");
     await expect(applyMove({ from: "front", to: "left45", swap: false }, api)).rejects.toThrow();
     expect(api.log).toEqual([]);
+  });
+  it("retries a failed swap with the same two files (DK code check C)", async () => {
+    const held = new Map<PhotoSlot, File>([["right45", new File(["a"], "a")], ["left45", new File(["b"], "b")]]);
+    const swap = { from: "right45" as const, to: "left45" as const, swap: true };
+    const file = frozenFiles(swap, (s) => held.get(s));
+    const log: string[] = [];
+    let fail = true;
+    const slots = { file, remove: async () => {},
+      upload: async (s: PhotoSlot, f: File) => {
+        if (s === "right45" && fail) throw new Error("offline");
+        held.set(s, f); // the first put landed: the target holds the moving file now
+        log.push(`put ${s} ${f.name}`);
+      } };
+    await expect(applyMove(swap, slots)).rejects.toThrow();
+    fail = false;
+    await applyMove(swap, slots);
+    expect(log).toEqual(["put left45 a", "put left45 a", "put right45 b"]);
   });
 });
