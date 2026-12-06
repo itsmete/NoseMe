@@ -3,6 +3,7 @@
 // API (docs/API.md 3.7, decision 20) and is drawn by home-head.ts, loaded on its own so this screen stays light.
 import { h } from "./dom";
 import { t } from "./strings";
+import { themeButton } from "./theme";
 
 const ARROW = '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 9h11M10 4.5L14.5 9 10 13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
@@ -53,7 +54,7 @@ export function homeScreen(root: HTMLElement, start: () => void): () => void {
   let hero: HTMLElement;
   root.replaceChildren(h("div", { class: "home" },
     h("header", { class: "topbar" }, h("span", { class: "brand" }, t.title), h("span", { class: "grow" }),
-      h("a", { class: "link", href: "#how" }, H.how)),
+      h("a", { class: "link", href: "#how" }, H.how), themeButton(t.theme)),
     hero = h("section", { class: "hero" },
       h("div", { class: "copy" }, title, h("p", { class: "lead rise" }, H.lead),
         h("div", { class: "acts rise" }, cta(H.start, start)),

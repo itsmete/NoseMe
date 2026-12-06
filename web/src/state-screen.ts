@@ -3,6 +3,7 @@
 // connection, a capture that is gone, a model that does not open, a full queue, and after "Verilerimi sil".
 import { h } from "./dom";
 import { t } from "./strings";
+import { themeButton } from "./theme";
 
 // Status is a shape: ring = nothing there, half disc = waiting, triangle = needs attention, check = done,
 // diamond = failed (always in --accent-dark).
@@ -45,7 +46,7 @@ export function stateScreen(root: HTMLElement, id: StateId, o: StateOptions): HT
   const buttons = o.actions.map((a) => h("button", { type: "button", class: a.primary ? "btn btn-primary" : "btn", onclick: a.run }, a.label));
   const del = look.canDelete && o.onDelete ? h("button", { type: "button", class: "link", onclick: o.onDelete }, t.deleteAll) : null;
   root.replaceChildren(
-    h("header", { class: "topbar" }, h("span", { class: "brand" }, t.title), h("span", { class: "grow" }), del),
+    h("header", { class: "topbar" }, h("span", { class: "brand" }, t.title), h("span", { class: "grow" }), del, themeButton(t.theme)),
     h("div", { class: "state-screen", role: id === "deleted" ? "status" : "alert" }, mark,
       h("h1", { class: "h1" }, words.title),
       h("p", { class: "lead" }, o.text ?? words.text),
