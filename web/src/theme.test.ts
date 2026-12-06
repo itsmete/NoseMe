@@ -1,6 +1,6 @@
 // The light pin for the Pafta and the camera (design #392).
 import { describe, expect, it } from "vitest";
-import { pinLight } from "./theme";
+import { nextTheme, pinLight, savedTheme } from "./theme";
 
 const root = () => ({ dataset: {} as Record<string, string | undefined> }) as unknown as HTMLElement;
 
@@ -21,4 +21,13 @@ describe("pinLight (#392)", () => {
     b();
     expect(r.dataset.theme).toBeUndefined();
   });
+});
+
+describe("the theme switch (#399)", () => {
+  it("keeps only light or dark, and storage that throws counts as no choice", () => {
+    const store = (v: string | null) => ({ getItem: () => v });
+    expect([savedTheme(store("dark")), savedTheme(store("light")), savedTheme(store("auto")), savedTheme(store(null))]).toEqual(["dark", "light", null, null]);
+    expect(savedTheme({ getItem: () => { throw new Error("private mode"); } })).toBeNull();
+  });
+  it("switches to the other theme", () => expect([nextTheme(true), nextTheme(false)]).toEqual(["light", "dark"]));
 });

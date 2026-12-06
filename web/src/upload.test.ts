@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { ApiError } from "./api";
 import { checkFile, fileType } from "./media";
 import { warningsFor } from "./qc";
-import type { Limits, QcReport } from "./types";
+import { extraGoneOutcome } from "./upload";
+import type { Capture, Limits, QcReport } from "./types";
 
 const MB = 1024 * 1024;
 const limits: Limits = {
@@ -55,5 +57,17 @@ describe("warningsFor", () => {
   it("gives the warnings without a view when slot is null", () =>
     expect(warningsFor(qc, null).map((w) => w.code)).toEqual(["video_unusable"]));
   it("gives nothing before the first upload", () => expect(warningsFor(null, "front")).toEqual([]));
+});
+
+describe("extraGoneOutcome (DK E follow-up, #425 review)", () => {
+  const capture = { id: "c1" } as Capture;
+  it("is gone when the capture itself answers 404 (really deleted)", async () =>
+    expect(await extraGoneOutcome("c1", { getCapture: async () => { throw new ApiError("not_found", "x"); } }))
+      .toEqual({ kind: "gone" }));
+  it("gives the capture back when it still answers 200 (only that extra was already gone)", async () =>
+    expect(await extraGoneOutcome("c1", { getCapture: async () => capture })).toEqual({ kind: "capture", capture }));
+  it("is unknown on any other failure, so the caller falls back to the usual top line", async () =>
+    expect(await extraGoneOutcome("c1", { getCapture: async () => { throw new ApiError("network", "x"); } }))
+      .toEqual({ kind: "unknown" }));
 });
 
