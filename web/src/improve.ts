@@ -84,7 +84,8 @@ export function idealValues(base: ArrayLike<number>, tools: Tool[], file: Landma
   };
   // The hump tool never goes above where the person left it: İyileştir only lowers a hump (MC, 6 Dec; design #1102).
   const top = (t: Tool) => (t.id === "dorsal_hump" ? Math.min(t.max, start[t.id] ?? 0) : t.max);
-  const snap = (t: Tool, x: number) => +(Math.round(Math.min(top(t), Math.max(t.min, x)) / t.step) * t.step).toFixed(2);
+  // Clamped after rounding, so an off-grid start (−0,04) never rounds up past its own cap (#427 review).
+  const snap = (t: Tool, x: number) => Math.min(top(t), +(Math.round(Math.min(t.max, Math.max(t.min, x)) / t.step) * t.step).toFixed(2));
   const v: Values = Object.fromEntries(tools.map((t) => [t.id, start[t.id] ?? 0]));
   let best = cost(v);
   for (let frac = 1 / 4; frac >= 1 / 128; frac /= 2) {

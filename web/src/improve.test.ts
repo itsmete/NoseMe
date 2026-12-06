@@ -50,6 +50,12 @@ describe("İyileştir: the values that bring the measures into a band (#332)", (
     expect(lowered.values.dorsal_hump).toBeLessThanOrEqual(-1);
   });
 
+  it("does not round an off-grid start up past it (#427 review)", () => {
+    const hump = { ...lift, id: "dorsal_hump" };
+    for (const band of ["female", "male", "general"] as const)
+      for (const at of [-0.04, 0.06]) expect(idealValues(base, [hump, cheek], file, { dorsal_hump: at, cheek: 0 }, band).values.dorsal_hump).toBeLessThanOrEqual(at);
+  });
+
   it("lifts the columella into the Kadın band (100–105°)", () => {
     expect(angle({})).toBeCloseTo(95.6, 1);
     const r = idealValues(base, [lift, cheek], file, { lift: 0, cheek: 0 }, "female");
