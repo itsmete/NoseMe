@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Capture, Limits, QcWarning, Slot } from "./types";
-import { barText, busyIcon, fileMeta, fileSize, finalPlacement, limitChips, menuStep, removeKind, searchSpent, SIL, silhouetteClass, silhouetteMarkup, silYaw, slotActionKinds, slotLook, slotStatus, stripText, tileEnter, tileKeys, tooBigView, TURN, turnNext, workView } from "./upload-view";
+import { barText, busyIcon, fileMeta, fileSize, finalPlacement, limitChips, menuStep, removeKind, searchSpent, SIL, silhouetteClass, silhouetteMarkup, silYaw, slotActionKinds, slotLook, slotStatus, stripText, tileEnter, tileKeys, tooBigView, TURN, turnNext, workView, busyLabel, extraUpState } from "./upload-view";
 
 const input = { type: "image/jpeg", bytes: 2_483_021, uploaded_at: "" };
 function capture(filled: Slot[], warnings: QcWarning[] = [], ready = true): Capture {
@@ -178,4 +178,19 @@ describe("a tile eases in only where it changed (design #319)", () => {
     expect(tileEnter(tileKeys(undefined, "busy", {}), tileKeys(undefined, "busy", {}))).toEqual([]));
   it("lifts the text when an error appears", () =>
     expect(tileEnter(empty, tileKeys(undefined, null, { error: "Desteklenmeyen dosya" }))).toEqual(["enter-meta"]));
+});
+
+describe("upload progress (#367, drafts/upload.html)", () => {
+  it("says how much went up while uploading", () => {
+    expect(busyLabel("Yükleniyor", 0.62)).toBe("Yükleniyor %62");
+    expect(busyLabel("Yükleniyor", 1.4)).toBe("Yükleniyor %100");
+  });
+  it("keeps the word alone with no share yet, and other busy words as they are", () => {
+    expect(busyLabel("Yükleniyor", undefined)).toBe("Yükleniyor");
+    expect(busyLabel("Küçültülüyor", 0.5)).toBe("Küçültülüyor");
+  });
+  it("moves an extra from uploading with its share to Açı ölçülüyor once all of it is sent", () => {
+    expect(extraUpState(0.3)).toEqual({ state: "uploading", progress: 0.3 });
+    expect(extraUpState(1)).toEqual({ state: "checking" });
+  });
 });

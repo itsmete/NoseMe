@@ -92,7 +92,7 @@ export function applyCapture(list: readonly Extra[], capture: Capture): Extra[] 
 
 /** The seam for the API (docs/API.md, #265): one photo per call, each answering with the whole capture. */
 export interface ExtrasApi {
-  add: (file: File) => Promise<Capture>; // POST /api/v1/captures/{id}/extras
+  add: (file: File, onProgress?: (done: number) => void) => Promise<Capture>; // POST /api/v1/captures/{id}/extras
   remove: (id: string) => Promise<Capture>; // DELETE /api/v1/captures/{id}/extras/{extra_id}
 }
 let wired: ExtrasApi | null = null;
