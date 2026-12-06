@@ -7,7 +7,7 @@ import { placeDrops, type DropPlan } from "./analysis/drop";
 import type { PhotoSlot } from "./analysis/pose";
 import { applyMove, suggestMove, type Suggestion } from "./analysis/relocate";
 import { api, ApiError } from "./api";
-import { applyCapture, type Extra, extrasApi, newExtraId, setExtrasApi, slotAngle } from "./extras";
+import { angleChip, applyCapture, type Extra, extrasApi, newExtraId, setExtrasApi, slotAngle } from "./extras";
 import { extraTiles, optionalFoot, optionalHead } from "./extras-view";
 import { cameraAvailable } from "./webcam";
 import { h } from "./dom";
@@ -16,7 +16,7 @@ import { canClip, checkFile, clipVideo, compressPhoto, fileType, videoFix, video
 import { hasError, warningsFor } from "./qc";
 import { startOutcome } from "./start";
 import { topbar } from "./topbar";
-import { barText, busyIcon, busyLabel, EXAMPLE, extraUpState, fileMeta, finalPlacement, limitChips, menuStep, poseSilhouette, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon, stripText, tileEnter, tileKeys, tipIcon, tooBigView, TURN, turnNext, type Work, workView } from "./upload-view";
+import { barText, busyIcon, busyLabel, EXAMPLE, extraUpState, fileMeta, finalPlacement, limitChips, menuStep, placeRows, poseSilhouette, removeKind, searchSpent, slotActionKinds, slotLook, slotStatus, statusIcon, stripText, tileEnter, tileKeys, tipIcon, tooBigView, TURN, turnNext, type Work, workView } from "./upload-view";
 import { slotText, t } from "./strings";
 import type { Capture, Job, Limits, QcWarning, Slot } from "./types";
 import { REQUIRED_SLOTS, SLOTS } from "./types";
@@ -116,7 +116,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
   let video: File | undefined; // kept to offer frames from it; it is uploaded unchanged
   const tried = new Map<Slot, File>(); // the video each slot searched in vain: not offered again (MC, #150)
   // A reading drop, or its plan: per placed row the slot the person keeps (null: "Yüklenmesin") and the measured yaw.
-  let drop: { files: File[]; plan: DropPlan; choice: (PhotoSlot | null)[]; yaws: (number | null)[] } | "busy" | null = null;
+  let drop: { files: File[]; plan: DropPlan; choice: (PhotoSlot | "extra" | null)[]; yaws: (number | null)[] } | "busy" | null = null;
   let dragging = false; // files are being dragged over the page: the strip turns dark
   let dragEnd = 0;
   const thumbs = new Map<File, string>(); // the placement rows' thumbnails, freed when the rows go
@@ -233,7 +233,7 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     if (closed || !screen?.isConnected) return; // the job started meanwhile
     const plan = placeDrops(items, (slot) => !ctx.capture?.inputs[slot] && !state[slot].busy);
     const yaws = items.map((i) => (i.analysis && "angles" in i.analysis ? i.analysis.angles.yaw : null));
-    drop = { files: list, plan, choice: plan.placed.map((p) => p.slot), yaws };
+    drop = { files: list, plan, choice: placeRows(plan, !!extrasApi()).rows.map((r) => r.slot), yaws };
     render();
     screen?.querySelector<HTMLElement>(".place h2")?.focus(); // the box takes the strip's place; focus on its title
   }
@@ -249,21 +249,29 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
       h("button", { class: "btn btn-small", disabled: !!drop, onclick: () => input.click() }, t.pickMany));
     if (!drop || drop === "busy") return zone;
     const { files: list, plan, choice, yaws } = drop;
-    const final = finalPlacement(plan.placed, choice, (s) => !ctx.capture?.inputs[s] && !state[s].busy);
+    const { rows, skipped } = placeRows(plan, !!extrasApi()); // a photo no slot takes can be an extra (#367)
+    const open = (s: PhotoSlot | "extra") => s === "extra" || (!ctx.capture?.inputs[s] && !state[s].busy);
+    const final = finalPlacement(rows, choice, open);
     const cancel = () => { drop = null; freeThumbs(); render(); };
     const confirm = () => {
       // Nothing was uploaded before this click. A slot filled meanwhile keeps its photo.
-      for (const { slot, index } of final) if (!ctx.capture?.inputs[slot] && !state[slot].busy) picked(slot, list[index]!);
+      for (const { slot, index } of final) if (slot !== "extra" && open(slot)) picked(slot, list[index]!);
+      const extraFiles = final.filter((f) => f.slot === "extra").map((f) => list[f.index]!);
+      if (extraFiles.length) addExtras(extraFiles);
       cancel();
     };
-    const menu = (k: number) => h("select", { "aria-label": list[plan.placed[k]!.index]!.name,
+    const menu = (k: number) => h("select", { "aria-label": list[rows[k]!.index]!.name,
       onchange: (e) => {
-        choice[k] = ((e.target as HTMLSelectElement).value || null) as PhotoSlot | null;
+        choice[k] = ((e.target as HTMLSelectElement).value || null) as PhotoSlot | "extra" | null;
         render();
         screen?.querySelectorAll<HTMLElement>(".place select")[k]?.focus(); // render() rebuilt it: keep the person's place
       } },
       ...PHOTO_SLOTS.map((s) => h("option", { value: s, selected: choice[k] === s }, slotText[s].label)),
+      extrasApi() ? h("option", { value: "extra", selected: choice[k] === "extra" }, t.extras.asExtra) : null,
       h("option", { value: "", selected: choice[k] === null }, t.dropSkip));
+    const title = (k: number, index: number) => (choice[k] ?? rows[k]!.slot) === "extra"
+      ? `${t.extras.asExtra} · ${yaws[index] == null ? t.extras.noAngle : angleChip(yaws[index]!, null)}`
+      : t.dropAngle(slotText[(choice[k] ?? rows[k]!.slot) as PhotoSlot].label, yaw(index));
     // One row per photo with its thumbnail, slot and file name; the ones it could not place under "Yerleştirilemedi".
     const row = (index: number, title: string, note: string, pick: HTMLElement | null, skip = false) => h("div", { class: `item${skip ? " skip" : ""}` },
       yaws[index] == null ? h("span", { class: "th" }, svgIcon(PICT, "0 0 22 22")) // no readable picture: the draft's icon
@@ -272,12 +280,11 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     // #196 in the page (design agent via main, bus #383): the strip's place, the same content, focus on the title, Escape.
     return h("div", { class: "place", role: "group", "aria-labelledby": "place-title" },
       h("h2", { class: "h2", id: "place-title", tabindex: "-1" }, t.dropTitleN(list.length)),
-      h("p", { class: "small mid" }, plan.placed.length ? t.dropLead : t.dropNone),
+      h("p", { class: "small mid" }, rows.length ? t.dropLead : t.dropNone),
       // A row that will not upload (Yüklenmesin, its slot taken by an earlier row or filled meanwhile) looks dimmed.
-      ...plan.placed.map(({ slot, index }, k) => row(index, t.dropAngle(slotText[choice[k] ?? slot].label, yaw(index)), list[index]!.name, menu(k),
-        !final.some((f) => f.index === index))),
-      plan.unplaced.length ? h("h3", { class: "kicker" }, t.dropSkippedTitle) : null,
-      ...plan.unplaced.map(({ index, reason }) => row(index, t.dropReason[reason], list[index]!.name, null, true)),
+      ...rows.map(({ index }, k) => row(index, title(k, index), list[index]!.name, menu(k), !final.some((f) => f.index === index))),
+      skipped.length ? h("h3", { class: "kicker" }, t.dropSkippedTitle) : null,
+      ...skipped.map(({ index, reason }) => row(index, t.dropReason[reason as keyof typeof t.dropReason], list[index]!.name, null, true)),
       h("div", { class: "foot" }, h("button", { class: "btn btn-small", onclick: cancel }, t.cancel),
         h("button", { class: "btn btn-small btn-primary", disabled: !final.length, onclick: confirm }, t.dropConfirm(final.length))));
   }
