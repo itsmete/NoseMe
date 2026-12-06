@@ -5,12 +5,13 @@ import { confirmDelete, confirmRestart } from "./confirm";
 import { h } from "./dom";
 import { homePage } from "./draft/home";
 import { processingPage } from "./draft/processing";
+import { statePage } from "./draft/states";
 import { leaveDraft } from "./draft/page";
 import { loadEditorModule } from "./prefetch";
 import { openEditor } from "./progress";
 import { landing, resumeTarget, startScreen } from "./resume";
 import { mark, pageOf, type Page } from "./router";
-import { retryQuietly, stateScreen } from "./state-screen";
+import { retryQuietly } from "./state-screen";
 import { t } from "./strings";
 import { applySavedTheme } from "./theme";
 import { setRestart } from "./topbar";
@@ -122,12 +123,12 @@ function begin() {
  */
 function showOffline(again: () => void, e?: unknown) {
   stop();
-  legacy();
   // No answer at all, or a 5xx with no API body (a proxy in front of a stopped server): both are "no connection".
   const network = !(e instanceof ApiError) || e.code === "network" || (e.status >= 500 && e.message === t.unexpectedError);
-  stateScreen(root, "offline", { text: network ? undefined : (e as ApiError).message, onDelete: capture ? wipe : undefined,
-    actions: [{ label: t.states.offline.action, run: () => again(), primary: true }] });
-  stop = network ? retryQuietly(() => api.limits(), again) : () => {};
+  const page = statePage("offline", { text: network ? undefined : (e as ApiError).message, onDelete: capture ? () => void wipeNow() : undefined,
+    actions: [{ label: t.states.offline.action, run: () => again(), primary: true }] }); // MC's approved draft (src/draft/states.ts)
+  const quiet = network ? retryQuietly(() => api.limits(), again) : () => {};
+  stop = () => { quiet(); page(); };
 }
 
 /** The capture went away while a screen used it (deleted or expired): forget its id, then the notFound state. */
@@ -139,9 +140,7 @@ function gone() {
 /** The kept capture is gone (deleted or expired, states.html "notFound"): say so, then start again. */
 function showNotFound() {
   stop();
-  legacy();
-  stateScreen(root, "notFound", { actions: [{ label: t.states.notFound.action, run: begin, primary: true }] });
-  stop = () => {};
+  stop = statePage("notFound", { actions: [{ label: t.states.notFound.action, run: begin, primary: true }] }); // the draft (src/draft/states.ts)
 }
 
 function showCapture() {

@@ -6,10 +6,11 @@
 import components from "./components.css?raw";
 import home from "./home.css?raw";
 import processing from "./processing.css?raw";
+import states from "./states.css?raw";
 import tokens from "./tokens.css?raw";
 import upload from "./upload.css?raw";
 
-const PAGES = { upload: [tokens, components, upload], home: [tokens, components, home], processing: [tokens, components, processing] } as const;
+const PAGES = { upload: [tokens, components, upload], home: [tokens, components, home], processing: [tokens, components, processing], states: [tokens, components, states] } as const;
 export type DraftPage = keyof typeof PAGES;
 
 export interface DraftMount {
