@@ -482,6 +482,7 @@ function bind(E, C, r, jobId, mount, ctx, make = createViewer) {
   E.$('#presets').hidden = !PRESETS.length;
   E.$('#presets').addEventListener('click', (e) => {
     const b = e.target.closest('[data-preset]'); if (!b) return;
+    finishGlide(); // a running İyileştir lands first, as its own undo step (main-rev1 on #485)
     const id = b.dataset.preset, vals = PRESETS.find((p) => p[0] === id)[2];
     const on = b.getAttribute('aria-pressed') === 'true', go = presetTarget(state.values, vals, on, presetFrom.get(id));
     byHand();
