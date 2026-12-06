@@ -43,7 +43,7 @@ export function stateScreen(root: HTMLElement, id: StateId, o: StateOptions): HT
   const waiting = "waiting" in words && words.waiting
     ? h("div", { class: "wait" }, h("span", { class: "pulse" }), h("span", {}, words.waiting)) : null;
   const buttons = o.actions.map((a) => h("button", { type: "button", class: a.primary ? "btn btn-primary" : "btn", onclick: a.run }, a.label));
-  const del = look.canDelete && o.onDelete ? h("button", { type: "button", class: "link", onclick: o.onDelete }, t.deleteAll) : null;
+  const del = look.canDelete && o.onDelete ? h("button", { type: "button", class: "link del", onclick: o.onDelete }, t.deleteAll) : null;
   root.replaceChildren(
     h("header", { class: "topbar" }, h("span", { class: "brand" }, t.title), h("span", { class: "grow" }), del),
     h("div", { class: "state-screen", role: id === "deleted" ? "status" : "alert" }, mark,
