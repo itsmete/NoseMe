@@ -2,7 +2,7 @@
 // that bring the panel's measures into the chosen band (Kadın, Erkek, Genel; never inferred from the face), plus a
 // straight dorsal line. A deterministic search over the tool values, not a learned model: a coordinate descent from
 // the person's values and from a few fixed spread starts, then every move pulled back as far as the result allows.
-// Never worse: no fewer measures in band, no measure pushed further out of its band (beyond a small slack), no bigger
+// Never worse: no fewer measures in band, no measure pushed further out of its band, no bigger
 // hump, no longer nose or lower tip (ONE_WAY). Pure: the unedited head in mm, tools.json, landmarks.json and the
 // current values in; values and the counts out.
 import { type BandSet, type LandmarksFile, MEASURES, pointsAt } from "./measure";
@@ -74,12 +74,12 @@ function idealOnce(base: ArrayLike<number>, tools: Tool[], file: LandmarksFile, 
   const lh = landmarkHead(base, tools, file), out = new Float64Array(lh.base.length);
   const nasion = file.points.nasion && lh.file.points.nasion!.index, tip = file.points.pronasale && lh.file.points.pronasale!.index;
   const ears = (["tragion_left", "tragion_right"] as const).flatMap((k) => (lh.file.points[k] ? [lh.file.points[k]!.index] : []));
-  type Goal = { id: string; lo: number; hi: number; a: number; b: number; s: number; tol: number; own?: boolean; guard?: boolean };
+  type Goal = { id: string; lo: number; hi: number; a: number; b: number; s: number; own?: boolean; guard?: boolean };
   // The chin is not the nose's: no nose tool should chase it (radix_height moves the nasion it is measured from).
-  const goal: Goal[] = MEASURES.map((m) => { const [lo, hi] = m.bands[band], pad = (hi - lo) * 0.15; return { id: m.id, lo, hi, a: lo + pad, b: hi - pad, s: hi - lo, tol: SLACK[m.unit], guard: OFF_GOAL.has(m.id) }; });
+  const goal: Goal[] = MEASURES.map((m) => { const [lo, hi] = m.bands[band], pad = (hi - lo) * 0.15; return { id: m.id, lo, hi, a: lo + pad, b: hi - pad, s: hi - lo, guard: OFF_GOAL.has(m.id) }; });
   const [dlo, dhi] = DORSUM[band];
   // The dorsum counts from above only: a hump is flattened, a scoop (FLAME heads sit ~1,8 mm below the line) is left.
-  if (nasion !== undefined && tip !== undefined) goal.push({ id: "dorsum", lo: -Infinity, hi: dhi, a: -Infinity, b: dhi - (dhi - dlo) * 0.15, s: dhi - dlo, tol: 0, own: true });
+  if (nasion !== undefined && tip !== undefined) goal.push({ id: "dorsum", lo: -Infinity, hi: dhi, a: -Infinity, b: dhi - (dhi - dlo) * 0.15, s: dhi - dlo, own: true });
   const measured = (v: Values): Record<string, number | null> => {
     const pos = applyTools(lh.base, lh.tools, v, out), p = pointsAt(lh.file, pos);
     return { ...Object.fromEntries(MEASURES.map((m) => [m.id, m.value(p)])), dorsum: nasion !== undefined && tip !== undefined ? dorsalRise(pos, nasion, tip, lh.dorsum, ears) : null };
@@ -89,12 +89,13 @@ function idealOnce(base: ArrayLike<number>, tools: Tool[], file: LandmarksFile, 
   // A measure out of its band costs 1, then its capped distance to the aim; a small pull keeps idle tools still. The
   // dorsum is no goal here: the hump step (`from`) lowers it with the hump tool alone, then it is only guarded, since
   // the radix or the tip shift the line it is read from (main-rev1 on #479). No measure goes further out of its band
-  // than SLACK allows: a 15° tip lift once opened a too open nasolabial angle further (synthetic heads, #1427).
+  // at all: a 15° tip lift once opened a too open nasolabial angle further (synthetic heads, #1427).
   const outOf = (g: Goal, x: number | null) => (ok(x) ? Math.max(0, g.lo - x, x - g.hi) : 0);
   const mvStart0 = measured(Object.fromEntries(tools.map((t) => [t.id, origin[t.id] ?? 0]))), nFrom = inBand(mvStart0);
-  // Measured from the person's current values (main #1445): a measure in its band stays in it, the chin included; one
-  // out of its band may drift out by at most SLACK, a side effect of a move made for another measure.
-  const allowed = new Map(goal.filter((g) => !g.own).map((g) => { const o = outOf(g, mvStart0[g.id]!); return [g.id, o > 0 ? o + g.tol : 0]; }));
+  // Measured from the person's current values (main #1445): a measure in its band stays in it, the chin included, and
+  // one out of its band goes no further out. No slack: a slack is spent afresh on every click and adds up over the
+  // rounds of a click (main-rev1 on #479).
+  const allowed = new Map(goal.filter((g) => !g.own).map((g) => [g.id, outOf(g, mvStart0[g.id]!)]));
   const worse = (mv: Record<string, number | null>) => goal.reduce((s, g) => {
     if (g.own) return s;
     const more = outOf(g, mv[g.id]!) - allowed.get(g.id)!;
@@ -248,8 +249,6 @@ export function idealValues(base: ArrayLike<number>, tools: Tool[], file: Landma
   return { values: v, before: first.before, after, total: first.total, changed: tools.some((t) => v[t.id] !== (start[t.id] ?? 0)) };
 }
 
-/** How far a measure out of its band may drift further out as a side effect, per unit (see idealValues). */
-const SLACK: Record<"deg" | "mm" | "ratio", number> = { deg: 1.5, mm: 0.5, ratio: 0.01 };
 
 /** Spread starts beside the person's own values (see idealValues). */
 const SPREAD_STARTS = 6;
