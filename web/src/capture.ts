@@ -11,7 +11,7 @@ import { playShutter, playTick, unlockSound } from "./shutter";
 import { slotText, t } from "./strings";
 import { REQUIRED_SLOTS } from "./types";
 import { statusIcon } from "./upload-view";
-import { bigEnough, CAMERA, grab, largest, lightOk, MIN_SHARPNESS, requestCamera, TARGET } from "./webcam";
+import { bigEnough, CAMERA, freeze, jpeg, largest, lightOk, MIN_SHARPNESS, reading as readFrame, requestCamera, TARGET } from "./webcam";
 
 export const SHOTS = REQUIRED_SLOTS as readonly PhotoSlot[];
 /** What the guide aims at: a photo slot, or an extra photo from any angle (row 25). */
@@ -220,9 +220,9 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
   }
 
   // `ready` is the frame that just passed the automatic hold. Every shot, automatic or not, waits for Kullan (row 23).
-  async function take(ready?: Blob) {
+  async function take(ready?: HTMLCanvasElement) {
     if (video.readyState < 2) return;
-    const image = ready ?? await grab(video);
+    const image = await jpeg(ready ?? freeze(video)); // the shot is full size
     if (!image || stopped || shot) return; // a gallery pick may have come first
     flash.classList.remove("go");
     void flash.offsetWidth; // restart the flash
@@ -248,8 +248,8 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
     while (!stopped) {
       const slot = slots[i]!;
       if (!shot && video.readyState >= 2) {
-        const image = await grab(video);
-        const a = image ? await analyze(image) : null;
+        const frame = freeze(video);
+        const a = await readFrame(frame, analyze);
         if (!stopped && !shot && slot === slots[i]) {
           checks = captureChecks(a, slot);
           seen = a;
@@ -263,7 +263,7 @@ export function captureScreen(root: HTMLElement, done: (shots: Shots, notice?: s
           auto = step.state;
           holding = step.act.kind === "hold";
           render();
-          if (step.act.kind === "shoot") await take(image ?? undefined);
+          if (step.act.kind === "shoot") await take(frame);
         }
       }
       await new Promise((ok) => setTimeout(ok, holding ? 100 : 300)); // read faster while a hold runs
