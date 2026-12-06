@@ -180,22 +180,6 @@ export function sheetPng(make: () => HTMLCanvasElement, say: (m: string) => void
   }, "image/png");
 }
 
-/** Opens the sheet in a print window for PDF. */
-export function sheetPdf(make: () => HTMLCanvasElement, say: (m: string) => void) {
-  const canvas = sheetFor(make, say);
-  if (!canvas) return;
-  const url = canvas.toDataURL("image/png");
-  const w = window.open("", "_blank");
-  if (!w) return say(t.sheetPopupBlocked);
-  w.document.title = t.sheetTitle;
-  const style = w.document.createElement("style"); // the page is one A4 landscape sheet, no margin
-  style.textContent = "@page { size: A4 landscape; margin: 0; } html, body { margin: 0; } img { display: block; width: 297mm; height: 210mm; }";
-  w.document.head.append(style);
-  const img = w.document.createElement("img");
-  img.src = url;
-  img.onload = () => w.print();
-  w.document.body.append(img);
-}
 
 /** Pafta's icon (design #352): a page with the six views. Shared with the export panel's look. */
 export const IC_SHEET = '<svg class="ic" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3" width="13" height="12" rx="2"/><path d="M6.8 3v12M11.2 3v12M2.5 9h13"/></svg>';
