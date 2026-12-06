@@ -6,6 +6,7 @@ import { legend, signedMove } from "./diffmap";
 import { h } from "./dom";
 import { analyse, type BandSet, type LandmarksFile, MEASURES, type MeasureId, pointsAt } from "./measure";
 import { measureLines } from "./measure-lines";
+import { origLine } from "./orig-line";
 import { measurePanel } from "./measure-panel";
 import { canUndo, changes, commit, type Change, type EditorState, initial, isUndoKey, preview, reset, setValue, undo } from "./editor-state";
 import { endsHold, HINT_MS, hold, type HoldKey, holdKeyOf, idle, isPeekKey, peekAt, peekDisabled, type Release, shownValues } from "./peek";
@@ -120,7 +121,13 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
   peekBtn.addEventListener("keydown", (e) => { if (activates(e)) { e.preventDefault(); if (!e.repeat) peekEvent("press", holdKeyOf(e.key)); } });
   peekBtn.addEventListener("keyup", (e) => { if (activates(e)) e.preventDefault(); }); // the release is onKeyUp, wherever the focus went
   peekBtn.addEventListener("blur", () => peekEvent("blur")); // focus left the button mid-hold (Tab with Space down)
-  const peekWrap = h("div", { class: "peek-wrap" }, peekBtn, peekTip);
+  // "Orijinal çizgi" (design #394): its own switch beside Orijinal görüntü; the dashed original profile from the side.
+  const orig = landmarks ? origLine(viewer, head.mesh, head.base, landmarks, () => changes(state, tools).length > 0) : null;
+  const lineSw = orig ? h("label", { class: "line-sw" },
+    h("input", { type: "checkbox", checked: orig.on, onchange: (e) => orig.set((e.target as HTMLInputElement).checked) }),
+    h("span", { class: "sw", "aria-hidden": "true" }), t.origLine) : null;
+  lineSw?.insertAdjacentHTML("afterbegin", LINE_ICON); // fixed markup from this file
+  const peekWrap = h("div", { class: "peek-wrap" }, peekBtn, lineSw, peekTip);
   viewer.el.append(peekWrap);
 
   // Difference map (F16): off by default; while on, it follows every slider move.
@@ -501,7 +508,7 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     dispose() {
       glide++; document.removeEventListener("click", closeOutside);
       document.removeEventListener("keydown", onKey); document.removeEventListener("keyup", onKeyUp); window.removeEventListener("blur", onBlur);
-      cancelAnimationFrame(peekFrame); clearTimeout(tipTimer); clearTimeout(bandTimer); cancelAnimationFrame(frame); clearTimeout(intent); fit.disconnect(); lines?.dispose(); region.dispose(); viewer.dispose(); el.remove();
+      cancelAnimationFrame(peekFrame); clearTimeout(tipTimer); clearTimeout(bandTimer); cancelAnimationFrame(frame); clearTimeout(intent); fit.disconnect(); lines?.dispose(); orig?.dispose(); region.dispose(); viewer.dispose(); el.remove();
     },
   };
 }
@@ -516,6 +523,8 @@ const SIDE_ICON = '<rect x="1.8" y="3.5" width="6.2" height="11" rx="1.6"/><rect
 const CURTAIN_ICON = '<rect x="1.8" y="3.5" width="14.4" height="11" rx="2"/><path d="M9 1.5v15M6.2 7.6L4.8 9l1.4 1.4M11.8 7.6L13.2 9l-1.4 1.4"/>';
 // The eye of the #307 draft for "Orijinal".
 const EYE_ICON = '<path d="M1.5 9s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5S1.5 9 1.5 9z"/><circle cx="9" cy="9" r="2.3"/>';
+// The dashed nose of the draft's Orijinal çizgi switch.
+const LINE_ICON = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="2.5 2.5" aria-hidden="true"><path d="M5 2.5c1.5 3 4.5 6.5 7 9.5-1 .8-2.5 1-4 1.5"/></svg>';
 const BACK_ICON = '<path d="M15 9H3.5M7.5 5L3.5 9l4 4"/>'; // the back arrow of the #246 draft
 /** An 18 px line icon from fixed markup in this file, never data. */
 function icon(paths: string, width = 1.6): SVGElement {
