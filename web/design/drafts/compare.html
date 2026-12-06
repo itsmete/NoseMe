@@ -512,7 +512,7 @@ function renderPanel() {
       <div class="top"><span class="name">${S.analysis.raw[id]}</span><span class="vals">${nf(raw[0][id])} → <b>${nf(raw[1][id])} mm</b></span></div></div>`).join('');
   if (changed.length) $('#list').innerHTML = html;
   $('#sum-after').textContent = `${inA} / ${MEASURES.length}`;
-  $('#sum-text').innerHTML = `${S.analysis.inRangeShort}<span class="muted" style="margin-left:12px">${fill(S.analysis.beforeCount, { n: inB })}</span>`;
+  $('#sum-text').innerHTML = `<span class="muted">${fill(S.analysis.beforeCount, { n: inB })}</span>`;   // just "x / 8" and the original's count (MC, 6 Dec)
 }
 
 /* hover a row: only its line on the head, in the view it is read in (previewed like the view buttons) */

@@ -321,7 +321,7 @@
   },
   "compare": {
     "title": "Karşılaştır",
-    "before": "Öncesi",
+    "before": "Orijinal",
     "after": "Sonrası",
     "sideBySide": "Yan yana",
     "curtain": "Perde",
@@ -340,8 +340,7 @@
   "analysis": {
     "title": "Estetik analiz",
     "inRange": "{total} ölçümden {n} tanesi ideal aralıkta",
-    "inRangeShort": "ideal aralıkta",
-    "beforeCount": "Öncesi {n}",
+    "beforeCount": "Orijinal {n}",
     "band": "Aralık",
     "bands": {
       "general": "Genel",
@@ -386,13 +385,13 @@
     "changesNone": "Değişiklik yok. Yalnız model iner.",
     "download": "İndir",
     "sheetTitle": "Pafta",
-    "sheetHint": "6 görünümün öncesi ve sonrası tek sayfada",
+    "sheetHint": "6 görünümün orijinali ve sonrası tek sayfada",
     "png": "PNG",
     "pdf": "PDF",
     "noCopy": "Dosya bu bilgisayara iner. Sunucu bir kopya tutmaz."
   },
   "sheet": {
-    "title": "Öncesi ve sonrası",
+    "title": "Orijinal ve sonrası",
     "case": "Vaka",
     "date": "Tarih",
     "changes": "Değişiklikler",
