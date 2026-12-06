@@ -1,6 +1,6 @@
 // Upload screen (F1, F2): three required photo slots with pose drawings, optional profiles and video,
 // QC warnings per slot, compress or clip before upload, start the job. docs/API.md 3.1 to 3.3.
-import { analyzePhoto, type Analysis } from "./analysis/analyze";
+import { analyzePhoto, type Analysis, visionReady } from "./analysis/analyze";
 import { type Aim, captureScreen, guideEnd } from "./capture";
 import { frameAngle, frameTimes, frameWanted, nearestFrame, readableFrames, retryable, retryPending, videoFrames } from "./analysis/assist";
 import { placeDrops, type DropPlan } from "./analysis/drop";
@@ -226,11 +226,14 @@ export function uploadScreen(root: HTMLElement, ctx: UploadCtx): () => void {
     const mine = reading = { files: list, done: 0 }; // the sheet lists them and counts "3 / 6" (drafts/upload.html)
     render();
     const items = [];
+    const model = ctx.analyze ? true : await visionReady(); // no face model here: say so, never blame the browser (#408)
     for (const file of list) { // one by one: MediaPipe runs one image at a time
       const photo = ctx.limits.photo.types.includes(fileType(file));
       const hash = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
       const key = Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
-      items.push({ key, photo, analysis: photo ? await analyze(file) : null });
+      // HEIC is decoded first, so the angle can be read outside Apple (#408); the original still uploads.
+      const readable = photo && isHeic(file) ? await heicPreview(file).catch(() => file) : file;
+      items.push({ key, photo, noModel: photo && !model, analysis: photo && model ? await analyze(readable) : null });
       if (reading !== mine) return; // Vazgeç while reading
       mine.done++;
       syncSheet();
