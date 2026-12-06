@@ -283,7 +283,7 @@ export interface StepState { done: boolean; required: boolean; skipped: boolean 
 /** Which profile (90°) is still empty, skipped or not: the ready card names it and says what that costs (DECISIONS 35,
  *  hub and main-rev1 on #470). `steps` follow STEPS; null once both are in. */
 export function profileMissing(steps: readonly StepState[]): "both" | "right90" | "left90" | null {
-  const out = STEPS.filter((s, i) => !steps[i]?.required && !steps[i]?.done) as ("right90" | "left90")[];
+  const out = STEPS.filter((_, i) => !steps[i]?.required && !steps[i]?.done) as ("right90" | "left90")[];
   return out.length > 1 ? "both" : out[0] ?? null;
 }
 
