@@ -64,6 +64,20 @@ describe("skinMaterial", () => {
     const tinted = new THREE.MeshStandardMaterial({ color: 0xff0000 });
     expect(skinMaterial(tinted).color.getHex()).toBe(0xff0000);
   });
+
+  it("keeps the skin relief (the GLB's normal map) with the loaded normal scale", () => {
+    const normalMap = new THREE.Texture();
+    // GLTFLoader sets y to -1 for glTF's normal maps; a fresh (1, 1) would turn the relief inside out.
+    const relief = new THREE.MeshStandardMaterial({ map, normalMap, normalScale: new THREE.Vector2(0.8, -0.8) });
+    const m = skinMaterial(relief);
+    expect(m.normalMap).toBe(normalMap);
+    expect(m.normalScale.toArray()).toEqual([0.8, -0.8]);
+    expect(m.normalScale).not.toBe(relief.normalScale); // a copy: disposing the old material changes nothing
+  });
+
+  it("stays smooth on a head without a normal map", () => {
+    expect(skinMaterial(old).normalMap).toBeNull();
+  });
 });
 
 describe("softenLights", () => {
