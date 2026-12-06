@@ -339,16 +339,17 @@ def test_the_underside_of_the_chin_is_filled_from_lit_skin_not_from_the_shadow_a
     mesh, points, normals = scene(square(20, 0, 0, 0.4), square(20, 0, 0.6, 1))
     points[4:] = np.c_[points[4:, 0] + 50, np.full(4, -60.0), points[4:, 1]]  # level, 60 mm lower
     normals = np.r_[normals[:4], np.tile([0.0, -1.0, 0.0], (4, 1))]
-    regions = {"beard": np.r_[np.zeros(4), np.ones(4)]}
+    regions = {"beard": np.r_[1.0, 1, 0, 0, 1, 1, 1, 1]}  # the lit square's lower half (the chin) too
     baker = TextureBaker(build_texel_map(mesh, 256), mesh, points, normals, "cpu", regions=regions)
-    zone = baker.regions["beard"]
-    rim = zone & (baker.points[:, 0] < 45)  # the part of the underside that the photos show
+    underside = baker.normals[:, 1] < -0.5
+    rim = underside & (baker.points[:, 0] < 45)  # the part of the underside that the photos show
     color = torch.full((len(baker.index), 3), 0.6)
-    color[zone] = 0.3
-    out = baker._with_fill(color, (~zone | rim).float(), torch.zeros(len(baker.index)))
-    unseen = zone & (baker.points[:, 0] > 55)
+    color[underside] = 0.3
+    out = baker._with_fill(color, (~underside | rim).float(), torch.zeros(len(baker.index)))
+    unseen = underside & (baker.points[:, 0] > 55)
     shade = baker._on_texels(baker._shade())[unseen].mean()  # a flat square counts as half open
     assert out[unseen].mean() > 0.55 * shade, float(out[unseen].mean())  # the skin's 0.6, not the 0.3
+    assert out[rim].mean() > 0.5, float(out[rim].mean())  # and the shadow is taken off what is seen
 
 
 def test_the_beard_zone_takes_in_the_skin_under_the_chin_that_faces_down():
