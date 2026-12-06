@@ -974,7 +974,7 @@ const sheet = (cls, html) => { document.querySelectorAll('.scrim.pick').forEach(
   addEventListener('keydown', function k(e) { if (e.key === 'Escape') { close(); removeEventListener('keydown', k); } }, sig); return el; };
 // A photo not read yet is a silhouette that breathes (MC, 6 Dec: not a blank box), then its own picture.
 const thumb = (yaw, wait, url) => url && !wait ? `<span class="th" style="background-image:url(${url})"></span>`   // the photo itself (live)
-  : `<span class="th${wait ? ' wait' : ''}" style="${yaw !== null && IMG && !wait ? `background-image:url(${IMG[yaw]})` : ''}">${wait ? pose(0) : yaw === null ? PICT : !IMG ? pose(yaw) : ''}</span>`;
+  : `<span class="th${wait ? ' wait' : ''}">${wait ? pose(0) : yaw === null ? PICT : pose(yaw)}</span>`;   // flat, never the 3D head (MC, 6 Dec)
 // Live: several real photos. Each is read in this browser (vision.js: the app's MediaPipe check), then placed as the
 // app does (analysis/drop.ts): the sharpest photo wins a free slot by its head angle; a photo no slot takes becomes
 // an extra (row 25); a duplicate, a non-photo, an unreadable one or one with no face is listed as not placed.
