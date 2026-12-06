@@ -122,14 +122,18 @@ async function record(file: File, seconds: number, bits: number, onProgress: (do
   video.muted = true;
   video.playsInline = true;
   video.ontimeupdate = () => onProgress(Math.min(seconds, video.currentTime));
+  // Both released in `finally`, even on a stalled or timed-out take: a capture stream run on is a live camera-less
+  // pipeline, and a recorder never stopped keeps it open (DK R).
+  let stream: MediaStream | undefined;
+  let recorder: MediaRecorder | undefined;
   try {
     await within(video.play(), 8000);
-    const stream = video.captureStream!();
-    stream.getAudioTracks().forEach((track) => stream.removeTrack(track)); // no sound: voices can carry names
-    const recorder = new MediaRecorder(stream, { mimeType: "video/mp4", videoBitsPerSecond: bits });
+    stream = video.captureStream!();
+    stream.getAudioTracks().forEach((track) => stream!.removeTrack(track)); // no sound: voices can carry names
+    recorder = new MediaRecorder(stream, { mimeType: "video/mp4", videoBitsPerSecond: bits });
     const chunks: Blob[] = [];
     recorder.ondataavailable = (e) => chunks.push(e.data);
-    const stopped = new Promise((ok) => (recorder.onstop = ok));
+    const stopped = new Promise((ok) => (recorder!.onstop = ok));
     recorder.start();
     await new Promise((ok) => { setTimeout(ok, seconds * 1000); video.onended = ok; });
     if (video.currentTime === 0) throw new Error("stalled"); // nothing played, the recording would be empty
@@ -139,5 +143,7 @@ async function record(file: File, seconds: number, bits: number, onProgress: (do
   } finally {
     video.pause();
     URL.revokeObjectURL(url);
+    if (recorder && recorder.state !== "inactive") try { recorder.stop(); } catch { /* already stopping */ }
+    stream?.getTracks().forEach((track) => track.stop());
   }
 }
