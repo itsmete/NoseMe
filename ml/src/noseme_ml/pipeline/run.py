@@ -49,11 +49,9 @@ class Job:
     fit: Any = None  # pipeline.fit.HeadFit, or #7's FitResult
     shape_source: str = SHAPE_FROM_FIT  # where the face shape came from: report.json versions.shape
     texture: np.ndarray | None = None
-    vertices_mm: np.ndarray | None = None  # the head as exported: the fit (hair is laid on it, in shell)
+    vertices_mm: np.ndarray | None = None  # the head as exported: the fit plus hair volume
     tools: list = field(default_factory=list)  # the nose tools of tools.json, built on that head
-    shell: tuple | None = (
-        None  # the mesh as exported when there is hair: the head plus its locks (texture.locks)
-    )
+    shell: tuple | None = None  # the mesh as exported when the hair has relief (texture.relief)
     ms: dict = field(default_factory=dict)  # milliseconds per stage
 
 
@@ -262,10 +260,9 @@ def _texture(job: Job):
     from noseme_ml.export.mesh import vertex_normals
     from noseme_ml.texture.bake import TextureBaker, under_chin
     from noseme_ml.texture.hair import beard_zone, grow_hair, hair_thickness, hair_zone
-    from noseme_ml.texture.locks import hair_locks, lock_shade
+    from noseme_ml.texture.relief import hair_shell
 
     models, vertices = job.models, job.fit.vertices_mm
-    surface, thickness, shown = vertices, None, []  # the hair's outer surface: there the photos are read
     mesh, steps = models.mesh, len(cameras) + 2
     classes = {view: None for view in job.views}  # what each photo shows: background, hair, skin, clothes
     if models.segmenter is not None:
@@ -291,12 +288,13 @@ def _texture(job: Job):
             # The hair goes by the photos that landmarks posed: from below the hair hardly shows, and the
             # outline of a bent neck is not the head model's.
             fitted = zip(job.views, cameras, strict=True)
-            shown = [(classes[view], camera) for view, camera in fitted if view not in job.unmarked]
-            thickness = hair_thickness(vertices, mesh.flame_faces, scalp, shown)
-            surface = grow_hair(vertices, mesh.flame_faces, thickness, shown)
-    job.vertices_mm = vertices  # the head never moves: the hair is laid on it
+            seen = [(classes[view], camera) for view, camera in fitted if view not in job.unmarked]
+            thickness = hair_thickness(vertices, mesh.flame_faces, scalp, seen)
+            vertices = grow_hair(vertices, mesh.flame_faces, thickness, seen)
+            job.shell = hair_shell(mesh, vertices, thickness)
+    job.vertices_mm = vertices
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    points, normals = mesh.split(surface), vertex_normals(surface, mesh)
+    points, normals = mesh.split(vertices), vertex_normals(vertices, mesh)
     baker = TextureBaker(
         models.texels, mesh, points, normals, device, regions=regions, anchors=_anchors(mesh)
     )
@@ -318,23 +316,7 @@ def _texture(job: Job):
             "bent" if view in job.unmarked and "bent" in regions else None,
         )
     yield (steps - 1) / steps
-
-    def layers(hair: torch.Tensor) -> torch.Tensor:
-        """The hair as locks on the head, now that the texture says where the hair is; and their shade."""
-        size = models.texels.size
-        image = torch.ones(size * size, device=hair.device)
-        image[torch.as_tensor(models.texels.index, dtype=torch.long, device=hair.device)] = hair
-        # A few texels in from the hair's edge: there the texture is hair for sure, not half skin.
-        margin = max(1, size // 512)
-        image = -torch.nn.functional.max_pool2d(-image.view(1, 1, size, size), 2 * margin + 1, 1, margin)
-        image = image[0, 0].cpu().numpy()
-        locks = hair_locks(mesh, vertices, surface, thickness, scalp, image, shown)
-        if locks is None:
-            return torch.ones_like(hair)
-        job.shell = locks.shell
-        return lock_shade(locks, models.texels, hair)
-
-    job.texture = baker.finish(layers if thickness is not None else None)
+    job.texture = baker.finish()
 
 
 _EMBEDDINGS: dict = {}  # the landmark embedding file, read once
