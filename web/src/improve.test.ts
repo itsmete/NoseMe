@@ -108,6 +108,35 @@ describe("İyileştir: the values that bring the measures into a band (#332)", (
     expect(nf(r.values)).toBeLessThanOrEqual(nf({}) + 1.5 + 1e-6);
   });
 
+  it("changes nothing on a second click from its own result (main-rev1 on #479)", () => {
+    for (const band of ["female", "male", "general"] as const)
+      for (const at of [-2, 0, 0.7]) {
+        const r = idealValues(far, [lift, radix, cheek], farFile, { lift: at, radix: at, cheek: 0 }, band);
+        expect(idealValues(far, [lift, radix, cheek], farFile, r.values, band).changed).toBe(false);
+      }
+  });
+
+  it("never projects the tip further, even when a measure would like it (main-rev1 on #479)", () => {
+    const r = idealValues(base, [{ ...lift, id: "tip_projection" }, cheek], file, { tip_projection: 0, cheek: 0 }, "female");
+    expect(r.values.tip_projection).toBeLessThanOrEqual(0);
+  });
+
+  // A hump 3 mm above the nasion–tip line: nasion (0,30,0), tip (0,0,20), a dorsum point 3 mm out along the line's
+  // front normal. dorsal_hump pushes that point back 1 mm per mm; radix_height moves the nasion forward, which also
+  // makes the rise read lower without touching the hump.
+  const L = Math.hypot(20, 30), nz = 30 / L, ny = 20 / L;
+  const humpBase = [0, 30, 0, 0, 0, 20, 0, 15 + 3 * ny, 10 + 3 * nz];
+  const humpFile: LandmarksFile = { version: "1.0", units: "mm", points: { nasion: { index: 0, position: [0, 30, 0] }, pronasale: { index: 1, position: [0, 0, 20] } } };
+  const humpTool: Tool = { ...tool("dorsal_hump", [2], [[0, ny, nz]]), weights: [1] };
+  const radixFwd: Tool = { ...tool("radix_height", [0], [[0, 0, -1]]) };
+
+  it("lowers a hump with the hump tool, not by moving the line it is read from", () => {
+    const r = idealValues(humpBase, [humpTool, radixFwd], humpFile, { dorsal_hump: 0, radix_height: 0 }, "general");
+    expect(r.values.dorsal_hump).toBeLessThanOrEqual(-2.7); // the rise ends at or below Genel's aim (0,275 mm)
+    expect(r.values.radix_height).toBe(0);
+    expect(idealValues(humpBase, [humpTool, radixFwd], humpFile, r.values, "general").changed).toBe(false);
+  });
+
   it("gives the same answer on every click", () => {
     const a = idealValues(far, [lift, radix, cheek], farFile, { lift: 0.3, radix: -1, cheek: 0 }, "male");
     const b = idealValues(far, [lift, radix, cheek], farFile, { lift: 0.3, radix: -1, cheek: 0 }, "male");
