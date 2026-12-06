@@ -291,7 +291,8 @@ def _from_side(job: Job, trusted, name: str, seen):
     image = job.images[name]
     below = below_the_jaw(job.fit.vertices_mm, masks)
     sides = PROFILE_SIDES.get(name, (-1.0, 1.0))
-    found = pose_from_side(trusted, below, image, models.segmenter.classes(image), focal, sides)
+    seed = _profile_seed(job, image, focal, size)
+    found = pose_from_side(trusted, below, image, models.segmenter.classes(image), focal, sides, seed)
     if found is None:
         return None
     rotation, translation, _ = found
@@ -299,6 +300,37 @@ def _from_side(job: Job, trusted, name: str, seen):
     center = (size[0] / 2, size[1] / 2)
     azimuth = azimuth_of(rotation, translation)
     return ViewCamera(rotation, translation, focal, center, tuple(size), azimuth, float("nan"))
+
+
+def _profile_seed(job: Job, image: np.ndarray, focal: float, size) -> tuple | None:
+    """``(rotation, translation)`` of the nose stage's camera for a profile photo (``nose.profile``: the
+    fitted head's midline from brow to chin on the photo's face outline), or ``None`` when the photo shows
+    no such outline or the midline stays off it."""
+    from dataclasses import replace
+
+    from noseme_ml.export.vertices import LANDMARKS
+    from noseme_ml.nose.contour import face_profile
+    from noseme_ml.nose.profile import midline, profile_camera
+    from noseme_ml.nose.stage import BROW_MM, CHIN_MM, MAX_LEFT_MM
+
+    models, cameras = job.models, getattr(job.fit, "cameras", ())
+    if models.flame is None or models.segmenter is None or not cameras:
+        return None
+    line = face_profile(image, models.segmenter)
+    if line is None:
+        return None
+    template = models.flame.template
+    line_of = midline(np.asarray(template.cpu() if hasattr(template, "cpu") else template, np.float64))
+    vertices = job.fit.vertices_mm  # the rows as the nose stage takes them (nose.stage.profile_lines)
+    height = vertices[:, 1]
+    top = height[LANDMARKS["glabella"][0]] + BROW_MM
+    bottom = height[LANDMARKS["pogonion"][0]] - CHIN_MM
+    rows = line_of[(vertices[line_of, 2] > 0.4 * vertices[:, 2].max()) & (height[line_of] < top)]
+    rows = rows[height[rows] > bottom]
+    front = cameras[job.views.index("front")] if "front" in job.views else cameras[0]
+    reference = replace(front, focal_px=focal, center_px=(size[0] / 2, size[1] / 2), image_size=tuple(size))
+    camera, left = profile_camera(vertices, rows, line, reference)
+    return (camera.rotation, camera.translation) if left < MAX_LEFT_MM else None
 
 
 def _nose(job: Job):
