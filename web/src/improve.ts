@@ -44,6 +44,19 @@ export function dorsalRise(pos: ArrayLike<number>, nasion: number, tip: number, 
 export interface Ideal { values: Values; before: number; after: number; total: number; changed: boolean }
 
 /** The values nearest to `start` with every measure inside its band, aiming 15 % inside the edges; see the file head. */
+/** Every measure's value (and the dorsal rise) for a set of tool values, on the head once reduced to its landmark
+ *  vertices, so a slider's ideal band can resample it quickly (design #394). */
+export function measurer(base: ArrayLike<number>, tools: Tool[], file: LandmarksFile): (values: Values) => Record<string, number | null> {
+  const lh = landmarkHead(base, tools, file), out = new Float64Array(lh.base.length);
+  const nasion = file.points.nasion && lh.file.points.nasion!.index, tip = file.points.pronasale && lh.file.points.pronasale!.index;
+  const ears = (["tragion_left", "tragion_right"] as const).flatMap((k) => (lh.file.points[k] ? [lh.file.points[k]!.index] : []));
+  return (values) => {
+    const pos = applyTools(lh.base, lh.tools, values, out), p = pointsAt(lh.file, pos);
+    return { ...Object.fromEntries(MEASURES.map((m) => [m.id, m.value(p)])),
+      dorsum: nasion !== undefined && tip !== undefined ? dorsalRise(pos, nasion, tip, lh.dorsum, ears) : null };
+  };
+}
+
 export function idealValues(base: ArrayLike<number>, tools: Tool[], file: LandmarksFile, start: Values, band: BandSet): Ideal {
   const lh = landmarkHead(base, tools, file), out = new Float64Array(lh.base.length);
   const nasion = file.points.nasion && lh.file.points.nasion!.index, tip = file.points.pronasale && lh.file.points.pronasale!.index;

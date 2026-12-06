@@ -976,3 +976,10 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
   transition: background .15s, color .15s; }
 .presets button:hover { background: var(--row-hover); color: var(--ink); }
 .presets button[aria-pressed="true"] { background: var(--deep); color: var(--panel); }
+
+/* The ideal band (design #394): on the open slider, in blue, where the most measures are in band; darker inside. */
+.slider .real { position: absolute; top: -6px; height: 16px; border-radius: 8px; background: var(--lav);
+  transition: left .25s var(--ease), width .25s var(--ease), opacity .2s, background .2s; }
+.slider .real.on { background: color-mix(in srgb, var(--lav-dark) 55%, var(--lav)); }
+.slider .real[hidden] { display: block; opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .slider .real { transition: none; } }
