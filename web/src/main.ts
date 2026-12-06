@@ -3,7 +3,8 @@ import { api, ApiError } from "./api";
 import { captureScreen, type Shots } from "./capture";
 import { confirmDelete, confirmRestart } from "./confirm";
 import { h } from "./dom";
-import { homeScreen } from "./home";
+import { homePage } from "./draft/home";
+import { leaveDraft } from "./draft/page";
 import { loadEditorModule } from "./prefetch";
 import { openEditor, progressScreen } from "./progress";
 import { landing, resumeTarget, startScreen } from "./resume";
@@ -11,7 +12,6 @@ import { mark, pageOf, type Page } from "./router";
 import { retryQuietly, stateScreen } from "./state-screen";
 import { t } from "./strings";
 import { applySavedTheme } from "./theme";
-import { toast } from "./toast";
 import { setRestart } from "./topbar";
 import { wipeOutcome } from "./wipe";
 import type { Capture, Job, Limits } from "./types";
@@ -56,8 +56,7 @@ async function wipe() {
   setCapture(null);
   lastJob = null;
   clearEdits();
-  showHome(); // home, never straight to upload (#731 c); a note from below says it is done (MC, 6 Dec)
-  toast(t.deletedToast);
+  showHome(true); // home, never straight to upload (#731 c), with the draft's toast from below (MC, 6 Dec)
   scrollTo({ top: 0 });
 }
 
@@ -87,10 +86,15 @@ function showWipeError(message: string) {
  * The landing page (decision 20): only when there is nothing to resume. "Başla" opens the capture guide where the
  * browser gives a camera, otherwise the upload screen.
  */
-function showHome() {
+function showHome(deleted = false) {
   at("home");
   stop();
-  stop = homeScreen(root, begin);
+  stop = homePage(begin, { deleted }); // MC's approved draft as it is (src/draft/home.ts)
+}
+
+/** A screen not drafted yet: the app's own look comes back (src/draft/page.ts). */
+function legacy() {
+  leaveDraft();
 }
 
 /** "Başla": the capture guide on a phone with a camera; a laptop, the demo machine too, goes to upload (design README). */
@@ -107,6 +111,7 @@ function begin() {
  */
 function showOffline(again: () => void, e?: unknown) {
   stop();
+  legacy();
   // No answer at all, or a 5xx with no API body (a proxy in front of a stopped server): both are "no connection".
   const network = !(e instanceof ApiError) || e.code === "network" || (e.status >= 500 && e.message === t.unexpectedError);
   stateScreen(root, "offline", { text: network ? undefined : (e as ApiError).message, onDelete: capture ? wipe : undefined,
@@ -123,6 +128,7 @@ function gone() {
 /** The kept capture is gone (deleted or expired, states.html "notFound"): say so, then start again. */
 function showNotFound() {
   stop();
+  legacy();
   stateScreen(root, "notFound", { actions: [{ label: t.states.notFound.action, run: begin, primary: true }] });
   stop = () => {};
 }
@@ -130,6 +136,7 @@ function showNotFound() {
 function showCapture() {
   at("capture");
   stop();
+  legacy();
   stop = captureScreen(root, (shots, notice) => showUpload(notice, shots));
 }
 
@@ -143,6 +150,7 @@ function showProgress(job: Job) {
   at("progress");
   lastJob = job;
   stop();
+  legacy();
   loadEditorModule().catch(() => {}); // #115: three.js loads while the job runs; a failure is retried on open
   // back(message) comes only from a 404 on the job: its capture is gone, so forget it (DK code check E); "" is the button.
   stop = progressScreen(root, { pollMs: limits.poll_ms, job, done: showEditor, back: (m) => (m ? gone() : showUpload()), restart: showProgress, wipe });
@@ -153,6 +161,7 @@ function showProgress(job: Job) {
 function showEditor(job: Job) {
   at("editor");
   lastJob = job;
+  legacy();
   stop = openEditor({
     prev: stop, keep: !!root.querySelector(".processing"), load: loadEditorModule,
     notice: () => root.replaceChildren(h("p", { class: "notice", role: "status" }, t.opening)),
