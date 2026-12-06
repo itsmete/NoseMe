@@ -68,3 +68,43 @@ def test_each_tube_becomes_a_shallow_dish_under_its_unmoved_rim_and_nothing_fold
     assert ((facing(vertices, faces) * facing(moved, faces)).sum(1) > -0.5).all()  # no triangle turned over
     dish = (inside[faces] > 0.5).all(1) & (vertices[faces].mean(1)[:, 1] > 9.9)
     assert (facing(moved, faces)[dish, 1] < -0.5).all()  # the end now faces out of the opening
+
+
+class Camera:
+    """A camera under the toy looking up at it (+y), image x along +x."""
+
+    def __init__(self, focal_px: float = 3000.0, distance: float = 150.0):
+        self.rotation = np.array([[1.0, 0, 0], [0, 0, -1.0], [0, 1.0, 0]])  # head +y is the camera's forward
+        self.translation = np.array([0.0, 0.0, distance])
+        self.focal_px, self.center_px = focal_px, (600.0, 600.0)
+
+
+def below_photo(vertices: np.ndarray, inside: np.ndarray, camera, apart_mm: float, shift_mm: float):
+    """Skin with each nostril's hole drawn dark, ``apart_mm`` further from the middle each, and both moved
+    ``shift_mm`` along +x."""
+    import cv2
+
+    photo = np.full((1200, 1200, 3), 190, np.uint8)
+    for sign in (1.0, -1.0):
+        disk = vertices[(inside > 0.5) & (sign * vertices[:, 0] > 0)]
+        disk = disk + [sign * apart_mm + shift_mm, 0, 0]
+        pixels, _ = nostrils.project(camera, disk)
+        hull = cv2.convexHull(np.round(pixels).astype(np.int32))
+        cv2.fillConvexPoly(photo, hull, (25, 15, 12))
+    return photo
+
+
+def test_a_photo_from_below_moves_the_nostrils_to_its_own_but_not_by_its_camera_s_shift():
+    vertices, faces = toy()
+    nose = np.ones(len(vertices), bool)
+    inside = nostrils.nostril_insides(vertices, faces, nose)
+    camera = Camera()
+    rim = (inside > 0.5) & (np.abs(vertices[:, 1]) < 2.0)
+
+    def moved(apart: float, shift: float) -> np.ndarray:
+        photo = below_photo(vertices, inside, camera, apart, shift)
+        offsets = nostrils.nostril_shape_offsets(vertices, faces, nose, inside, [(camera, photo)])
+        return np.sign(vertices[rim, 0]) * offsets[rim, 0]  # mm away from the middle
+
+    assert 0.6 < np.median(moved(1.0, 0.0)) < 1.4  # the photo's nostrils are 1 mm further apart each
+    assert abs(np.median(moved(0.0, 1.5))) < 0.3  # both 1.5 mm to one side: the camera, not the nose

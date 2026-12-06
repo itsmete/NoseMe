@@ -19,9 +19,11 @@ What no photo saw (back and top of the head, under the chin, inside the nostrils
 FLAME surface, not in the UV map, so the two sides of a UV seam always match. The seen colors spread a few
 cm into the unseen part and fade to the person's typical skin or hair color beyond. The scalp is hair when
 the photos show hair on it; the neck and the rest stay skin. Hair gets strands that run from the crown
-(``strands``), so it is not a blur. Hollows a photo does not see into (nostrils, ear folds) get the shade
-of how open they are. Last, every UV island is padded outward with its own border colors, so filtering
-never pulls in the color of a neighboring island.
+(``strands``), so it is not a blur. Hollows a photo does not see into (ear folds) get the shade of how
+open they are. The nose's underside takes the lit tone of its tip, and the nostrils are dark inside
+(``_nose_underside``); a photo from below is lined up with the head by its nostrils (``_nostril_match``).
+Last, every UV island is padded outward with its own border colors, so filtering never pulls in the color
+of a neighboring island.
 """
 
 from __future__ import annotations
@@ -127,6 +129,7 @@ class BakeSettings:
     nose_facing: tuple[float, float] = (0.45, 0.7)  # a photo counts there from this facing, fully from that
     nostril_dark: tuple[float, float, float] = (0.13, 0.085, 0.08)  # the nostrils' inside, of the tip's tone
     nose_relief: float = 0.62  # the underside's own hollows darken its tone at most to this
+    nose_tone_mm: float = 3.0  # from its edges, the skin around carries about this far onto the underside
     nose_detail: tuple[float, float] = (0.035, 0.06)  # its fine detail is softly limited to this, unseen
     # and seen squarely: no streak of a stretched photo, no crease's shadow
     nostril_contrast: float = 25.0  # grey levels a photo's nostril is darker than the sills around it
@@ -213,6 +216,7 @@ class TextureBaker:
         self.open_texels = self._on_texels(self.openness)
         self.nose_under = torch.zeros_like(self.open_texels)  # (T,) 1 on the nose's underside, facing down
         self.nostrils = torch.zeros_like(self.open_texels)  # (T,) 1 inside the nostrils, 0 outside
+        self.nose_near = torch.zeros_like(self.open_texels)  # (T,) the nose and the skin right around it
         self.nose_held: dict[int, torch.Tensor] = {}  # per photo whose nostrils were matched: (T,) how much
         # each texel's place is held by that match (``_lined_up`` leaves it)
         if "nose" in self.regions and self.vertex_regions["nose"].any():
@@ -331,6 +335,9 @@ class TextureBaker:
             shift, self.nose_held[len(self.colors)], keep = matched
             u, v = u + shift[:, 0], v + shift[:, 1]
             weight = weight * keep * ((u >= 0) & (u < w) & (v >= 0) & (v < h))
+            # Around the nose it gives the underside only: on the wings' sides and the creases next to
+            # them it shows the room's shadows, which the slot photos do not.
+            weight = weight * (1 - self.nose_near * (1 - (2 * self.nose_under).clamp(max=1)))
         own_ear = torch.zeros_like(inside)  # ear texels that read the photo's own ear
         moved = torch.zeros_like(inside)  # the side of the head whose ear was found in the photo
         if classes is not None and "ears" in self.regions and cfg.ear_photo:
@@ -1226,7 +1233,10 @@ class TextureBaker:
         from noseme_ml.nose.nostrils import neighbors
 
         nose = self.vertex_regions["nose"] > 0.5
-        near = nose | (neighbors(faces, self.n_vertices) @ nose > 0)  # one ring: the subnasale, not the lip
+        near_of = neighbors(faces, self.n_vertices)
+        near = nose | (near_of @ nose > 0)  # one ring: the subnasale, not the lip
+        around = near | (near_of @ near > 0)  # and the cheek and lip skin right at the nose
+        self.nose_near = self._on_texels(torch.as_tensor(around, dtype=torch.float32, device=self.dev))
         if "nostrils" in self.vertex_regions:  # soft: 1 inside, 0 outside
             inside = torch.as_tensor(self.vertex_regions["nostrils"], dtype=torch.float32, device=self.dev)
             self.nostrils = self._on_texels(inside)
@@ -1243,13 +1253,13 @@ class TextureBaker:
         nostrils; a photo from below is posed without landmarks, a few mm off on the nose.
 
         Each nostril of the head (its inside, as the photo's camera sees it) is a patch in the photo. The
-        photo's nostril is the dark blob there: darker than ``nostril_contrast`` between the skin of the
-        sills around it and the darkest of the hole. The patch's middle and spread (its covariance) are
-        moved onto the blob's, by a shift and a stretch (``nostril_stretch``). The move is full within the
-        nostril and fades out ``nostril_reach_mm`` beyond it on the head, the two sides' moves mixed where
-        they meet at the columella. The head's nostril is never quite the photo's: skin of the head that
-        still lands on the photo's dark hole takes nothing from it (``keep``), and is filled."""
-        import cv2
+        photo's nostril is the dark blob there (``nose.nostrils.photo_nostril``). The patch's middle and
+        spread (its covariance) are moved onto the blob's, by a shift and a stretch (``nostril_stretch``).
+        The move is full within the nostril and fades out ``nostril_reach_mm`` beyond it on the head, the
+        two sides' moves mixed where they meet at the columella. The head's nostril is never quite the
+        photo's: skin of the head that still lands on the photo's dark hole takes nothing from it
+        (``keep``), and is filled."""
+        from noseme_ml.nose.nostrils import photo_nostril
 
         cfg = self.cfg
         under = self.nose_under > 0.5
@@ -1258,7 +1268,6 @@ class TextureBaker:
         if float((facing[under] > 0.6).float().mean()) < 0.5:
             return None
         grey = rgb.astype(np.float32) @ np.asarray(LUMA, np.float32)
-        h, w = grey.shape
         places = torch.stack([u, v], 1)
         middle_x = float(self.points[self.regions["nose"], 0].median())
         total = torch.zeros_like(places)
@@ -1268,57 +1277,14 @@ class TextureBaker:
             hole = (sign * (self.points[:, 0] - middle_x) > 0) & (self.nostrils > 0.5) & in_sight
             if hole.sum() < 30:
                 continue
-            at = places[hole].cpu().numpy()
-            low, high = at.min(0), at.max(0)
-            size = float(max(high - low))
-            if size < 6:
+            found = photo_nostril(grey, places[hole].cpu().numpy(), cfg.nostril_contrast)
+            if found is None:
                 continue
-            x0, y0 = (low - 1.5 * size).astype(int).clip(0)
-            x1, y1 = int(min(high[0] + 1.5 * size, w)), int(min(high[1] + 1.5 * size, h))
-            if x1 - x0 < 8 or y1 - y0 < 8:
-                continue
-            mesh = np.zeros((y1 - y0, x1 - x0), np.uint8)
-            cells = np.round(at - (x0, y0)).astype(int)
-            inside = (
-                (cells[:, 0] >= 0) & (cells[:, 0] < x1 - x0) & (cells[:, 1] >= 0) & (cells[:, 1] < y1 - y0)
+            middle, target, matrix = (
+                torch.as_tensor(x, dtype=torch.float32, device=self.dev)
+                for x in found.move(cfg.nostril_stretch)
             )
-            mesh[cells[inside, 1], cells[inside, 0]] = 1
-            close = max(3, int(size / 8)) | 1
-            mesh = cv2.morphologyEx(mesh, cv2.MORPH_CLOSE, np.ones((close, close), np.uint8))
-            patch = cv2.GaussianBlur(grey[y0:y1, x0:x1], (0, 0), max(size / 40, 0.8))
-            near = cv2.dilate(mesh, np.ones((int(size) | 1, int(size) | 1), np.uint8)) > 0
-            ring = near & ~(cv2.dilate(mesh, np.ones((close, close), np.uint8)) > 0)
-            if ring.sum() < 20:
-                continue
-            skin, dark = float(np.median(patch[ring])), float(np.percentile(patch[near], 2))
-            if skin - dark < cfg.nostril_contrast:
-                continue
-            blob = (near & (patch < dark + 0.45 * (skin - dark))).astype(np.uint8)
-            count, labels = cv2.connectedComponents(blob)
-            if count < 2:
-                continue
-            overlap = np.bincount(labels[mesh > 0], minlength=count)[1:]
-            blob = labels == 1 + int(np.argmax(overlap))
-            ys, xs = np.nonzero(mesh)
-            yb, xb = np.nonzero(blob)
-            if len(xb) < 0.3 * len(xs) or len(xb) > 3.0 * len(xs):
-                continue
-            ours, theirs = np.c_[xs, ys].astype(float), np.c_[xb, yb].astype(float)
-            ours_mid, theirs_mid = ours.mean(0), theirs.mean(0)
-
-            def root(points: np.ndarray, power: float) -> np.ndarray:
-                values, vectors = np.linalg.eigh(np.cov(points.T) + 0.25 * np.eye(2))
-                return vectors @ np.diag(values**power) @ vectors.T
-
-            stretch = root(theirs, 0.5) @ root(ours, -0.5)
-            values, vectors = np.linalg.eigh((stretch + stretch.T) / 2)
-            stretch = vectors @ np.diag(values.clip(*cfg.nostril_stretch)) @ vectors.T
-            middle = torch.as_tensor(ours_mid + (x0, y0), dtype=torch.float32, device=self.dev)
-            target = torch.as_tensor(theirs_mid + (x0, y0), dtype=torch.float32, device=self.dev)
-            matrix = torch.as_tensor(stretch, dtype=torch.float32, device=self.dev)
             move = target + (places - middle) @ matrix.T - places
-            if float((target - middle).norm()) > size:  # not this nostril: too far off
-                continue
             center = self.points[hole].mean(0)
             reach = float((self.points[hole] - center).norm(dim=1).max())
             fade = (reach + cfg.nostril_reach_mm - (self.points - center).norm(dim=1)) / cfg.nostril_reach_mm
@@ -1326,8 +1292,8 @@ class TextureBaker:
             fade = fade * fade * (3 - 2 * fade)
             total += fade[:, None] * move
             weights += fade
-            darkness = ((skin - patch) / (skin - dark)).clip(0, 1) * near
-            windows.append((x0, y0, torch.as_tensor(darkness, dtype=torch.float32, device=self.dev)))
+            darkness = torch.as_tensor(found.darkness, dtype=torch.float32, device=self.dev)
+            windows.append((found.x0, found.y0, darkness))
         if not bool((weights > 0).any()):
             return None
         shift = total / weights.clamp_min(1)[:, None]
@@ -1371,16 +1337,18 @@ class TextureBaker:
         tone = _median(out[lit], fallback=tuple(fallback))
         open_ = 1 - self.nostrils  # the nostrils' inside is no part of the skin's smooth color
         low = self._low(out, open_)
-        # Its smooth color is the lit tone, its hollows a little darker; its fine detail is the photos' (or
-        # the fill's pores), softly limited: a photo from below sees it squarely and keeps more of it, but
-        # its shadows in the alar base's crease are the room's light, not the skin.
-        limit = (cfg.nose_detail[0] + (cfg.nose_detail[1] - cfg.nose_detail[0]) * seen)[:, None]
-        relief = ((self.open_texels - 0.2) / 0.5).clamp(cfg.nose_relief, 1)
-        skin = tone * relief[:, None] + limit * torch.tanh((out - low) / limit)
-        # The wings' rims turn from the side to below within a mm or two: the change is spread over ~3 mm,
-        # so their edge draws no line.
+        # The wings' rims turn from the side to below within a mm or two: the change is spread over ~3 mm.
         under = self._low((self.nose_under * open_)[:, None], torch.ones_like(seen), 2 * cfg.smooth_texels)
         under = torch.maximum(under, self.nose_under[:, None]) * open_[:, None]
+        # Its smooth color: at its edges that of the skin next to it (the cheek, the lip, the wings' sides),
+        # so no edge draws a line, and toward its middle the tip's lit tone (``nose_tone_mm``). Its hollows a
+        # little darker. Its fine detail is the photos' (or the fill's pores), softly limited: a photo from
+        # below sees it squarely and keeps more of it, but its shadows in the creases are the room's light.
+        known = seen * (1 - under[:, 0]) * open_
+        smooth = self._mesh_fill(low, known, tone.cpu().numpy(), cfg.nose_tone_mm)
+        limit = (cfg.nose_detail[0] + (cfg.nose_detail[1] - cfg.nose_detail[0]) * seen)[:, None]
+        relief = ((self.open_texels - 0.2) / 0.5).clamp(cfg.nose_relief, 1)
+        skin = smooth * relief[:, None] + limit * torch.tanh((out - low) / limit)
         out = (1 - under) * out + under * skin
         inside = self.nostrils[:, None]
         dark = tone * torch.tensor(cfg.nostril_dark, device=self.dev)
