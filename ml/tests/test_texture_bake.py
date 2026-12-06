@@ -447,3 +447,37 @@ def test_an_ear_reads_the_photo_s_own_ear_a_few_mm_off_the_fitted_one():
     left, right = texel(texture, 0.35, 0.5), texel(texture, 0.6, 0.5)  # unmoved, 0.6 would still be green
     assert left[1] > 150 and left[2] < 100, left
     assert right[2] > 150 and right[1] < 100, right
+
+
+def test_a_mask_edge_in_a_coarse_photo_fades_smoothly_on_the_ear_not_in_steps_of_its_pixels():
+    import torch
+
+    from noseme_ml.texture.bake import _soft_mask
+
+    # Skin right of a slanted edge in a coarse photo (1 px per mm). Points just inside the edge, along it,
+    # take the same weight wherever they fall between the pixels' centers; read pixel by pixel they jumped.
+    rows, cols = np.mgrid[0:40, 0:40]
+    skin = torch.as_tensor(cols > 0.5 * rows + 10, dtype=torch.float32)
+    y = torch.linspace(8, 30, 200)
+    x = 0.5 * y + 10.5 + 1.5  # 1.5 px inside the edge
+    along = _soft_mask(skin, x, y, 0.5, (0.6, 0.97))
+    assert float(along.min()) > 0.2 and float(along.max() - along.min()) < 0.12, along
+    deep, outside = _soft_mask(skin, x + 4, y, 0.5, (0.6, 0.97)), _soft_mask(skin, x - 3, y, 0.5, (0.6, 0.97))
+    assert float(deep.min()) > 0.99 and float(outside.max()) == 0.0
+
+
+def test_an_ear_takes_its_tone_only_from_the_photos_that_showed_it():
+    import torch
+
+    mesh, points, normals = scene(square(15, 0, 0, 1))
+    regions = {"ears": np.ones(4)}
+    baker = TextureBaker(build_texel_map(mesh, 16), mesh, points, normals, "cpu", regions=regions)
+    n = len(baker.index)
+    seen, no, yes = torch.full((n,), 0.5), torch.zeros(n, dtype=torch.bool), torch.ones(n, dtype=torch.bool)
+    # The front photo sees the ear edge on (it did not find it), the side one found it: only that one counts.
+    baker.ear_weights, baker.ear_found = [seen, seen], [no, yes]
+    samples = baker._ear_samples()
+    assert float(samples[0].max()) == 0.0 and float(samples[1].min()) == 0.5
+    # Where no photo found it, every photo's skin gives its tone as before.
+    baker.ear_found = [no, no]
+    assert float(baker._ear_samples().min()) == 0.5
