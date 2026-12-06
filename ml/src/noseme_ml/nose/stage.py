@@ -31,7 +31,10 @@ from noseme_ml.nose.refine import OffsetConfig, region_offsets
 # Side to side: every listed point counts (the wings' own surface faces sideways), the same trust everywhere.
 LATERAL = OffsetConfig(lateral_mm=None, facing=-1.0)
 PROFILE = OffsetConfig(smooth=30.0)  # profile lines alone: measured on real profiles and #223's heads
-PROFILE_DEG = 75.0  # a fitted view turned at least this far is a profile: its outline is the midline
+# A view fitted at least this far round is a profile candidate (a photo without a face always is): its
+# outline is near the midline (20-25 degrees off moves it by about half a millimetre), and profile_camera's
+# MAX_LEFT_MM drops a line that is not. A real 90 degree photo can be fitted at 72-75 degrees.
+PROFILE_DEG = 65.0
 MAX_LEFT_MM = 1.5  # a profile line that stays farther than this from the midline is not this head's profile
 BROW_MM, CHIN_MM = 6.0, 2.0  # the midline is matched from this far above the glabella to below the pogonion
 # The nose onto its outline in the turned photos (nose.oblique). Off: it matches those outlines, but on NoW's
