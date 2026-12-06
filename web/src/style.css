@@ -459,6 +459,7 @@ main:has(.upload) > :not(.topbar) { max-width: 1320px; } /* three 300 px tiles b
 @keyframes tile-fade { from { opacity: 0; } }
 @keyframes tile-rise { from { opacity: 0; transform: translateY(4px); } }
 @media (prefers-reduced-motion: reduce) { .slot.enter-pic .pose > *, .slot.enter-meta .meta { animation: none; } }
+.slot h3[data-head]:focus { outline: none; } /* after Kullan: a place to be, not a control */
 /* Several photos (MC, 6 Dec, design #408): cards in three columns, two under 600 px. The photo on top, the place in bold,
    the file name cut with "…", the menu at the bottom; the cards scroll inside the sheet and the foot stays. */
 .pick.placement .sheet { width: min(780px, 100%); max-height: calc(100dvh - 48px); grid-template-rows: auto minmax(0, 1fr) auto; }
