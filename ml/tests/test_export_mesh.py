@@ -1,7 +1,10 @@
 """The mesh files: a 4-vertex square with a UV seam, worked out by hand, then the real FLAME template."""
 
+import io
+
 import numpy as np
 import pytest
+from PIL import Image as PILImage
 from pygltflib import GLTF2
 
 from noseme_ml.doctor import assets_dir
@@ -118,3 +121,33 @@ def test_the_real_template_splits_5023_vertices_into_5118(tmp_path):
     np.testing.assert_array_equal(mesh.flame_faces, flame.faces.numpy())  # same triangles as FLAME
     np.testing.assert_allclose(accessor(0), vertices[mesh.source] / 1000, atol=1e-6)
     assert accessor(1)[:, 2].max() > 0.9  # the nose tip normal looks forward (+Z in FLAME's own frame)
+
+
+def test_the_skin_normal_map_is_a_second_image_in_the_glb_only(square, tmp_path):
+    relief = np.zeros((4, 4, 3), dtype=np.uint8)
+    relief[..., :2], relief[..., 2] = 128, 255
+    relief[1, 2] = (150, 100, 240)
+    write_mesh_files(tmp_path, square, SQUARE_MM, GREY, normal_rgb=relief)
+
+    gltf, blob, _ = read_glb(tmp_path / "head.glb")
+
+    material = gltf.materials[0]
+    assert material.pbrMetallicRoughness.baseColorTexture.index == 0
+    assert (material.normalTexture.index, material.normalTexture.scale) == (1, 1.0)
+    assert [t.source for t in gltf.textures] == [0, 1] and len(gltf.images) == 2
+    assert gltf.samplers[gltf.textures[0].sampler].minFilter == 9729  # the color as before: LINEAR
+    assert gltf.samplers[gltf.textures[1].sampler].minFilter == 9987  # the relief mipmapped
+    view = gltf.bufferViews[gltf.images[1].bufferView]
+    png = blob[view.byteOffset : view.byteOffset + view.byteLength]
+    np.testing.assert_array_equal(np.asarray(PILImage.open(io.BytesIO(png))), relief)
+    assert "map_Bump" not in (tmp_path / "head.mtl").read_text()
+    written = sorted(p.name for p in tmp_path.iterdir() if p.name != "template.obj")
+    assert written == ["head.glb", "head.mtl", "head.obj", "texture.png"]
+
+
+def test_without_a_normal_map_the_glb_has_the_one_texture_as_before(square, tmp_path):
+    write_mesh_files(tmp_path, square, SQUARE_MM, GREY)
+
+    gltf, _, _ = read_glb(tmp_path / "head.glb")
+
+    assert gltf.materials[0].normalTexture is None and len(gltf.images) == len(gltf.textures) == 1

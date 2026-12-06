@@ -8,6 +8,9 @@ have the same position and the same normal, so the surface never cracks and the 
 Units: the model is given in millimeters (the product's unit); both files are written in meters (glTF rule).
 Texture rows: the OBJ's ``vt`` has v pointing up, glTF's ``TEXCOORD_0`` has v pointing down like the PNG
 rows, so the GLB stores ``1 - v``. Normals come from the FLAME mesh before the split.
+
+The GLB's material may also have a normal map (``texture.skin_normals``): the skin's pores and fine lines as
+relief, a second PNG inside the GLB only. The OBJ, the MTL and ``texture.png`` stay without it.
 """
 
 from __future__ import annotations
@@ -23,7 +26,7 @@ from PIL import Image as PILImage
 
 from noseme_ml.doctor import assets_dir
 
-LINEAR, CLAMP_TO_EDGE = 9729, 33071
+LINEAR, MIPMAPPED, CLAMP_TO_EDGE = 9729, 9987, 33071  # 9987: LINEAR_MIPMAP_LINEAR
 MATERIAL = "texture"  # names the MTL material; the PNG is ``texture.png``
 
 
@@ -88,8 +91,17 @@ def encode_png(rgb: np.ndarray) -> bytes:
     return out.getvalue()
 
 
-def glb_bytes(positions_m: np.ndarray, normals: np.ndarray, uv: np.ndarray, faces: np.ndarray, png: bytes):
-    """One mesh, one primitive (POSITION, NORMAL, TEXCOORD_0, indices) and one textured material."""
+def glb_bytes(
+    positions_m: np.ndarray,
+    normals: np.ndarray,
+    uv: np.ndarray,
+    faces: np.ndarray,
+    png: bytes,
+    normal_png: bytes | None = None,
+):
+    """One mesh, one primitive (POSITION, NORMAL, TEXCOORD_0, indices) and one textured material. With
+    ``normal_png``, the material has it as its ``normalTexture`` (glTF 2.0: +Y up the image) at scale 1;
+    the mesh has no TANGENT attribute: the viewer derives the tangents."""
     blob, views, accessors = bytearray(), [], []
 
     def view(data: bytes, target: int | None = None) -> int:
@@ -117,6 +129,16 @@ def glb_bytes(positions_m: np.ndarray, normals: np.ndarray, uv: np.ndarray, face
     accessor(normals, "<f4", gl.ARRAY_BUFFER)
     accessor(uv * [1.0, -1.0] + [0.0, 1.0], "<f4", gl.ARRAY_BUFFER)
     accessor(faces.reshape(-1), "<u4", gl.ELEMENT_ARRAY_BUFFER)
+    images = [gl.Image(bufferView=view(png), mimeType="image/png")]
+    samplers = [gl.Sampler(magFilter=LINEAR, minFilter=LINEAR, wrapS=CLAMP_TO_EDGE, wrapT=CLAMP_TO_EDGE)]
+    relief = {}
+    if normal_png is not None:
+        images.append(gl.Image(bufferView=view(normal_png), mimeType="image/png"))
+        # Mipmapped: from further off the pores average out to a flat surface instead of glittering.
+        samplers.append(
+            gl.Sampler(magFilter=LINEAR, minFilter=MIPMAPPED, wrapS=CLAMP_TO_EDGE, wrapT=CLAMP_TO_EDGE)
+        )
+        relief = {"normalTexture": gl.NormalMaterialTexture(index=1, scale=1.0)}
     gltf = gl.GLTF2(
         asset=gl.Asset(version="2.0", generator="NoseMe noseme_ml.export"),
         scene=0,
@@ -137,11 +159,12 @@ def glb_bytes(positions_m: np.ndarray, normals: np.ndarray, uv: np.ndarray, face
                 pbrMetallicRoughness=gl.PbrMetallicRoughness(
                     baseColorTexture=gl.TextureInfo(index=0), metallicFactor=0.0, roughnessFactor=0.85
                 ),
+                **relief,
             )
         ],
-        textures=[gl.Texture(sampler=0, source=0)],
-        samplers=[gl.Sampler(magFilter=LINEAR, minFilter=LINEAR, wrapS=CLAMP_TO_EDGE, wrapT=CLAMP_TO_EDGE)],
-        images=[gl.Image(bufferView=view(png), mimeType="image/png")],
+        textures=[gl.Texture(sampler=i, source=i) for i in range(len(images))],
+        samplers=samplers,
+        images=images,
         accessors=accessors,
         bufferViews=views,
         buffers=[gl.Buffer(byteLength=len(blob))],
@@ -164,17 +187,24 @@ MTL_TEXT = f"newmtl {MATERIAL}\nKa 1 1 1\nKd 1 1 1\nKs 0 0 0\nmap_Kd texture.png
 
 
 def write_mesh_files(
-    out_dir: Path, mesh: UVMesh, vertices_mm: np.ndarray, texture_rgb: np.ndarray, shell: tuple | None = None
+    out_dir: Path,
+    mesh: UVMesh,
+    vertices_mm: np.ndarray,
+    texture_rgb: np.ndarray,
+    shell: tuple | None = None,
+    normal_rgb: np.ndarray | None = None,
 ) -> None:
     """Write the four mesh files for FLAME vertices in millimeters. ``shell``, if given, is the mesh to
     write instead: (positions mm, normals, uv, faces) whose first vertices are the template's split
-    vertices in order, with more after them (``texture.relief``)."""
+    vertices in order, with more after them (``texture.relief``). ``normal_rgb``, if given, is the skin's
+    normal map (``texture.skin_normals``), for the GLB only."""
     vertices_m = np.asarray(vertices_mm, dtype=np.float64) / 1000.0
     split, normals, uv, faces = mesh.split(vertices_m), vertex_normals(vertices_m, mesh), mesh.uv, mesh.faces
     if shell is not None:
         split, normals, uv, faces = np.asarray(shell[0], dtype=np.float64) / 1000.0, *shell[1:]
     png = encode_png(texture_rgb)
-    (out_dir / "head.glb").write_bytes(glb_bytes(split, normals, uv, faces, png))
+    normal_png = encode_png(normal_rgb) if normal_rgb is not None else None
+    (out_dir / "head.glb").write_bytes(glb_bytes(split, normals, uv, faces, png, normal_png))
     (out_dir / "head.obj").write_text(obj_text(split, normals, uv, faces), "utf-8")
     (out_dir / "head.mtl").write_text(MTL_TEXT, "utf-8")
     (out_dir / "texture.png").write_bytes(png)
