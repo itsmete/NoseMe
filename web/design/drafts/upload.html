@@ -147,6 +147,7 @@ body.cap-open { overflow: hidden; }
 /* An orbit seen from a little above (isometric): the near half, toward the viewer (+z), carries the arrow, right to
    left like the head; the far half is faint behind. */
 .slot .pose .turn { position: absolute; left: 50%; top: 50%; width: 148px; height: 48px; transform: translate(-50%, -50%); overflow: visible; }
+.slot .pose .turn { opacity: .42; }   /* faint, like the grey guide heads beside it (MC, 6 Dec) */
 .slot .pose .turn .top { fill: var(--ink); }
 .slot .pose .turn .side { fill: var(--muted); }
 .slot .pose .len { position: absolute; right: 10px; bottom: 10px; }
