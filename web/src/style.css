@@ -918,3 +918,13 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .frames .scrub { position: relative; padding-bottom: var(--s-12); }
 .frames .scrub input[type=range] { width: 100%; accent-color: var(--ink); margin: 0; min-height: var(--hit, 44px); cursor: pointer; }
 .frames .scrub .near { position: absolute; bottom: 0; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--ink); pointer-events: none; }
+
+/* Several photos as a sheet (drafts/upload.html openPlacement, #367): the reading list with shimmering thumbs, then the result. */
+.pick .sheet { width: min(620px, 100%); padding: var(--s-24); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-16); }
+.pick .head { display: grid; gap: var(--s-4); }
+.pick .head > * { margin: 0; }
+.pick .place { padding: 0; background: none; border-radius: 0; }
+.pick .foot { display: flex; flex-wrap: wrap; gap: var(--s-8); justify-content: flex-end; align-items: center; }
+.place .th.wait { background-image: linear-gradient(100deg, var(--sage) 30%, var(--row) 50%, var(--sage) 70%) !important; background-size: 300% 100%; animation: shimmer 1.2s linear infinite; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .place .th.wait { animation: none; } }
