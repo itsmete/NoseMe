@@ -159,20 +159,15 @@ def _texture(job: Job):
         )
     yield (steps - 1) / steps
 
-    def layers(hair: torch.Tensor) -> torch.Tensor:
-        """The hair as locks on the head, now that the texture says where the hair is; and their shade."""
-        size = models.texels.size
-        image = torch.ones(size * size, device=hair.device)
-        image[torch.as_tensor(models.texels.index, dtype=torch.long, device=hair.device)] = hair
-        # A few texels in from the hair's edge: there the texture is hair for sure, not half skin.
-        margin = max(1, size // 512)
-        image = -torch.nn.functional.max_pool2d(-image.view(1, 1, size, size), 2 * margin + 1, 1, margin)
-        image = image[0, 0].cpu().numpy()
-        locks = hair_locks(mesh, vertices, surface, thickness, scalp, image, shown)
+    def layers(hair: torch.Tensor, color: torch.Tensor) -> torch.Tensor:
+        """The hair as locks on the head, now that the texture says where the hair is and how its strands
+        run; and the locks' shade on the texture."""
+        tone = color @ torch.tensor([0.299, 0.587, 0.114], device=color.device)
+        locks = hair_locks(mesh, vertices, surface, thickness, scalp, models.texels, hair, tone, shown)
         if locks is None:
             return torch.ones_like(hair)
         job.shell = locks.shell
-        return lock_shade(locks, models.texels, hair)
+        return lock_shade(locks, models.texels, hair, tone)
 
     job.texture = baker.finish(layers if thickness is not None else None)
 
