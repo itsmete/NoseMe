@@ -141,6 +141,7 @@ export const t = {
   measuresTitle: "Ölçümler",
   dorsumLine: "Sırt çizgisi",
   idealRange: (range: string) => `İdeal: ${range}`,
+  idealBand: (n: number, total: number) => `Ölçüler bu aralıkta en iyi (${n} / ${total})`,
   noWebgl: "Bu tarayıcı 3B modeli gösteremiyor. WebGL açık bir tarayıcıda (Chrome, Edge ya da Safari) açın.",
   editorTitle: "Burnunuzu düzenleyin",
   modelLoadFailed: "Model açılamadı. Lütfen tekrar deneyin.",

@@ -16,6 +16,7 @@ import { toolRegion } from "./region";
 import { type End, hoverDelay, shownRow, toolRow } from "./tool-row";
 import { glideAt, glideEase, idealValues, improveNote, measurer, menuKey, snapValues } from "./improve";
 import { ROW_IDS, type RowId, rowInBand, rowRange, rowValue, rowView } from "./measure-rows";
+import { BAND_STEPS, bandScores, pickBand } from "./ideal-band";
 import { applyTools, computeNormals, weldGroups } from "./tools";
 import type { Tool, ToolsFile, Vec3, View, ViewId, ViewsFile } from "./types";
 import { createViewer, type Head } from "./viewer";
@@ -274,8 +275,31 @@ export function createEditor(head: Head, toolsFile: ToolsFile, views: ViewsFile,
     mrows.set(id, b);
     return b;
   })) : null;
+  // The ideal band (design #394): only on the shown row, and only once nothing has moved for a moment, so a glide or
+  // a drag never pays for it (MC, 6 Dec: the presets stuttered). Scores are kept per the other tools' values.
+  let bandTimer = 0, lastMove = 0;
+  const bandCache = new Map<string, number[]>();
+  function bandSoon() {
+    lastMove = performance.now();
+    clearTimeout(bandTimer);
+    bandTimer = window.setTimeout(drawBand, 160);
+  }
+  function drawBand() {
+    if (!measureOf) return;
+    if (performance.now() - lastMove < 140) return bandSoon();
+    const shown = shownRow(hoverId, openId);
+    for (const tool of tools) {
+      const r = rows.get(tool.id);
+      if (tool.id !== shown || !r) { r?.band(null, BAND_STEPS, ROW_IDS.length); continue; }
+      const key = `${tool.id}|${rowBand}|${JSON.stringify({ ...state.values, [tool.id]: 0 })}`; // its own value doesn't move its band
+      let score = bandCache.get(key);
+      if (!score) { score = bandScores(tool, state.values, measureOf, rowBand); if (bandCache.size > 200) bandCache.clear(); bandCache.set(key, score); }
+      r.band(pickBand(score, tool, state.values[tool.id] ?? 0), BAND_STEPS, ROW_IDS.length);
+    }
+  }
   function syncRows() {
     if (!measureOf) return;
+    bandSoon();
     rowValues = measureOf(state.values);
     for (const [id, b] of mrows) {
       const x = rowValues[id] ?? null;
