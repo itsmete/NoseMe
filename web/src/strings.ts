@@ -124,16 +124,6 @@ export const t = {
     ],
     "howTitle": "Üç adımda, kendi yüzünüzde.",
     "demoTool": "Burun sırtı kemeri",
-    "notes": [
-      {
-        "title": "Bu bir simülasyondur",
-        "text": "Model ameliyat sonucunun tahmini değildir; şişlik ve iyileşme modelde yoktur. Gördüklerinizi cerrahınızla konuşun."
-      },
-      {
-        "title": "Fotoğraflarınız bu bilgisayarda kalır",
-        "text": "Hiçbir fotoğraf ya da model internete gönderilmez. İşiniz bitince tek tıkla silinir, en geç 12 saat sonra kendiliğinden silinir."
-      }
-    ],
     "closing": "Kendi yüzünüzde görün."
   },
   steps: { photos: "Fotoğraflar", model: "Model", edit: "Düzenle", compare: "Karşılaştır" },

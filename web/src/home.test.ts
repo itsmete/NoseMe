@@ -27,11 +27,11 @@ describe("curtainSpan", () => {
 
 describe("scanCut", () => {
   it("starts above the head", () => expect(scanCut(0, -1, 1)).toBe(1));
-  it("comes down fast, then slows", () => expect(scanCut(750, -1, 1)!).toBeCloseTo(1 - 2 * (1 - 0.5 ** 2.2), 9));
-  it("ends after 1,5 s at most", () => {
-    expect(SCAN_MS).toBe(1500);
-    expect(scanCut(1499, -1, 1)).not.toBeNull();
-    expect(scanCut(1500, -1, 1)).toBeNull();
+  it("comes down fast, then slows", () => expect(scanCut(900, -1, 1)!).toBeCloseTo(1 - 2 * (1 - 0.5 ** 2.2), 9));
+  it("ends after 1,8 s at most (MC, 6 Dec: slower)", () => {
+    expect(SCAN_MS).toBe(1800);
+    expect(scanCut(1799, -1, 1)).not.toBeNull();
+    expect(scanCut(1800, -1, 1)).toBeNull();
   });
   it("skips straight to the head when the wall clock ran ahead", () => expect(scanCut(60_000, -1, 1)).toBeNull());
 });

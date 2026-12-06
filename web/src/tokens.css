@@ -37,9 +37,9 @@
   --shadow: 18, 18, 18;   /* rgb of shadows: rgba(var(--shadow), a) */
 
   /* 3D stages: the soft studio glow behind a head, bright centre to page tone */
-  --stage-1: #FBFBFA;
-  --stage-2: #F2F2F0;
-  --stage-3: #E6E6E3;
+  --stage-1: #FDFDFC; /* a touch more depth in light (MC, 6 Dec: the gradient hardly showed) */
+  --stage-2: #EFEFEC;
+  --stage-3: #DCDCD8;
 
   /* Type: Schibsted Grotesk only, 400 500 600 */
   --font: "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
