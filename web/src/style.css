@@ -938,8 +938,8 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
   transition: transform .26s var(--ease), width .26s var(--ease), opacity .16s; pointer-events: none; }
 .views .ghost.on { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .views .ghost { transition: none; } }
-/* The diff legend stays inside the stage, so hidden it never widens a phone page (main-rev2 at 320 px, #367). */
-.legend { max-width: calc(100% - 2 * var(--s-16)); }
+/* The diff legend stays inside the stage on wider widths; on a phone the #452/#450 rule above spans the viewer instead. */
+@media (min-width: 900px) { .legend { max-width: calc(100% - 2 * var(--s-16)); } }
 .legend .scale { min-width: 0; } /* one row (#393 review): the swatches shrink on a narrow stage */
 .legend { width: max-content; } /* as wide as its content, capped to the stage above */
 .legend .side { min-width: 0; flex: 1 1 auto; }
