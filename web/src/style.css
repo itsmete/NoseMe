@@ -459,21 +459,26 @@ main:has(.upload) > :not(.topbar) { max-width: 1320px; } /* three 300 px tiles b
 @keyframes tile-fade { from { opacity: 0; } }
 @keyframes tile-rise { from { opacity: 0; transform: translateY(4px); } }
 @media (prefers-reduced-motion: reduce) { .slot.enter-pic .pose > *, .slot.enter-meta .meta { animation: none; } }
-.place { display: grid; gap: 2px; padding: var(--s-12); border-radius: var(--r-panel); background: var(--panel); }
-.place > h2 { margin: var(--s-4) var(--s-8) 0; }
-.place > h2:focus { outline: none; }
-.place > p { margin: 0 var(--s-8) var(--s-8); }
-.place .item { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: var(--s-12); padding: var(--s-8); border-radius: 16px; transition: background var(--t-fast); }
-.place .item:hover { background: var(--sage); }
-.place .th { width: 52px; height: 64px; border-radius: 12px; background: var(--sage) center / cover no-repeat; display: grid; place-items: center; color: var(--muted); }
-.place .th svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
-.place .txt { display: grid; gap: 2px; min-width: 0; }
-.place .txt b { font: var(--t-label); color: var(--ink); }
+/* Several photos (MC, 6 Dec, design #408): cards in three columns, two under 600 px. The photo on top, the place in bold,
+   the file name cut with "…", the menu at the bottom; the cards scroll inside the sheet and the foot stays. */
+.pick.placement .sheet { width: min(780px, 100%); max-height: calc(100dvh - 48px); grid-template-rows: auto minmax(0, 1fr) auto; }
+.place { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-12); overflow-y: auto; align-content: start; padding: 2px; margin: 0 -2px; }
+.place .item { display: grid; gap: var(--s-8); align-content: start; padding: var(--s-8) var(--s-8) var(--s-12); border-radius: 18px; background: var(--sage); transition: background var(--t-fast); min-width: 0; }
+.place .item:hover { background: var(--row); }
+.place .th { width: 100%; aspect-ratio: 1 / 1; border-radius: 12px; background: var(--row) center / cover no-repeat; display: grid; place-items: center; color: var(--muted); overflow: hidden; }
+.place .th.wait { background-image: linear-gradient(100deg, var(--sage) 30%, var(--row) 50%, var(--sage) 70%) !important; background-size: 300% 100%; animation: shimmer 1.2s linear infinite; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.place .txt { display: grid; gap: 2px; min-width: 0; padding: 0 var(--s-4); }
+.place .txt b { font: var(--t-label); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .place .txt span { font: var(--t-tiny); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.place select { height: 36px; padding: 0 32px 0 var(--s-12); border: 0; border-radius: 18px; background: var(--row) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%23363636' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 12px center / 12px no-repeat;
+  font: var(--t-small); color: var(--ink); appearance: none; cursor: pointer; }
+.place select { width: 100%; }
 .place .skip { opacity: .6; }
-.place select { height: 36px; padding: 0 var(--s-12); border: 0; border-radius: 18px; background: var(--row); font: var(--t-small); color: var(--ink); cursor: pointer; }
-.place .kicker { margin: var(--s-12) var(--s-8) var(--s-4); }
-.place .foot { display: flex; justify-content: flex-end; align-items: center; gap: var(--s-8); margin-top: var(--s-8); }
+.place .skip .txt b { white-space: normal; font: var(--t-small); }   /* the reason reads in full */
+.place h3 { grid-column: 1 / -1; margin: var(--s-8) var(--s-4) 0; }
+.place .th svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+@media (max-width: 600px) { .place { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* A photo that looks like another slot: a suggestion inside the tile, never a silent change. */
 .suggest { margin-top: var(--s-8); padding: var(--s-12); border-radius: 16px; background: var(--lav); display: grid; gap: var(--s-8); }
 .suggest p { margin: 0; display: flex; gap: var(--s-8); font: var(--t-small); color: var(--ink); }
@@ -921,6 +926,13 @@ button.improve:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .frames .scrub { position: relative; padding-bottom: var(--s-12); }
 .frames .scrub input[type=range] { width: 100%; accent-color: var(--ink); margin: 0; min-height: var(--hit, 44px); cursor: pointer; }
 .frames .scrub .near { position: absolute; bottom: 0; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--ink); pointer-events: none; }
+
+/* Several photos as a sheet (drafts/upload.html openPlacement, #367): the reading list with shimmering thumbs, then the result. */
+.pick .sheet { width: min(620px, 100%); padding: var(--s-24); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-16); }
+.pick .head { display: grid; gap: var(--s-4); }
+.pick .head > * { margin: 0; }
+.pick .foot { display: flex; flex-wrap: wrap; gap: var(--s-8); justify-content: flex-end; align-items: center; }
+@media (prefers-reduced-motion: reduce) { .place .th.wait { animation: none; } }
 
 /* The Pafta page (drafts/sheet.html, #367): a toolbar and the A4 page fit to the window; print shows the page alone. */
 .sheet-view { position: fixed; inset: 0; z-index: 30; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--bg); }
