@@ -10,12 +10,14 @@ import { openEditor, progressScreen } from "./progress";
 import { landing, resumeTarget, startScreen } from "./resume";
 import { retryQuietly, stateScreen } from "./state-screen";
 import { t } from "./strings";
+import { applySavedTheme } from "./theme";
 import { wipeOutcome } from "./wipe";
 import type { Capture, Job, Limits } from "./types";
 import { uploadScreen } from "./upload";
 import { cameraAvailable } from "./webcam";
 
 const root = document.getElementById("app")!;
+applySavedTheme(); // the sun / moon choice kept in this browser (design #399)
 const KEY = "noseme.capture"; // sessionStorage: gone when the tab closes, so a shared device keeps nothing
 let limits: Limits;
 let capture: Capture | null = null;
