@@ -141,6 +141,7 @@ class BakeSettings:
     # Quilted beard squares keep their direction within this many degrees: stubble grows one way, and
     # squares turned at random cross their hairs into swirls.
     beard_turn_deg: float = 15.0
+    underside_fade_texels: float = 16.0  # under the chin the photo fades into the fill over this (sigma)
     shadow_lift: float = 1.8  # at most this much brighter is the seen underside made (1: left as it is)
     has_beard: float = 0.2  # share of the seen beard zone that must be beard to fill the unseen part with it
     # The underside of the nose: the columella, the nostril sills and the alar base (``_nose_underside``).
@@ -1422,6 +1423,11 @@ class TextureBaker:
         fill = fill * shade[:, None]
         if ear is not None and "ears" in self.regions:
             seen = self._ear_seam(seen)
+        # Under the chin the photos stop at once where the chin hides the rest from them: a hard edge, the
+        # photo's stubble and shadow on one side, the fill on the other, around a flat patch. There the
+        # photo fades into the fill over a few mm.
+        edge = self._low(seen[:, None], torch.ones_like(seen), cfg.underside_fade_texels)[:, 0]
+        seen = seen + under * (torch.minimum(seen, edge) - seen)
         return seen[:, None] * color + (1 - seen[:, None]) * fill
 
     def _ear_skin(self, ear_color, ear_known, shade, skin, skin_quilt, spread, light) -> torch.Tensor:
