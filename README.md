@@ -1,5 +1,7 @@
 # NoseMe
 
+Türkçe: [README_TR.md](README_TR.md)
+
 A textured, person-specific 3D head from three phone photos, with nose editing tools in mm and
 degrees, and a before and after comparison. Built for the Marmara AI Hackathon, 5 and 6 December 2026.
 
