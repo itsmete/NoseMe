@@ -141,6 +141,25 @@ describe("İyileştir: the values that bring the measures into a band (#332)", (
     expect(idealValues(humpBase, [humpTool, radixFwd], humpFile, r.values, "general").changed).toBe(false);
   });
 
+  it("finds the dorsum on a head that is not centred on x = 0", () => {
+    const shift = humpBase.map((c, i) => (i % 3 === 0 ? c + 5 : c)); // the whole head 5 mm to the side
+    const file5: LandmarksFile = { ...humpFile, points: { nasion: { index: 0, position: [5, 30, 0] }, pronasale: { index: 1, position: [5, 0, 20] } } };
+    expect(idealValues(shift, [humpTool, radixFwd], file5, { dorsal_hump: 0, radix_height: 0 }, "general").values.dorsal_hump).toBeLessThanOrEqual(-2.7);
+  });
+
+  // A supratip bump: the hump point flat on the line, and a point at 85 % toward the tip 1 mm in front of it, which
+  // supratip_break pushes back 1 mm per mm (its + deepens the supratip break).
+  const supBase = [0, 30, 0, 0, 0, 20, 0, 15, 10, 0, 4.5 + ny, 17 + nz];
+  const supTool: Tool = { ...tool("supratip_break", [3], [[0, -ny, -nz]]), min: -2, max: 2 };
+  const flatHump: Tool = { ...tool("dorsal_hump", [2], [[0, ny, nz]]) };
+
+  it("lowers a bump just above the tip with supratip_break, which İyileştir never turns the other way", () => {
+    const r = idealValues(supBase, [flatHump, supTool], humpFile, { dorsal_hump: 0, supratip_break: 0 }, "general");
+    expect(r.values.supratip_break).toBeGreaterThanOrEqual(1.5); // from 1 mm above the line to Genel's slight break (−0,5 mm)
+    expect(r.values.dorsal_hump).toBe(0); // the hump was flat already
+    expect(idealValues(supBase, [flatHump, supTool], humpFile, r.values, "general").changed).toBe(false);
+  });
+
   it("does not round an off-grid start up past it (#427 review)", () => {
     const hump = { ...lift, id: "dorsal_hump" };
     for (const band of ["female", "male", "general"] as const)
