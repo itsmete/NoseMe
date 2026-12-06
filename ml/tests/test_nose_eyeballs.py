@@ -4,6 +4,7 @@ import numpy as np
 from test_nose_eyelids import EYE_X, RADIUS, toy
 from test_nose_refine import FRONT
 
+from noseme_ml.nose import eyeballs
 from noseme_ml.nose.eyeballs import IRIS_CENTERS, MAX_MM, eyeball_offsets
 from noseme_ml.nose.profile import project
 
@@ -30,7 +31,21 @@ def photo(vertices, balls, moves_mm):
     return pixels
 
 
-def test_each_eyeball_goes_to_its_iris_and_takes_its_socket_along():
+def test_each_eyeball_goes_to_its_iris_alone_and_the_skin_stays():
+    vertices, faces, mask, balls, _ = toy()
+    pixels = photo(vertices, balls, [(1.7, 0.4), (-1.2, -0.6)])
+    offsets = eyeball_offsets(vertices, faces, mask, balls, FRONT, pixels)
+    moved = vertices + offsets
+    assert np.abs(facing_pixels(moved, balls) - pixels[list(IRIS_CENTERS[::-1])]).max() < 0.2  # px
+    for ball, move in zip(balls, [(1.7, 0.4), (-1.2, -0.6)], strict=True):
+        assert np.ptp(offsets[ball], axis=0).max() < 1e-9  # as a whole
+        assert np.allclose(offsets[ball][0, :2], move, atol=0.1)  # mm
+    plate = np.flatnonzero(~np.isin(np.arange(len(vertices)), np.concatenate(balls)))
+    assert not offsets[plate].any()  # the socket, the lids and the skin around them stay where they are
+
+
+def test_the_old_way_takes_the_socket_along(monkeypatch):
+    monkeypatch.setattr(eyeballs, "CARRY_SOCKET", True)
     vertices, faces, mask, balls, _ = toy()
     pixels = photo(vertices, balls, [(1.7, 0.4), (-1.2, -0.6)])
     offsets = eyeball_offsets(vertices, faces, mask, balls, FRONT, pixels)
